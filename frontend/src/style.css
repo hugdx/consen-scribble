@@ -32,6 +32,9 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .fui-DialogActions .fui-Button { white-space: nowrap; flex-shrink: 0; }
 .dialog-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-wrap: break-word; }
 .toast-body { white-space: pre-wrap; user-select: text; max-height: 40vh; overflow: auto; font-family: var(--mono); font-size: var(--fontSizeBase300); }
+/* Context menu labels stay on one line (Copy submenu shows "Commit hash:   <hash>"). */
+.fui-MenuPopover { max-width: none; }
+.fui-MenuItem__content { white-space: nowrap; }
 .menu-danger, .menu-danger:hover { color: var(--colorPaletteRedForeground1); }
 .menu-danger svg { color: var(--colorPaletteRedForeground1); }
 .muted { color: var(--muted); }

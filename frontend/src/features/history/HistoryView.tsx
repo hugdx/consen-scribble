@@ -213,7 +213,7 @@ export function HistoryView() {
       navigator.clipboard?.writeText(text).then(() => notify(`${what} copied`), () => notify('Copy failed', 'error'))
     }
     const short = (v: string) => { const one = v.replace(/\s+/g, ' ').trim(); return one.length > 40 ? one.slice(0, 39) + '…' : one }
-    const value = (label: string, v: string): MenuItem => ({ label: `${label}:   ${short(v)}`, onClick: copy(label, v) })
+    const value = (label: string, v: string, preview = v): MenuItem => ({ label: `${label}:   ${short(preview)}`, onClick: copy(label, v) })
     const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
     let n = 0
     const refGroup = (title: string, kinds: Ref["kind"][], icon: ReactElement): MenuItem[] => {
@@ -231,7 +231,7 @@ export function HistoryView() {
       children: [
         ...refGroup('Branches', ['branch', 'remote'], <BranchRegular />),
         ...refGroup('Tags', ['tag'], <TagRegular />),
-        value('Commit hash', c.hash),
+        value('Commit hash', c.hash, c.shortHash), // the full hash is copied
         value('Message', c.body ? `${c.subject}\n\n${c.body}` : c.subject),
         value('Author', `${c.authorName} <${c.authorEmail}>`),
         ...(c.authorDate === c.commitDate
