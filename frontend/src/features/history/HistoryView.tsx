@@ -168,6 +168,8 @@ export function HistoryView() {
     const h = row.commit.hash, s = row.commit.shortHash
     const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
     return [
+      copyItem(row),
+      sep,
       { label: `Checkout ${s}`, icon: <CheckmarkRegular />, onClick: () => { run(() => api.checkout(h)) } },
       { label: 'Create branch here…', icon: <BranchForkRegular />, onClick: () => setDlg({ kind: 'branch', hash: h }) },
       { label: 'Create tag here…', icon: <TagRegular />, onClick: () => setDlg({ kind: 'tag', hash: h }) },
@@ -180,8 +182,6 @@ export function HistoryView() {
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, onClick: () => setDlg({ kind: 'reset', hash: h }) },
       ...deleteItem(row),
       ...deleteTagItem(row),
-      sep,
-      copyItem(row),
     ]
   }
 
