@@ -129,7 +129,7 @@ func (r *Runner) DeleteBranch(ctx context.Context, name string, force bool) erro
 	}
 	if !r.refExists(ctx, "refs/heads/"+name) {
 		if r.refExists(ctx, "refs/remotes/"+name) {
-			return fmt.Errorf("%q is a remote branch; deleting remote branches is not supported here", name)
+			return fmt.Errorf("%q is a remote branch; delete it on the remote instead", name)
 		}
 		return fmt.Errorf("branch %q not found", name)
 	}

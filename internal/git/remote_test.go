@@ -271,3 +271,31 @@ func TestCloneWithSSHKeySavesSSHCommand(t *testing.T) {
 		t.Fatal("clone dir should not exist")
 	}
 }
+
+func TestDeleteRemoteBranch(t *testing.T) {
+	ctx := context.Background()
+	bare := newBare(t)
+	a := cloneOf(t, bare)
+	commitFile(t, a, "f.txt", "1\n", "first")
+	mustGit(t, a, "branch", "-M", "main")
+	mustGit(t, a, "push", "-q", "-u", "origin", "main")
+	mustGit(t, a, "push", "-q", "origin", "main:feat/x", "main:other")
+	mustGit(t, a, "fetch", "-q")
+	if err := a.DeleteRemoteBranches(ctx, []string{"origin/feat/x", "origin/other"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustGit(t, &Runner{Dir: bare}, "branch", "--list", "feat/x", "other"); out != "" {
+		t.Fatalf("remote still has branches: %q", out)
+	}
+	if a.refExists(ctx, "refs/remotes/origin/feat/x") || a.refExists(ctx, "refs/remotes/origin/other") {
+		t.Fatal("remote-tracking ref not removed")
+	}
+	if !a.refExists(ctx, "refs/remotes/origin/main") {
+		t.Fatal("origin/main should remain")
+	}
+	for _, bad := range []string{"origin/HEAD", "nosuch/main", "main"} {
+		if err := a.DeleteRemoteBranches(ctx, []string{bad}, nil); err == nil {
+			t.Fatalf("DeleteRemoteBranch(%q) should fail", bad)
+		}
+	}
+}

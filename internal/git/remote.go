@@ -242,6 +242,61 @@ func (r *Runner) Push(ctx context.Context, opts PushOptions, onLine func(string)
 	return cancelled(ctx, r.RunStream(ctx, onLine, args...))
 }
 
+// DeleteRemoteBranches deletes branches on their remotes with
+// `git push <remote> --delete <branch>...`, one push per remote. Names are
+// remote-tracking branches such as "origin/feature/x"; the remote is the
+// longest configured remote name each starts with, so remote names containing
+// '/' work too. On success git also drops the local refs/remotes/<name> refs.
+func (r *Runner) DeleteRemoteBranches(ctx context.Context, names []string, onLine func(string)) error {
+	if err := ctx.Err(); err != nil {
+		return ErrCancelled
+	}
+	if len(names) == 0 {
+		return errors.New("no branch selected")
+	}
+	var order []string
+	byRemote := map[string][]string{}
+	for _, n := range names {
+		remote, branch, err := r.splitRemoteBranch(ctx, n)
+		if err != nil {
+			return err
+		}
+		if _, ok := byRemote[remote]; !ok {
+			order = append(order, remote)
+		}
+		byRemote[remote] = append(byRemote[remote], "refs/heads/"+branch)
+	}
+	for _, remote := range order {
+		args := append([]string{"push", "--progress", remote, "--delete"}, byRemote[remote]...)
+		if err := cancelled(ctx, r.RunStream(ctx, onLine, args...)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// splitRemoteBranch splits "origin/feature/x" into ("origin", "feature/x").
+func (r *Runner) splitRemoteBranch(ctx context.Context, name string) (remote, branch string, err error) {
+	out, err := r.RunString(ctx, "remote")
+	if err != nil {
+		return "", "", err
+	}
+	for _, rm := range strings.Split(out, "\n") {
+		rm = strings.TrimSpace(rm)
+		if rm != "" && strings.HasPrefix(name, rm+"/") && len(rm) > len(remote) {
+			remote = rm
+		}
+	}
+	if remote == "" {
+		return "", "", fmt.Errorf("%q does not belong to a configured remote", name)
+	}
+	branch = strings.TrimPrefix(name, remote+"/")
+	if branch == "" || branch == "HEAD" {
+		return "", "", fmt.Errorf("%q is not a remote branch", name)
+	}
+	return remote, branch, nil
+}
+
 // Clone runs `git clone --progress` into opts.Directory.
 func (r *Runner) Clone(ctx context.Context, opts CloneOptions, onLine func(string)) error {
 	if err := ctx.Err(); err != nil {

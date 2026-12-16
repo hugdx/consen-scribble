@@ -4,7 +4,7 @@ import {
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
-  CopyRegular, MergeRegular, SearchRegular, TagRegular, CheckmarkRegular,
+  CloudRegular, CopyRegular, DeleteRegular, MergeRegular, SearchRegular, TagRegular, CheckmarkRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
 import { useRepo } from '../../state/repo'
@@ -12,6 +12,7 @@ import { Dialog } from '../../components/Dialog'
 import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
+import { DeleteBranchDialog } from '../branches/DeleteBranchDialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import './history.css'
@@ -23,6 +24,7 @@ type Dlg =
   | { kind: 'branch'; hash: string } | { kind: 'tag'; hash: string }
   | { kind: 'reset'; hash: string }
   | { kind: 'merge'; target: string; label: string }
+  | { kind: 'deleteBranch'; name: string; remote: boolean }
   | null
 
 function relDate(sec: number): string {
@@ -173,6 +175,7 @@ export function HistoryView() {
       { label: 'Revert', icon: <ArrowUndoRegular />, onClick: () => { op(() => api.revert(h), 'Revert') } },
       sep,
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, onClick: () => setDlg({ kind: 'reset', hash: h }) },
+      ...deleteItem(row),
       sep,
       { label: 'Copy hash', icon: <CopyRegular />, onClick: () => { navigator.clipboard?.writeText(h).then(() => notify('Hash copied'), () => notify('Copy failed', 'error')) } },
     ]
@@ -195,6 +198,22 @@ export function HistoryView() {
         commitItem,
       ],
     }
+  }
+
+  // "Delete branch" submenu: the local and remote branches pointing at the
+  // row's commit, except the checked-out branch and remote HEAD aliases.
+  const deleteItem = (row: GraphRow): MenuItem[] => {
+    const cur = status && !status.detached ? status.branch : ''
+    const refs = (row.commit.refs ?? []).filter(r =>
+      (r.kind === 'branch' && r.name !== cur) || (r.kind === 'remote' && !r.name.endsWith('/HEAD')))
+    if (refs.length === 0) return []
+    return [{
+      label: 'Delete branch', icon: <DeleteRegular />, danger: true, onClick: () => {},
+      children: refs.map(r => ({
+        label: r.name, icon: r.kind === 'remote' ? <CloudRegular /> : <BranchRegular />,
+        onClick: () => setDlg({ kind: 'deleteBranch', name: r.name, remote: r.kind === 'remote' }),
+      })),
+    }]
   }
 
   const graphW = Math.min(maxLanes, 24) * LANE_W + 4
@@ -246,6 +265,7 @@ export function HistoryView() {
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.target} label={dlg.label} current={status?.detached ? undefined : status?.branch}
         onClose={() => setDlg(null)} onSubmit={o => { setDlg(null); op(() => api.merge(o), `Merge ${dlg.label}`) }} />}
       {dlg?.kind === 'reset' && <ResetDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
     </div>
   )
 }

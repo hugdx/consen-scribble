@@ -83,6 +83,7 @@ export const api = {
   fetch: (opId: string, opts: T.FetchOptions) => call<void>('Fetch', opId, opts),
   pull: (opId: string, opts: T.PullOptions) => call<T.OpResult>('Pull', opId, opts),
   push: (opId: string, opts: T.PushOptions) => call<void>('Push', opId, opts),
+  deleteRemoteBranches: (opId: string, names: string[]) => call<void>('DeleteRemoteBranches', opId, names),
   clone: (opId: string, opts: T.CloneOptions) => call<string>('Clone', opId, opts),
   cancelOperation: (opId: string) => call<void>('CancelOperation', opId),
 

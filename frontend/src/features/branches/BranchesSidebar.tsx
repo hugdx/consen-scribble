@@ -10,6 +10,7 @@ import { api, errorMessage, type Branch, type OpResult, type Stash, type Tag } f
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
 import { MergeDialog } from '../../components/MergeDialog'
+import { DeleteBranchDialog } from './DeleteBranchDialog'
 import { useRepo } from '../../state/repo'
 import './branches.css'
 
@@ -36,7 +37,7 @@ type DialogState =
   | { kind: 'rename'; branch: string }
   | { kind: 'merge'; branch: string }
   | { kind: 'stash' }
-  | { kind: 'delete'; branch: string; error?: string }
+  | { kind: 'delete'; branch: string; remote?: boolean }
   | { kind: 'dropStash'; stash: Stash }
   | { kind: 'deleteTag'; tag: string }
 
@@ -109,6 +110,7 @@ export function BranchesSidebar() {
     { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
     { label: 'Rebase current onto…', onClick: () => doRebase(b.name) },
     { label: 'Create local branch…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
+    ...(b.name.endsWith('/HEAD') ? [] : [{ label: 'Delete on remote…', danger: true, onClick: () => setDlg({ kind: 'delete', branch: b.name, remote: true }) }]),
     { label: '', sep: true, onClick: () => {} },
     copyName(b.name),
   ]
@@ -255,24 +257,7 @@ export function BranchesSidebar() {
         onSubmit={async opts => { setDlg(null); reportOp(await run(() => api.merge(opts)), `Merged ${opts.branch}`) }} />}
       {dlg?.kind === 'stash' && <StashDialog onClose={() => setDlg(null)}
         onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave(msg, u)) !== undefined) notify('Changes stashed') }} />}
-      {dlg?.kind === 'delete' && (
-        <Dialog title="Delete branch" onClose={() => setDlg(null)}
-          actions={<>
-            <Button onClick={() => setDlg(null)}>Cancel</Button>
-            <Button appearance="primary" className="branches-danger-btn" onClick={async () => {
-              const name = dlg.branch, force = !!dlg.error
-              try { await api.deleteBranch(name, force); setDlg(null) }
-              catch (e) {
-                const msg = errorMessage(e)
-                if (!force && /not fully merged/i.test(msg)) setDlg({ kind: 'delete', branch: name, error: msg })
-                else { setDlg(null); notify(msg, 'error') }
-              }
-              run(async () => undefined)
-            }}>{dlg.error ? 'Force delete' : 'Delete'}</Button>
-          </>}>
-          <div>Delete branch <b>{dlg.branch}</b>?</div>
-          {dlg.error && <div className="muted">The branch is not fully merged. Force delete will lose its unmerged commits.</div>}
-        </Dialog>)}
+      {dlg?.kind === 'delete' && <DeleteBranchDialog name={dlg.branch} remote={!!dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'dropStash' && (
         <Dialog title="Drop stash" onClose={() => setDlg(null)}
           actions={<>
