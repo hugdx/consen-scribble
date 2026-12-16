@@ -119,12 +119,12 @@ func (a *App) ResetTo(hash, mode string) error {
 	return r.ResetTo(a.ctx, hash, mode)
 }
 
-func (a *App) CreateTag(name, ref, message string) error {
+func (a *App) CreateTag(opts git.TagOptions) error {
 	r, err := a.repo()
 	if err != nil {
 		return err
 	}
-	return r.CreateTag(a.ctx, name, ref, message)
+	return r.CreateTag(a.ctx, opts)
 }
 
 func (a *App) DeleteTag(name string) error {
