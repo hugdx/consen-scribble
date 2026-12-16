@@ -29,6 +29,7 @@ export const api = {
   pickDirectory: (title: string) => call<string>('PickDirectory', title),
   recentRepositories: () => call<string[]>('RecentRepositories'),
   recentRepositoryInfos: () => call<T.RecentRepoInfo[]>('RecentRepositoryInfos'),
+  removeRecentRepository: (path: string) => call<void>('RemoveRecentRepository', path),
   pickFile: (title: string, dir: string) => call<string>('PickFile', title, dir),
   homeDir: () => call<string>('HomeDir'),
 

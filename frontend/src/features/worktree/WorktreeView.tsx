@@ -14,7 +14,7 @@ import { Splitter, useSplitSize } from '../../components/Splitter'
 import { treeRows, type TreeRow } from '../../components/fileGroups'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
-import { DiffView } from '../../components/DiffView'
+import { DiffView, DiffWrapToggle } from '../../components/DiffView'
 import './worktree.css'
 
 type Area = 'unstaged' | 'staged' | 'conflicts'
@@ -137,6 +137,7 @@ export function WorktreeView() {
   const anchor = useRef<Record<Area, string>>({ unstaged: '', staged: '', conflicts: '' })
   const [view, setView] = useFileView('worktree.fileView')
   const [leftW, setLeftW, leftInit] = useSplitSize('layout.worktreeListWidth', 340)
+  const [commitH, setCommitH, commitInit] = useSplitSize('layout.worktreeCommitHeight', 150)
   const [collapsed, setCollapsed] = useState<Record<Area, Set<string>>>({
     unstaged: new Set(), staged: new Set(), conflicts: new Set(),
   })
@@ -345,13 +346,16 @@ export function WorktreeView() {
             <Badge size="small" appearance="outline" color={focus.area === 'staged' ? 'success' : 'informative'}>
               {focus.area === 'staged' ? 'staged' : 'working tree'}
             </Badge>
+            <span className="spacer" />
+            <DiffWrapToggle />
           </div>}
           <DiffView diff={diff} renderHunkActions={hunkActions} />
         </div>
       </div>
 
-      <div className="worktree-commit">
-        <Textarea value={message} placeholder="Commit message (Ctrl/Cmd+Enter to commit)" resize="vertical"
+      <Splitter dir="row" after size={commitH} onChange={setCommitH} initial={commitInit} min={110} minRest={200} />
+      <div className="worktree-commit" style={{ height: commitH }}>
+        <Textarea value={message} placeholder="Commit message (Ctrl/Cmd+Enter to commit)" resize="none"
           aria-label="Commit message" className="worktree-msg" textarea={{ className: 'worktree-msg-input' }}
           onChange={(_, d) => setMessage(d.value)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doCommit() } }} />

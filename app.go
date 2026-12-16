@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -59,6 +60,11 @@ func (a *App) OpenRepository(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Without this check git fails with a confusing
+	// "fork/exec /usr/bin/git: no such file or directory".
+	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
+		return "", fmt.Errorf("folder not found: %s", abs)
+	}
 	root, err := (&git.Runner{Dir: abs}).TopLevel(a.ctx)
 	if err != nil {
 		return "", err
@@ -105,6 +111,9 @@ func (a *App) PickDirectory(title string) (string, error) {
 
 // RecentRepositories returns recently opened repositories, newest first.
 func (a *App) RecentRepositories() []string { return loadRecent() }
+
+// RemoveRecentRepository drops path from the recent list.
+func (a *App) RemoveRecentRepository(path string) { removeRecent(path) }
 
 // PickFile shows the native file chooser starting in dir ("" for the default).
 // Returns "" if cancelled.
@@ -204,15 +213,29 @@ func loadRecent() []string {
 }
 
 func addRecent(root string) {
-	f := recentFile()
-	if f == "" {
-		return
-	}
 	list := []string{root}
 	for _, p := range loadRecent() {
 		if p != root && len(list) < maxRecent {
 			list = append(list, p)
 		}
+	}
+	saveRecent(list)
+}
+
+func removeRecent(root string) {
+	list := []string{}
+	for _, p := range loadRecent() {
+		if p != root {
+			list = append(list, p)
+		}
+	}
+	saveRecent(list)
+}
+
+func saveRecent(list []string) {
+	f := recentFile()
+	if f == "" {
+		return
 	}
 	_ = os.MkdirAll(filepath.Dir(f), 0o755)
 	data, _ := json.MarshalIndent(list, "", "  ")

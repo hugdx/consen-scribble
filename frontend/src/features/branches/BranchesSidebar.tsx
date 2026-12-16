@@ -4,7 +4,7 @@ import {
 } from '@fluentui/react-components'
 import {
   AddRegular, ArchiveRegular, ArrowDownRegular, ArrowUpRegular, BranchRegular, CheckmarkCircleFilled,
-  CloudRegular, FolderRegular, SearchRegular, TagRegular,
+  CloudRegular, CopyRegular, FolderRegular, SearchRegular, TagRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type Branch, type OpResult, type Stash, type Tag } from '../../api'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
@@ -89,6 +89,11 @@ export function BranchesSidebar() {
     setMenu({ x: e.clientX, y: e.clientY, items })
   }
 
+  const copyName = (name: string): MenuItem => ({
+    label: 'Copy name', icon: <CopyRegular />,
+    onClick: () => { navigator.clipboard?.writeText(name).then(() => notify(`Copied "${name}"`), () => notify('Copy failed', 'error')) },
+  })
+
   const localMenu = (b: Branch): MenuItem[] => [
     { label: 'Checkout', onClick: () => checkout(b.name) },
     { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
@@ -96,16 +101,22 @@ export function BranchesSidebar() {
     { label: 'Create branch from…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
     { label: 'Rename…', onClick: () => setDlg({ kind: 'rename', branch: b.name }) },
     { label: 'Delete…', danger: true, onClick: () => setDlg({ kind: 'delete', branch: b.name }) },
+    { label: '', sep: true, onClick: () => {} },
+    copyName(b.name),
   ]
   const remoteMenu = (b: Branch): MenuItem[] => [
     { label: 'Checkout (tracking)', onClick: () => checkout(b.name) },
     { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
     { label: 'Rebase current onto…', onClick: () => doRebase(b.name) },
     { label: 'Create local branch…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
+    { label: '', sep: true, onClick: () => {} },
+    copyName(b.name),
   ]
   const tagMenu = (t: Tag): MenuItem[] => [
     { label: 'Checkout (detached)', onClick: () => checkout(t.name) },
     { label: 'Delete', danger: true, onClick: () => setDlg({ kind: 'deleteTag', tag: t.name }) },
+    { label: '', sep: true, onClick: () => {} },
+    copyName(t.name),
   ]
   const stashMenu = (s: Stash): MenuItem[] => [
     { label: 'Apply', onClick: async () => reportOp(await run(() => api.stashApply(s.index, false)), 'Stash applied') },

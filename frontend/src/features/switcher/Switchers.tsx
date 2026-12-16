@@ -1,6 +1,6 @@
 import { Button, Caption1 } from '@fluentui/react-components'
 import {
-  BranchRegular, CheckmarkRegular, ChevronDownRegular, DismissRegular, FolderOpenRegular, FolderRegular, WarningRegular,
+  BranchRegular, CheckmarkRegular, ChevronDownRegular, CopyRegular, DismissRegular, FolderOpenRegular, FolderRegular, WarningRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../api'
 import { QuickPicker } from '../../components/QuickPicker'
@@ -65,6 +65,10 @@ export function BranchSwitcher() {
         } catch (e) { notify(errorMessage(e), 'error'); return [] }
       }}
       onPick={it => { if (!it.current) void run(() => api.checkout(it.key)) }}
+      actions={status.detached ? [] : [{
+        key: 'copy', label: 'Copy branch name', icon: <CopyRegular />,
+        onClick: () => { navigator.clipboard?.writeText(status.branch).then(() => notify(`Copied "${status.branch}"`), () => notify('Copy failed', 'error')) },
+      }]}
     />
   )
 }

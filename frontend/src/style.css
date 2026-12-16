@@ -53,6 +53,11 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .welcome-actions { display: flex; gap: 8px; margin: 8px 0 16px; flex-wrap: wrap; }
 .recent { display: flex; flex-direction: column; gap: 4px; }
 .recent-card { cursor: pointer; }
+.recent-path { color: var(--muted); }
+.recent-card .recent-remove { opacity: 0; }
+.recent-card:hover .recent-remove, .recent-card.missing .recent-remove, .recent-remove:focus-visible { opacity: 1; }
+.recent-card.missing { cursor: default; color: var(--colorPaletteRedForeground1); }
+.recent-card.missing .recent-path, .recent-card.missing .recent-tag { color: var(--colorPaletteRedForeground1); }
 
 .main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
@@ -69,6 +74,7 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .diff-hunk-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; min-height: 28px; background: var(--bg-3); color: var(--muted); position: sticky; left: 0; }
 .diff-table { border-collapse: collapse; width: 100%; }
 .diff-line td { padding: 0 6px; white-space: pre; vertical-align: top; }
+.diff-wrap .diff-line td.code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-line .ln { color: var(--muted); text-align: right; width: 1%; user-select: none; }
 .diff-line .sign { width: 1%; user-select: none; }
 .diff-add { background: var(--add-bg); }

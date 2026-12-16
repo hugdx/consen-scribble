@@ -53,3 +53,15 @@ func TestRecentMigratesFromLegacyDir(t *testing.T) {
 		t.Fatalf("not saved in new dir: %v", err)
 	}
 }
+
+func TestRemoveRecent(t *testing.T) {
+	isolateConfigDir(t)
+	addRecent("/a")
+	addRecent("/b")
+	addRecent("/c")
+	removeRecent("/b")
+	removeRecent("/missing")
+	if got, want := loadRecent(), []string{"/c", "/a"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after removeRecent = %v, want %v", got, want)
+	}
+}

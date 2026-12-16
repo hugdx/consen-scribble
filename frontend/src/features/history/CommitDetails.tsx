@@ -5,7 +5,7 @@ import {
   ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type CommitDetail, type FileChange, type FileDiff } from '../../api'
-import { DiffView } from '../../components/DiffView'
+import { DiffView, DiffWrapToggle } from '../../components/DiffView'
 import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { treeRows } from '../../components/fileGroups'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -175,7 +175,14 @@ export function CommitDiff({ hash, files }: { hash: string; files: FileChange[] 
         </div>
       </div>
       <Splitter dir="col" size={listW} onChange={setListW} initial={listInit} min={180} minRest={240} />
-      <div className="history-diff">{err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}</div>
+      <div className="history-diff">
+        {diff && <div className="history-diff-title">
+          <Text size={200} className="history-diff-path">{diff.path}</Text>
+          <span className="spacer" />
+          <DiffWrapToggle />
+        </div>}
+        {err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}
+      </div>
     </div>
   )
 }
