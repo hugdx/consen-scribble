@@ -3,7 +3,7 @@
 .stash-item { padding: 6px 10px; cursor: default; border-bottom: 1px solid var(--border); }
 .stash-item:hover { background: var(--hover); }
 .stash-item.selected { background: var(--selected); box-shadow: inset 2px 0 0 var(--colorBrandStroke1); }
-.stash-ref { font-family: var(--mono); font-size: var(--fontSizeBase200); }
+.stash-ref { font-family: var(--mono); font-size: var(--fontSizeBase300); }
 .stash-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stash-changes { flex: 1; min-width: 0; display: flex; }
 .stash-empty { padding: 12px; }

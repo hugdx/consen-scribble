@@ -9,7 +9,7 @@
 .remote-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); user-select: text; font-family: var(--mono); }
 .remote-actions { display: flex; gap: 2px; justify-content: flex-end; }
 .remote-progress { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.remote-log { height: 220px; overflow: auto; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); padding: 6px 8px; font: 12px/1.4 var(--mono); white-space: pre-wrap; word-break: break-all; user-select: text; }
+.remote-log { height: 220px; overflow: auto; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); padding: 6px 8px; font: var(--fontSizeBase300)/1.4 var(--mono); white-space: pre-wrap; word-break: break-all; user-select: text; }
 .remote-error { white-space: pre-wrap; user-select: text; }
 .remote-danger, .remote-danger:hover { background: var(--colorPaletteRedBackground3); border-color: transparent; color: var(--colorNeutralForegroundOnBrand); }
 .remote-danger:hover { background: var(--colorPaletteRedForeground1); }

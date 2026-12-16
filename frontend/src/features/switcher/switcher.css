@@ -7,7 +7,7 @@
 .qp-search { width: 100%; }
 .qp-list { max-height: 50vh; overflow-y: auto; overflow-x: hidden; }
 .qp-empty { padding: 10px; color: var(--muted); }
-.qp-item { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--borderRadiusMedium); cursor: default; white-space: nowrap; font-size: var(--fontSizeBase200); }
+.qp-item { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--borderRadiusMedium); cursor: default; white-space: nowrap; font-size: var(--fontSizeBase300); }
 .qp-item.active, .qp-action:hover, .qp-action:focus-visible { background: var(--colorNeutralBackground1Hover); outline: none; }
 .qp-item.current .qp-primary { font-weight: var(--fontWeightSemibold); color: var(--accent); }
 .qp-item.disabled { opacity: .5; }

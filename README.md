@@ -10,10 +10,69 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 
 - Lịch sử commit dạng đồ thị, chi tiết commit, diff
 - Stage/unstage file và từng hunk, discard, commit/amend
-- Branch: tạo/xóa/đổi tên/checkout, merge, rebase, cherry-pick, revert, reset, tag, stash
+- Branch: tạo/xóa/đổi tên/checkout, merge, rebase, cherry-pick, revert, reset, stash
+- Tag: lightweight / annotated / ký GPG, push tag lên remote, xóa tag (cả trên remote)
 - Remote: quản lý remote, fetch/pull/push (có tiến trình và nút hủy), clone
 
-> Ảnh chụp màn hình: _sẽ bổ sung_.
+## Ảnh chụp màn hình
+
+Các ảnh dưới đây chụp trên một repo demo (tác giả và dữ liệu là giả).
+
+### Màn hình chào
+
+Mở repo, tạo repo mới, clone, và danh sách repo gần đây.
+
+![Màn hình chào](docs/screenshots/welcome.png)
+
+### Lịch sử commit
+
+Đồ thị commit của mọi branch; nhãn branch, remote và tag tô màu như Git Extensions (branch đang checkout in đậm có mũi tên). Bên trái là sidebar branch / remote / tag / stash, bên dưới là chi tiết commit.
+
+![Lịch sử commit](docs/screenshots/history.png)
+
+Tab **Diff** của commit: danh sách file thay đổi và diff từng file.
+
+![Diff của commit](docs/screenshots/commit-diff.png)
+
+Chuột phải trên commit: copy (tên branch/tag, hash, message, tác giả, ngày), checkout, tạo branch/tag, merge, rebase, cherry-pick, revert, reset, xóa branch/tag.
+
+![Menu chuột phải trên commit](docs/screenshots/history-context-menu.png)
+
+### Tag
+
+| Tạo tag | Xóa tag |
+|---|---|
+| ![Tạo tag](docs/screenshots/create-tag.png) | ![Xóa tag](docs/screenshots/delete-tag.png) |
+
+Tạo tag lightweight, annotated hoặc ký GPG (key mặc định hoặc chỉ định), tùy chọn push luôn lên remote. Xóa tag ở local, tùy chọn xóa cả trên remote.
+
+### Branch và merge
+
+| Menu branch trong sidebar | Merge |
+|---|---|
+| ![Menu branch](docs/screenshots/branches-sidebar.png) | ![Merge](docs/screenshots/merge.png) |
+
+### Commit (stage theo file / theo hunk)
+
+Thay đổi chưa stage và đã stage, stage/discard từng hunk ngay trên diff, commit / amend / sign-off.
+
+![Commit và stage](docs/screenshots/commit-staging.png)
+
+### Stash
+
+Xem nội dung từng stash, apply / pop / drop.
+
+![Quản lý stash](docs/screenshots/stashes.png)
+
+### Remote
+
+| Push | Quản lý remote |
+|---|---|
+| ![Push](docs/screenshots/push.png) | ![Remotes](docs/screenshots/remotes.png) |
+
+| Clone | About |
+|---|---|
+| ![Clone](docs/screenshots/clone.png) | ![About](docs/screenshots/about.png) |
 
 ## Yêu cầu
 
