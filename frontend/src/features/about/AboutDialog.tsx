@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Button, Caption1, Text, Title2, Tooltip } from '@fluentui/react-components'
-import { CopyRegular, InfoRegular } from '@fluentui/react-icons'
+import { Button, Caption1, Text, Title2 } from '@fluentui/react-components'
+import { CopyRegular } from '@fluentui/react-icons'
 import { api, type AppInfo } from '../../api'
-import { Dialog } from '../../components/Dialog'
 import logo from '../../assets/logo.png'
 import './about.css'
 
@@ -22,9 +21,11 @@ function formatDate(iso: string): string {
   return isNaN(d.getTime()) ? iso : d.toLocaleString()
 }
 
-export function AboutDialog({ onClose }: { onClose: () => void }) {
+/** "About" page of the Settings dialog. */
+export function AboutPanel() {
   const info = useAppInfo()
   const [gitVersion, setGitVersion] = useState('')
+  const [copied, setCopied] = useState(false)
   useEffect(() => { api.gitVersion().then(setGitVersion).catch(() => setGitVersion('not found')) }, [])
 
   const rows: [string, string][] = info ? [
@@ -38,10 +39,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const copyText = info ? `${info.name}\n` + rows.map(([k, v]) => `${k}: ${v}`).join('\n') : ''
 
   return (
-    <Dialog title="About" onClose={onClose} actions={<>
-      <Button icon={<CopyRegular />} disabled={!info} onClick={() => navigator.clipboard.writeText(copyText)}>Copy info</Button>
-      <Button appearance="primary" onClick={onClose}>Close</Button>
-    </>}>
+    <div>
       <div className="about">
         <img className="about-logo" src={logo} alt="" draggable={false} />
         <div className="about-text">
@@ -55,17 +53,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
       )}
-    </Dialog>
+      <Button icon={<CopyRegular />} disabled={!info}
+              onClick={() => navigator.clipboard.writeText(copyText).then(() => setCopied(true), () => {})}>
+        {copied ? 'Copied' : 'Copy info'}
+      </Button>
+    </div>
   )
-}
-
-/** Toolbar / welcome-screen button that opens the About dialog. */
-export function AboutButton() {
-  const [open, setOpen] = useState(false)
-  return <>
-    <Tooltip content="About Consen - Scribble" relationship="label">
-      <Button appearance="subtle" icon={<InfoRegular />} onClick={() => setOpen(true)} />
-    </Tooltip>
-    {open && <AboutDialog onClose={() => setOpen(false)} />}
-  </>
 }

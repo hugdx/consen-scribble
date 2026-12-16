@@ -149,3 +149,33 @@ func (r *Runner) RenameBranch(ctx context.Context, oldName, newName string) erro
 	_, err := r.Run(ctx, nil, "branch", "-m", oldName, newName)
 	return err
 }
+
+// CheckoutRemoteBranch checks out a remote-tracking branch such as
+// "origin/topic" (Git Extensions' "Checkout remote branch" dialog):
+//   - "create": a new local branch `local` tracking it
+//   - "reset": the local branch `local` (created if missing) reset to it and
+//     tracking it; commits only on the local branch are lost
+//   - "detach": a detached HEAD at it
+func (r *Runner) CheckoutRemoteBranch(ctx context.Context, ref, local, mode string) error {
+	if ref == "" || strings.HasPrefix(ref, "-") || !r.refExists(ctx, "refs/remotes/"+ref) {
+		return fmt.Errorf("unknown remote branch %q", ref)
+	}
+	switch mode {
+	case "detach":
+		_, err := r.Run(ctx, nil, "switch", "--detach", "refs/remotes/"+ref)
+		return err
+	case "create", "reset":
+		if err := r.validateBranchName(ctx, local); err != nil {
+			return err
+		}
+		flag := "-c"
+		if mode == "reset" {
+			flag = "-C"
+		} else if r.refExists(ctx, "refs/heads/"+local) {
+			return fmt.Errorf("a local branch named %q already exists", local)
+		}
+		_, err := r.Run(ctx, nil, "switch", "--track", flag, local, "refs/remotes/"+ref)
+		return err
+	}
+	return fmt.Errorf("invalid checkout mode %q", mode)
+}

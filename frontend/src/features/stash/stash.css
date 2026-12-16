@@ -7,3 +7,5 @@
 .stash-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stash-changes { flex: 1; min-width: 0; display: flex; }
 .stash-empty { padding: 12px; }
+.stash-create { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.stash-create-msg { flex: 1; min-width: 220px; }

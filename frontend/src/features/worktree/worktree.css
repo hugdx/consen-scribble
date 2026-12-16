@@ -42,3 +42,8 @@
 .worktree-dir-row { gap: 4px; }
 .worktree-twisty { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .worktree-folder { flex: none; font-size: 16px; color: var(--colorPaletteMarigoldForeground1); }
+
+/* File list context menu dialogs (blame, interactive add, reset chunk) */
+.wt-dlg-pane { height: min(72vh, 860px); min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); overflow: hidden; }
+.wt-dlg-pane > .diff, .wt-dlg-pane > .blame, .wt-dlg-pane > .code-host { flex: 1; min-height: 0; }
+.wt-dlg-pane > .diff-empty { flex: 1; }

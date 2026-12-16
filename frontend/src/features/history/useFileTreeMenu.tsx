@@ -21,7 +21,7 @@ type Dlg =
   | null
 
 /** C:\a\b → /mnt/c/a/b (WSL) or /cygdrive/c/a/b (Cygwin). */
-function driveToUnix(full: string, prefix: string): string {
+export function driveToUnix(full: string, prefix: string): string {
   const m = /^([A-Za-z]):[\\/]?(.*)$/.exec(full)
   if (!m) return full.replace(/\\/g, '/')
   return `${prefix}${m[1].toLowerCase()}/${m[2].replace(/\\/g, '/')}`

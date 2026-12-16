@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Button, Field, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, CodeRegular, KeyboardRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, CodeRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
 import { DEFAULT_SETTINGS, setSettings, useSettings } from '../../state/settings'
-import { ShortcutsList } from './ShortcutsDialog'
+import { ShortcutsList } from './ShortcutsList'
+import { AboutPanel } from '../about/AboutDialog'
+import { SavedPassphrasesPanel } from '../askpass/SavedPassphrases'
 import './settings.css'
 
-type Page = 'code' | 'shortcuts'
+export type SettingsPage = 'code' | 'shortcuts' | 'ssh' | 'about'
 
 const SAMPLE = `// Preview
 import { readFile } from 'node:fs/promises'
@@ -20,20 +22,22 @@ export async function countLines(path: string): Promise<number> {
 }
 `
 
-/** Settings (Ctrl+,): code display and keyboard shortcuts. */
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+/** Settings (Ctrl+,): code display, keyboard shortcuts (F1), remembered SSH passphrases and About. */
+export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () => void; initialPage?: SettingsPage }) {
   const s = useSettings()
   const [wrap, setWrap] = useDiffWrap()
-  const [page, setPage] = useState<Page>('code')
+  const [page, setPage] = useState<SettingsPage>(initialPage)
   const num = (v: number | null | undefined, min: number, max: number, fallback: number) =>
     v == null || Number.isNaN(v) ? fallback : Math.max(min, Math.min(max, Math.round(v)))
 
   return (
     <Dialog title="Settings" xwide onClose={onClose} actions={<Button appearance="primary" onClick={onClose}>Close</Button>}>
       <div className="settings">
-        <TabList vertical size="small" selectedValue={page} onTabSelect={(_, d) => setPage(d.value as Page)} className="settings-nav">
+        <TabList vertical size="small" selectedValue={page} onTabSelect={(_, d) => setPage(d.value as SettingsPage)} className="settings-nav">
           <Tab value="code" icon={<CodeRegular />}>Code &amp; diff</Tab>
           <Tab value="shortcuts" icon={<KeyboardRegular />}>Keyboard shortcuts</Tab>
+          <Tab value="ssh" icon={<KeyRegular />}>SSH passphrases</Tab>
+          <Tab value="about" icon={<InfoRegular />}>About</Tab>
         </TabList>
         <div className="settings-page">
           {page === 'code' ? <>
@@ -70,7 +74,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <div>
               <Button icon={<ArrowResetRegular />} onClick={() => setSettings(DEFAULT_SETTINGS)}>Restore defaults</Button>
             </div>
-          </> : <ShortcutsList />}
+          </> : page === 'shortcuts' ? <ShortcutsList />
+            : page === 'ssh' ? <><Text as="h3" weight="semibold" size={400} block>Remembered SSH passphrases</Text><SavedPassphrasesPanel /></>
+            : <AboutPanel />}
         </div>
       </div>
     </Dialog>

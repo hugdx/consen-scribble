@@ -1,5 +1,3 @@
-import { Button } from '@fluentui/react-components'
-import { Dialog } from '../../components/Dialog'
 import { GLOBAL_HOTKEYS, LOCAL_HOTKEYS } from '../../state/hotkeys'
 import './settings.css'
 
@@ -27,13 +25,5 @@ export function ShortcutsList() {
         </section>
       ))}
     </div>
-  )
-}
-
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
-  return (
-    <Dialog title="Keyboard shortcuts" xwide onClose={onClose} actions={<Button appearance="primary" onClick={onClose}>Close</Button>}>
-      <ShortcutsList />
-    </Dialog>
   )
 }

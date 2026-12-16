@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -50,8 +51,12 @@ func checkPath(path string) error {
 	return nil
 }
 
-// Blame returns the line-by-line blame of path at rev.
+// Blame returns the line-by-line blame of path at rev, or of the working
+// tree file when rev is "" (uncommitted lines get the all-zero hash).
 func (r *Runner) Blame(ctx context.Context, rev, path string) (Blame, error) {
+	if rev == "" {
+		return r.blameWorktree(ctx, path)
+	}
 	if err := checkRev(rev); err != nil {
 		return Blame{}, err
 	}
@@ -80,6 +85,36 @@ func (r *Runner) Blame(ctx context.Context, rev, path string) (Blame, error) {
 		return b, nil
 	}
 	out, err := r.Run(ctx, nil, "--literal-pathspecs", "blame", "--porcelain", rev, "--", path)
+	if err != nil {
+		return Blame{}, err
+	}
+	parseBlamePorcelain(out, &b)
+	return b, nil
+}
+
+func (r *Runner) blameWorktree(ctx context.Context, path string) (Blame, error) {
+	if err := checkPath(path); err != nil {
+		return Blame{}, err
+	}
+	b := Blame{Path: path, Lines: []BlameLine{}, Commits: map[string]BlameCommit{}}
+	full := filepath.Join(r.Dir, filepath.FromSlash(path))
+	st, err := os.Stat(full)
+	if err != nil {
+		return Blame{}, err
+	}
+	if st.Size() > MaxFileContent {
+		b.TooLarge = true
+		return b, nil
+	}
+	data, err := os.ReadFile(full)
+	if err != nil {
+		return Blame{}, err
+	}
+	if bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+		b.Binary = true
+		return b, nil
+	}
+	out, err := r.Run(ctx, nil, "--literal-pathspecs", "blame", "--porcelain", "--", path)
 	if err != nil {
 		return Blame{}, err
 	}

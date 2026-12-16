@@ -89,3 +89,32 @@ func (a *App) LastCommitMessage() (string, error) {
 	}
 	return r.LastCommitMessage(a.ctx)
 }
+
+// ResetToHead discards staged and unstaged changes of paths (files not in
+// HEAD are deleted).
+func (a *App) ResetToHead(paths []string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.ResetToHead(a.ctx, paths)
+}
+
+// DeleteFiles deletes files from the working tree.
+func (a *App) DeleteFiles(paths []string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.DeleteFiles(paths)
+}
+
+// AddIgnorePatterns appends patterns to .gitignore (exclude=false) or
+// .git/info/exclude (exclude=true).
+func (a *App) AddIgnorePatterns(patterns []string, exclude bool) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.AddIgnorePatterns(a.ctx, patterns, exclude)
+}

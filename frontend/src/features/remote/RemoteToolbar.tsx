@@ -112,10 +112,8 @@ function Split({ label, title, icon, onMain, onOptions }: {
   return (
     <Tooltip content={title} relationship="description">
       <SplitButton appearance="subtle" icon={icon}
-        primaryActionButton={{ onClick: onMain }}
-        menuButton={{ onClick: onOptions, title: `${label} options…`, 'aria-label': `${label} options…` }}>
-        {label}
-      </SplitButton>
+        primaryActionButton={{ onClick: onMain, 'aria-label': label }}
+        menuButton={{ onClick: onOptions, title: `${label} options…`, 'aria-label': `${label} options…` }} />
     </Tooltip>
   )
 }
@@ -155,8 +153,8 @@ export function RemoteToolbar() {
       <Split label="Push" icon={<ArrowUpRegular />} title={`${status?.upstream ? `Push to ${status.upstream}` : 'Push and set upstream on origin'} — Ctrl+Shift+Up (options: Ctrl+Up)`}
         onMain={quickPush}
         onOptions={() => setPanel('push')} />
-      <Tooltip content="Manage remotes" relationship="description">
-        <Button appearance="subtle" icon={<CloudRegular />} onClick={() => setPanel('remotes')}>Remotes…</Button>
+      <Tooltip content="Manage remotes…" relationship="label">
+        <Button appearance="subtle" icon={<CloudRegular />} onClick={() => setPanel('remotes')} />
       </Tooltip>
 
       {panel === 'fetch' && <FetchOptionsDialog onClose={() => setPanel(null)} onGo={go(fetch)} />}

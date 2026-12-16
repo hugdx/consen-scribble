@@ -184,3 +184,12 @@ func (a *App) ResolveCommit(rev string) (string, error) {
 	}
 	return r.ResolveCommit(a.ctx, rev)
 }
+
+// CheckoutRemoteBranch: mode "create" (new tracking branch `local`), "reset" (reset `local` to it) or "detach".
+func (a *App) CheckoutRemoteBranch(ref, local, mode string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.CheckoutRemoteBranch(a.ctx, ref, local, mode)
+}

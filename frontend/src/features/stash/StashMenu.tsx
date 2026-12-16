@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  Button, Checkbox, Field, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger,
-  SplitButton, Text, Tooltip, type MenuButtonProps,
-} from '@fluentui/react-components'
-import {
-  ArchiveRegular, ArchiveArrowBackRegular, ArchiveMultipleRegular, ArrowExportUpRegular, DeleteRegular, AddRegular,
-} from '@fluentui/react-icons'
+import { Button, Checkbox, Input, Text, Tooltip } from '@fluentui/react-components'
+import { ArchiveRegular, ArchiveArrowBackRegular, ArrowExportUpRegular, DeleteRegular, AddRegular } from '@fluentui/react-icons'
 import { api, errorMessage, type CommitDetail, type OpResult, type Stash } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -33,10 +28,14 @@ function useStashActions() {
   }
 }
 
-/** Toolbar "Stash" split button + menu, with Git Extensions' shortcuts. */
+/**
+ * "Stash" button (next to the History / Commit tabs): opens the stash
+ * manager, where stashes are created, applied, popped and dropped. The
+ * Git Extensions shortcuts still stash / pop directly.
+ */
 export function StashMenu() {
   const act = useStashActions()
-  const [dlg, setDlg] = useState<'create' | 'manage' | null>(null)
+  const [open, setOpen] = useState(false)
 
   useCommand('stash', () => void act.stash())
   useCommand('stashStaged', () => void act.stashStaged())
@@ -44,55 +43,44 @@ export function StashMenu() {
 
   return (
     <>
-      <Menu positioning="below-end">
-        <MenuTrigger disableButtonEnhancement>
-          {(triggerProps: MenuButtonProps) => (
-            <Tooltip content="Stash local changes (Ctrl+Alt+Up)" relationship="description">
-              <SplitButton appearance="subtle" icon={<ArchiveRegular />} menuButton={triggerProps}
-                           primaryActionButton={{ onClick: () => void act.stash() }}>Stash</SplitButton>
-            </Tooltip>
-          )}
-        </MenuTrigger>
-        <MenuPopover>
-          <MenuList>
-            <MenuItem icon={<ArchiveRegular />} secondaryContent="Ctrl+Alt+Up" onClick={() => void act.stash()}>Stash</MenuItem>
-            <MenuItem icon={<ArchiveRegular />} secondaryContent="Ctrl+Shift+Alt+Up" onClick={() => void act.stashStaged()}>Stash staged</MenuItem>
-            <MenuItem icon={<ArchiveArrowBackRegular />} secondaryContent="Ctrl+Alt+Down" onClick={() => void act.pop()}>Stash pop</MenuItem>
-            <MenuDivider />
-            <MenuItem icon={<ArchiveMultipleRegular />} onClick={() => setDlg('manage')}>Manage stashes…</MenuItem>
-            <MenuItem icon={<AddRegular />} onClick={() => setDlg('create')}>Create a stash…</MenuItem>
-          </MenuList>
-        </MenuPopover>
-      </Menu>
-      {dlg === 'create' && <CreateStashDialog onClose={() => setDlg(null)} />}
-      {dlg === 'manage' && <ManageStashesDialog onClose={() => setDlg(null)} />}
+      <Tooltip content="Stashes… (stash: Ctrl+Alt+Up, pop: Ctrl+Alt+Down)" relationship="label">
+        <Button appearance="subtle" icon={<ArchiveRegular />} onClick={() => setOpen(true)} />
+      </Tooltip>
+      {open && <ManageStashesDialog onClose={() => setOpen(false)} />}
     </>
   )
 }
 
-export function CreateStashDialog({ onClose }: { onClose: () => void }) {
+/** Stash the working tree changes: message, staged only, untracked files. */
+function CreateStashForm() {
+  const { status } = useRepo()
   const act = useStashActions()
   const [msg, setMsg] = useState('')
   const [untracked, setUntracked] = useState(true)
   const [stagedOnly, setStagedOnly] = useState(false)
-  const submit = () => {
-    onClose()
-    void (stagedOnly ? act.stashStaged(msg.trim()) : act.stash(msg.trim(), untracked))
+  const staged = status?.staged.length ?? 0
+  const changes = staged + (status?.unstaged.length ?? 0)
+  const can = stagedOnly ? staged > 0 : changes > 0
+  const submit = async () => {
+    if (!can) return
+    await (stagedOnly ? act.stashStaged(msg.trim()) : act.stash(msg.trim(), untracked))
+    setMsg('')
   }
   return (
-    <Dialog title="Create a stash" onClose={onClose}
-      actions={<><Button onClick={onClose}>Cancel</Button><Button appearance="primary" onClick={submit}>Stash</Button></>}>
-      <Field label="Message (optional)">
-        <Input autoFocus value={msg} onChange={(_, d) => setMsg(d.value)} onKeyDown={e => e.key === 'Enter' && submit()} />
-      </Field>
+    <div className="stash-create">
+      <Input className="stash-create-msg" value={msg} placeholder="Message (optional)" onChange={(_, d) => setMsg(d.value)}
+             onKeyDown={e => e.key === 'Enter' && void submit()} />
       <Checkbox label="Only staged changes" checked={stagedOnly} onChange={(_, d) => setStagedOnly(!!d.checked)} />
       <Checkbox label="Include untracked files" disabled={stagedOnly} checked={untracked && !stagedOnly}
                 onChange={(_, d) => setUntracked(!!d.checked)} />
-    </Dialog>
+      <Tooltip content={can ? 'Stash the changes in the working directory' : stagedOnly ? 'Nothing is staged' : 'No local changes to stash'} relationship="description">
+        <Button appearance="primary" icon={<AddRegular />} disabled={!can} onClick={() => void submit()}>Stash changes</Button>
+      </Tooltip>
+    </div>
   )
 }
 
-/** List of stashes with their changes; apply, pop or drop one. */
+/** Stash manager: create a stash; list the stashes with their changes and apply, pop or drop one. */
 export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
   const { revision, notify } = useRepo()
   const act = useStashActions()
@@ -144,6 +132,7 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
         <Button onClick={onClose}>Close</Button>
       </>}
     </>}>
+      <CreateStashForm />
       <div className="stash-manage">
         <div className="stash-list" style={{ width: listW }}>
           {stashes?.length === 0 && <div className="muted stash-empty">No stashes</div>}

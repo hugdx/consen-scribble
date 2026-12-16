@@ -439,3 +439,56 @@ func TestStashApplyConflictAndDrop(t *testing.T) {
 		t.Fatal("not dropped")
 	}
 }
+
+func TestCheckoutRemoteBranchModes(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "a.txt", "a\n", "base")
+	mustGit(t, r, "switch", "-q", "-c", "topic")
+	remoteTip := commitFile(t, r, "b.txt", "b\n", "topic work")
+	bare := t.TempDir()
+	mustGit(t, &Runner{Dir: bare}, "init", "-q", "--bare")
+	mustGit(t, r, "remote", "add", "origin", bare)
+	mustGit(t, r, "push", "-q", "origin", "topic")
+	mustGit(t, r, "switch", "-q", "main")
+	mustGit(t, r, "branch", "-q", "-D", "topic")
+	mustGit(t, r, "fetch", "-q")
+
+	// create, under another name, tracking the remote branch
+	if err := r.CheckoutRemoteBranch(bctx, "origin/topic", "mytopic", "create"); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustGit(t, r, "rev-parse", "--abbrev-ref", "mytopic@{upstream}"); got != "origin/topic" {
+		t.Fatalf("upstream = %q", got)
+	}
+	// create refuses an existing branch
+	mustGit(t, r, "switch", "-q", "main")
+	if err := r.CheckoutRemoteBranch(bctx, "origin/topic", "mytopic", "create"); err == nil {
+		t.Fatal("create over an existing branch: want error")
+	}
+	// reset: local commits are dropped, the branch matches the remote again
+	mustGit(t, r, "switch", "-q", "mytopic")
+	commitFile(t, r, "c.txt", "c\n", "local only")
+	mustGit(t, r, "switch", "-q", "main")
+	if err := r.CheckoutRemoteBranch(bctx, "origin/topic", "mytopic", "reset"); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustGit(t, r, "rev-parse", "HEAD"); got != remoteTip {
+		t.Fatalf("after reset HEAD = %s, want %s", got, remoteTip)
+	}
+	if got := mustGit(t, r, "branch", "--show-current"); got != "mytopic" {
+		t.Fatalf("current = %q", got)
+	}
+	// detach
+	if err := r.CheckoutRemoteBranch(bctx, "origin/topic", "", "detach"); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustGit(t, r, "branch", "--show-current"); got != "" {
+		t.Fatalf("expected detached, on %q", got)
+	}
+	// bad input
+	for _, c := range [][3]string{{"origin/nope", "x", "create"}, {"--help", "x", "create"}, {"origin/topic", "-x", "create"}, {"origin/topic", "x", "bogus"}} {
+		if err := r.CheckoutRemoteBranch(bctx, c[0], c[1], c[2]); err == nil {
+			t.Errorf("CheckoutRemoteBranch%v: want error", c)
+		}
+	}
+}

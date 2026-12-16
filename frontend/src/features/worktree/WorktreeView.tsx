@@ -18,9 +18,10 @@ import { DiffView, DiffWrapToggle } from '../../components/DiffView'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { keyName, useCommand } from '../../state/hotkeys'
 import { FileHistoryDialog } from '../history/FileHistoryDialog'
+import { buildHunkPatch } from './hunkPatch'
+import { useWorktreeMenu, type Area } from './useWorktreeMenu'
 import './worktree.css'
 
-type Area = 'unstaged' | 'staged' | 'conflicts'
 interface Focus { area: Area; path: string }
 const INDENT = 16
 
@@ -45,26 +46,9 @@ function IconBtn({ label, icon, disabled, onClick }: {
   )
 }
 
-/** Header (everything before the first hunk) + one hunk, as a standalone patch. */
-export function buildHunkPatch(diff: FileDiff, hunk: DiffHunk): string {
-  // Slice the hunk straight out of diff.raw (keeps '\r' and exact bytes, so
-  // CRLF files apply cleanly). Hunk bodies never contain lines starting with
-  // "@@" because every body line is prefixed with ' ', '+', '-' or '\\'.
-  const index = diff.hunks.indexOf(hunk)
-  const lines = diff.raw.split('\n')
-  const starts: number[] = []
-  lines.forEach((l, i) => { if (l.startsWith('@@')) starts.push(i) })
-  if (index < 0 || index >= starts.length) throw new Error('hunk not found in patch')
-  const header = lines.slice(0, starts[0])
-  let end = index + 1 < starts.length ? starts[index + 1] : lines.length
-  while (end > starts[index] + 1 && lines[end - 1] === '') end-- // drop trailing '' from the final newline
-  const body = lines.slice(starts[index], end)
-  return [...header, ...body].join('\n') + '\n'
-}
-
-function FileRow({ f, selected, focused, onClick, onDoubleClick, depth }: {
+function FileRow({ f, selected, focused, onClick, onDoubleClick, onContextMenu, depth }: {
   f: FileChange; selected: boolean; focused: boolean
-  onClick: (e: React.MouseEvent) => void; onDoubleClick: () => void
+  onClick: (e: React.MouseEvent) => void; onDoubleClick: () => void; onContextMenu: (e: React.MouseEvent) => void
   /** Tree view: indentation level; the directory part is then not repeated. */
   depth?: number
 }) {
@@ -74,7 +58,7 @@ function FileRow({ f, selected, focused, onClick, onDoubleClick, depth }: {
   return (
     <div className={`worktree-row${selected ? ' selected' : ''}${focused ? ' focused' : ''}`}
          style={depth !== undefined ? { paddingLeft: 8 + 16 + depth * INDENT } : undefined}
-         onClick={onClick} onDoubleClick={onDoubleClick} title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
+         onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
       <Badge className="worktree-state" size="small" appearance="tint" shape="rounded"
              color={STATE_COLOR[f.state] ?? 'informative'}>{LETTER[f.state] ?? '?'}</Badge>
       <span className="worktree-path">
@@ -89,12 +73,16 @@ function FileRow({ f, selected, focused, onClick, onDoubleClick, depth }: {
   )
 }
 
-function Section({ title, area, files, rows, selected, focus, onRowClick, onRowDouble, onToggleDir, buttons }: {
+function Section({ title, area, files, rows, selected, focus, activeDir, onRowClick, onRowDouble, onRowContext, onDirContext, onToggleDir, buttons }: {
   title: string; area: Area; files: FileChange[]; selected: Set<string>; focus: Focus | null
   /** Tree view rows; null for the flat list. */
   rows: TreeRow<FileChange>[] | null
   onRowClick: (area: Area, path: string, e: React.MouseEvent) => void
   onRowDouble: (area: Area, f: FileChange) => void
+  onRowContext: (area: Area, path: string, e: React.MouseEvent) => void
+  /** Folder whose context menu was opened last (highlighted). */
+  activeDir: string | null
+  onDirContext: (area: Area, dir: string, e: React.MouseEvent) => void
   onToggleDir: (area: Area, dir: string) => void
   buttons: React.ReactNode
 }) {
@@ -103,7 +91,8 @@ function Section({ title, area, files, rows, selected, focus, onRowClick, onRowD
       selected={selected.has(f.path)}
       focused={focus?.area === area && focus.path === f.path}
       onClick={e => onRowClick(area, f.path, e)}
-      onDoubleClick={() => onRowDouble(area, f)} />
+      onDoubleClick={() => onRowDouble(area, f)}
+      onContextMenu={e => onRowContext(area, f.path, e)} />
   )
   return (
     <div className="worktree-section">
@@ -115,8 +104,9 @@ function Section({ title, area, files, rows, selected, focus, onRowClick, onRowD
       <div className="worktree-list" tabIndex={0} data-area={area}>
         {files.length === 0 && <Text italic className="worktree-empty">No files</Text>}
         {rows ? rows.map(r => r.kind === 'file' ? fileRow(r.item, r.depth) : (
-          <div key={`d:${r.path}`} className="worktree-row worktree-dir-row" title={r.path}
-               style={{ paddingLeft: 8 + r.depth * INDENT }} onClick={() => onToggleDir(area, r.path)}>
+          <div key={`d:${r.path}`} className={`worktree-row worktree-dir-row${activeDir === r.path ? ' focused' : ''}`} title={r.path}
+               style={{ paddingLeft: 8 + r.depth * INDENT }} onClick={() => onToggleDir(area, r.path)}
+               onContextMenu={e => onDirContext(area, r.path, e)}>
             <span className="worktree-twisty">{r.open ? <ChevronDownRegular /> : <ChevronRightRegular />}</span>
             {r.open ? <FolderOpenFilled className="worktree-folder" /> : <FolderFilled className="worktree-folder" />}
             <span className="worktree-path">{r.label}</span>
@@ -231,6 +221,7 @@ export function WorktreeView() {
       return next
     })
     setFocus({ area, path })
+    setCtxDir(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unstaged, staged, conflicts, rows])
 
@@ -254,6 +245,75 @@ export function WorktreeView() {
     if (paths.length === 0) return
     const untracked = unstaged.filter(f => sel.unstaged.has(f.path) && f.state === 'untracked').length
     setConfirm({ kind: 'files', paths, untracked })
+  }
+
+  const discardPaths = (paths: string[]) => {
+    if (paths.length === 0) return
+    const set = new Set(paths)
+    setConfirm({ kind: 'files', paths, untracked: unstaged.filter(f => set.has(f.path) && f.state === 'untracked').length })
+  }
+
+  // ----- context menu (Git Extensions' FormCommit file list menu) -----
+  const [history, setHistory] = useState<{ path: string; isDir: boolean } | null>(null)
+  const [ctxDir, setCtxDir] = useState<{ area: Area; dir: string } | null>(null)
+  const selectOnly = (area: Area, paths: Set<string>) =>
+    setSel({ unstaged: new Set(), staged: new Set(), conflicts: new Set(), [area]: paths })
+  /** Every folder (and parent folder) of the files of an area under dir. */
+  const dirsUnder = (area: Area, dir: string) => {
+    const out = new Set<string>()
+    for (const f of lists[area]) {
+      if (!f.path.startsWith(dir + '/')) continue
+      const parts = f.path.split('/')
+      for (let i = 1; i < parts.length; i++) {
+        const d = parts.slice(0, i).join('/')
+        if (d === dir || d.startsWith(dir + '/')) out.add(d)
+      }
+    }
+    return out
+  }
+  const reveal = (area: Area, path: string) => {
+    anchor.current[area] = path
+    setSel({ unstaged: new Set(), staged: new Set(), conflicts: new Set(), [area]: new Set([path]) })
+    setFocus({ area, path })
+    // Open collapsed folders above the file (tree view).
+    setCollapsed(prev => ({ ...prev, [area]: new Set([...prev[area]].filter(d => !path.startsWith(d + '/'))) }))
+    requestAnimationFrame(() => focusList(area))
+  }
+  const menu = useWorktreeMenu({
+    lists, stage: p => void stagePaths(p), unstage: p => void unstagePaths(p), discard: discardPaths,
+    history: (path, isDir) => setHistory({ path, isDir }), reveal,
+    selectAll: area => { setCtxDir(null); selectOnly(area, new Set(lists[area].map(f => f.path))) },
+    expandAll: (area, dir) => setCollapsed(prev => {
+      const under = dirsUnder(area, dir)
+      return { ...prev, [area]: new Set([...prev[area]].filter(d => !under.has(d))) }
+    }),
+    collapseAll: (area, dir) => setCollapsed(prev => ({ ...prev, [area]: new Set([...prev[area], ...dirsUnder(area, dir)]) })),
+  })
+  const target = (area: Area, paths: Set<string>, focusPath: string | undefined) => ({
+    area,
+    files: lists[area].filter(f => paths.has(f.path)),
+    focus: lists[area].find(f => f.path === focusPath) ?? null,
+  })
+  const onDirContext = (area: Area, dir: string, e: React.MouseEvent) => {
+    e.preventDefault()
+    // A folder stands for every file under it: select them so it is clear what the menu acts on.
+    const paths = new Set(lists[area].filter(f => f.path.startsWith(dir + '/')).map(f => f.path))
+    selectOnly(area, paths)
+    setCtxDir({ area, dir })
+    menu.openMenu(e.clientX, e.clientY, { ...target(area, paths, undefined), dir })
+  }
+  const onRowContext = (area: Area, path: string, e: React.MouseEvent) => {
+    e.preventDefault()
+    setCtxDir(null)
+    // Right-click on an unselected file selects just that file (like a click).
+    let paths = sel[area]
+    if (!paths.has(path)) {
+      paths = new Set([path])
+      anchor.current[area] = path
+      setSel({ unstaged: new Set(), staged: new Set(), conflicts: new Set(), [area]: paths })
+    }
+    setFocus({ area, path })
+    menu.openMenu(e.clientX, e.clientY, target(area, paths, path))
   }
 
   // ----- hunk actions -----
@@ -302,7 +362,6 @@ export function WorktreeView() {
 
   // ----- keyboard (Git Extensions' FormCommit keys) -----
   const msgRef = useRef<HTMLTextAreaElement>(null)
-  const [history, setHistory] = useState<string | null>(null)
   const focusList = (a: Area) => document.querySelector<HTMLElement>(`.worktree-list[data-area="${a}"]`)?.focus()
   useCommand('focusPane1', () => focusList('unstaged'))
   useCommand('focusPane2', () => document.querySelector<HTMLElement>('.worktree-right .diff')?.focus())
@@ -325,13 +384,14 @@ export function WorktreeView() {
     const area = (e.target as HTMLElement).closest<HTMLElement>('.worktree-list')?.dataset.area as Area | undefined
     if (!area) return
     const handled = () => { e.preventDefault(); e.stopPropagation() }
+    if (menu.onKey(e, target(area, sel[area], focus?.area === area ? focus.path : undefined))) { handled(); return }
     if (k === 'Ctrl+N' || k === 'Alt+Down' || k === 'Down') { handled(); moveFocus(1) }
     else if (k === 'Ctrl+P' || k === 'Alt+Up' || k === 'Up') { handled(); moveFocus(-1) }
     else if (k === 'S' && area !== 'staged') { handled(); void stagePaths(selPaths(area)) }
     else if (k === 'U' && area === 'staged') { handled(); void unstagePaths(selPaths('staged')) }
     else if (k === 'R' && area === 'unstaged') { handled(); askDiscard() }
     else if (k === 'Ctrl+S') { handled(); void run(() => api.stageAll()) }
-    else if (k === 'H' && focus) { handled(); setHistory(focus.path) }
+    else if (k === 'H' && focus) { handled(); setHistory({ path: focus.path, isDir: false }) }
     else if (k === 'Shift+F4' && focus) { handled(); void api.openWorkingFile(focus.path).catch(err => notify(errorMessage(err), 'error')) }
     else if (k === 'Enter' && focus) { handled(); if (area === 'conflicts') openResolveConflicts(); else onRowDouble(area, lists[area].find(f => f.path === focus.path)!) }
   }
@@ -372,12 +432,12 @@ export function WorktreeView() {
           <FileViewToggle value={view} onChange={setView} />
           {conflicts.length > 0 && (
             <Section title="Conflicts" area="conflicts" files={conflicts} rows={rows?.conflicts ?? null} selected={sel.conflicts} focus={focus}
-              onRowClick={onRowClick} onRowDouble={() => openResolveConflicts()} onToggleDir={toggleDir} buttons={conflictBtns} />
+              onRowClick={onRowClick} onRowDouble={() => openResolveConflicts()} onRowContext={onRowContext} activeDir={ctxDir?.area === 'conflicts' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={conflictBtns} />
           )}
           <Section title="Unstaged changes" area="unstaged" files={unstaged} rows={rows?.unstaged ?? null} selected={sel.unstaged} focus={focus}
-            onRowClick={onRowClick} onRowDouble={onRowDouble} onToggleDir={toggleDir} buttons={stageBtns} />
+            onRowClick={onRowClick} onRowDouble={onRowDouble} onRowContext={onRowContext} activeDir={ctxDir?.area === 'unstaged' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={stageBtns} />
           <Section title="Staged changes" area="staged" files={staged} rows={rows?.staged ?? null} selected={sel.staged} focus={focus}
-            onRowClick={onRowClick} onRowDouble={onRowDouble} onToggleDir={toggleDir} buttons={unstageBtns} />
+            onRowClick={onRowClick} onRowDouble={onRowDouble} onRowContext={onRowContext} activeDir={ctxDir?.area === 'staged' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={unstageBtns} />
         </div>
         <Splitter dir="col" size={leftW} onChange={setLeftW} initial={leftInit} min={220} minRest={260} />
         <div className="worktree-right">
@@ -409,7 +469,8 @@ export function WorktreeView() {
         </div>
       </div>
 
-      {history && <FileHistoryDialog path={history} isDir={false} rev="HEAD" onClose={() => setHistory(null)} />}
+      {menu.elements}
+      {history && <FileHistoryDialog path={history.path} isDir={history.isDir} rev="HEAD" onClose={() => setHistory(null)} />}
       {confirm && (
         <Dialog title="Discard changes" onClose={() => setConfirm(null)}
           actions={<>

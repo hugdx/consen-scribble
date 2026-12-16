@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"os"
+	"runtime"
 
 	"consen-scribble/internal/askpass"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
 )
 
 //go:embed all:frontend/dist
@@ -36,8 +38,16 @@ func main() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 30, G: 31, B: 34, A: 1},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
+		// No system title bar: the app's toolbar is the title bar (drag area,
+		// minimise / maximise / close buttons; frameless windows stay
+		// resizable from their edges). macOS keeps its traffic lights over
+		// a hidden, inset title bar instead.
+		Frameless: runtime.GOOS != "darwin",
+		Mac: &mac.Options{
+			TitleBar: mac.TitleBarHiddenInset(),
+		},
+		OnStartup:  app.startup,
+		OnShutdown: app.shutdown,
 		Linux: &linux.Options{
 			Icon:        appIcon,
 			ProgramName: "consen-scribble", // WM_CLASS, matches the .desktop StartupWMClass

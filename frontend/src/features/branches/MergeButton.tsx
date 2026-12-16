@@ -14,8 +14,8 @@ export function MergeButton() {
   const busy = !!status && status.state !== 'normal'
   useCommand('merge', busy ? null : () => setOpen(true))
   return <>
-    <Tooltip content={busy ? 'Finish or abort the operation in progress first' : 'Merge a branch into the current branch (Ctrl+M)'} relationship="description">
-      <Button appearance="subtle" icon={<MergeRegular />} disabled={busy} onClick={() => setOpen(true)}>Merge…</Button>
+    <Tooltip content={busy ? 'Finish or abort the operation in progress first' : 'Merge branches… (Ctrl+M)'} relationship="description">
+      <Button appearance="subtle" icon={<MergeRegular />} aria-label="Merge branches…" disabled={busy} onClick={() => setOpen(true)} />
     </Tooltip>
     {open && <MergeDialog branch="" current={status?.detached ? undefined : status?.branch} onClose={() => setOpen(false)}
       onSubmit={async o => {

@@ -54,6 +54,7 @@ export const api = {
   // merge conflicts (app_conflicts.go)
   listConflicts: () => call<T.Conflict[]>('ListConflicts'),
   resolveCommit: (rev: string) => call<string>('ResolveCommit', rev),
+  checkoutRemoteBranch: (ref: string, local: string, mode: 'create' | 'reset' | 'detach') => call<void>('CheckoutRemoteBranch', ref, local, mode),
   resolveConflictsWith: (paths: string[], side: T.ConflictSideName) => call<void>('ResolveConflictsWith', paths, side),
   markConflictsResolved: (paths: string[]) => call<void>('MarkConflictsResolved', paths),
   readConflictFile: (path: string) => call<T.ConflictFile>('ReadConflictFile', path),
@@ -71,6 +72,9 @@ export const api = {
   stageAll: () => call<void>('StageAll'),
   unstageAll: () => call<void>('UnstageAll'),
   discard: (paths: string[]) => call<void>('Discard', paths),
+  resetToHead: (paths: string[]) => call<void>('ResetToHead', paths),
+  deleteFiles: (paths: string[]) => call<void>('DeleteFiles', paths),
+  addIgnorePatterns: (patterns: string[], exclude: boolean) => call<void>('AddIgnorePatterns', patterns, exclude),
   applyPatch: (patch: string, cached: boolean, reverse: boolean) => call<void>('ApplyPatch', patch, cached, reverse),
   commit: (opts: T.CommitOptions) => call<string>('Commit', opts),
   lastCommitMessage: () => call<string>('LastCommitMessage'),

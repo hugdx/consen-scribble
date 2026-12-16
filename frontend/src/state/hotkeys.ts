@@ -81,7 +81,8 @@ export const LOCAL_HOTKEYS: { group: string; items: [string, string][] }[] = [
     group: 'Commit tab (file lists)', items: [
       ['S', 'Stage selected files'], ['U', 'Unstage selected files'], ['R', 'Reset (discard) selected files'],
       ['Ctrl+S', 'Stage all'], ['Ctrl+N / Alt+Down', 'Select next file'], ['Ctrl+P / Alt+Up', 'Select previous file'],
-      ['H', 'File history'], ['Shift+F4', 'Open file'], ['Enter', 'Stage / unstage the file'], ['Ctrl+Enter', 'Commit (in the message)'],
+      ['H', 'File history'], ['B', 'Blame'], ['Shift+F4', 'Open file'], ['Delete', 'Delete file'], ['Ctrl+F', 'Find file'],
+      ['Ctrl+C', 'Copy full path(s)'], ['Enter', 'Stage / unstage the file'], ['Ctrl+Enter', 'Commit (in the message)'],
     ],
   },
   {

@@ -33,6 +33,8 @@ type Dlg =
   | { kind: 'deleteBranch'; name: string; remote: boolean }
   | { kind: 'deleteTag'; tag: string }
   | { kind: 'rebase'; hash: string }
+  | { kind: 'checkoutRemote'; ref: string }
+  | { kind: 'checkoutCommit'; hash: string }
   | { kind: 'goto' }
   | null
 
@@ -234,22 +236,47 @@ export function HistoryView() {
   const menuItems = (row: GraphRow): MenuItem[] => {
     const h = row.commit.hash, s = row.commit.shortHash
     const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
+    // Git Extensions' order: "Checkout branch…" right after Copy when branches
+    // point at the commit; "Checkout this commit…" with the commit actions.
     return [
       copyItem(row),
-      sep,
-      { label: `Checkout ${s}`, icon: <CheckmarkRegular />, onClick: () => { run(() => api.checkout(h)) } },
-      { label: 'Create branch here…', icon: <BranchForkRegular />, onClick: () => setDlg({ kind: 'branch', hash: h }) },
-      { label: 'Create tag here…', icon: <TagRegular />, onClick: () => setDlg({ kind: 'tag', hash: h }) },
+      ...checkoutBranchItem(row),
       sep,
       mergeItem(row),
       { label: 'Rebase current branch onto this', icon: <ArrowSortUpLinesRegular />, onClick: () => { op(() => api.rebase(h), 'Rebase') } },
-      { label: 'Cherry-pick', icon: <ArrowRedoRegular />, onClick: () => { op(() => api.cherryPick(h), 'Cherry-pick') } },
-      { label: 'Revert', icon: <ArrowUndoRegular />, onClick: () => { op(() => api.revert(h), 'Revert') } },
-      sep,
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, onClick: () => setDlg({ kind: 'reset', hash: h }) },
+      sep,
+      { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
+      { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
+      sep,
+      { label: `Checkout this commit (${s})…`, icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => setDlg({ kind: 'checkoutCommit', hash: h }) },
+      { label: 'Revert this commit', icon: <ArrowUndoRegular />, onClick: () => { op(() => api.revert(h), 'Revert') } },
+      { label: 'Cherry-pick this commit', icon: <ArrowRedoRegular />, onClick: () => { op(() => api.cherryPick(h), 'Cherry-pick') } },
+      sep,
       ...deleteItem(row),
       ...deleteTagItem(row),
     ]
+  }
+
+  // "Checkout branch…" submenu: the local and remote branches pointing at the
+  // commit, except the checked-out one and remote HEAD aliases. A local
+  // branch is checked out at once; a remote one asks how (local tracking
+  // branch, reset the local branch, or detached).
+  const checkoutBranchItem = (row: GraphRow): MenuItem[] => {
+    const cur = status && !status.detached ? status.branch : ''
+    const refs = (row.commit.refs ?? []).filter(r =>
+      (r.kind === 'branch' && r.name !== cur) || (r.kind === 'remote' && !r.name.endsWith('/HEAD')))
+    if (refs.length === 0) return []
+    return [{
+      label: 'Checkout branch…', icon: <BranchRegular />, onClick: () => {},
+      children: [...refs].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'branch' ? -1 : 1)).map(r => ({
+        label: r.name, icon: r.kind === 'remote' ? <CloudRegular /> : <BranchRegular />,
+        onClick: () => {
+          if (r.kind === 'branch') void run(async () => { await api.checkout(r.name); notify(`Switched to ${r.name}`) })
+          else setDlg({ kind: 'checkoutRemote', ref: r.name })
+        },
+      })),
+    }]
   }
 
   // Branches pointing at the row's commit (minus the checked-out one) can be
@@ -398,6 +425,15 @@ export function HistoryView() {
           <Text>Rebase {curBranch ? <b>{curBranch}</b> : 'the current branch'} onto <code>{dlg.hash.slice(0, 10)}</code>?</Text>
         </Dialog>
       )}
+      {dlg?.kind === 'checkoutRemote' && <CheckoutRemoteDialog remoteRef={dlg.ref} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'checkoutCommit' && (
+        <Dialog title="Checkout this commit" onClose={() => setDlg(null)} actions={<>
+          <Button onClick={() => setDlg(null)}>Cancel</Button>
+          <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); void run(async () => { await api.checkout(h); notify(`HEAD is now at ${h.slice(0, 7)} (detached)`) }) }}>Checkout</Button></>}>
+          <Text block>Check out commit <code>{dlg.hash.slice(0, 10)}</code>?</Text>
+          <Text block className="muted">HEAD will be detached: new commits will not belong to any branch unless you create one (Ctrl+B).</Text>
+        </Dialog>
+      )}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
     </div>
   )
@@ -459,6 +495,59 @@ function GoToCommitDialog({ onClose, onGo }: { onClose: () => void; onGo: (hash:
       <Field label="Commit hash, branch, tag or revision (e.g. HEAD~3)" validationMessage={err || undefined}>
         <Input autoFocus value={rev} onChange={(_, d) => { setRev(d.value); setErr('') }} onKeyDown={e => e.key === 'Enter' && void go()} />
       </Field>
+    </Dialog>
+  )
+}
+
+/**
+ * Checkout of a remote-tracking branch (Git Extensions' "Checkout remote
+ * branch"): create a local branch tracking it (name editable), reset the
+ * existing local branch to it, or check it out detached.
+ */
+function CheckoutRemoteDialog({ remoteRef, onClose }: { remoteRef: string; onClose: () => void }) {
+  const { run, notify } = useRepo()
+  const defName = remoteRef.slice(remoteRef.indexOf('/') + 1)
+  const [locals, setLocals] = useState<string[] | null>(null)
+  const [name, setName] = useState(defName)
+  const [mode, setMode] = useState<'create' | 'reset' | 'detach' | 'switch'>('create')
+  useEffect(() => {
+    api.listBranches().then(bs => {
+      const l = bs.filter(b => !b.isRemote).map(b => b.name)
+      setLocals(l)
+      // An existing local branch of that name: switch to it by default.
+      if (l.includes(defName)) setMode('switch')
+    }).catch(() => setLocals([]))
+  }, [defName])
+  const exists = !!locals?.includes(name.trim())
+  const ok = locals !== null && (mode === 'detach' || mode === 'switch' || (name.trim() !== '' && (mode === 'reset' || !exists)))
+  const go = () => {
+    if (!ok) return
+    onClose()
+    const n = name.trim()
+    void run(async () => {
+      if (mode === 'switch') await api.checkout(defName)
+      else await api.checkoutRemoteBranch(remoteRef, n, mode)
+      notify(mode === 'detach' ? `HEAD is now at ${remoteRef} (detached)` : `Switched to ${mode === 'switch' ? defName : n}`)
+    })
+  }
+  return (
+    <Dialog title={`Checkout remote branch ${remoteRef}`} onClose={onClose} actions={<>
+      <Button onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" disabled={!ok} onClick={go}>Checkout</Button></>}>
+      {locals === null ? <Spinner size="tiny" label="Loading…" /> : <>
+        <RadioGroup value={mode} onChange={(_, d) => setMode(d.value as typeof mode)}>
+          {locals.includes(defName) && <Radio value="switch" label={<>Checkout the existing local branch <b>{defName}</b></>} />}
+          <Radio value="create" label="Create a local branch tracking it" />
+          <Radio value="reset" label={<>Reset a local branch to it <span className="muted">(commits only on the local branch are lost)</span></>} />
+          <Radio value="detach" label="Checkout as detached HEAD" />
+        </RadioGroup>
+        {(mode === 'create' || mode === 'reset') && (
+          <Field label="Local branch name" required
+                 validationMessage={mode === 'create' && exists ? `A local branch named ${name.trim()} already exists` : undefined}>
+            <Input autoFocus value={name} onChange={(_, d) => setName(d.value)} onKeyDown={e => e.key === 'Enter' && go()} />
+          </Field>
+        )}
+      </>}
     </Dialog>
   )
 }

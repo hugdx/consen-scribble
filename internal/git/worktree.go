@@ -161,36 +161,41 @@ func (r *Runner) Discard(ctx context.Context, paths []string) error {
 	if err := r.runPaths(ctx, tracked, "restore", "--worktree"); err != nil {
 		return err
 	}
+	for _, p := range paths {
+		if untracked[p] {
+			if err := r.removeWorktreeFile(p); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// removeWorktreeFile deletes one file (or symlink) of the working tree.
+// Missing files are ignored; directories are refused: with -uall an untracked
+// *directory* entry is a nested repository and deleting it could lose its
+// history.
+func (r *Runner) removeWorktreeFile(p string) error {
 	root, err := filepath.Abs(r.Dir)
 	if err != nil {
 		return err
 	}
-	for _, p := range paths {
-		if !untracked[p] {
-			continue
-		}
-		full := filepath.Join(root, filepath.FromSlash(p))
-		rel, err := filepath.Rel(root, full)
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("refusing to delete %q: outside the repository", p)
-		}
-		// Only delete files/symlinks. With -uall, an untracked *directory*
-		// entry is a nested repository: deleting it could lose its history.
-		fi, err := os.Lstat(full)
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			return err
-		}
-		if fi.IsDir() {
-			return fmt.Errorf("refusing to delete %q: it is a directory (nested repository?); remove it manually", p)
-		}
-		if err := os.Remove(full); err != nil {
-			return err
-		}
+	full := filepath.Join(root, filepath.FromSlash(p))
+	rel, err := filepath.Rel(root, full)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("refusing to delete %q: outside the repository", p)
 	}
-	return nil
+	fi, err := os.Lstat(full)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if fi.IsDir() {
+		return fmt.Errorf("refusing to delete %q: it is a directory (nested repository?); remove it manually", p)
+	}
+	return os.Remove(full)
 }
 
 // ApplyPatch applies a unified patch to the index (cached) or worktree,
