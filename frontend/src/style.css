@@ -27,7 +27,8 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 /* .fui-DialogSurface prefix: Fluent's own max-width: 600px must lose. */
 .fui-DialogSurface.dialog-wide { width: min(760px, 92vw); max-width: 92vw; }
 .fui-DialogSurface.dialog-xwide { width: min(1200px, 94vw); max-width: 94vw; }
-.dialog-body { display: flex; flex-direction: column; gap: 10px; }
+/* min-width 0 + overflow-wrap: long branch names, paths or URLs must wrap, never widen the body (horizontal scroll). */
+.dialog-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-wrap: break-word; }
 .toast-body { white-space: pre-wrap; user-select: text; max-height: 40vh; overflow: auto; font-family: var(--mono); font-size: var(--fontSizeBase200); }
 .menu-danger, .menu-danger:hover { color: var(--colorPaletteRedForeground1); }
 .menu-danger svg { color: var(--colorPaletteRedForeground1); }

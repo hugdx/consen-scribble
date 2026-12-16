@@ -9,6 +9,16 @@ import (
 
 // Shared test helpers. Tests use the real git binary in temporary repositories.
 
+// TestMain forces core.autocrlf=false for every git call, clones included.
+// Windows runners default to autocrlf=true: a clone would check files out
+// with CRLF, and setting autocrlf=false afterwards makes them look modified.
+func TestMain(m *testing.M) {
+	os.Setenv("GIT_CONFIG_COUNT", "1")
+	os.Setenv("GIT_CONFIG_KEY_0", "core.autocrlf")
+	os.Setenv("GIT_CONFIG_VALUE_0", "false")
+	os.Exit(m.Run())
+}
+
 // newTestRepo creates an empty repository with a fixed identity and returns a Runner.
 func newTestRepo(t *testing.T) *Runner {
 	t.Helper()

@@ -59,7 +59,7 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
   // undefined value → indeterminate bar (running with no known percent)
   const value = state === 'failed' ? 1 : percent >= 0 ? Math.min(percent, 100) / 100 : running ? undefined : 0
   return (
-    <Dialog title={title} onClose={running ? () => {} : onClose}
+    <Dialog title={title} wide onClose={running ? () => {} : onClose}
       actions={running
         ? <Button onClick={() => api.cancelOperation(opId.current)}>Cancel</Button>
         : <Button appearance="primary" onClick={onClose}>Close</Button>}>

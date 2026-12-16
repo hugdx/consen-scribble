@@ -133,16 +133,17 @@ func TestStageDiscard(t *testing.T) {
 	ctx := context.Background()
 	commitFile(t, r, "a.txt", "1\n", "c1")
 	writeFile(t, r, "a.txt", "1\n2\n")
-	writeFile(t, r, "dir/new*.txt", "u\n") // glob char must be literal
+	// '[' is a pathspec glob char that, unlike '*', is valid in Windows file names.
+	writeFile(t, r, "dir/new[x].txt", "u\n") // glob char must be literal
 	writeFile(t, r, "dir/other.txt", "u\n")
 
-	if err := r.Discard(ctx, []string{"a.txt", "dir/new*.txt"}); err != nil {
+	if err := r.Discard(ctx, []string{"a.txt", "dir/new[x].txt"}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(r.Dir, "a.txt")); string(b) != "1\n" {
 		t.Errorf("a.txt = %q", b)
 	}
-	if _, err := os.Stat(filepath.Join(r.Dir, "dir", "new*.txt")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(r.Dir, "dir", "new[x].txt")); !os.IsNotExist(err) {
 		t.Error("untracked file not removed")
 	}
 	if _, err := os.Stat(filepath.Join(r.Dir, "dir", "other.txt")); err != nil {
