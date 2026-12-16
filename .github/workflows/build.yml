@@ -1,0 +1,90 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  WAILS_VERSION: v2.17.3 # keep in sync with go.mod
+
+jobs:
+  frontend-typecheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx tsc --noEmit
+        working-directory: frontend
+
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux/amd64
+            flags: "" # built via Docker, see below
+          - os: macos-latest
+            platform: darwin/universal
+            flags: ""
+          - os: windows-latest
+            platform: windows/amd64
+            flags: -webview2 embed
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # version from git describe
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Configure git (tests create commits)
+        shell: bash
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
+      - name: Go tests
+        run: go test ./internal/...
+      - name: Install Wails CLI
+        if: runner.os != 'Linux'
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+      - name: Install frontend deps
+        run: npm ci
+        working-directory: frontend
+      - name: Build
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          source scripts/version.sh
+          wails build -clean -platform ${{ matrix.platform }} ${{ matrix.flags }} -ldflags "$GO_LDFLAGS"
+      # Linux: build inside Debian 12 (old glibc => runs on most distros) and
+      # package .deb/.rpm that pull GTK/WebKitGTK in as dependencies.
+      - name: Build & package (Linux, Docker)
+        if: runner.os == 'Linux'
+        run: scripts/build-linux-docker.sh --package
+      - name: Upload Linux packages
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: consen-scribble-linux-packages
+          path: build/dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consen-scribble-${{ matrix.os }}
+          path: build/bin
+          if-no-files-found: error

@@ -1,0 +1,152 @@
+package main
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"consen-scribble/internal/git"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// Running long operations, keyed by the frontend-chosen opID.
+var (
+	opsMu sync.Mutex
+	ops   = map[string]context.CancelFunc{}
+)
+
+const progressInterval = 50 * time.Millisecond // ~20 events/sec
+
+func (a *App) ListRemotes() ([]git.Remote, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.ListRemotes(a.ctx)
+}
+
+func (a *App) AddRemote(name, url string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.AddRemote(a.ctx, name, url)
+}
+
+func (a *App) RemoveRemote(name string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.RemoveRemote(a.ctx, name)
+}
+
+func (a *App) SetRemoteURL(name, url string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.SetRemoteURL(a.ctx, name, url)
+}
+
+// beginOp registers a cancellable context for opID and returns the progress
+// callback (throttled) and a finish func that flushes and emits the Done event.
+func (a *App) beginOp(opID string) (ctx context.Context, onLine func(string), finish func(error) error) {
+	ctx, cancel := context.WithCancel(a.ctx)
+	ctx = git.WithOpID(ctx, opID)
+	opsMu.Lock()
+	ops[opID] = cancel
+	opsMu.Unlock()
+
+	var (
+		mu      sync.Mutex
+		last    time.Time
+		pending string
+		percent = -1
+	)
+	emit := func(line string, pct int) {
+		runtime.EventsEmit(a.ctx, "git:progress", git.ProgressEvent{OpID: opID, Line: line, Percent: pct})
+	}
+	onLine = func(line string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if p := git.ParsePercent(line); p >= 0 {
+			percent = p
+		}
+		if time.Since(last) >= progressInterval {
+			last, pending = time.Now(), ""
+			emit(line, percent)
+		} else {
+			pending = line
+		}
+	}
+	finish = func(err error) error {
+		mu.Lock()
+		if pending != "" {
+			emit(pending, percent)
+		}
+		mu.Unlock()
+		opsMu.Lock()
+		delete(ops, opID)
+		opsMu.Unlock()
+		cancel()
+		err = git.AuthHint(err)
+		ev := git.ProgressEvent{OpID: opID, Percent: percent, Done: true}
+		if err != nil {
+			ev.Error = err.Error()
+		} else {
+			ev.Percent = 100
+		}
+		runtime.EventsEmit(a.ctx, "git:progress", ev)
+		return err
+	}
+	return
+}
+
+func (a *App) Fetch(opID string, opts git.FetchOptions) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	return finish(r.Fetch(ctx, opts, onLine))
+}
+
+func (a *App) Pull(opID string, opts git.PullOptions) (git.OpResult, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.OpResult{}, err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	res, err := r.Pull(ctx, opts, onLine)
+	return res, finish(err)
+}
+
+func (a *App) Push(opID string, opts git.PushOptions) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	return finish(r.Push(ctx, opts, onLine))
+}
+
+// Clone clones a repository, opens it, and returns the new repository root.
+func (a *App) Clone(opID string, opts git.CloneOptions) (string, error) {
+	ctx, onLine, finish := a.beginOp(opID)
+	if err := finish((&git.Runner{}).Clone(ctx, opts, onLine)); err != nil {
+		return "", err
+	}
+	return a.OpenRepository(opts.Directory)
+}
+
+// CancelOperation cancels a running long operation by opID.
+func (a *App) CancelOperation(opID string) {
+	opsMu.Lock()
+	cancel := ops[opID]
+	opsMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}

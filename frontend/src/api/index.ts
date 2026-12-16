@@ -1,0 +1,119 @@
+// Typed wrappers over the Go bindings (methods on the Go `App` struct).
+// Wails exposes them at window.go.main.App.<Method>; each returns a Promise
+// that rejects with the Go error message string.
+import type * as T from './types'
+export type * from './types'
+
+type Fn = (...args: any[]) => Promise<any>
+function call<R>(method: string, ...args: unknown[]): Promise<R> {
+  const app = (window as any)?.go?.main?.App as Record<string, Fn> | undefined
+  if (!app || !app[method]) return Promise.reject(`Go binding ${method} unavailable (not running inside Wails?)`)
+  return app[method](...args)
+}
+
+/** Normalise a rejected binding call to a readable string. */
+export function errorMessage(e: unknown): string {
+  if (typeof e === 'string') return e
+  if (e instanceof Error) return e.message
+  return JSON.stringify(e)
+}
+
+export const api = {
+  // repository (app.go)
+  appInfo: () => call<T.AppInfo>('GetAppInfo'),
+  gitVersion: () => call<string>('GitVersion'),
+  openRepository: (path: string) => call<string>('OpenRepository', path),
+  initRepository: (path: string) => call<string>('InitRepository', path),
+  currentRepository: () => call<string>('CurrentRepository'),
+  closeRepository: () => call<void>('CloseRepository'),
+  pickDirectory: (title: string) => call<string>('PickDirectory', title),
+  recentRepositories: () => call<string[]>('RecentRepositories'),
+  recentRepositoryInfos: () => call<T.RecentRepoInfo[]>('RecentRepositoryInfos'),
+  removeRecentRepository: (path: string) => call<void>('RemoveRecentRepository', path),
+  pickFile: (title: string, dir: string) => call<string>('PickFile', title, dir),
+  homeDir: () => call<string>('HomeDir'),
+
+  // history (app_history.go)
+  getLog: (opts: T.LogOptions) => call<T.LogPage>('GetLog', opts),
+  getCommitDetail: (hash: string) => call<T.CommitDetail>('GetCommitDetail', hash),
+  getCommitFileDiff: (hash: string, path: string) => call<T.FileDiff>('GetCommitFileDiff', hash, path),
+  getTree: (rev: string) => call<T.TreeEntry[]>('GetTree', rev),
+  getFileContent: (rev: string, path: string) => call<T.FileContent>('GetFileContent', rev, path),
+
+  // working tree (app_worktree.go)
+  getStatus: () => call<T.Status>('GetStatus'),
+  getWorkingDiff: (path: string, staged: boolean) => call<T.FileDiff>('GetWorkingDiff', path, staged),
+  stage: (paths: string[]) => call<void>('Stage', paths),
+  unstage: (paths: string[]) => call<void>('Unstage', paths),
+  stageAll: () => call<void>('StageAll'),
+  unstageAll: () => call<void>('UnstageAll'),
+  discard: (paths: string[]) => call<void>('Discard', paths),
+  applyPatch: (patch: string, cached: boolean, reverse: boolean) => call<void>('ApplyPatch', patch, cached, reverse),
+  commit: (opts: T.CommitOptions) => call<string>('Commit', opts),
+  lastCommitMessage: () => call<string>('LastCommitMessage'),
+
+  // branches / merge / stash (app_branches.go)
+  listBranches: () => call<T.Branch[]>('ListBranches'),
+  listTags: () => call<T.Tag[]>('ListTags'),
+  createBranch: (name: string, startPoint: string, checkout: boolean) => call<void>('CreateBranch', name, startPoint, checkout),
+  checkout: (ref: string) => call<void>('Checkout', ref),
+  deleteBranch: (name: string, force: boolean) => call<void>('DeleteBranch', name, force),
+  renameBranch: (oldName: string, newName: string) => call<void>('RenameBranch', oldName, newName),
+  merge: (opts: T.MergeOptions) => call<T.OpResult>('Merge', opts),
+  rebase: (onto: string) => call<T.OpResult>('Rebase', onto),
+  cherryPick: (hash: string) => call<T.OpResult>('CherryPick', hash),
+  revert: (hash: string) => call<T.OpResult>('Revert', hash),
+  continueOperation: () => call<T.OpResult>('ContinueOperation'),
+  abortOperation: () => call<void>('AbortOperation'),
+  skipOperation: () => call<T.OpResult>('SkipOperation'),
+  resetTo: (hash: string, mode: 'soft' | 'mixed' | 'hard') => call<void>('ResetTo', hash, mode),
+  createTag: (name: string, ref: string, message: string) => call<void>('CreateTag', name, ref, message),
+  deleteTag: (name: string) => call<void>('DeleteTag', name),
+  listStashes: () => call<T.Stash[]>('ListStashes'),
+  stashSave: (message: string, includeUntracked: boolean) => call<void>('StashSave', message, includeUntracked),
+  stashStaged: (message: string) => call<void>('StashStaged', message),
+  stashApply: (index: number, pop: boolean) => call<T.OpResult>('StashApply', index, pop),
+  stashDrop: (index: number) => call<void>('StashDrop', index),
+
+  // remotes (app_remote.go)
+  listRemotes: () => call<T.Remote[]>('ListRemotes'),
+  addRemote: (name: string, url: string) => call<void>('AddRemote', name, url),
+  removeRemote: (name: string) => call<void>('RemoveRemote', name),
+  setRemoteURL: (name: string, url: string) => call<void>('SetRemoteURL', name, url),
+  fetch: (opId: string, opts: T.FetchOptions) => call<void>('Fetch', opId, opts),
+  pull: (opId: string, opts: T.PullOptions) => call<T.OpResult>('Pull', opId, opts),
+  push: (opId: string, opts: T.PushOptions) => call<void>('Push', opId, opts),
+  clone: (opId: string, opts: T.CloneOptions) => call<string>('Clone', opId, opts),
+  cancelOperation: (opId: string) => call<void>('CancelOperation', opId),
+
+  // ssh askpass prompts
+  answerPrompt: (id: string, answer: string, remember: boolean, cancelled: boolean) =>
+    call<void>('AnswerPrompt', id, answer, remember, cancelled),
+  listSavedPassphrases: () => call<string[]>('ListSavedPassphrases'),
+  forgetPassphrase: (path: string) => call<void>('ForgetPassphrase', path),
+  forgetAllPassphrases: () => call<void>('ForgetAllPassphrases'),
+}
+
+/** Subscribe to "git:progress" events. Returns an unsubscribe function. */
+export function onProgress(cb: (e: T.ProgressEvent) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('git:progress', cb)
+}
+
+/** Subscribe to "askpass:prompt" events (ssh asking for a passphrase / host-key confirmation). */
+export function onAskpassPrompt(cb: (p: T.AskpassPrompt) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('askpass:prompt', cb)
+}
+
+/** Subscribe to "askpass:cancel" events (prompt withdrawn on the Go side). */
+export function onAskpassCancel(cb: (id: string) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('askpass:cancel', (e: { id: string }) => cb(e.id))
+}
+
+let opCounter = 0
+export function newOpId(prefix = 'op'): string { return `${prefix}-${Date.now()}-${++opCounter}` }

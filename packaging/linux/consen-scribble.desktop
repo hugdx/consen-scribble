@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Consen - Scribble
+GenericName=Git GUI
+Comment=Cross-platform Git GUI
+Exec=consen-scribble
+Icon=consen-scribble
+Terminal=false
+Categories=Development;RevisionControl;
+Keywords=git;vcs;version control;
+StartupWMClass=consen-scribble

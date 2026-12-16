@@ -1,0 +1,82 @@
+/* Global theme + layout. Feature-specific styles go in src/features/<name>/<name>.css */
+/* Theme: Fluent UI v9 (webDarkTheme). The FluentProvider exposes the
+   Fluent design tokens as CSS variables; the short aliases below map them for the
+   app's own layout CSS. They are set on every provider node (portals included, so
+   menus/dialogs see them). Use Fluent components for every control. */
+.fui-FluentProvider {
+  --bg: var(--colorNeutralBackground1); --bg-2: var(--colorNeutralBackground2); --bg-3: var(--colorNeutralBackground3);
+  --border: var(--colorNeutralStroke2); --fg: var(--colorNeutralForeground1); --muted: var(--colorNeutralForeground3);
+  --accent: var(--colorBrandForeground1); --danger: var(--colorPaletteRedForeground1); --ok: var(--colorPaletteGreenForeground1);
+  --warn: var(--colorPaletteMarigoldForeground1); --selected: var(--colorNeutralBackground1Selected); --hover: var(--colorNeutralBackground1Hover);
+  --add-bg: rgba(84,176,84,.16); --del-bg: rgba(220,80,80,.16);
+  --mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+  --sans: var(--fontFamilyBase);
+  /* graph lane palette; GraphRow.color indexes this modulo 8 */
+  --lane-0: #479ef5; --lane-1: #e37d80; --lane-2: #54b054; --lane-3: #f2c661;
+  --lane-4: #c79ee9; --lane-5: #58d3db; --lane-6: #f4a266; --lane-7: #ee8fc6;
+}
+.app-root {
+  height: 100%; display: flex; flex-direction: column;
+  font-size: var(--fontSizeBase200); line-height: var(--lineHeightBase200); user-select: none;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: #292929; }
+a { color: var(--colorBrandForegroundLink); cursor: pointer; }
+.dialog { width: min(480px, 90vw); }
+/* .fui-DialogSurface prefix: Fluent's own max-width: 600px must lose. */
+.fui-DialogSurface.dialog-wide { width: min(760px, 92vw); max-width: 92vw; }
+.fui-DialogSurface.dialog-xwide { width: min(1200px, 94vw); max-width: 94vw; }
+.dialog-body { display: flex; flex-direction: column; gap: 10px; }
+.toast-body { white-space: pre-wrap; user-select: text; max-height: 40vh; overflow: auto; font-family: var(--mono); font-size: var(--fontSizeBase200); }
+.menu-danger, .menu-danger:hover { color: var(--colorPaletteRedForeground1); }
+.menu-danger svg { color: var(--colorPaletteRedForeground1); }
+.muted { color: var(--muted); }
+.fui-Button.btn-danger { background: var(--colorPaletteRedBackground3); border-color: transparent; color: #fff; }
+.fui-Button.btn-danger:hover { background: var(--colorPaletteRedForeground1); color: #fff; }
+.spacer { flex: 1; }
+/* Splitter: a 5px drag handle drawn as a 1px line, highlighted on hover/drag. */
+.splitter { flex: none; position: relative; z-index: 2; touch-action: none; }
+.splitter-col { width: 5px; margin: 0 -2px; cursor: col-resize; }
+.splitter-row { height: 5px; margin: -2px 0; cursor: row-resize; }
+.splitter::after { content: ""; position: absolute; background: var(--border); transition: background .1s; }
+.splitter-col::after { top: 0; bottom: 0; left: 2px; width: 1px; }
+.splitter-row::after { left: 0; right: 0; top: 2px; height: 1px; }
+.splitter:hover::after, .splitter.active::after { background: var(--colorBrandStroke1); }
+.splitter-col:hover::after, .splitter-col.active::after { left: 1px; width: 3px; }
+.splitter-row:hover::after, .splitter-row.active::after { top: 1px; height: 3px; }
+.file-view-bar { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 8px; border-bottom: 1px solid var(--border); background: var(--bg-2); flex: none; }
+.file-view-bar > .muted { margin-right: auto; }
+.placeholder { padding: 12px; color: var(--muted); font-style: italic; }
+
+.welcome { max-width: 680px; margin: 10vh auto; display: flex; flex-direction: column; gap: 12px; }
+.welcome-actions { display: flex; gap: 8px; margin: 8px 0 16px; flex-wrap: wrap; }
+.recent { display: flex; flex-direction: column; gap: 4px; }
+.recent-card { cursor: pointer; }
+.recent-path { color: var(--muted); }
+.recent-card .recent-remove { opacity: 0; }
+.recent-card:hover .recent-remove, .recent-card.missing .recent-remove, .recent-remove:focus-visible { opacity: 1; }
+.recent-card.missing { cursor: default; color: var(--colorPaletteRedForeground1); }
+.recent-card.missing .recent-path, .recent-card.missing .recent-tag { color: var(--colorPaletteRedForeground1); }
+
+.main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.toolbar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
+.repo-name { font-weight: 600; }
+.branch-name { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.body { flex: 1; display: flex; min-height: 0; }
+.sidebar { flex: none; max-width: calc(100% - 400px); overflow: auto; background: var(--bg-2); }
+.content { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.main-tabs { border-bottom: 1px solid var(--border); padding: 0 4px; flex: none; }
+.tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.diff { font: 12px/1.45 var(--mono); overflow: auto; user-select: text; }
+.diff-empty { padding: 16px; color: var(--muted); }
+.diff-hunk-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; min-height: 28px; background: var(--bg-3); color: var(--muted); position: sticky; left: 0; }
+.diff-table { border-collapse: collapse; width: 100%; }
+.diff-line td { padding: 0 6px; white-space: pre; vertical-align: top; }
+.diff-wrap .diff-line td.code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-line .ln { color: var(--muted); text-align: right; width: 1%; user-select: none; }
+.diff-line .sign { width: 1%; user-select: none; }
+.diff-add { background: var(--add-bg); }
+.diff-delete { background: var(--del-bg); }
+.diff-noeol { color: var(--muted); }

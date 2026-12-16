@@ -1,0 +1,151 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var trackRe = regexp.MustCompile(`(ahead|behind) (\d+)`)
+
+// parseTrack parses `%(upstream:track)` output: "[ahead 1, behind 2]", "[gone]".
+func parseTrack(s string) (ahead, behind int) {
+	for _, m := range trackRe.FindAllStringSubmatch(s, -1) {
+		n, _ := strconv.Atoi(m[2])
+		if m[1] == "ahead" {
+			ahead = n
+		} else {
+			behind = n
+		}
+	}
+	return
+}
+
+// ListBranches returns local and remote-tracking branches (never nil).
+func (r *Runner) ListBranches(ctx context.Context) ([]Branch, error) {
+	format := "%(refname)%00%(refname:short)%00%(objectname)%00%(upstream:short)%00%(upstream:track)%00%(HEAD)%00%(subject)%00%(committerdate:unix)"
+	out, err := r.RunString(ctx, "for-each-ref", "--format="+format, "refs/heads", "refs/remotes")
+	if err != nil {
+		return nil, err
+	}
+	res := []Branch{}
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		if line == "" {
+			continue
+		}
+		f := strings.Split(line, "\x00")
+		if len(f) < 8 {
+			continue
+		}
+		full := f[0]
+		isRemote := strings.HasPrefix(full, "refs/remotes/")
+		if isRemote && strings.HasSuffix(full, "/HEAD") {
+			continue
+		}
+		ahead, behind := parseTrack(f[4])
+		date, _ := strconv.ParseInt(f[7], 10, 64)
+		name := f[1]
+		if isRemote {
+			name = strings.TrimPrefix(full, "refs/remotes/")
+		} else {
+			name = strings.TrimPrefix(full, "refs/heads/")
+		}
+		res = append(res, Branch{
+			Name: name, FullName: full, IsRemote: isRemote,
+			IsCurrent: f[5] == "*", Hash: f[2], Upstream: f[3],
+			Ahead: ahead, Behind: behind, Subject: f[6], CommitDate: date,
+		})
+	}
+	return res, nil
+}
+
+func (r *Runner) validateBranchName(ctx context.Context, name string) error {
+	if strings.TrimSpace(name) == "" {
+		return errors.New("branch name is empty")
+	}
+	if _, err := r.Run(ctx, nil, "check-ref-format", "--branch", name); err != nil {
+		return fmt.Errorf("invalid branch name %q", name)
+	}
+	return nil
+}
+
+func (r *Runner) refExists(ctx context.Context, full string) bool {
+	_, err := r.Run(ctx, nil, "show-ref", "--verify", "--quiet", full)
+	return err == nil
+}
+
+// CreateBranch creates a branch at start ("" = HEAD), optionally switching to it.
+func (r *Runner) CreateBranch(ctx context.Context, name, start string, checkout bool) error {
+	if err := r.validateBranchName(ctx, name); err != nil {
+		return err
+	}
+	var args []string
+	if checkout {
+		args = []string{"switch", "-c", name}
+	} else {
+		args = []string{"branch", name}
+	}
+	if start != "" {
+		args = append(args, start)
+	}
+	_, err := r.Run(ctx, nil, args...)
+	return err
+}
+
+// Checkout switches to a local branch, tracks a remote branch, or detaches at a tag/commit.
+func (r *Runner) Checkout(ctx context.Context, ref string) error {
+	if ref == "" {
+		return errors.New("ref is empty")
+	}
+	switch {
+	case r.refExists(ctx, "refs/heads/"+ref):
+		_, err := r.Run(ctx, nil, "switch", ref)
+		return err
+	case r.refExists(ctx, "refs/remotes/"+ref):
+		i := strings.Index(ref, "/")
+		if i < 0 {
+			return fmt.Errorf("invalid remote branch %q", ref)
+		}
+		local := ref[i+1:]
+		if r.refExists(ctx, "refs/heads/"+local) {
+			_, err := r.Run(ctx, nil, "switch", local)
+			return err
+		}
+		_, err := r.Run(ctx, nil, "switch", "--track", "-c", local, ref)
+		return err
+	default:
+		_, err := r.Run(ctx, nil, "switch", "--detach", ref)
+		return err
+	}
+}
+
+// DeleteBranch deletes a local branch.
+func (r *Runner) DeleteBranch(ctx context.Context, name string, force bool) error {
+	if name == "" {
+		return errors.New("branch name is empty")
+	}
+	if !r.refExists(ctx, "refs/heads/"+name) {
+		if r.refExists(ctx, "refs/remotes/"+name) {
+			return fmt.Errorf("%q is a remote branch; deleting remote branches is not supported here", name)
+		}
+		return fmt.Errorf("branch %q not found", name)
+	}
+	flag := "-d"
+	if force {
+		flag = "-D"
+	}
+	_, err := r.Run(ctx, nil, "branch", flag, "--", name)
+	return err
+}
+
+// RenameBranch renames a local branch.
+func (r *Runner) RenameBranch(ctx context.Context, oldName, newName string) error {
+	if err := r.validateBranchName(ctx, newName); err != nil {
+		return err
+	}
+	_, err := r.Run(ctx, nil, "branch", "-m", oldName, newName)
+	return err
+}

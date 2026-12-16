@@ -1,0 +1,19 @@
+.branches-root { display: flex; flex-direction: column; height: 100%; }
+.branches-head { display: flex; align-items: center; gap: 4px; padding: 6px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg-2); z-index: 2; }
+.branches-filter { flex: 1; min-width: 0; }
+.branches-scroll { flex: 1; overflow: auto; padding-bottom: 12px; }
+.branches-scroll [role="treeitem"] { white-space: nowrap; }
+.branches-section-title { font-weight: 600; text-transform: uppercase; font-size: 11px; color: var(--muted); }
+.branches-folder { color: var(--muted); }
+.branches-current { font-weight: 700; color: var(--accent); }
+.branches-current svg { color: var(--accent); }
+.branches-aside { display: inline-flex; gap: 6px; font-size: 11px; }
+.branches-aside > span { display: inline-flex; align-items: center; gap: 1px; }
+.branches-ahead { color: var(--ok); }
+.branches-behind { color: var(--warn); }
+.branches-empty { color: var(--muted); font-style: italic; }
+.branches-danger-btn, .branches-danger-btn:hover { background: var(--colorPaletteRedBackground3); border-color: transparent; color: #fff; }
+.branches-danger-btn:hover:active { background: var(--colorPaletteRedForeground1); }
+.branches-danger-text { color: var(--danger); }
+.branches-banner { border-radius: 0; }
+.branches-banner.merging { border-left-color: var(--colorPalettePurpleBorderActive); }

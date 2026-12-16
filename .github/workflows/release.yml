@@ -1,0 +1,168 @@
+# Builds Consen - Scribble for every OS and publishes a GitHub Release.
+#
+#   git tag v1.2.0 && git push origin v1.2.0      -> release "v1.2.0"
+#   git tag v1.3.0-beta.1 && git push --tags       -> pre-release
+#   Actions > release > Run workflow               -> build only (artifacts, no release)
+#
+# The version (tag without the "v") is stamped into the binary and shown in
+# Help > About; the numeric part also goes into the Windows/macOS file metadata.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp (e.g. 1.2.0-rc.1). Empty = derived from git.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  WAILS_VERSION: v2.17.3 # keep in sync with go.mod
+  APP: consen-scribble
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-amd64,   os: ubuntu-24.04 }
+          - { name: linux-arm64,   os: ubuntu-24.04-arm }
+          - { name: macos-universal, os: macos-latest, platform: darwin/universal }
+          - { name: windows-amd64, os: windows-latest, platform: windows/amd64 }
+          - { name: windows-arm64, os: windows-latest, platform: windows/arm64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git describe needs tags
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Resolve version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then export VERSION="${GITHUB_REF_NAME#v}";
+          elif [[ -n "$INPUT_VERSION" ]]; then export VERSION="${INPUT_VERSION#v}"; fi
+          source scripts/version.sh
+          # Windows VERSIONINFO / NSIS / macOS plist need plain X.Y.Z.
+          NUMERIC="$(echo "$VERSION" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo 0.0.0)"
+          node -e '
+            const fs = require("fs"); const p = "wails.json";
+            const j = JSON.parse(fs.readFileSync(p, "utf8"));
+            j.info.productVersion = process.argv[1];
+            fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
+          ' "$NUMERIC"
+          {
+            echo "VERSION=$VERSION"
+            echo "COMMIT=$COMMIT"
+            echo "BUILD_DATE=$BUILD_DATE"
+            echo "GO_LDFLAGS=$GO_LDFLAGS"
+          } >> "$GITHUB_ENV"
+          echo "Version $VERSION (file version $NUMERIC, commit $COMMIT)"
+
+      - name: Install frontend deps
+        run: npm ci
+        working-directory: frontend
+
+      # ---------- Linux: Debian 12 container (old glibc => runs on most distros)
+      - name: Build & package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          scripts/build-linux-docker.sh --package
+          mkdir -p dist
+          tar -C build/bin -czf "dist/$APP-$VERSION-${{ matrix.name }}.tar.gz" "$APP"
+          cp build/dist/*.deb build/dist/*.rpm dist/
+
+      # ---------- macOS / Windows: wails build
+      - name: Install Wails CLI
+        if: runner.os != 'Linux'
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          wails build -clean -platform ${{ matrix.platform }} -ldflags "$GO_LDFLAGS"
+          mkdir -p dist
+          app="$(ls -d build/bin/*.app | head -1)"
+          ditto -c -k --keepParent "$app" "dist/$APP-$VERSION-macos-universal.zip"
+          staging="$(mktemp -d)"
+          cp -R "$app" "$staging/"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname "Consen - Scribble" -srcfolder "$staging" -ov -format UDZO \
+            "dist/$APP-$VERSION-macos-universal.dmg"
+
+      - name: Install NSIS (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+            "${env:ProgramFiles(x86)}\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          wails build -clean -platform ${{ matrix.platform }} -webview2 embed -nsis -ldflags "$GO_LDFLAGS"
+          mkdir -p dist
+          (cd build/bin && 7z a -tzip "../../dist/$APP-$VERSION-${{ matrix.name }}-portable.zip" "$APP.exe")
+          cp build/bin/*installer.exe "dist/$APP-$VERSION-${{ matrix.name }}-setup.exe"
+
+      - run: ls -l dist
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP }}-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: publish release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Consen - Scribble ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*
+          body: |
+            ## Downloads
+
+            | OS | File |
+            |---|---|
+            | Windows (x64 / ARM64) | `*-windows-*-setup.exe` (installer) or `*-portable.zip` |
+            | macOS (Intel + Apple Silicon) | `*-macos-universal.dmg` |
+            | Debian / Ubuntu | `*.deb` — `sudo apt install ./consen-scribble_*.deb` |
+            | Fedora / RHEL / openSUSE | `*.rpm` — `sudo dnf install ./consen-scribble-*.rpm` |
+            | Other Linux | `*-linux-*.tar.gz` (needs GTK 3 + WebKitGTK 4.1) |
+
+            Requires `git` on PATH. The macOS build is not notarized: the first time,
+            right-click the app > Open (or run `xattr -dr com.apple.quarantine "/Applications/Consen - Scribble.app"`).

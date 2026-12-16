@@ -1,0 +1,395 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, type DiffHunk, type FileChange, type FileDiff } from '../../api'
+import {
+  Badge, Button, Checkbox, CounterBadge, Spinner, Text, Textarea, Toolbar, Tooltip,
+  type BadgeProps,
+} from '@fluentui/react-components'
+import {
+  AddRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
+  ChevronDoubleDownRegular, ChevronDoubleUpRegular, SubtractRegular,
+  ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
+} from '@fluentui/react-icons'
+import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
+import { Splitter, useSplitSize } from '../../components/Splitter'
+import { treeRows, type TreeRow } from '../../components/fileGroups'
+import { useRepo } from '../../state/repo'
+import { Dialog } from '../../components/Dialog'
+import { DiffView, DiffWrapToggle } from '../../components/DiffView'
+import './worktree.css'
+
+type Area = 'unstaged' | 'staged' | 'conflicts'
+interface Focus { area: Area; path: string }
+const INDENT = 16
+
+const LETTER: Record<string, string> = {
+  modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C',
+  untracked: '?', conflicted: 'U', typechange: 'T',
+}
+
+const STATE_COLOR: Record<string, BadgeProps['color']> = {
+  modified: 'warning', typechange: 'warning', added: 'success', deleted: 'danger',
+  renamed: 'brand', copied: 'brand', untracked: 'subtle', conflicted: 'danger',
+}
+
+/** Icon-only toolbar button with a tooltip. */
+function IconBtn({ label, icon, disabled, onClick }: {
+  label: string; icon: React.ReactElement; disabled?: boolean; onClick: () => void
+}) {
+  return (
+    <Tooltip content={label} relationship="label" withArrow>
+      <Button appearance="subtle" size="small" icon={icon} disabled={disabled} onClick={onClick} />
+    </Tooltip>
+  )
+}
+
+/** Header (everything before the first hunk) + one hunk, as a standalone patch. */
+export function buildHunkPatch(diff: FileDiff, hunk: DiffHunk): string {
+  // Slice the hunk straight out of diff.raw (keeps '\r' and exact bytes, so
+  // CRLF files apply cleanly). Hunk bodies never contain lines starting with
+  // "@@" because every body line is prefixed with ' ', '+', '-' or '\\'.
+  const index = diff.hunks.indexOf(hunk)
+  const lines = diff.raw.split('\n')
+  const starts: number[] = []
+  lines.forEach((l, i) => { if (l.startsWith('@@')) starts.push(i) })
+  if (index < 0 || index >= starts.length) throw new Error('hunk not found in patch')
+  const header = lines.slice(0, starts[0])
+  let end = index + 1 < starts.length ? starts[index + 1] : lines.length
+  while (end > starts[index] + 1 && lines[end - 1] === '') end-- // drop trailing '' from the final newline
+  const body = lines.slice(starts[index], end)
+  return [...header, ...body].join('\n') + '\n'
+}
+
+function FileRow({ f, selected, focused, onClick, onDoubleClick, depth }: {
+  f: FileChange; selected: boolean; focused: boolean
+  onClick: (e: React.MouseEvent) => void; onDoubleClick: () => void
+  /** Tree view: indentation level; the directory part is then not repeated. */
+  depth?: number
+}) {
+  const i = f.path.lastIndexOf('/')
+  const dir = depth === undefined && i >= 0 ? f.path.slice(0, i + 1) : ''
+  const name = i >= 0 ? f.path.slice(i + 1) : f.path
+  return (
+    <div className={`worktree-row${selected ? ' selected' : ''}${focused ? ' focused' : ''}`}
+         style={depth !== undefined ? { paddingLeft: 8 + 16 + depth * INDENT } : undefined}
+         onClick={onClick} onDoubleClick={onDoubleClick} title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
+      <Badge className="worktree-state" size="small" appearance="tint" shape="rounded"
+             color={STATE_COLOR[f.state] ?? 'informative'}>{LETTER[f.state] ?? '?'}</Badge>
+      <span className="worktree-path">
+        <span className="worktree-dir">{dir}</span><span className="worktree-file">{name}</span>
+      </span>
+      {f.added >= 0 && f.deleted >= 0 && (f.added > 0 || f.deleted > 0) && (
+        <span className="worktree-counts">
+          <span className="worktree-plus">+{f.added}</span><span className="worktree-minus">-{f.deleted}</span>
+        </span>
+      )}
+    </div>
+  )
+}
+
+function Section({ title, area, files, rows, selected, focus, onRowClick, onRowDouble, onToggleDir, buttons }: {
+  title: string; area: Area; files: FileChange[]; selected: Set<string>; focus: Focus | null
+  /** Tree view rows; null for the flat list. */
+  rows: TreeRow<FileChange>[] | null
+  onRowClick: (area: Area, path: string, e: React.MouseEvent) => void
+  onRowDouble: (area: Area, f: FileChange) => void
+  onToggleDir: (area: Area, dir: string) => void
+  buttons: React.ReactNode
+}) {
+  const fileRow = (f: FileChange, depth?: number) => (
+    <FileRow key={f.path} f={f} depth={depth}
+      selected={selected.has(f.path)}
+      focused={focus?.area === area && focus.path === f.path}
+      onClick={e => onRowClick(area, f.path, e)}
+      onDoubleClick={() => onRowDouble(area, f)} />
+  )
+  return (
+    <div className="worktree-section">
+      <div className="worktree-section-head">
+        <Text weight="semibold" size={300}>{title}</Text>
+        <CounterBadge count={files.length} showZero size="small" appearance="ghost" color="informative" />
+        <Toolbar size="small" className="worktree-section-tools">{buttons}</Toolbar>
+      </div>
+      <div className="worktree-list">
+        {files.length === 0 && <Text italic className="worktree-empty">No files</Text>}
+        {rows ? rows.map(r => r.kind === 'file' ? fileRow(r.item, r.depth) : (
+          <div key={`d:${r.path}`} className="worktree-row worktree-dir-row" title={r.path}
+               style={{ paddingLeft: 8 + r.depth * INDENT }} onClick={() => onToggleDir(area, r.path)}>
+            <span className="worktree-twisty">{r.open ? <ChevronDownRegular /> : <ChevronRightRegular />}</span>
+            {r.open ? <FolderOpenFilled className="worktree-folder" /> : <FolderFilled className="worktree-folder" />}
+            <span className="worktree-path">{r.label}</span>
+          </div>
+        )) : files.map(f => fileRow(f))}
+      </div>
+    </div>
+  )
+}
+
+export function WorktreeView() {
+  const { status, revision, run, notify } = useRepo()
+  const unstaged = status?.unstaged ?? []
+  const staged = status?.staged ?? []
+  const conflicts = status?.conflicts ?? []
+
+  const [sel, setSel] = useState<Record<Area, Set<string>>>({
+    unstaged: new Set(), staged: new Set(), conflicts: new Set(),
+  })
+  const [focus, setFocus] = useState<Focus | null>(null)
+  const anchor = useRef<Record<Area, string>>({ unstaged: '', staged: '', conflicts: '' })
+  const [view, setView] = useFileView('worktree.fileView')
+  const [leftW, setLeftW, leftInit] = useSplitSize('layout.worktreeListWidth', 340)
+  const [commitH, setCommitH, commitInit] = useSplitSize('layout.worktreeCommitHeight', 150)
+  const [collapsed, setCollapsed] = useState<Record<Area, Set<string>>>({
+    unstaged: new Set(), staged: new Set(), conflicts: new Set(),
+  })
+  const [diff, setDiff] = useState<FileDiff | null>(null)
+  const [confirm, setConfirm] = useState<null | { kind: 'files'; paths: string[]; untracked: number } | { kind: 'hunk'; hunk: DiffHunk }>(null)
+
+  const [message, setMessage] = useState('')
+  const [amend, setAmend] = useState(false)
+  const [signOff, setSignOff] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const lists: Record<Area, FileChange[]> = { unstaged, staged, conflicts }
+
+  // Tree view rows per area, and the files in on-screen order (shift-click ranges follow it).
+  const rows = useMemo(() => {
+    if (view !== 'tree') return null
+    const pathOf = (f: FileChange) => f.path
+    return {
+      unstaged: treeRows(unstaged, pathOf, collapsed.unstaged),
+      staged: treeRows(staged, pathOf, collapsed.staged),
+      conflicts: treeRows(conflicts, pathOf, collapsed.conflicts),
+    }
+  }, [view, unstaged, staged, conflicts, collapsed])
+  const shown = (a: Area): FileChange[] =>
+    rows ? rows[a].flatMap(r => r.kind === 'file' ? [r.item] : []) : lists[a]
+
+  const toggleDir = (area: Area, dir: string) => setCollapsed(prev => {
+    const s = new Set(prev[area])
+    if (s.has(dir)) s.delete(dir); else s.add(dir)
+    return { ...prev, [area]: s }
+  })
+
+  // Keep selection/focus stable across refreshes: drop vanished files only.
+  useEffect(() => {
+    if (!status) return
+    setSel(prev => {
+      const next = { ...prev }
+      let changed = false
+      for (const a of ['unstaged', 'staged', 'conflicts'] as Area[]) {
+        const exist = new Set(status[a].map(f => f.path))
+        const kept = new Set([...prev[a]].filter(p => exist.has(p)))
+        if (kept.size !== prev[a].size) { next[a] = kept; changed = true }
+      }
+      return changed ? next : prev
+    })
+    setFocus(f => {
+      if (!f) return f
+      if (status[f.area].some(x => x.path === f.path)) return f
+      // The file may have moved to the other list (stage/unstage): follow it.
+      const other: Area = f.area === 'staged' ? 'unstaged' : 'staged'
+      if (f.area !== 'conflicts' && status[other].some(x => x.path === f.path)) return { area: other, path: f.path }
+      return null
+    })
+  }, [status])
+
+  const diffKey = useRef('')
+  // Load the diff of the focused file whenever focus or revision changes.
+  useEffect(() => {
+    if (!focus) { setDiff(null); return }
+    let cancelled = false
+    // When focus moves to another file *or the other area of the same file*,
+    // clear immediately so stale hunks/actions are never shown; on a plain
+    // refresh (revision change) keep the old diff to avoid flicker.
+    const key = `${focus.area}\0${focus.path}`
+    if (diffKey.current !== key) { diffKey.current = key; setDiff(null) }
+    api.getWorkingDiff(focus.path, focus.area === 'staged').then(d => { if (!cancelled) setDiff(d) })
+      .catch(() => { if (!cancelled) setDiff(null) })
+    return () => { cancelled = true }
+  }, [focus, revision])
+
+  const onRowClick = useCallback((area: Area, path: string, e: React.MouseEvent) => {
+    const list = shown(area)
+    const idx = list.findIndex(f => f.path === path)
+    setSel(prev => {
+      const next: Record<Area, Set<string>> = { unstaged: new Set(), staged: new Set(), conflicts: new Set() }
+      if (e.ctrlKey || e.metaKey) {
+        next[area] = new Set(prev[area])
+        if (next[area].has(path)) next[area].delete(path); else next[area].add(path)
+        anchor.current[area] = path
+      } else if (e.shiftKey) {
+        const ai = Math.max(0, list.findIndex(f => f.path === anchor.current[area]))
+        const a = Math.min(ai, idx), b = Math.max(ai, idx)
+        next[area] = new Set(list.slice(a, b + 1).map(f => f.path))
+      } else {
+        next[area] = new Set([path])
+        anchor.current[area] = path
+      }
+      return next
+    })
+    setFocus({ area, path })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unstaged, staged, conflicts, rows])
+
+  const selPaths = (a: Area) => lists[a].filter(f => sel[a].has(f.path)).map(f => f.path)
+
+  const stagePaths = (paths: string[]) => paths.length > 0 && run(() => api.stage(paths))
+  const unstagePaths = (paths: string[]) => {
+    if (paths.length === 0) return
+    // A staged rename's deletion lives at oldPath: unstage both sides.
+    const withOld = new Set(paths)
+    for (const f of staged) if (withOld.has(f.path) && f.oldPath && (f.state === 'renamed' || f.state === 'copied')) withOld.add(f.oldPath)
+    return run(() => api.unstage([...withOld]))
+  }
+
+  const onRowDouble = (area: Area, f: FileChange) => {
+    if (area === 'staged') unstagePaths([f.path]); else stagePaths([f.path])
+  }
+
+  const askDiscard = () => {
+    const paths = selPaths('unstaged')
+    if (paths.length === 0) return
+    const untracked = unstaged.filter(f => sel.unstaged.has(f.path) && f.state === 'untracked').length
+    setConfirm({ kind: 'files', paths, untracked })
+  }
+
+  // ----- hunk actions -----
+  const hunkAction = async (hunk: DiffHunk, mode: 'stage' | 'unstage' | 'discard') => {
+    if (!diff) return
+    const patch = buildHunkPatch(diff, hunk)
+    await run(() => mode === 'stage' ? api.applyPatch(patch, true, false)
+      : mode === 'unstage' ? api.applyPatch(patch, true, true)
+      : api.applyPatch(patch, false, true))
+  }
+
+  const hunkActions = diff && focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'untracked'
+    ? (hunk: DiffHunk) => focus.area === 'unstaged' ? (
+      <span className="worktree-hunk-actions">
+        <Button size="small" icon={<AddRegular />} onClick={() => hunkAction(hunk, 'stage')}>Stage hunk</Button>
+        <Button size="small" icon={<ArrowUndoRegular />} className="worktree-danger-text"
+          onClick={() => setConfirm({ kind: 'hunk', hunk })}>Discard hunk</Button>
+      </span>
+    ) : (
+      <span className="worktree-hunk-actions">
+        <Button size="small" icon={<SubtractRegular />} onClick={() => hunkAction(hunk, 'unstage')}>Unstage hunk</Button>
+      </span>
+    ) : undefined
+
+  // ----- commit -----
+  const canCommit = !busy && message.trim() !== '' && (staged.length > 0 || amend)
+
+  const doCommit = async () => {
+    if (!canCommit) return
+    setBusy(true)
+    try {
+      const hash = await run(() => api.commit({ message, amend, signOff }))
+      if (hash) {
+        setMessage(''); setAmend(false)
+        notify(`Committed ${hash.slice(0, 7)}`)
+      }
+    } finally { setBusy(false) }
+  }
+
+  const onAmend = async (checked: boolean) => {
+    setAmend(checked)
+    if (checked && message.trim() === '') {
+      try { setMessage(await api.lastCommitMessage()) } catch { /* ignore */ }
+    }
+  }
+
+  const firstLen = useMemo(() => (message.split('\n')[0] ?? '').length, [message])
+  const hintClass = firstLen > 72 ? 'bad' : firstLen > 50 ? 'warn' : ''
+
+  const stageBtns = (
+    <>
+      <IconBtn label="Stage selected" icon={<ArrowDownRegular />} disabled={sel.unstaged.size === 0}
+        onClick={() => stagePaths(selPaths('unstaged'))} />
+      <IconBtn label="Stage all" icon={<ChevronDoubleDownRegular />} disabled={unstaged.length === 0}
+        onClick={() => run(() => api.stageAll())} />
+      <IconBtn label="Discard selected" icon={<ArrowUndoRegular />} disabled={sel.unstaged.size === 0}
+        onClick={askDiscard} />
+    </>
+  )
+  const unstageBtns = (
+    <>
+      <IconBtn label="Unstage selected" icon={<ArrowUpRegular />} disabled={sel.staged.size === 0}
+        onClick={() => unstagePaths(selPaths('staged'))} />
+      <IconBtn label="Unstage all" icon={<ChevronDoubleUpRegular />} disabled={staged.length === 0}
+        onClick={() => run(() => api.unstageAll())} />
+    </>
+  )
+  const conflictBtns = (
+    <IconBtn label="Mark resolved" icon={<CheckmarkRegular />} disabled={sel.conflicts.size === 0}
+      onClick={() => stagePaths(selPaths('conflicts'))} />
+  )
+
+  if (!status) return <div className="placeholder"><Spinner size="tiny" label="Loading…" /></div>
+
+  return (
+    <div className="worktree">
+      <div className="worktree-main">
+        <div className="worktree-left" style={{ width: leftW }}>
+          <FileViewToggle value={view} onChange={setView} />
+          {conflicts.length > 0 && (
+            <Section title="Conflicts" area="conflicts" files={conflicts} rows={rows?.conflicts ?? null} selected={sel.conflicts} focus={focus}
+              onRowClick={onRowClick} onRowDouble={(_, f) => stagePaths([f.path])} onToggleDir={toggleDir} buttons={conflictBtns} />
+          )}
+          <Section title="Unstaged changes" area="unstaged" files={unstaged} rows={rows?.unstaged ?? null} selected={sel.unstaged} focus={focus}
+            onRowClick={onRowClick} onRowDouble={onRowDouble} onToggleDir={toggleDir} buttons={stageBtns} />
+          <Section title="Staged changes" area="staged" files={staged} rows={rows?.staged ?? null} selected={sel.staged} focus={focus}
+            onRowClick={onRowClick} onRowDouble={onRowDouble} onToggleDir={toggleDir} buttons={unstageBtns} />
+        </div>
+        <Splitter dir="col" size={leftW} onChange={setLeftW} initial={leftInit} min={220} minRest={260} />
+        <div className="worktree-right">
+          {focus && <div className="worktree-diff-title">
+            <Text size={200} className="worktree-diff-path">{focus.path}</Text>
+            <Badge size="small" appearance="outline" color={focus.area === 'staged' ? 'success' : 'informative'}>
+              {focus.area === 'staged' ? 'staged' : 'working tree'}
+            </Badge>
+            <span className="spacer" />
+            <DiffWrapToggle />
+          </div>}
+          <DiffView diff={diff} renderHunkActions={hunkActions} />
+        </div>
+      </div>
+
+      <Splitter dir="row" after size={commitH} onChange={setCommitH} initial={commitInit} min={110} minRest={200} />
+      <div className="worktree-commit" style={{ height: commitH }}>
+        <Textarea value={message} placeholder="Commit message (Ctrl/Cmd+Enter to commit)" resize="none"
+          aria-label="Commit message" className="worktree-msg" textarea={{ className: 'worktree-msg-input' }}
+          onChange={(_, d) => setMessage(d.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doCommit() } }} />
+        <div className="worktree-commit-bar">
+          <Text size={200} className={`worktree-hint ${hintClass}`}>First line: {firstLen} / 50 (max 72)</Text>
+          <Checkbox label="Amend" checked={amend} onChange={(_, d) => void onAmend(d.checked === true)} />
+          <Checkbox label="Sign-off" checked={signOff} onChange={(_, d) => setSignOff(d.checked === true)} />
+          <Button appearance="primary" icon={<CheckmarkRegular />} disabled={!canCommit} onClick={() => void doCommit()}>
+            {amend ? 'Amend commit' : 'Commit'}
+          </Button>
+        </div>
+      </div>
+
+      {confirm && (
+        <Dialog title="Discard changes" onClose={() => setConfirm(null)}
+          actions={<>
+            <Button appearance="secondary" onClick={() => setConfirm(null)}>Cancel</Button>
+            <Button appearance="primary" className="worktree-danger-btn" onClick={async () => {
+              const c = confirm
+              setConfirm(null)
+              if (c.kind === 'files') await run(() => api.discard(c.paths))
+              else await hunkAction(c.hunk, 'discard')
+            }}>Discard</Button>
+          </>}>
+          {confirm.kind === 'files' ? (
+            <div>
+              <Text block>Discard changes in {confirm.paths.length} file(s)? This cannot be undone.</Text>
+              {confirm.untracked > 0 && (
+                <Text block weight="semibold" className="worktree-hint bad">{confirm.untracked} untracked file(s) will be deleted from disk.</Text>
+              )}
+            </div>
+          ) : <Text block>Discard this hunk from the working tree? This cannot be undone.</Text>}
+        </Dialog>
+      )}
+    </div>
+  )
+}

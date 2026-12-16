@@ -1,0 +1,14 @@
+.about { display: flex; align-items: center; gap: 16px; }
+.about-logo { width: 96px; height: 96px; flex: none; object-fit: contain; user-select: none; }
+.about-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.about-version { color: var(--accent); font-weight: 600; }
+.about-grid { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0 0;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-2); }
+.about-grid > div { display: contents; }
+.about-grid dt { color: var(--muted); }
+.about-grid dd { margin: 0; font-family: var(--mono); user-select: text; overflow-wrap: anywhere; }
+.welcome-brand { display: flex; align-items: center; gap: 14px; }
+.welcome-brand img { width: 64px; height: 64px; object-fit: contain; }
+.welcome-brand .about-version { font-size: var(--fontSizeBase200); }
+.welcome-about { margin-left: auto; }
+.fui-Button.nowrap { white-space: nowrap; flex: none; }

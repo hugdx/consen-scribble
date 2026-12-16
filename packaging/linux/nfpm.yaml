@@ -1,0 +1,38 @@
+# nfpm config for .deb / .rpm. Used by scripts/package-linux.sh.
+name: consen-scribble
+arch: amd64 # replaced by scripts/package-linux.sh with the build arch
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: devel
+priority: optional
+maintainer: Hung Xuan <mr.hungdx@gmail.com> # from wails.json author
+description: |
+  Consen - Scribble: cross-platform Git GUI inspired by Git Extensions:
+  commit graph, staging by hunk, branches, merge/rebase, stash, remotes.
+
+contents:
+  - src: build/bin/consen-scribble
+    dst: /usr/bin/consen-scribble
+    file_info: { mode: 0755 }
+  - src: packaging/linux/consen-scribble.desktop
+    dst: /usr/share/applications/consen-scribble.desktop
+    file_info: { mode: 0644 }
+  - src: frontend/src/assets/logo.png
+    dst: /usr/share/icons/hicolor/256x256/apps/consen-scribble.png
+    file_info: { mode: 0644 }
+  - src: build/appicon.png
+    dst: /usr/share/pixmaps/consen-scribble.png
+    file_info: { mode: 0644 }
+
+overrides:
+  deb:
+    depends:
+      - git
+      - libgtk-3-0t64 | libgtk-3-0
+      - libwebkit2gtk-4.1-0
+  rpm:
+    depends:
+      - git
+      - gtk3
+      - webkit2gtk4.1
