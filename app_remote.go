@@ -132,6 +132,17 @@ func (a *App) Push(opID string, opts git.PushOptions) error {
 	return finish(r.Push(ctx, opts, onLine))
 }
 
+// DeleteRemoteBranches deletes remote-tracking branches such as "origin/feat"
+// on their remotes (`git push origin --delete feat ...`).
+func (a *App) DeleteRemoteBranches(opID string, names []string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	return finish(r.DeleteRemoteBranches(ctx, names, onLine))
+}
+
 // Clone clones a repository, opens it, and returns the new repository root.
 func (a *App) Clone(opID string, opts git.CloneOptions) (string, error) {
 	ctx, onLine, finish := a.beginOp(opID)
