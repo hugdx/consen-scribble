@@ -1,6 +1,6 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { FluentProvider, webDarkTheme } from '@fluentui/react-components'
+import { FluentProvider, webDarkTheme, type Theme } from '@fluentui/react-components'
 import './style.css'
 import App from './App'
 
@@ -9,10 +9,24 @@ import App from './App'
 // they still open; the inspector stays reachable with Ctrl+Shift+F12 in dev.
 window.addEventListener('contextmenu', e => e.preventDefault())
 
+// One compact type scale for the whole app (desktop git GUI density). Fluent
+// controls use Base300 for their text, the app's own layout uses the same, so
+// buttons, inputs, labels, lists and dialogs all render at 12px; captions and
+// small badges use Base200, dialog titles Base500.
+const theme: Theme = {
+  ...webDarkTheme,
+  fontSizeBase100: '10px', lineHeightBase100: '14px',
+  fontSizeBase200: '11px', lineHeightBase200: '14px',
+  fontSizeBase300: '12px', lineHeightBase300: '16px',
+  fontSizeBase400: '14px', lineHeightBase400: '20px',
+  fontSizeBase500: '16px', lineHeightBase500: '22px',
+  fontSizeBase600: '18px', lineHeightBase600: '24px',
+}
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {/* No className on the provider: Fluent copies it onto portal mount nodes (menus, dialogs, toasts). */}
-    <FluentProvider theme={webDarkTheme} style={{ height: '100%' }}>
+    <FluentProvider theme={theme} style={{ height: '100%' }}>
       <div className="app-root"><App /></div>
     </FluentProvider>
   </React.StrictMode>

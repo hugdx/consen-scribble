@@ -39,7 +39,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="About" onClose={onClose} actions={<>
-      <Button className="nowrap" icon={<CopyRegular />} disabled={!info} onClick={() => navigator.clipboard.writeText(copyText)}>Copy info</Button>
+      <Button icon={<CopyRegular />} disabled={!info} onClick={() => navigator.clipboard.writeText(copyText)}>Copy info</Button>
       <Button appearance="primary" onClick={onClose}>Close</Button>
     </>}>
       <div className="about">

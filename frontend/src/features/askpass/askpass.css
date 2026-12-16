@@ -3,7 +3,7 @@
 .askpass-pre {
   margin: 0; padding: 8px; max-height: 240px; overflow: auto;
   white-space: pre-wrap; word-break: break-word;
-  font-family: var(--fontFamilyMonospace, monospace); font-size: 12px;
+  font-family: var(--mono); font-size: var(--fontSizeBase300);
   background: var(--colorNeutralBackground3); border-radius: 4px;
 }
 .askpass-note { color: var(--colorNeutralForeground3); }

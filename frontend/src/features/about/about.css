@@ -11,4 +11,3 @@
 .welcome-brand img { width: 64px; height: 64px; object-fit: contain; }
 .welcome-brand .about-version { font-size: var(--fontSizeBase200); }
 .welcome-about { margin-left: auto; }
-.fui-Button.nowrap { white-space: nowrap; flex: none; }

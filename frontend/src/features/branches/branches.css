@@ -3,11 +3,11 @@
 .branches-filter { flex: 1; min-width: 0; }
 .branches-scroll { flex: 1; overflow: auto; padding-bottom: 12px; }
 .branches-scroll [role="treeitem"] { white-space: nowrap; }
-.branches-section-title { font-weight: 600; text-transform: uppercase; font-size: 11px; color: var(--muted); }
+.branches-section-title { font-weight: 600; text-transform: uppercase; font-size: var(--fontSizeBase200); color: var(--muted); }
 .branches-folder { color: var(--muted); }
 .branches-current { font-weight: 700; color: var(--accent); }
 .branches-current svg { color: var(--accent); }
-.branches-aside { display: inline-flex; gap: 6px; font-size: 11px; }
+.branches-aside { display: inline-flex; gap: 6px; font-size: var(--fontSizeBase200); }
 .branches-aside > span { display: inline-flex; align-items: center; gap: 1px; }
 .branches-ahead { color: var(--ok); }
 .branches-behind { color: var(--warn); }

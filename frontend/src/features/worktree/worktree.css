@@ -20,7 +20,7 @@
 .worktree-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .worktree-dir { color: var(--muted); }
 .worktree-file { color: var(--fg); }
-.worktree-counts { font: 11px var(--mono); flex: none; }
+.worktree-counts { font: var(--fontSizeBase200) var(--mono); flex: none; }
 .worktree-plus { color: var(--ok); }
 .worktree-minus { color: var(--danger); margin-left: 4px; }
 

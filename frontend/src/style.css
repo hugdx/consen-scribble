@@ -17,7 +17,7 @@
 }
 .app-root {
   height: 100%; display: flex; flex-direction: column;
-  font-size: var(--fontSizeBase200); line-height: var(--lineHeightBase200); user-select: none;
+  font-size: var(--fontSizeBase300); line-height: var(--lineHeightBase300); user-select: none;
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -28,8 +28,10 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .fui-DialogSurface.dialog-wide { width: min(760px, 92vw); max-width: 92vw; }
 .fui-DialogSurface.dialog-xwide { width: min(1200px, 94vw); max-width: 94vw; }
 /* min-width 0 + overflow-wrap: long branch names, paths or URLs must wrap, never widen the body (horizontal scroll). */
+/* Dialog buttons keep their label on one line (a narrow dialog must not wrap "Create tag"). */
+.fui-DialogActions .fui-Button { white-space: nowrap; flex-shrink: 0; }
 .dialog-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-wrap: break-word; }
-.toast-body { white-space: pre-wrap; user-select: text; max-height: 40vh; overflow: auto; font-family: var(--mono); font-size: var(--fontSizeBase200); }
+.toast-body { white-space: pre-wrap; user-select: text; max-height: 40vh; overflow: auto; font-family: var(--mono); font-size: var(--fontSizeBase300); }
 .menu-danger, .menu-danger:hover { color: var(--colorPaletteRedForeground1); }
 .menu-danger svg { color: var(--colorPaletteRedForeground1); }
 .muted { color: var(--muted); }
@@ -70,7 +72,7 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .main-tabs { border-bottom: 1px solid var(--border); padding: 0 4px; flex: none; }
 .tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
-.diff { font: 12px/1.45 var(--mono); overflow: auto; user-select: text; }
+.diff { font: var(--fontSizeBase300)/1.45 var(--mono); overflow: auto; user-select: text; }
 .diff-empty { padding: 16px; color: var(--muted); }
 .diff-hunk-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; min-height: 28px; background: var(--bg-3); color: var(--muted); position: sticky; left: 0; }
 .diff-table { border-collapse: collapse; width: 100%; }
