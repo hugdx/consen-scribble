@@ -14,10 +14,6 @@
 .history-c-date { width: 110px; flex: none; color: var(--muted); }
 .history-c-hash { width: 70px; flex: none; font-family: var(--mono); color: var(--muted); }
 .history-header .history-c-subject { display: block; }
-.history-ref { flex: none; font-weight: var(--fontWeightSemibold); }
-/* Remote branches (origin/…): red outline on a red tint, like Git Extensions. */
-.history-ref-remote { border-color: var(--colorPaletteRedBorder2) !important; background-color: var(--colorPaletteRedBackground2) !important; color: var(--colorPaletteRedForeground2) !important; }
-.history-ref-branch { border-color: var(--colorPaletteGreenBorder2) !important; }
 .history-subject { color: var(--fg); }
 .history-empty, .history-details-empty { padding: 16px; color: var(--muted); }
 .history-bottom { flex: none; min-height: 0; max-height: calc(100% - 140px); overflow: hidden; display: flex; flex-direction: column; }
@@ -74,3 +70,19 @@
 .tag-form .tag-kind { min-width: 0; width: 15em; }
 .tag-form .tag-key { width: 12em; }
 .tag-form .tag-msg-label { align-self: start; padding-top: 6px; }
+/* Ref labels (Git Extensions dark theme colours: AppColor Tag / Branch / RemoteBranch / OtherTag). */
+.ref-label { --ref: #cfb3b3; --ref-fill: transparent; flex: none; display: inline-flex; padding: 1px; border-radius: 5px;
+  background: color-mix(in srgb, var(--ref) 50%, var(--bg)); line-height: 14px; }
+.ref-label-in { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; border-radius: 4px;
+  background: var(--row-bg, var(--bg)); color: color-mix(in srgb, var(--ref) 75%, black); white-space: nowrap; }
+.ref-tag { --ref: #40baf7; border-radius: 0 5px 5px 0; clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); }
+.ref-tag .ref-label-in { border-radius: 0 4px 4px 0; clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%); padding-left: 9px; }
+.ref-branch { --ref: #7fe28a; }
+.ref-remote { --ref: #fd9797; }
+.ref-current .ref-label-in { font-weight: var(--fontWeightBold); }
+.ref-arrow { width: 6px; height: 8px; fill: var(--ref); flex: none; }
+/* The interior shows the row background; on the selected row it is the window colour. */
+.history-row { --row-bg: var(--bg); }
+.history-row:hover { --row-bg: var(--hover); }
+.history-row.selected .ref-label-in { background: var(--bg); }
+.ref-list { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }

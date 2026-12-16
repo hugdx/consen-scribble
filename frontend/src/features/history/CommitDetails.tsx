@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Badge, CounterBadge, Spinner, Tab, TabList, Text, Tooltip } from '@fluentui/react-components'
+import { CounterBadge, Spinner, Tab, TabList, Text, Tooltip } from '@fluentui/react-components'
 import {
   DocumentTextRegular, BranchCompareRegular, FolderListRegular,
   ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
@@ -10,6 +10,8 @@ import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { treeRows } from '../../components/fileGroups'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { FileTreePanel } from './FileTreePanel'
+import { RefLabels } from './RefLabel'
+import { useRepo } from '../../state/repo'
 
 const STATE_ICON: Record<string, string> = {
   modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C', untracked: 'U', conflicted: '!', typechange: 'T',
@@ -71,6 +73,7 @@ export function CommitDetails({ hash, onSelectHash }: { hash: string | null; onS
 
 function CommitInfo({ detail, onSelectHash }: { detail: CommitDetail; onSelectHash: (h: string) => void }) {
   const c = detail.commit
+  const { status } = useRepo()
   const files = detail.files ?? []
   const added = files.reduce((n, f) => n + Math.max(0, f.added), 0)
   const deleted = files.reduce((n, f) => n + Math.max(0, f.deleted), 0)
@@ -89,7 +92,7 @@ function CommitInfo({ detail, onSelectHash }: { detail: CommitDetail; onSelectHa
         <div className="history-meta-line"><span className="muted">Committed</span> {c.committer}, {new Date(c.commitDate * 1000).toLocaleString()}</div>}
       {c.refs?.length > 0 &&
         <div className="history-meta-line"><span className="muted">Refs</span>{' '}
-          {c.refs.map(r => <Badge key={r.fullName} size="small" appearance="tint" color={r.kind === 'tag' ? 'warning' : 'brand'} className="history-ref">{r.name}</Badge>)}
+          <span className="ref-list"><RefLabels refs={c.refs} currentBranch={status && !status.detached ? status.branch : undefined} /></span>
         </div>}
       <div className="history-meta-line"><span className="muted">Changes</span> {files.length} file{files.length === 1 ? '' : 's'},{' '}
         <span className="plus">+{added}</span> <span className="minus">-{deleted}</span></div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import {
-  Badge, Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text,
+  Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text,
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
@@ -14,6 +14,7 @@ import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
 import { DeleteBranchDialog } from '../branches/DeleteBranchDialog'
 import { CreateTagDialog } from './CreateTagDialog'
+import { RefLabels } from './RefLabel'
 import { DeleteTagDialog } from '../branches/DeleteTagDialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
@@ -37,23 +38,6 @@ function relDate(sec: number): string {
   if (d < 86400) return `${Math.floor(d / 3600)} h ago`
   if (d < 86400 * 30) return `${Math.floor(d / 86400)} d ago`
   return new Date(sec * 1000).toLocaleDateString()
-}
-
-const REF_STYLE: Record<Ref['kind'], { color: 'brand' | 'success' | 'informative' | 'warning' | 'subtle' | 'danger'; appearance: 'filled' | 'outline' | 'tint' }> = {
-  head: { color: 'brand', appearance: 'filled' },
-  branch: { color: 'success', appearance: 'tint' },
-  remote: { color: 'danger', appearance: 'tint' },
-  tag: { color: 'warning', appearance: 'tint' },
-  stash: { color: 'subtle', appearance: 'outline' },
-}
-
-function RefBadge({ r }: { r: Ref }) {
-  const st = REF_STYLE[r.kind] ?? REF_STYLE.stash
-  return (
-    <Badge size="medium" shape="rounded" color={st.color} appearance={st.appearance} title={r.fullName}
-           icon={r.kind === 'tag' ? <TagRegular /> : r.kind === 'branch' || r.kind === 'remote' ? <BranchRegular /> : undefined}
-           className={`history-ref history-ref-${r.kind}`}>{r.name}</Badge>
-  )
 }
 
 export function HistoryView() {
@@ -295,7 +279,7 @@ export function HistoryView() {
                      onContextMenu={e => { e.preventDefault(); setSelected(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r }) }}>
                   <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} /></div>
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
-                    {c.refs?.map(ref => <RefBadge key={ref.fullName} r={ref} />)}
+                    <RefLabels refs={c.refs} currentBranch={status && !status.detached ? status.branch : undefined} />
                     <span className="history-subject">{c.subject}</span>
                   </div>
                   <div className="history-c-author">{c.authorName}</div>
