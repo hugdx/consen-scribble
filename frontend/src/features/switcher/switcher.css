@@ -1,0 +1,18 @@
+.switcher-btn.fui-Button { min-width: 0; max-width: 360px; font-weight: var(--fontWeightSemibold); gap: 4px; padding: 0 6px; }
+.switcher-branch.fui-Button { color: var(--accent); }
+.switcher-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switcher-chevron { flex: none; font-size: 12px; color: var(--muted); }
+
+.qp { padding: 6px; display: flex; flex-direction: column; gap: 4px; max-width: 90vw; }
+.qp-search { width: 100%; }
+.qp-list { max-height: 50vh; overflow-y: auto; overflow-x: hidden; }
+.qp-empty { padding: 10px; color: var(--muted); }
+.qp-item { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--borderRadiusMedium); cursor: default; white-space: nowrap; font-size: var(--fontSizeBase200); }
+.qp-item.active, .qp-action:hover, .qp-action:focus-visible { background: var(--colorNeutralBackground1Hover); outline: none; }
+.qp-item.current .qp-primary { font-weight: var(--fontWeightSemibold); color: var(--accent); }
+.qp-item.disabled { opacity: .5; }
+.qp-num { width: 22px; flex: none; color: var(--muted); text-align: right; }
+.qp-icon { width: 16px; flex: none; display: inline-flex; font-size: 16px; color: var(--muted); }
+.qp-primary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.qp-secondary { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.qp-divider { margin: 2px 0; }

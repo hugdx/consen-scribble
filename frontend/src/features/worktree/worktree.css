@@ -1,0 +1,43 @@
+.worktree { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.worktree-main { display: flex; flex: 1; min-height: 0; }
+.worktree-left { flex: none; min-width: 0; max-width: calc(100% - 260px); display: flex; flex-direction: column; overflow: hidden; }
+.worktree-right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.worktree-right .diff, .worktree-right .diff-empty { flex: 1; overflow: auto; }
+.worktree-diff-title { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
+.worktree-diff-path { font-family: var(--mono); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.worktree-section { display: flex; flex-direction: column; flex: 1; min-height: 60px; border-bottom: 1px solid var(--border); }
+.worktree-section-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; background: var(--bg-2); border-bottom: 1px solid var(--border); }
+.worktree-section-tools { margin-left: auto; padding: 0; }
+.worktree-list { flex: 1; overflow: auto; outline: none; }
+.worktree-empty { display: block; padding: 8px; color: var(--muted); }
+
+.worktree-row { display: flex; align-items: center; gap: 6px; padding: 2px 8px; cursor: default; white-space: nowrap; user-select: none; }
+.worktree-row:hover { background: var(--hover); }
+.worktree-row.selected { background: var(--selected); }
+.worktree-row.focused { box-shadow: inset 2px 0 0 var(--accent); }
+.worktree-state { flex: none; min-width: 18px; justify-content: center; font-family: var(--mono); font-weight: 700; }
+.worktree-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.worktree-dir { color: var(--muted); }
+.worktree-file { color: var(--fg); }
+.worktree-counts { font: 11px var(--mono); flex: none; }
+.worktree-plus { color: var(--ok); }
+.worktree-minus { color: var(--danger); margin-left: 4px; }
+
+.worktree-commit { border-top: 1px solid var(--border); padding: 6px 8px; background: var(--bg-2); display: flex; flex-direction: column; gap: 6px; }
+.worktree-msg { width: 100%; }
+.worktree-msg-input { font-family: var(--mono); min-height: 80px; }
+.worktree-commit-bar { display: flex; align-items: center; gap: 8px; }
+.worktree-hint { margin-right: auto; color: var(--muted); }
+.worktree-hint.warn { color: var(--warn); }
+.worktree-hint.bad { color: var(--danger); }
+
+.worktree-hunk-actions { display: flex; gap: 4px; }
+.worktree-danger-text.fui-Button:not(:disabled) { color: var(--danger); }
+.worktree-danger-btn.fui-Button:not(:disabled),
+.worktree-danger-btn.fui-Button:not(:disabled):hover { background-color: var(--danger); border-color: var(--danger); color: #fff; }
+.worktree-danger-btn.fui-Button:not(:disabled):hover { filter: brightness(1.1); }
+
+.worktree-dir-row { gap: 4px; }
+.worktree-twisty { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.worktree-folder { flex: none; font-size: 16px; color: var(--colorPaletteMarigoldForeground1); }

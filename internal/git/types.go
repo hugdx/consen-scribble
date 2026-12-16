@@ -1,0 +1,270 @@
+package git
+
+// Shared DTOs. These are serialised to the frontend by Wails; the TypeScript
+// mirror lives in frontend/src/api/types.ts and MUST be kept in sync.
+// Field names: JSON tags are camelCase.
+
+// ---------- History / graph ----------
+
+type Commit struct {
+	Hash        string   `json:"hash"`
+	ShortHash   string   `json:"shortHash"`
+	Parents     []string `json:"parents"`
+	AuthorName  string   `json:"authorName"`
+	AuthorEmail string   `json:"authorEmail"`
+	AuthorDate  int64    `json:"authorDate"` // unix seconds
+	Committer   string   `json:"committer"`
+	CommitDate  int64    `json:"commitDate"`
+	Subject     string   `json:"subject"`
+	Body        string   `json:"body"`
+	Refs        []Ref    `json:"refs"` // decorations pointing at this commit
+}
+
+type RefKind string
+
+const (
+	RefHead         RefKind = "head"   // HEAD pointer
+	RefLocalBranch  RefKind = "branch" // refs/heads/*
+	RefRemoteBranch RefKind = "remote" // refs/remotes/*
+	RefTag          RefKind = "tag"    // refs/tags/*
+	RefStash        RefKind = "stash"
+)
+
+type Ref struct {
+	Name     string  `json:"name"` // short name, e.g. "main", "origin/main", "v1.0"
+	FullName string  `json:"fullName"`
+	Kind     RefKind `json:"kind"`
+}
+
+// GraphEdge is a line segment drawn in a row's graph column area,
+// from lane FromLane at the top of the row to lane ToLane at the bottom.
+type GraphEdge struct {
+	FromLane int `json:"fromLane"`
+	ToLane   int `json:"toLane"`
+	Color    int `json:"color"` // palette index
+}
+
+// GraphRow is one commit in the log plus how to draw its graph cell.
+type GraphRow struct {
+	Commit Commit      `json:"commit"`
+	Lane   int         `json:"lane"`  // column of the commit dot
+	Color  int         `json:"color"` // palette index of the dot
+	Edges  []GraphEdge `json:"edges"`
+	Lanes  int         `json:"lanes"` // total lanes in use in this row (for width)
+}
+
+type LogOptions struct {
+	Skip     int    `json:"skip"`
+	Limit    int    `json:"limit"`    // 0 = default (500)
+	AllRefs  bool   `json:"allRefs"`  // --all (branches, remotes, tags)
+	Revision string `json:"revision"` // optional rev/range, overrides AllRefs
+	Path     string `json:"path"`     // optional path filter
+	Search   string `json:"search"`   // optional --grep / author filter
+}
+
+type LogPage struct {
+	Rows    []GraphRow `json:"rows"`
+	HasMore bool       `json:"hasMore"`
+}
+
+// ---------- Working tree / diff ----------
+
+type FileState string
+
+const (
+	StateModified   FileState = "modified"
+	StateAdded      FileState = "added"
+	StateDeleted    FileState = "deleted"
+	StateRenamed    FileState = "renamed"
+	StateCopied     FileState = "copied"
+	StateUntracked  FileState = "untracked"
+	StateConflicted FileState = "conflicted"
+	StateTypeChange FileState = "typechange"
+)
+
+type FileChange struct {
+	Path    string    `json:"path"`    // repo-relative, always '/' separated
+	OldPath string    `json:"oldPath"` // for renames/copies
+	State   FileState `json:"state"`
+	Binary  bool      `json:"binary"`
+	Added   int       `json:"added"`   // numstat, -1 if unknown/binary
+	Deleted int       `json:"deleted"` // numstat, -1 if unknown/binary
+}
+
+type Status struct {
+	Branch    string       `json:"branch"`   // "" when detached
+	Upstream  string       `json:"upstream"` // e.g. "origin/main"
+	Ahead     int          `json:"ahead"`
+	Behind    int          `json:"behind"`
+	Detached  bool         `json:"detached"`
+	HeadHash  string       `json:"headHash"`
+	Staged    []FileChange `json:"staged"`
+	Unstaged  []FileChange `json:"unstaged"` // includes untracked
+	Conflicts []FileChange `json:"conflicts"`
+	State     RepoState    `json:"state"`
+}
+
+type RepoState string
+
+const (
+	RepoClean      RepoState = "normal"
+	RepoMerging    RepoState = "merging"
+	RepoRebasing   RepoState = "rebasing"
+	RepoCherryPick RepoState = "cherry-picking"
+	RepoReverting  RepoState = "reverting"
+)
+
+type DiffLineKind string
+
+const (
+	LineContext DiffLineKind = "context"
+	LineAdd     DiffLineKind = "add"
+	LineDelete  DiffLineKind = "delete"
+	LineNoEOL   DiffLineKind = "noeol" // "\ No newline at end of file"
+)
+
+type DiffLine struct {
+	Kind    DiffLineKind `json:"kind"`
+	OldLine int          `json:"oldLine"` // 0 if not applicable
+	NewLine int          `json:"newLine"` // 0 if not applicable
+	Text    string       `json:"text"`    // without the leading +/-/space, CR stripped
+}
+
+type DiffHunk struct {
+	Header   string     `json:"header"` // full "@@ -a,b +c,d @@ ctx" line
+	OldStart int        `json:"oldStart"`
+	OldLines int        `json:"oldLines"`
+	NewStart int        `json:"newStart"`
+	NewLines int        `json:"newLines"`
+	Lines    []DiffLine `json:"lines"`
+}
+
+type FileDiff struct {
+	Path    string     `json:"path"`
+	OldPath string     `json:"oldPath"`
+	State   FileState  `json:"state"`
+	Binary  bool       `json:"binary"`
+	Hunks   []DiffHunk `json:"hunks"`
+	Raw     string     `json:"raw"` // the raw unified patch for this file
+}
+
+type CommitDetail struct {
+	Commit Commit       `json:"commit"`
+	Files  []FileChange `json:"files"` // vs first parent (or empty tree for root)
+}
+
+type CommitOptions struct {
+	Message string `json:"message"`
+	Amend   bool   `json:"amend"`
+	SignOff bool   `json:"signOff"`
+}
+
+// ---------- Branches / merge / rebase / stash ----------
+
+type Branch struct {
+	Name       string `json:"name"` // short name
+	FullName   string `json:"fullName"`
+	IsRemote   bool   `json:"isRemote"`
+	IsCurrent  bool   `json:"isCurrent"`
+	Hash       string `json:"hash"`
+	Upstream   string `json:"upstream"`
+	Ahead      int    `json:"ahead"`
+	Behind     int    `json:"behind"`
+	Subject    string `json:"subject"`
+	CommitDate int64  `json:"commitDate"`
+}
+
+type Tag struct {
+	Name    string `json:"name"`
+	Hash    string `json:"hash"` // peeled commit hash
+	Subject string `json:"subject"`
+}
+
+type Stash struct {
+	Index   int    `json:"index"` // stash@{Index}
+	Ref     string `json:"ref"`
+	Hash    string `json:"hash"`
+	Message string `json:"message"`
+	Date    int64  `json:"date"`
+}
+
+type MergeOptions struct {
+	Branch  string `json:"branch"`
+	NoFF    bool   `json:"noFF"`
+	Squash  bool   `json:"squash"`
+	Message string `json:"message"`
+}
+
+// OpResult is returned by operations that may stop with conflicts.
+type OpResult struct {
+	Success   bool     `json:"success"`
+	Conflicts []string `json:"conflicts"` // paths with conflicts, if stopped
+	Output    string   `json:"output"`
+}
+
+// ---------- Remotes ----------
+
+type Remote struct {
+	Name     string `json:"name"`
+	FetchURL string `json:"fetchUrl"`
+	PushURL  string `json:"pushUrl"`
+}
+
+type FetchOptions struct {
+	Remote string `json:"remote"` // "" = all remotes
+	Prune  bool   `json:"prune"`
+	Tags   bool   `json:"tags"`
+}
+
+type PullOptions struct {
+	Remote string `json:"remote"`
+	Branch string `json:"branch"`
+	Rebase bool   `json:"rebase"`
+}
+
+type PushOptions struct {
+	Remote      string `json:"remote"`
+	Branch      string `json:"branch"` // local branch; "" = current
+	SetUpstream bool   `json:"setUpstream"`
+	Force       bool   `json:"force"` // uses --force-with-lease
+	Tags        bool   `json:"tags"`
+}
+
+type CloneOptions struct {
+	URL       string `json:"url"`
+	Directory string `json:"directory"` // destination path (OS-native)
+	Branch    string `json:"branch"`
+	Depth     int    `json:"depth"`
+	Recursive bool   `json:"recursive"`
+	// SSHKey is an optional private key file for SSH URLs. It is used for the
+	// clone and saved as core.sshCommand in the new repository, so later
+	// fetch/pull/push use the same key.
+	SSHKey string `json:"sshKey"`
+}
+
+// ProgressEvent is emitted on the Wails event "git:progress" during long ops.
+type ProgressEvent struct {
+	OpID    string `json:"opId"`
+	Line    string `json:"line"`
+	Percent int    `json:"percent"` // -1 if unknown
+	Done    bool   `json:"done"`
+	Error   string `json:"error"`
+}
+
+// ---------- File tree ----------
+
+// TreeEntry is one file (blob) or submodule (commit) in a revision's tree.
+// Directories are implied by the '/'-separated paths.
+type TreeEntry struct {
+	Path      string `json:"path"`
+	Submodule bool   `json:"submodule"`
+}
+
+// FileContent is a file's content at a revision.
+type FileContent struct {
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	Binary   bool   `json:"binary"`
+	TooLarge bool   `json:"tooLarge"` // Text is empty when the file exceeds the size cap
+	Text     string `json:"text"`
+}

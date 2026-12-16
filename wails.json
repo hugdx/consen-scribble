@@ -1,0 +1,20 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "Consen - Scribble",
+  "outputfilename": "consen-scribble",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "info": {
+    "companyName": "Consen",
+    "productName": "Consen - Scribble",
+    "productVersion": "0.1.0",
+    "copyright": "Copyright © 2026 Consen",
+    "comments": "Consen - Scribble: cross-platform Git GUI"
+  },
+  "author": {
+    "name": "Hung Xuan",
+    "email": "mr.hungdx@gmail.com"
+  }
+}

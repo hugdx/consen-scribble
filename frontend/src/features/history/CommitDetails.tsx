@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Badge, CounterBadge, Spinner, Tab, TabList, Text, Tooltip } from '@fluentui/react-components'
+import {
+  DocumentTextRegular, BranchCompareRegular, FolderListRegular,
+  ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
+} from '@fluentui/react-icons'
+import { api, errorMessage, type CommitDetail, type FileChange, type FileDiff } from '../../api'
+import { DiffView } from '../../components/DiffView'
+import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
+import { treeRows } from '../../components/fileGroups'
+import { Splitter, useSplitSize } from '../../components/Splitter'
+import { FileTreePanel } from './FileTreePanel'
+
+const STATE_ICON: Record<string, string> = {
+  modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C', untracked: 'U', conflicted: '!', typechange: 'T',
+}
+
+type DetailTab = 'commit' | 'diff' | 'tree'
+const TABS: { id: DetailTab; label: string; icon: React.ReactElement }[] = [
+  { id: 'commit', label: 'Commit', icon: <DocumentTextRegular /> },
+  { id: 'diff', label: 'Diff', icon: <BranchCompareRegular /> },
+  { id: 'tree', label: 'File tree', icon: <FolderListRegular /> },
+]
+const TAB_KEY = 'history.detailTab'
+
+function initialTab(): DetailTab {
+  const t = localStorage.getItem(TAB_KEY)
+  return t === 'diff' || t === 'tree' ? t : 'commit'
+}
+
+/** Bottom panel of the history view: Commit / Diff / File tree tabs for the selected commit. */
+export function CommitDetails({ hash, onSelectHash }: { hash: string | null; onSelectHash: (h: string) => void }) {
+  const [tab, setTabState] = useState<DetailTab>(initialTab)
+  const [detail, setDetail] = useState<CommitDetail | null>(null)
+  const [err, setErr] = useState('')
+
+  const setTab = (t: DetailTab) => { setTabState(t); localStorage.setItem(TAB_KEY, t) }
+
+  useEffect(() => {
+    setDetail(null); setErr('')
+    if (!hash) return
+    let live = true
+    api.getCommitDetail(hash).then(d => live && setDetail(d)).catch(e => live && setErr(errorMessage(e)))
+    return () => { live = false }
+  }, [hash])
+
+  const placeholder = !hash ? 'Select a commit' : err || (!detail ? 'Loading…' : '')
+  return (
+    <div className="history-details">
+      <TabList className="history-dtabs" size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as DetailTab)}>
+        {TABS.map(t => (
+          <Tab key={t.id} value={t.id} icon={t.icon}>
+            {t.label}{t.id === 'diff' && detail ? <> <CounterBadge size="small" appearance="ghost" count={detail.files?.length ?? 0} showZero overflowCount={9999} /></> : null}
+          </Tab>
+        ))}
+      </TabList>
+      <div className="history-dbody">
+        {/* The file tree tab stays mounted so its expansion/filter survive tab and commit switches. */}
+        <div className="history-dpane" hidden={tab !== 'tree'}>
+          {hash ? <FileTreePanel hash={hash} active={tab === 'tree'} /> : <div className="history-details-empty">Select a commit</div>}
+        </div>
+        {tab !== 'tree' && (placeholder
+          ? <div className="history-details-empty">{hash && !err && !detail ? <Spinner size="tiny" label={placeholder} /> : placeholder}</div>
+          : tab === 'commit'
+            ? <CommitInfo detail={detail!} onSelectHash={onSelectHash} />
+            : <CommitDiff hash={hash!} files={detail!.files ?? []} />)}
+      </div>
+    </div>
+  )
+}
+
+function CommitInfo({ detail, onSelectHash }: { detail: CommitDetail; onSelectHash: (h: string) => void }) {
+  const c = detail.commit
+  const files = detail.files ?? []
+  const added = files.reduce((n, f) => n + Math.max(0, f.added), 0)
+  const deleted = files.reduce((n, f) => n + Math.max(0, f.deleted), 0)
+  return (
+    <div className="history-meta">
+      <Text as="h3" size={400} weight="semibold" block className="history-meta-subject">{c.subject}</Text>
+      <div className="history-meta-line"><span className="muted">Commit</span> <code>{c.hash}</code></div>
+      {c.parents.length > 0 && (
+        <div className="history-meta-line"><span className="muted">Parents</span>{' '}
+          {c.parents.map(p => <a key={p} onClick={() => onSelectHash(p)}><code>{p.slice(0, 10)}</code> </a>)}
+        </div>
+      )}
+      <div className="history-meta-line"><span className="muted">Author</span> {c.authorName} &lt;{c.authorEmail}&gt;</div>
+      <div className="history-meta-line"><span className="muted">Date</span> {new Date(c.authorDate * 1000).toLocaleString()}</div>
+      {c.committer && c.commitDate !== c.authorDate &&
+        <div className="history-meta-line"><span className="muted">Committed</span> {c.committer}, {new Date(c.commitDate * 1000).toLocaleString()}</div>}
+      {c.refs?.length > 0 &&
+        <div className="history-meta-line"><span className="muted">Refs</span>{' '}
+          {c.refs.map(r => <Badge key={r.fullName} size="small" appearance="tint" color={r.kind === 'tag' ? 'warning' : 'brand'} className="history-ref">{r.name}</Badge>)}
+        </div>}
+      <div className="history-meta-line"><span className="muted">Changes</span> {files.length} file{files.length === 1 ? '' : 's'},{' '}
+        <span className="plus">+{added}</span> <span className="minus">-{deleted}</span></div>
+      <pre className="history-meta-body">{c.subject}{c.body ? `\n\n${c.body}` : ''}</pre>
+    </div>
+  )
+}
+
+const INDENT = 16
+
+export function CommitDiff({ hash, files }: { hash: string; files: FileChange[] }) {
+  const [path, setPath] = useState<string | null>(null)
+  const [diff, setDiff] = useState<FileDiff | null>(null)
+  const [err, setErr] = useState('')
+  const [view, setView] = useFileView('history.diffFileView')
+  const [listW, setListW, listInit] = useSplitSize('layout.diffFileListWidth', 360)
+  // Collapsed folders survive commit switches (keyed by folder path).
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+
+  const rows = useMemo(() => view === 'tree' ? treeRows(files, f => f.path, collapsed) : null, [view, files, collapsed])
+  const shown = useMemo(() => rows ? rows.flatMap(r => r.kind === 'file' ? [r.item] : []) : files, [rows, files])
+
+  // Keep the selected file when moving between commits that both touch it;
+  // otherwise default to the first file on screen.
+  const file = files.find(f => f.path === path) ?? shown[0] ?? files[0] ?? null
+
+  useEffect(() => {
+    setDiff(null); setErr('')
+    if (!file) return
+    let live = true
+    api.getCommitFileDiff(hash, file.path).then(d => live && setDiff(d)).catch(e => live && setErr(errorMessage(e)))
+    return () => { live = false }
+  }, [hash, file?.path])
+
+  const toggle = (dir: string) => setCollapsed(prev => {
+    const s = new Set(prev)
+    if (s.has(dir)) s.delete(dir); else s.add(dir)
+    return s
+  })
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const i = shown.findIndex(f => f.path === file?.path)
+    const next = shown[Math.min(shown.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]
+    if (next) setPath(next.path)
+  }
+
+  const fileRow = (f: FileChange, depth?: number) => {
+    const name = depth === undefined ? f.path : f.path.slice(f.path.lastIndexOf('/') + 1)
+    return (
+      <div key={f.path} className={`history-file${file?.path === f.path ? ' selected' : ''}`}
+           style={depth !== undefined ? { paddingLeft: 8 + 16 + depth * INDENT } : undefined}
+           onClick={() => setPath(f.path)} title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
+        <Tooltip content={f.state} relationship="description">
+          <span className={`history-state history-state-${f.state}`}>{STATE_ICON[f.state] ?? '?'}</span>
+        </Tooltip>
+        <span className="history-file-path">
+          {depth === undefined && f.oldPath ? `${f.oldPath} → ` : ''}{name}
+          {depth !== undefined && f.oldPath && <span className="muted"> ← {f.oldPath}</span>}
+        </span>
+        <span className="history-file-counts">
+          {f.binary || f.added < 0 ? 'bin' : <><span className="plus">+{f.added}</span> <span className="minus">-{f.deleted}</span></>}
+        </span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="history-files">
+      <div className="history-filelist" style={{ width: listW }}>
+        <FileViewToggle value={view} onChange={setView} />
+        <div className="history-filelist-scroll" tabIndex={0} onKeyDown={onKeyDown}>
+          {rows ? rows.map(r => r.kind === 'file' ? fileRow(r.item, r.depth) : (
+            <div key={`d:${r.path}`} className="history-file history-dir-row" title={r.path}
+                 style={{ paddingLeft: 8 + r.depth * INDENT }} onClick={() => toggle(r.path)}>
+              <span className="history-twisty">{r.open ? <ChevronDownRegular /> : <ChevronRightRegular />}</span>
+              {r.open ? <FolderOpenFilled className="history-folder" /> : <FolderFilled className="history-folder" />}
+              <span className="history-file-path">{r.label}</span>
+            </div>
+          )) : files.map(f => fileRow(f))}
+          {files.length === 0 && <div className="history-details-empty">No file changes</div>}
+        </div>
+      </div>
+      <Splitter dir="col" size={listW} onChange={setListW} initial={listInit} min={180} minRest={240} />
+      <div className="history-diff">{err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}</div>
+    </div>
+  )
+}

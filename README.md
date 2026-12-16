@@ -1,0 +1,101 @@
+<img src="build/appicon.png" width="96" align="right" alt="">
+
+# Consen - Scribble
+
+Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Extensions**, viết bằng **Wails v2** (Go + React/TypeScript). Ứng dụng gọi trực tiếp `git` CLI của hệ thống nên hành vi giống hệt dòng lệnh (SSH, credential helper, hooks, LFS).
+
+*English summary: Consen - Scribble is a cross-platform Git GUI inspired by Git Extensions. Go backend that shells out to the system `git`, React frontend, packaged with Wails v2 for Windows, macOS and Linux.*
+
+## Tính năng (MVP)
+
+- Lịch sử commit dạng đồ thị, chi tiết commit, diff
+- Stage/unstage file và từng hunk, discard, commit/amend
+- Branch: tạo/xóa/đổi tên/checkout, merge, rebase, cherry-pick, revert, reset, tag, stash
+- Remote: quản lý remote, fetch/pull/push (có tiến trình và nút hủy), clone
+
+> Ảnh chụp màn hình: _sẽ bổ sung_.
+
+## Yêu cầu
+
+Chung: **git >= 2.30** đã cài đặt (ứng dụng tự tìm ở các vị trí cài đặt phổ biến nếu PATH thiếu).
+
+| OS | Chạy ứng dụng | Build từ mã nguồn |
+|---|---|---|
+| Windows 10/11 | Không cần gì: WebView2 có sẵn; nếu thiếu, app (build với `-webview2 embed`) tự cài ở lần chạy đầu | Go, Node.js 22, Wails CLI |
+| macOS 10.15+ | — | Go, Node.js 22, Wails CLI, Xcode Command Line Tools |
+| Linux | Cài bằng gói `.deb`/`.rpm`: apt/dnf tự kéo `libgtk-3` + `libwebkit2gtk-4.1` | Docker + Node.js (không cần sudo), hoặc Go + Wails CLI + gói dev bên dưới |
+
+WebKit không nhúng tĩnh được vào binary (WebKitGTK gồm nhiều thư viện và tiến trình con riêng), nên trên Linux ta khai báo nó là dependency của gói cài đặt.
+
+Gói dev trên Linux (chỉ cần khi build không dùng Docker):
+
+- Debian/Ubuntu: `sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`
+- Fedora: `sudo dnf install gcc pkgconf-pkg-config gtk3-devel webkit2gtk4.1-devel`
+- Arch: `sudo pacman -S base-devel gtk3 webkit2gtk-4.1`
+
+## Build và chạy
+
+```sh
+# macOS / Linux
+scripts/build.sh        # kết quả trong build/bin
+scripts/dev.sh          # wails dev (hot reload)
+```
+
+```sh
+# Linux, không cần sudo hay gói -dev: build trong Docker (Debian 12, chạy được trên hầu hết distro)
+scripts/build-linux-docker.sh            # -> build/bin/consen-scribble
+scripts/build-linux-docker.sh --package  # -> thêm build/dist/*.deb và *.rpm
+sudo apt install ./build/dist/consen-scribble_*_amd64.deb   # apt tự cài WebKitGTK nếu thiếu
+```
+
+```powershell
+# Windows
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
+
+Thủ công: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3`, rồi `wails build` (Linux thêm `-tags webkit2_41`; macOS: `-platform darwin/universal`).
+
+Kiểm thử: `go test ./internal/...` và `cd frontend && npx tsc --noEmit`. CI (`.github/workflows/build.yml`) build trên cả 3 hệ điều hành.
+
+### Version build
+
+Version hiển thị trong hộp thoại **About** (nút ⓘ trên thanh công cụ / màn hình chào) được gắn vào binary lúc build qua `-ldflags -X main.version=...` (xem `version.go`, `scripts/version.sh`):
+
+- Biến môi trường `VERSION` nếu có: `VERSION=1.2.0 scripts/build.sh` (Windows: `$env:VERSION='1.2.0'`).
+- Nếu không: tag git gần nhất dạng `v*` (`v1.2.0` → `1.2.0`; sau tag thêm `-N-gHASH`, có thay đổi chưa commit thêm `-dirty`).
+- Không có tag: `productVersion` trong `wails.json` + `-dev`.
+
+### Phát hành (GitHub Release)
+
+`.github/workflows/release.yml` tự build và tạo Release khi đẩy tag:
+
+```sh
+git tag v1.0.0 && git push origin v1.0.0       # Release v1.0.0
+git tag v1.1.0-beta.1 && git push --tags        # có dấu "-" => pre-release
+```
+
+| Nền tảng | File |
+|---|---|
+| Windows x64 / ARM64 | `consen-scribble-<ver>-windows-<arch>-setup.exe` (NSIS), `...-portable.zip` |
+| macOS universal (Intel + Apple Silicon) | `.dmg`, `.zip` (chưa ký/notarize) |
+| Linux amd64 / arm64 | `.deb`, `.rpm`, `.tar.gz` |
+
+Kèm `SHA256SUMS.txt`. Chạy tay từ tab *Actions → release → Run workflow* chỉ build artifact, không tạo Release.
+
+## Cấu trúc dự án
+
+```
+main.go, app*.go        Wails app + các binding Go gọi từ frontend
+internal/git/           Runner (os/exec), parser, DTO dùng chung, định vị git (locate.go)
+frontend/src/           React + TypeScript (api/, state/, components/, features/)
+build/                  Tài nguyên nền tảng của Wails (icon, manifest, Info.plist, NSIS)
+scripts/                Script build/dev
+```
+
+## Xác thực (credentials)
+
+Ứng dụng không tự lưu mật khẩu. Mọi lệnh chạy với `GIT_TERMINAL_PROMPT=0` nên git không bao giờ chờ prompt ẩn. HTTPS dùng credential helper của hệ thống (Git Credential Manager, osxkeychain, libsecret...), SSH dùng `ssh-agent`/khóa đã cấu hình. Nếu chưa cấu hình, thao tác remote sẽ báo lỗi thay vì treo.
+
+## Lộ trình sau MVP
+
+Đăng nhập HTTPS/SSH qua `GIT_ASKPASS` (hộp thoại nhập mật khẩu trong app); công cụ giải conflict 3-way; blame; submodule; interactive rebase; file history; settings; i18n (vi/en); theme sáng.

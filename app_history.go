@@ -1,0 +1,88 @@
+package main
+
+import (
+	"fmt"
+	"sync"
+
+	"consen-scribble/internal/git"
+)
+
+// Graph lane state is kept per (repo root, query) so successive pages
+// (Skip > 0) continue the layout of the previous page; Skip == 0 resets it.
+var (
+	graphMu     sync.Mutex
+	graphStates = map[string]*git.GraphState{}
+)
+
+func graphKey(root string, o git.LogOptions) string {
+	return fmt.Sprintf("%s\x00%v\x00%s\x00%s\x00%s\x00%d", root, o.AllRefs, o.Revision, o.Path, o.Search, o.Limit)
+}
+
+// GetLog returns one page of commits with graph layout.
+func (a *App) GetLog(opts git.LogOptions) (git.LogPage, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.LogPage{}, err
+	}
+	key := graphKey(r.Dir, opts)
+	graphMu.Lock()
+	defer graphMu.Unlock() // serialise so paging order is preserved
+	st := graphStates[key]
+	if opts.Skip == 0 || st == nil || st.Rows != opts.Skip {
+		// Fresh query, or pages requested out of order (e.g. a stale request
+		// after a reload): rebuild the lane state for the rows before Skip.
+		st = &git.GraphState{}
+		graphStates[key] = st
+		if opts.Skip > 0 {
+			prefix := opts
+			prefix.Skip, prefix.Limit = 0, opts.Skip
+			if _, err := r.LogWithState(a.ctx, prefix, st); err != nil {
+				return git.LogPage{}, err
+			}
+		}
+		if len(graphStates) > 32 { // bound memory
+			for k := range graphStates {
+				if k != key {
+					delete(graphStates, k)
+				}
+			}
+		}
+	}
+	return r.LogWithState(a.ctx, opts, st)
+}
+
+// GetCommitDetail returns commit metadata and changed files (vs first parent).
+func (a *App) GetCommitDetail(hash string) (git.CommitDetail, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.CommitDetail{}, err
+	}
+	return r.CommitDetail(a.ctx, hash)
+}
+
+// GetCommitFileDiff returns the diff of one file in a commit (vs first parent).
+func (a *App) GetCommitFileDiff(hash, path string) (git.FileDiff, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.FileDiff{}, err
+	}
+	return r.CommitFileDiff(a.ctx, hash, path)
+}
+
+// GetTree lists every file in the tree of a revision.
+func (a *App) GetTree(rev string) ([]git.TreeEntry, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.ListTree(a.ctx, rev)
+}
+
+// GetFileContent returns one file's content at a revision.
+func (a *App) GetFileContent(rev, path string) (git.FileContent, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.FileContent{}, err
+	}
+	return r.FileContent(a.ctx, rev, path)
+}

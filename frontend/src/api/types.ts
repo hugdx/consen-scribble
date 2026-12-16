@@ -1,0 +1,82 @@
+// Mirror of internal/git/types.go — keep in sync (JSON field names).
+
+export interface Ref { name: string; fullName: string; kind: 'head' | 'branch' | 'remote' | 'tag' | 'stash' }
+
+export interface Commit {
+  hash: string; shortHash: string; parents: string[]
+  authorName: string; authorEmail: string; authorDate: number
+  committer: string; commitDate: number
+  subject: string; body: string; refs: Ref[]
+}
+
+export interface GraphEdge { fromLane: number; toLane: number; color: number }
+export interface GraphRow { commit: Commit; lane: number; color: number; edges: GraphEdge[]; lanes: number }
+
+export interface LogOptions {
+  skip: number; limit: number; allRefs: boolean
+  revision: string; path: string; search: string
+}
+export interface LogPage { rows: GraphRow[]; hasMore: boolean }
+
+export type FileState =
+  | 'modified' | 'added' | 'deleted' | 'renamed' | 'copied'
+  | 'untracked' | 'conflicted' | 'typechange'
+
+export interface FileChange {
+  path: string; oldPath: string; state: FileState
+  binary: boolean; added: number; deleted: number
+}
+
+export type RepoState = 'normal' | 'merging' | 'rebasing' | 'cherry-picking' | 'reverting'
+
+export interface Status {
+  branch: string; upstream: string; ahead: number; behind: number
+  detached: boolean; headHash: string
+  staged: FileChange[]; unstaged: FileChange[]; conflicts: FileChange[]
+  state: RepoState
+}
+
+export interface DiffLine { kind: 'context' | 'add' | 'delete' | 'noeol'; oldLine: number; newLine: number; text: string }
+export interface DiffHunk {
+  header: string; oldStart: number; oldLines: number
+  newStart: number; newLines: number; lines: DiffLine[]
+}
+export interface FileDiff {
+  path: string; oldPath: string; state: FileState
+  binary: boolean; hunks: DiffHunk[]; raw: string
+}
+
+export interface CommitDetail { commit: Commit; files: FileChange[] }
+export interface TreeEntry { path: string; submodule: boolean }
+export interface FileContent { path: string; size: number; binary: boolean; tooLarge: boolean; text: string }
+export interface CommitOptions { message: string; amend: boolean; signOff: boolean }
+
+export interface Branch {
+  name: string; fullName: string; isRemote: boolean; isCurrent: boolean
+  hash: string; upstream: string; ahead: number; behind: number
+  subject: string; commitDate: number
+}
+export interface Tag { name: string; hash: string; subject: string }
+export interface Stash { index: number; ref: string; hash: string; message: string; date: number }
+
+export interface MergeOptions { branch: string; noFF: boolean; squash: boolean; message: string }
+export interface OpResult { success: boolean; conflicts: string[]; output: string }
+
+export interface Remote { name: string; fetchUrl: string; pushUrl: string }
+export interface FetchOptions { remote: string; prune: boolean; tags: boolean }
+export interface PullOptions { remote: string; branch: string; rebase: boolean }
+export interface PushOptions { remote: string; branch: string; setUpstream: boolean; force: boolean; tags: boolean }
+export interface CloneOptions { url: string; directory: string; branch: string; depth: number; recursive: boolean; sshKey: string }
+export interface RecentRepoInfo { path: string; branch: string; missing: boolean }
+
+export interface ProgressEvent { opId: string; line: string; percent: number; done: boolean; error: string }
+
+export interface AppInfo {
+  name: string; description: string; version: string; commit: string
+  buildDate: string; goVersion: string; platform: string
+}
+
+export interface AskpassPrompt {
+  id: string; kind: 'passphrase' | 'hostkey' | 'generic'; text: string
+  keyPath: string; canRemember: boolean; verifiable: boolean
+}
