@@ -188,11 +188,16 @@ type Stash struct {
 	Date    int64  `json:"date"`
 }
 
+// MergeOptions mirrors Git Extensions' Merge branches dialog.
 type MergeOptions struct {
-	Branch  string `json:"branch"`
-	NoFF    bool   `json:"noFF"`
-	Squash  bool   `json:"squash"`
-	Message string `json:"message"`
+	Branch         string `json:"branch"`
+	NoFF           bool   `json:"noFF"`           // --no-ff: always create a merge commit
+	Squash         bool   `json:"squash"`         // --squash
+	NoCommit       bool   `json:"noCommit"`       // --no-commit: stop before committing
+	Strategy       string `json:"strategy"`       // --strategy=<s> ("" = git's default)
+	AllowUnrelated bool   `json:"allowUnrelated"` // --allow-unrelated-histories
+	Log            int    `json:"log"`            // --log=<n> (0 = off)
+	Message        string `json:"message"`        // "" = git's default message
 }
 
 // OpResult is returned by operations that may stop with conflicts.

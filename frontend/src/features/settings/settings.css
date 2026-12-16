@@ -1,0 +1,15 @@
+.settings { display: flex; gap: 16px; height: 100%; min-height: 0; }
+.settings-nav { flex: none; width: 190px; border-right: 1px solid var(--border); padding-right: 8px; }
+.settings-page { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.settings-h { margin-top: 10px; }
+.settings-row { display: flex; flex-wrap: wrap; gap: 16px; }
+.settings-row > .fui-Field { width: 300px; }
+.settings-preview { height: 190px; border: 1px solid var(--border); border-radius: 4px; flex: none; }
+.shortcuts { columns: 2 380px; column-gap: 28px; }
+.shortcuts-group { break-inside: avoid; margin-bottom: 14px; }
+.shortcuts-group h4 { margin: 0 0 4px; font-size: var(--fontSizeBase300); color: var(--colorBrandForeground1); }
+.shortcuts-group table { border-collapse: collapse; width: 100%; }
+.shortcuts-group td { padding: 2px 6px 2px 0; vertical-align: top; }
+.shortcuts-keys { white-space: nowrap; width: 1%; padding-right: 14px !important; }
+kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--bg-3); font: var(--fontSizeBase200)/18px var(--mono); }

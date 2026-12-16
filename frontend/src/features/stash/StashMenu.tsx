@@ -10,7 +10,9 @@ import { api, errorMessage, type CommitDetail, type OpResult, type Stash } from 
 import { Dialog } from '../../components/Dialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { CommitDiff } from '../history/CommitDetails'
+import { keyName, useCommand } from '../../state/hotkeys'
 import { useRepo } from '../../state/repo'
+import { askResolveConflicts } from '../conflicts/conflictsStore'
 import './stash.css'
 
 /** Shared stash actions (toolbar menu, keyboard shortcuts, dialogs). */
@@ -19,7 +21,7 @@ function useStashActions() {
   const report = useCallback((res: OpResult | undefined, ok: string) => {
     if (!res) return
     if (res.success) notify(ok)
-    else if (res.conflicts?.length) notify(`Stash applied with conflicts. Resolve them in the Commit tab:\n${res.conflicts.join('\n')}`, 'error')
+    else if (res.conflicts?.length) { notify(`Stash applied with conflicts in ${res.conflicts.length} file(s)`, 'error'); askResolveConflicts() }
     else notify(res.output || 'Stash failed', 'error')
   }, [notify])
   return {
@@ -36,15 +38,9 @@ export function StashMenu() {
   const act = useStashActions()
   const [dlg, setDlg] = useState<'create' | 'manage' | null>(null)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || !e.altKey || e.metaKey) return
-      if (e.key === 'ArrowUp') { e.preventDefault(); void (e.shiftKey ? act.stashStaged() : act.stash()) }
-      else if (e.key === 'ArrowDown' && !e.shiftKey) { e.preventDefault(); void act.pop() }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }) // re-bind each render so the handlers see the current repo context
+  useCommand('stash', () => void act.stash())
+  useCommand('stashStaged', () => void act.stashStaged())
+  useCommand('stashPop', () => void act.pop())
 
   return (
     <>
@@ -106,10 +102,25 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
   const [confirmDrop, setConfirmDrop] = useState(false)
   const [listW, setListW, listInit] = useSplitSize('layout.stashListWidth', 280)
 
+  const [reload, setReload] = useState(0)
   useEffect(() => {
     api.listStashes().then(s => { setStashes(s ?? []); setSel(i => Math.min(i, Math.max(0, (s ?? []).length - 1))) })
       .catch(e => notify(errorMessage(e), 'error'))
-  }, [revision, notify])
+  }, [revision, notify, reload])
+
+  // Git Extensions' FormStash keys: Ctrl+N / Ctrl+P next / previous stash, F5 refresh.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = keyName(e)
+      const n = stashes?.length ?? 0
+      if (k === 'Ctrl+N' || k === 'Ctrl+P') {
+        e.preventDefault()
+        setSel(i => Math.max(0, Math.min(n - 1, i + (k === 'Ctrl+N' ? 1 : -1)))); setConfirmDrop(false)
+      } else if (k === 'F5') { e.preventDefault(); e.stopPropagation(); setReload(r => r + 1) }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [stashes])
 
   const cur = stashes?.[sel]
   useEffect(() => {

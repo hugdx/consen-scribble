@@ -191,3 +191,17 @@ func (r *Runner) CommitFileDiff(ctx context.Context, hash, path string) (FileDif
 	}
 	return FileDiff{Path: path, Hunks: []DiffHunk{}}, nil
 }
+
+// ResolveCommit returns the full hash of the commit a revision (hash prefix,
+// branch, tag, HEAD~2, ...) names.
+func (r *Runner) ResolveCommit(ctx context.Context, rev string) (string, error) {
+	rev = strings.TrimSpace(rev)
+	if err := checkRev(rev); err != nil {
+		return "", err
+	}
+	h, err := r.RunString(ctx, "rev-parse", "--verify", "-q", rev+"^{commit}")
+	if err != nil || h == "" {
+		return "", fmt.Errorf("unknown revision %q", rev)
+	}
+	return h, nil
+}

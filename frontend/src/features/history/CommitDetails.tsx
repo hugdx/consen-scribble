@@ -12,6 +12,8 @@ import { Splitter, useSplitSize } from '../../components/Splitter'
 import { FileTreePanel } from './FileTreePanel'
 import { RefLabels } from './RefLabel'
 import { useRepo } from '../../state/repo'
+import { keyName, runCommand, useCommand } from '../../state/hotkeys'
+import { FileHistoryDialog } from './FileHistoryDialog'
 
 const STATE_ICON: Record<string, string> = {
   modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C', untracked: 'U', conflicted: '!', typechange: 'T',
@@ -31,12 +33,25 @@ function initialTab(): DetailTab {
 }
 
 /** Bottom panel of the history view: Commit / Diff / File tree tabs for the selected commit. */
-export function CommitDetails({ hash, onSelectHash }: { hash: string | null; onSelectHash: (h: string) => void }) {
+export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
+  hash: string | null; onSelectHash: (h: string) => void
+  /** "Filter file in grid" from the File tree tab. */
+  onFilterPath?: (pathspec: string) => void
+}) {
   const [tab, setTabState] = useState<DetailTab>(initialTab)
   const [detail, setDetail] = useState<CommitDetail | null>(null)
   const [err, setErr] = useState('')
 
   const setTab = (t: DetailTab) => { setTabState(t); localStorage.setItem(TAB_KEY, t) }
+  const later = (fn: () => void) => setTimeout(fn, 0)
+  const focusSel = (sel: string) => later(() => document.querySelector<HTMLElement>(sel)?.focus())
+  useCommand('focusPane2', () => { setTab('commit'); focusSel('.history-meta') })
+  useCommand('focusPane3', () => { setTab('diff'); focusSel('.history-filelist-scroll') })
+  useCommand('focusPane4', () => { setTab('tree'); later(() => runCommand('fileTreeFocus')) })
+  const cycle = (d: number) => setTab(TABS[(TABS.findIndex(t => t.id === tab) + d + TABS.length) % TABS.length].id)
+  useCommand('nextTab', () => cycle(1))
+  useCommand('prevTab', () => cycle(-1))
+  useCommand('findFileInCommit', hash ? () => { setTab('tree'); later(() => runCommand('fileTreeFind')) } : null)
 
   useEffect(() => {
     setDetail(null); setErr('')
@@ -59,13 +74,13 @@ export function CommitDetails({ hash, onSelectHash }: { hash: string | null; onS
       <div className="history-dbody">
         {/* The file tree tab stays mounted so its expansion/filter survive tab and commit switches. */}
         <div className="history-dpane" hidden={tab !== 'tree'}>
-          {hash ? <FileTreePanel hash={hash} active={tab === 'tree'} /> : <div className="history-details-empty">Select a commit</div>}
+          {hash ? <FileTreePanel hash={hash} active={tab === 'tree'} onSelectHash={onSelectHash} onFilterPath={onFilterPath} /> : <div className="history-details-empty">Select a commit</div>}
         </div>
         {tab !== 'tree' && (placeholder
           ? <div className="history-details-empty">{hash && !err && !detail ? <Spinner size="tiny" label={placeholder} /> : placeholder}</div>
           : tab === 'commit'
             ? <CommitInfo detail={detail!} onSelectHash={onSelectHash} />
-            : <CommitDiff hash={hash!} files={detail!.files ?? []} />)}
+            : <CommitDiff hash={hash!} files={detail!.files ?? []} onFilterPath={onFilterPath} onSelectHash={onSelectHash} />)}
       </div>
     </div>
   )
@@ -78,7 +93,7 @@ function CommitInfo({ detail, onSelectHash }: { detail: CommitDetail; onSelectHa
   const added = files.reduce((n, f) => n + Math.max(0, f.added), 0)
   const deleted = files.reduce((n, f) => n + Math.max(0, f.deleted), 0)
   return (
-    <div className="history-meta">
+    <div className="history-meta" tabIndex={-1}>
       <Text as="h3" size={400} weight="semibold" block className="history-meta-subject">{c.subject}</Text>
       <div className="history-meta-line"><span className="muted">Commit</span> <code>{c.hash}</code></div>
       {c.parents.length > 0 && (
@@ -103,7 +118,14 @@ function CommitInfo({ detail, onSelectHash }: { detail: CommitDetail; onSelectHa
 
 const INDENT = 16
 
-export function CommitDiff({ hash, files }: { hash: string; files: FileChange[] }) {
+export function CommitDiff({ hash, files, onFilterPath, onSelectHash }: {
+  hash: string; files: FileChange[]
+  /** Diff tab keys: F filters the history by the file, H opens its history. */
+  onFilterPath?: (pathspec: string) => void
+  onSelectHash?: (hash: string) => void
+}) {
+  const { notify } = useRepo()
+  const [history, setHistory] = useState<string | null>(null)
   const [path, setPath] = useState<string | null>(null)
   const [diff, setDiff] = useState<FileDiff | null>(null)
   const [err, setErr] = useState('')
@@ -134,6 +156,16 @@ export function CommitDiff({ hash, files }: { hash: string; files: FileChange[] 
   })
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    const k = keyName(e)
+    if (file && k === 'F' && onFilterPath) { e.preventDefault(); onFilterPath(file.path); return }
+    if (file && k === 'H') { e.preventDefault(); setHistory(file.path); return }
+    if (file && k === 'Ctrl+F3') {
+      e.preventDefault()
+      // A deleted file only exists in the parent.
+      void api.openRevisionFile(file.state === 'deleted' ? `${hash}^` : hash, file.path)
+        .catch(err => notify(errorMessage(err), 'error'))
+      return
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     const i = shown.findIndex(f => f.path === file?.path)
@@ -186,6 +218,7 @@ export function CommitDiff({ hash, files }: { hash: string; files: FileChange[] 
         </div>}
         {err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}
       </div>
+      {history && <FileHistoryDialog path={history} isDir={false} rev={hash} onSelectCommit={onSelectHash} onClose={() => setHistory(null)} />}
     </div>
   )
 }

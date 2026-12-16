@@ -1,0 +1,53 @@
+import { useSyncExternalStore } from 'react'
+
+/** User preferences (Settings dialog), persisted in localStorage. */
+export interface Settings {
+  /** Syntax highlighting in file views (File tree, file history, blame). */
+  highlight: boolean
+  /** Syntax highlighting in diffs. */
+  highlightDiff: boolean
+  /** Files with more lines than this are shown as plain text. */
+  highlightMaxLines: number
+  /** A file with a line longer than this (minified code) is shown as plain text. */
+  highlightMaxLineLength: number
+  /** Spaces per tab in code views. */
+  tabSize: number
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  highlight: true,
+  highlightDiff: true,
+  highlightMaxLines: 100_000,
+  highlightMaxLineLength: 5_000,
+  tabSize: 4,
+}
+
+const KEY = 'settings.v1'
+const listeners = new Set<() => void>()
+
+function load(): Settings {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+    return { ...DEFAULT_SETTINGS, ...(v && typeof v === 'object' ? v : {}) }
+  } catch { return { ...DEFAULT_SETTINGS } }
+}
+
+let current = load()
+applyCss(current)
+
+function applyCss(s: Settings) {
+  document.documentElement.style.setProperty('--code-tab-size', String(s.tabSize))
+}
+
+export function getSettings(): Settings { return current }
+
+export function setSettings(patch: Partial<Settings>) {
+  current = { ...current, ...patch }
+  localStorage.setItem(KEY, JSON.stringify(current))
+  applyCss(current)
+  listeners.forEach(l => l())
+}
+
+export function useSettings(): Settings {
+  return useSyncExternalStore(l => { listeners.add(l); return () => { listeners.delete(l) } }, () => current)
+}

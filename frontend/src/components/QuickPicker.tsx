@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Divider, Input, Popover, PopoverSurface, PopoverTrigger, Spinner } from '@fluentui/react-components'
 import { SearchRegular } from '@fluentui/react-icons'
+import { useCommand, type Command } from '../state/hotkeys'
 
 export interface PickItem {
   key: string
@@ -19,7 +20,7 @@ export interface PickAction { key: string; label: string; icon?: ReactElement; s
  * actions below it (Git Extensions' repository / branch switchers).
  * Items are loaded by `load` each time the dropdown opens.
  */
-export function QuickPicker({ trigger, load, onPick, actions = [], placeholder, numbered, emptyText = 'Nothing found', width = 520 }: {
+export function QuickPicker({ trigger, load, onPick, actions = [], placeholder, numbered, emptyText = 'Nothing found', width = 520, command }: {
   trigger: ReactElement
   load: () => Promise<PickItem[]>
   onPick: (item: PickItem) => void
@@ -29,8 +30,11 @@ export function QuickPicker({ trigger, load, onPick, actions = [], placeholder, 
   numbered?: boolean
   emptyText?: string
   width?: number
+  /** Keyboard command that opens the dropdown. */
+  command?: Command
 }) {
   const [open, setOpen] = useState(false)
+  useCommand(command ?? 'checkoutBranch', command ? () => setOpen(true) : null)
   const [items, setItems] = useState<PickItem[] | null>(null)
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)

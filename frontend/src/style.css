@@ -77,6 +77,8 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 
 .diff { font: var(--fontSizeBase300)/1.45 var(--mono); overflow: auto; user-select: text; }
 .diff-empty { padding: 16px; color: var(--muted); }
+.diff-hunk-header > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-wrap .diff-hunk-header > span:first-child { white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-hunk-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; min-height: 28px; background: var(--bg-3); color: var(--muted); position: sticky; left: 0; }
 .diff-table { border-collapse: collapse; width: 100%; }
 .diff-line td { padding: 0 6px; white-space: pre; vertical-align: top; }
@@ -86,3 +88,14 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .diff-add { background: var(--add-bg); }
 .diff-delete { background: var(--del-bg); }
 .diff-noeol { color: var(--muted); }
+
+/* Merge branches dialog */
+.merge-grid { display: flex; flex-direction: column; gap: 6px; }
+.merge-into { color: var(--muted); } .merge-into b { color: var(--fg); }
+.merge-advanced { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); }
+.merge-row { display: flex; align-items: center; gap: 8px; }
+.merge-log { width: 96px; }
+.pre-wrap { white-space: pre-wrap !important; } /* beats Fluent Text styles */
+.diff-more { padding: 8px 12px; color: var(--muted); font-style: italic; }
+.diff { tab-size: var(--code-tab-size, 4); }
+.diff:focus { outline: none; }

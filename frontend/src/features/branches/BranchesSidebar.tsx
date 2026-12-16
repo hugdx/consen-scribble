@@ -10,6 +10,7 @@ import { api, errorMessage, type Branch, type OpResult, type Stash, type Tag } f
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
 import { MergeDialog } from '../../components/MergeDialog'
+import { askResolveConflicts } from '../conflicts/conflictsStore'
 import { DeleteBranchDialog } from './DeleteBranchDialog'
 import { DeleteTagDialog } from './DeleteTagDialog'
 import { useRepo } from '../../state/repo'
@@ -79,7 +80,7 @@ export function BranchesSidebar() {
   const reportOp = useCallback((res: OpResult | undefined, okText: string) => {
     if (!res) return
     if (res.success) notify(okText)
-    else if (res.conflicts.length > 0) notify(`${res.conflicts.length} conflicted file(s). Resolve them, stage, then Continue.`, 'error')
+    else if (res.conflicts.length > 0) { notify(`${res.conflicts.length} conflicted file(s)`, 'error'); askResolveConflicts() }
     else notify(res.output || 'Operation failed', 'error')
   }, [notify])
 

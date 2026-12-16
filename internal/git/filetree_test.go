@@ -1,0 +1,139 @@
+package git
+
+import (
+	"archive/zip"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestBlame(t *testing.T) {
+	r := newTestRepo(t)
+	ctx := context.Background()
+	h1 := commitFile(t, r, "dir/a.txt", "one\ntwo\n", "first")
+	h2 := commitFile(t, r, "dir/a.txt", "one\nTWO\nthree\n", "second")
+
+	b, err := r.Blame(ctx, h2, "dir/a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Lines) != 3 {
+		t.Fatalf("lines: %+v", b.Lines)
+	}
+	want := []struct{ hash, text string }{{h1, "one"}, {h2, "TWO"}, {h2, "three"}}
+	for i, w := range want {
+		if b.Lines[i].Hash != w.hash || b.Lines[i].Text != w.text {
+			t.Fatalf("line %d: %+v, want %s %q", i, b.Lines[i], w.hash[:7], w.text)
+		}
+	}
+	c := b.Commits[h1]
+	if c.Author != "Test User" || c.AuthorEmail != "test@example.com" || c.Summary != "first" || c.AuthorTime == 0 || c.Filename != "dir/a.txt" {
+		t.Fatalf("commit: %+v", c)
+	}
+	if b.Commits[h2].Summary != "second" {
+		t.Fatalf("commit: %+v", b.Commits[h2])
+	}
+
+	// At the older revision only the first commit appears.
+	old, err := r.Blame(ctx, h1, "dir/a.txt")
+	if err != nil || len(old.Lines) != 2 || len(old.Commits) != 1 {
+		t.Fatalf("%v %+v", err, old)
+	}
+
+	writeFile(t, r, "bin.dat", "a\x00b")
+	mustGit(t, r, "add", "bin.dat")
+	mustGit(t, r, "commit", "-q", "-m", "bin")
+	bb, err := r.Blame(ctx, "HEAD", "bin.dat")
+	if err != nil || !bb.Binary || len(bb.Lines) != 0 {
+		t.Fatalf("%v %+v", err, bb)
+	}
+}
+
+func TestCheckoutPathFromRevision(t *testing.T) {
+	r := newTestRepo(t)
+	ctx := context.Background()
+	h1 := commitFile(t, r, "d/a.txt", "old a\n", "one")
+	writeFile(t, r, "d/b.txt", "old b\n")
+	mustGit(t, r, "add", "-A")
+	mustGit(t, r, "commit", "-q", "-m", "two")
+	h2 := mustGit(t, r, "rev-parse", "HEAD")
+	commitFile(t, r, "d/a.txt", "new a\n", "three")
+	writeFile(t, r, "d/b.txt", "dirty b\n")
+
+	if err := r.CheckoutPathFromRevision(ctx, h1, "d/a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, r, "d/a.txt"); got != "old a\n" {
+		t.Fatalf("a = %q", got)
+	}
+	if got := readFile(t, r, "d/b.txt"); got != "dirty b\n" {
+		t.Fatalf("b touched: %q", got)
+	}
+	// A directory resets every file under it.
+	if err := r.CheckoutPathFromRevision(ctx, h2, "d"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, r, "d/b.txt"); got != "old b\n" {
+		t.Fatalf("b = %q", got)
+	}
+	if err := r.CheckoutPathFromRevision(ctx, h2, "-x"); err == nil {
+		t.Fatal("option-like path accepted")
+	}
+}
+
+func TestSaveBlob(t *testing.T) {
+	r := newTestRepo(t)
+	ctx := context.Background()
+	h := commitFile(t, r, "a b.txt", "content\n", "one")
+	dest := filepath.Join(t.TempDir(), "out.txt")
+	if err := r.SaveBlob(ctx, h, "a b.txt", dest); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(dest); string(data) != "content\n" {
+		t.Fatalf("%q", data)
+	}
+}
+
+func TestArchive(t *testing.T) {
+	r := newTestRepo(t)
+	ctx := context.Background()
+	commitFile(t, r, "top.txt", "t\n", "one")
+	h := commitFile(t, r, "sub/x.txt", "x\n", "two")
+	out := filepath.Join(t.TempDir(), "a.zip")
+	if err := r.Archive(ctx, ArchiveOptions{Revision: h, Path: "sub", Format: "zip", Output: out}); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.OpenReader(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	var names []string
+	for _, f := range z.File {
+		if !strings.HasSuffix(f.Name, "/") {
+			names = append(names, f.Name)
+		}
+	}
+	if len(names) != 1 || names[0] != "sub/x.txt" {
+		t.Fatalf("%v", names)
+	}
+	if err := r.Archive(ctx, ArchiveOptions{Revision: h, Format: "rar", Output: out}); err == nil {
+		t.Fatal("bad format accepted")
+	}
+}
+
+func readFile(t *testing.T, r *Runner, rel string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(r.Dir, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func exists(r *Runner, rel string) bool {
+	_, err := os.Stat(filepath.Join(r.Dir, filepath.FromSlash(rel)))
+	return err == nil
+}

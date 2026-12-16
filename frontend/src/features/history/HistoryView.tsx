@@ -5,6 +5,7 @@ import {
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
   CloudRegular, CopyRegular, DeleteRegular, MergeRegular, SearchRegular, TagRegular, CheckmarkRegular,
+  DismissRegular, FilterRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
 import { useRepo } from '../../state/repo'
@@ -18,6 +19,8 @@ import { RefLabels } from './RefLabel'
 import { DeleteTagDialog } from '../branches/DeleteTagDialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
+import { askResolveConflicts } from '../conflicts/conflictsStore'
+import { keyName, useCommand } from '../../state/hotkeys'
 import './history.css'
 
 const PAGE = 500
@@ -29,6 +32,8 @@ type Dlg =
   | { kind: 'merge'; target: string; label: string }
   | { kind: 'deleteBranch'; name: string; remote: boolean }
   | { kind: 'deleteTag'; tag: string }
+  | { kind: 'rebase'; hash: string }
+  | { kind: 'goto' }
   | null
 
 function relDate(sec: number): string {
@@ -49,6 +54,8 @@ export function HistoryView() {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [allRefs, setAllRefs] = useState(true)
+  // "Filter file in grid" (File tree tab): only commits touching this path.
+  const [pathFilter, setPathFilter] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [maxLanes, setMaxLanes] = useState(1)
   const [scrollTop, setScrollTop] = useState(0)
@@ -62,6 +69,14 @@ export function HistoryView() {
   const loadingRef = useRef(false)
   const rowsRef = useRef<GraphRow[]>([])
   rowsRef.current = rows
+  const hasMoreRef = useRef(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  // Navigation history of selected commits (Alt+Left / Alt+Right).
+  const navBack = useRef<string[]>([])
+  const navFwd = useRef<string[]>([])
+  const selectedRef = useRef<string | null>(null)
+  selectedRef.current = selected
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(search.trim()), 250)
@@ -79,11 +94,14 @@ export function HistoryView() {
     try {
       const skip = reset ? 0 : rowsRef.current.length
       const limit = reset ? Math.min(Math.max(PAGE, keepRows), 5000) : PAGE
-      const page = await api.getLog({ skip, limit, allRefs, revision: '', path: '', search: query })
+      const page = await api.getLog({ skip, limit, allRefs, revision: '', path: pathFilter, search: query })
       if (g !== gen.current) return
       setError('')
       setHasMore(page.hasMore)
-      setRows(prev => (reset ? page.rows : [...prev, ...page.rows]))
+      hasMoreRef.current = page.hasMore
+      const next = reset ? page.rows : [...rowsRef.current, ...page.rows]
+      rowsRef.current = next
+      setRows(next)
       const ml = page.rows.reduce((m, r) => Math.max(m, r.lanes), 1)
       setMaxLanes(prev => Math.max(reset ? 1 : prev, ml))
     } catch (e) {
@@ -91,13 +109,13 @@ export function HistoryView() {
     } finally {
       if (g === gen.current) { loadingRef.current = false; setLoading(false) }
     }
-  }, [allRefs, query])
+  }, [allRefs, query, pathFilter])
 
   // Reload from scratch on repo refresh / filters.
   useEffect(() => {
     if (!root) return
     loadingRef.current = false
-    const key = `${root}\0${allRefs}\0${query}`
+    const key = `${root}\0${allRefs}\0${query}\0${pathFilter}`
     const keep = filterKey.current === key ? rowsRef.current.length : 0
     filterKey.current = key
     fetchPage(true, keep)
@@ -122,8 +140,20 @@ export function HistoryView() {
 
   const selIndex = useMemo(() => rows.findIndex(r => r.commit.hash === selected), [rows, selected])
 
-  const select = useCallback((hash: string) => {
+  /** Selects a commit (recorded in the navigation history unless navigating it). */
+  const choose = useCallback((hash: string, record = true) => {
+    const cur = selectedRef.current
+    if (record && cur && cur !== hash) {
+      navBack.current.push(cur)
+      if (navBack.current.length > 200) navBack.current.shift()
+      navFwd.current = []
+    }
+    selectedRef.current = hash
     setSelected(hash)
+  }, [])
+
+  const select = useCallback((hash: string, record = true) => {
+    choose(hash, record)
     const i = rowsRef.current.findIndex(r => r.commit.hash === hash)
     const el = scroller.current
     if (i < 0 || !el) return
@@ -132,7 +162,60 @@ export function HistoryView() {
     else if (top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H - el.clientHeight
   }, [])
 
+  /** Selects a commit, loading more history pages until it is found. */
+  const goTo = async (hash: string, record = true) => {
+    for (let n = 0; n < 40 && !rowsRef.current.some(r => r.commit.hash === hash) && hasMoreRef.current; n++) {
+      loadingRef.current = false
+      await fetchPage(false)
+    }
+    if (rowsRef.current.some(r => r.commit.hash === hash)) select(hash, record)
+    else notify(`Commit ${hash.slice(0, 10)} is not in the shown history (check the filters)`, 'error')
+  }
+
+  const cur = selIndex >= 0 ? rows[selIndex] : null
+  const curBranch = status && !status.detached ? status.branch : ''
+  useCommand('goToParent', () => { const p = cur?.commit.parents[0]; if (p) void goTo(p) })
+  useCommand('goToChild', () => {
+    if (!cur) return
+    // The nearest child above the selection (rows are newest first).
+    for (let i = selIndex - 1; i >= 0; i--) if (rows[i].commit.parents.includes(cur.commit.hash)) { select(rows[i].commit.hash); return }
+  })
+  useCommand('goToCommit', () => setDlg({ kind: 'goto' }))
+  useCommand('selectCurrentRevision', () => { if (status?.headHash) void goTo(status.headHash) })
+  useCommand('navigateBack', () => {
+    const h = navBack.current.pop()
+    if (!h) return
+    if (selectedRef.current) navFwd.current.push(selectedRef.current)
+    void goTo(h, false)
+  })
+  useCommand('navigateForward', () => {
+    const h = navFwd.current.pop()
+    if (!h) return
+    if (selectedRef.current) navBack.current.push(selectedRef.current)
+    void goTo(h, false)
+  })
+  useCommand('showAllBranches', () => setAllRefs(true))
+  useCommand('showCurrentBranchOnly', () => setAllRefs(false))
+  useCommand('resetPathFilter', () => setPathFilter(''))
+  useCommand('resetRevisionFilter', () => setSearch(''))
+  useCommand('focusFilter', () => { searchRef.current?.focus(); searchRef.current?.select() })
+  useCommand('focusPane1', () => listRef.current?.focus())
+  const target = () => cur?.commit.hash ?? status?.headHash ?? ''
+  useCommand('createBranch', () => { const h = target(); if (h) setDlg({ kind: 'branch', hash: h }) })
+  useCommand('createTag', () => { const h = target(); if (h) setDlg({ kind: 'tag', hash: h }) })
+  useCommand('rebase', status?.state === 'normal' && cur ? () => setDlg({ kind: 'rebase', hash: cur.commit.hash }) : null)
+
+  /** Delete: delete a branch (else a tag) of the selected commit, after confirmation. */
+  const deleteRef = () => {
+    const refs = cur?.commit.refs ?? []
+    const b = refs.find(r => (r.kind === 'branch' && r.name !== curBranch) || (r.kind === 'remote' && !r.name.endsWith('/HEAD')))
+    if (b) { setDlg({ kind: 'deleteBranch', name: b.name, remote: b.kind === 'remote' }); return }
+    const t = refs.find(r => r.kind === 'tag')
+    if (t) setDlg({ kind: 'deleteTag', tag: t.name })
+  }
+
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (keyName(e) === 'Delete') { e.preventDefault(); deleteRef(); return }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     if (rows.length === 0) return
@@ -143,7 +226,7 @@ export function HistoryView() {
   const op = async (fn: () => Promise<OpResult>, what: string) => {
     const res = await run(fn)
     if (res && !res.success) {
-      if (res.conflicts?.length) notify(`${what} stopped with conflicts. Resolve them in the Commit tab:\n${res.conflicts.join('\n')}`, 'error')
+      if (res.conflicts?.length) { notify(`${what} stopped with conflicts in ${res.conflicts.length} file(s)`, 'error'); askResolveConflicts() }
       else notify(`${what} failed:\n${res.output}`, 'error')
     }
   }
@@ -257,11 +340,17 @@ export function HistoryView() {
     <div className="history">
       <div className="history-filter">
         <Input className="history-search" size="small" contentBefore={<SearchRegular />}
-               placeholder="Search message (or author:name)…" value={search} onChange={(_, d) => setSearch(d.value)} />
+               placeholder="Search message (or author:name)… (Ctrl+E)" ref={searchRef} value={search} onChange={(_, d) => setSearch(d.value)} />
         <Checkbox label="All branches" checked={allRefs} onChange={(_, d) => setAllRefs(!!d.checked)} />
+        {pathFilter && (
+          <span className="history-pathfilter" title={`Showing only commits that change ${pathFilter}`}>
+            <FilterRegular /> <span className="history-pathfilter-text">{pathFilter}</span>
+            <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label="Clear path filter" onClick={() => setPathFilter('')} />
+          </span>
+        )}
         {loading && <Spinner size="extra-tiny" label="Loading…" />}
       </div>
-      <div className="history-list" tabIndex={0} onKeyDown={onKeyDown}>
+      <div className="history-list" tabIndex={0} onKeyDown={onKeyDown} ref={listRef}>
         <div className="history-header">
           <div style={{ width: graphW }}>Graph</div><div className="history-c-subject">Message</div>
           <div className="history-c-author">Author</div><div className="history-c-date">Date</div><div className="history-c-hash">Hash</div>
@@ -275,8 +364,8 @@ export function HistoryView() {
               return (
                 <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}`}
                      style={{ top: i * ROW_H, height: ROW_H }}
-                     onMouseDown={e => { if (e.button === 0 || e.button === 2) setSelected(c.hash) }}
-                     onContextMenu={e => { e.preventDefault(); setSelected(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r }) }}>
+                     onMouseDown={e => { if (e.button === 0 || e.button === 2) choose(c.hash) }}
+                     onContextMenu={e => { e.preventDefault(); choose(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r }) }}>
                   <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} /></div>
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
                     <RefLabels refs={c.refs} currentBranch={status && !status.detached ? status.branch : undefined} />
@@ -292,7 +381,7 @@ export function HistoryView() {
         </div>
       </div>
       <Splitter dir="row" size={bottomH} onChange={setBottomH} initial={bottomInit} min={120} minRest={140} after />
-      <div className="history-bottom" style={{ height: bottomH }}><CommitDetails hash={selected} onSelectHash={select} /></div>
+      <div className="history-bottom" style={{ height: bottomH }}><CommitDetails hash={selected} onSelectHash={select} onFilterPath={setPathFilter} /></div>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row)} onClose={() => setMenu(null)} />}
       {dlg?.kind === 'branch' && <BranchDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
@@ -302,6 +391,14 @@ export function HistoryView() {
       {dlg?.kind === 'reset' && <ResetDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'rebase' && (
+        <Dialog title="Rebase" onClose={() => setDlg(null)} actions={<>
+          <Button onClick={() => setDlg(null)}>Cancel</Button>
+          <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); void op(() => api.rebase(h), 'Rebase') }}>Rebase</Button></>}>
+          <Text>Rebase {curBranch ? <b>{curBranch}</b> : 'the current branch'} onto <code>{dlg.hash.slice(0, 10)}</code>?</Text>
+        </Dialog>
+      )}
+      {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
     </div>
   )
 }
@@ -343,6 +440,25 @@ function ResetDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
           ))}
         </RadioGroup>
       )}
+    </Dialog>
+  )
+}
+
+/** Ctrl+Shift+G: select a commit by hash, branch, tag or any revision expression. */
+function GoToCommitDialog({ onClose, onGo }: { onClose: () => void; onGo: (hash: string) => void }) {
+  const [rev, setRev] = useState('')
+  const [err, setErr] = useState('')
+  const go = async () => {
+    if (!rev.trim()) return
+    try { onGo(await api.resolveCommit(rev)) } catch (e) { setErr(errorMessage(e)) }
+  }
+  return (
+    <Dialog title="Go to commit" onClose={onClose} actions={<>
+      <Button onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" disabled={!rev.trim()} onClick={() => void go()}>Go</Button></>}>
+      <Field label="Commit hash, branch, tag or revision (e.g. HEAD~3)" validationMessage={err || undefined}>
+        <Input autoFocus value={rev} onChange={(_, d) => { setRev(d.value); setErr('') }} onKeyDown={e => e.key === 'Enter' && void go()} />
+      </Field>
     </Dialog>
   )
 }

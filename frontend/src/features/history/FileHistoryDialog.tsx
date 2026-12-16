@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button, Checkbox, Spinner, Tab, TabList } from '@fluentui/react-components'
+import { api, errorMessage, type CommitDetail, type FileContent, type FileDiff, type GraphRow } from '../../api'
+import { Dialog } from '../../components/Dialog'
+import { DiffView, DiffWrapToggle } from '../../components/DiffView'
+import { Splitter, useSplitSize } from '../../components/Splitter'
+import { BlameView } from './BlameView'
+import { CommitDiff } from './CommitDetails'
+import { fmtSize } from './FileTreePanel'
+import { CodeView } from '../../components/code/CodeView'
+
+const PAGE = 500
+type FhTab = 'view' | 'diff' | 'blame'
+
+/**
+ * "View history" (Git Extensions' File History): the commits that changed a
+ * file or directory, with the file's content, diff and blame at the selected
+ * commit. `isDir` restricts the tabs to the diff of the files under the folder.
+ */
+export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }: {
+  path: string; isDir: boolean; rev: string; onSelectCommit?: (hash: string) => void; onClose: () => void
+}) {
+  const [rows, setRows] = useState<GraphRow[]>([])
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState('')
+  const [allRefs, setAllRefs] = useState(true)
+  const [sel, setSel] = useState<string | null>(null)
+  const [tab, setTab] = useState<FhTab>(isDir ? 'diff' : 'view')
+  const [listH, setListH, listInit] = useSplitSize('layout.fileHistoryListHeight', 220)
+  const gen = useRef(0)
+  const pathspec = isDir ? path + '/' : path
+
+  const load = useCallback(async (reset: boolean, skip: number) => {
+    const g = reset ? ++gen.current : gen.current
+    setLoading(true)
+    try {
+      const page = await api.getLog({ skip, limit: PAGE, allRefs, revision: '', path: pathspec, search: '' })
+      if (g !== gen.current) return
+      setRows(prev => reset ? page.rows : [...prev, ...page.rows])
+      setHasMore(page.hasMore)
+      if (reset) setSel(page.rows.find(r => r.commit.hash === rev)?.commit.hash ?? page.rows[0]?.commit.hash ?? null)
+    } catch (e) {
+      if (g === gen.current) setErr(errorMessage(e))
+    } finally {
+      if (g === gen.current) setLoading(false)
+    }
+  }, [allRefs, pathspec, rev])
+
+  useEffect(() => { void load(true, 0) }, [load])
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const i = rows.findIndex(r => r.commit.hash === sel)
+    const n = rows[Math.min(rows.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]
+    if (n) setSel(n.commit.hash)
+  }
+
+  const selected = rows.find(r => r.commit.hash === sel)?.commit
+
+  return (
+    <Dialog xwide title={`File history — ${pathspec}`} onClose={onClose} actions={<>
+      {onSelectCommit && <Button disabled={!sel} onClick={() => { if (sel) { onSelectCommit(sel); onClose() } }}>Select in history</Button>}
+      <Button appearance="primary" onClick={onClose}>Close</Button></>}>
+      <div className="fh">
+        <div className="fh-bar">
+          <Checkbox label="All branches" checked={allRefs} onChange={(_, d) => setAllRefs(!!d.checked)} />
+          {loading && <Spinner size="extra-tiny" label="Loading…" />}
+          <span className="spacer" />
+          <span className="muted">{rows.length}{hasMore ? '+' : ''} commit{rows.length === 1 ? '' : 's'}</span>
+        </div>
+        <div className="fh-list" style={{ height: listH }} tabIndex={0} onKeyDown={onKeyDown}>
+          {err && <div className="history-details-empty">{err}</div>}
+          {!err && !loading && rows.length === 0 && <div className="history-details-empty">No commits change {pathspec}</div>}
+          {rows.map(r => {
+            const c = r.commit
+            return (
+              <div key={c.hash} className={`fh-row${c.hash === sel ? ' selected' : ''}`} onMouseDown={() => setSel(c.hash)}
+                   onDoubleClick={() => { if (onSelectCommit) { onSelectCommit(c.hash); onClose() } }}>
+                <span className="fh-subject" title={c.subject}>{c.subject}</span>
+                <span className="fh-author">{c.authorName}</span>
+                <span className="fh-date">{new Date(c.authorDate * 1000).toLocaleString()}</span>
+                <span className="fh-hash">{c.shortHash}</span>
+              </div>
+            )
+          })}
+          {hasMore && !loading && <div className="fh-more"><Button size="small" appearance="subtle" onClick={() => load(false, rows.length)}>Load more…</Button></div>}
+        </div>
+        <Splitter dir="row" size={listH} onChange={setListH} initial={listInit} min={80} minRest={160} />
+        <div className="fh-detail">
+          <TabList size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as FhTab)}>
+            {!isDir && <Tab value="view">View</Tab>}
+            <Tab value="diff">Diff</Tab>
+            {!isDir && <Tab value="blame">Blame</Tab>}
+          </TabList>
+          <div className="fh-pane">
+            {!selected ? <div className="diff-empty">Select a commit</div>
+              : tab === 'view' ? <FileAt rev={selected.hash} path={path} />
+              : tab === 'blame' ? <BlameView rev={selected.hash} path={path} onSelectCommit={h => setSel(h)} />
+              : isDir ? <FolderDiff hash={selected.hash} dir={path} />
+              : <FileDiffAt hash={selected.hash} path={path} />}
+          </div>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function FileAt({ rev, path }: { rev: string; path: string }) {
+  const [c, setC] = useState<FileContent | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setC(null); setErr('')
+    let live = true
+    api.getFileContent(rev, path).then(x => live && setC(x)).catch(e => live && setErr(errorMessage(e)))
+    return () => { live = false }
+  }, [rev, path])
+  if (err) return <div className="diff-empty">{/does not exist|exists on disk|not a file/.test(err) ? `${path} does not exist in this commit (deleted)` : err}</div>
+  if (!c) return <div className="diff-empty"><Spinner size="tiny" label="Loading…" /></div>
+  if (c.tooLarge) return <div className="diff-empty">{path} is too large to display ({fmtSize(c.size)})</div>
+  if (c.binary) return <div className="diff-empty">Binary file {path} ({fmtSize(c.size)})</div>
+  return <div className="fh-scroll"><CodeView text={c.text} path={path} /></div>
+}
+
+function FileDiffAt({ hash, path }: { hash: string; path: string }) {
+  const [d, setD] = useState<FileDiff | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setD(null); setErr('')
+    let live = true
+    api.getCommitFileDiff(hash, path).then(x => live && setD(x)).catch(e => live && setErr(errorMessage(e)))
+    return () => { live = false }
+  }, [hash, path])
+  if (err) return <div className="diff-empty">{err}</div>
+  return (
+    <div className="history-diff">
+      <div className="history-diff-title"><span className="history-diff-path">{path}</span><span className="spacer" /><DiffWrapToggle /></div>
+      <DiffView diff={d} />
+    </div>
+  )
+}
+
+function FolderDiff({ hash, dir }: { hash: string; dir: string }) {
+  const [detail, setDetail] = useState<CommitDetail | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setDetail(null); setErr('')
+    let live = true
+    api.getCommitDetail(hash).then(x => live && setDetail(x)).catch(e => live && setErr(errorMessage(e)))
+    return () => { live = false }
+  }, [hash])
+  const files = useMemo(() => (detail?.files ?? []).filter(f => f.path.startsWith(dir + '/') || f.oldPath?.startsWith(dir + '/')), [detail, dir])
+  if (err) return <div className="diff-empty">{err}</div>
+  if (!detail) return <div className="diff-empty"><Spinner size="tiny" label="Loading…" /></div>
+  return <CommitDiff hash={hash} files={files} />
+}

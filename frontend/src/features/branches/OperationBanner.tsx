@@ -2,10 +2,11 @@ import { useState } from 'react'
 import {
   Button, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, Spinner, Tooltip,
 } from '@fluentui/react-components'
-import { ArrowSyncRegular, DismissCircleRegular, NextRegular, PlayRegular } from '@fluentui/react-icons'
+import { ArrowSyncRegular, DismissCircleRegular, NextRegular, PlayRegular, WarningRegular } from '@fluentui/react-icons'
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { askResolveConflicts, openResolveConflicts } from '../conflicts/conflictsStore'
 import './branches.css'
 
 const TITLES: Record<string, string> = {
@@ -21,9 +22,24 @@ export function OperationBanner() {
   const [busy, setBusy] = useState(false)
   const [lastConflicts, setLastConflicts] = useState<string[] | null>(null)
 
-  if (!status || status.state === 'normal') return null
+  if (!status) return null
   const state = status.state
   const conflicts = status.conflicts?.length ?? 0
+  // Conflicts without an operation in progress (e.g. after a stash apply): only offer to resolve them.
+  if (state === 'normal') {
+    if (conflicts === 0) return null
+    return (
+      <MessageBar intent="warning" layout="singleline" className="branches-banner">
+        <MessageBarBody>
+          <MessageBarTitle>There are unresolved merge conflicts!</MessageBarTitle>
+          {conflicts} conflicted file(s)
+        </MessageBarBody>
+        <MessageBarActions>
+          <Button size="small" appearance="primary" icon={<WarningRegular />} onClick={openResolveConflicts}>Resolve conflicts…</Button>
+        </MessageBarActions>
+      </MessageBar>
+    )
+  }
 
   const handle = async (fn: () => Promise<{ success: boolean; conflicts: string[]; output: string }>, doneText: string) => {
     setBusy(true)
@@ -33,6 +49,7 @@ export function OperationBanner() {
       if (res.success) { setLastConflicts(null); notify(doneText) }
       else {
         setLastConflicts(res.conflicts)
+        if (res.conflicts.length > 0) askResolveConflicts()
         notify(res.conflicts.length > 0
           ? `${res.conflicts.length} conflicted file(s) remain. Resolve them, stage, then Continue.`
           : (res.output || 'Operation did not complete'), 'error')
@@ -55,7 +72,10 @@ export function OperationBanner() {
       </MessageBarBody>
       <MessageBarActions>
         {busy && <Spinner size="tiny" />}
-        <Button size="small" appearance="primary" icon={<PlayRegular />} disabled={busy}
+        {conflicts > 0 && (
+          <Button size="small" appearance="primary" icon={<WarningRegular />} disabled={busy} onClick={openResolveConflicts}>Resolve conflicts…</Button>
+        )}
+        <Button size="small" appearance={conflicts > 0 ? 'secondary' : 'primary'} icon={<PlayRegular />} disabled={busy}
                 onClick={() => handle(() => api.continueOperation(), 'Operation continued')}>Continue</Button>
         {state !== 'merging' && (
           <Button size="small" icon={<NextRegular />} disabled={busy} onClick={() => handle(() => api.skipOperation(), 'Skipped')}>Skip</Button>

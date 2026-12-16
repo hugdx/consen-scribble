@@ -11,6 +11,7 @@
   "dependencies": {
     "@fluentui/react-components": "^9.75.3",
     "@fluentui/react-icons": "^2.0.348",
+    "highlight.js": "^11.13.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

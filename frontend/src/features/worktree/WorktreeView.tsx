@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type DiffHunk, type FileChange, type FileDiff } from '../../api'
+import { api, errorMessage, type DiffHunk, type FileChange, type FileDiff } from '../../api'
 import {
   Badge, Button, Checkbox, CounterBadge, Spinner, Text, Textarea, Toolbar, Tooltip,
   type BadgeProps,
@@ -7,7 +7,7 @@ import {
 import {
   AddRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
   ChevronDoubleDownRegular, ChevronDoubleUpRegular, SubtractRegular,
-  ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
+  ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled, WarningRegular,
 } from '@fluentui/react-icons'
 import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -15,6 +15,9 @@ import { treeRows, type TreeRow } from '../../components/fileGroups'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { DiffView, DiffWrapToggle } from '../../components/DiffView'
+import { openResolveConflicts } from '../conflicts/conflictsStore'
+import { keyName, useCommand } from '../../state/hotkeys'
+import { FileHistoryDialog } from '../history/FileHistoryDialog'
 import './worktree.css'
 
 type Area = 'unstaged' | 'staged' | 'conflicts'
@@ -109,7 +112,7 @@ function Section({ title, area, files, rows, selected, focus, onRowClick, onRowD
         <CounterBadge count={files.length} showZero size="small" appearance="ghost" color="informative" />
         <Toolbar size="small" className="worktree-section-tools">{buttons}</Toolbar>
       </div>
-      <div className="worktree-list">
+      <div className="worktree-list" tabIndex={0} data-area={area}>
         {files.length === 0 && <Text italic className="worktree-empty">No files</Text>}
         {rows ? rows.map(r => r.kind === 'file' ? fileRow(r.item, r.depth) : (
           <div key={`d:${r.path}`} className="worktree-row worktree-dir-row" title={r.path}
@@ -297,6 +300,42 @@ export function WorktreeView() {
     }
   }
 
+  // ----- keyboard (Git Extensions' FormCommit keys) -----
+  const msgRef = useRef<HTMLTextAreaElement>(null)
+  const [history, setHistory] = useState<string | null>(null)
+  const focusList = (a: Area) => document.querySelector<HTMLElement>(`.worktree-list[data-area="${a}"]`)?.focus()
+  useCommand('focusPane1', () => focusList('unstaged'))
+  useCommand('focusPane2', () => document.querySelector<HTMLElement>('.worktree-right .diff')?.focus())
+  useCommand('focusPane3', () => focusList('staged'))
+  useCommand('focusPane4', () => msgRef.current?.focus())
+
+  const moveFocus = (d: 1 | -1) => {
+    const area = focus?.area ?? 'unstaged'
+    const list = shown(area)
+    if (list.length === 0) return
+    const i = list.findIndex(f => f.path === focus?.path)
+    const n = list[Math.max(0, Math.min(list.length - 1, i < 0 ? 0 : i + d))]
+    anchor.current[area] = n.path
+    setSel({ unstaged: new Set(), staged: new Set(), conflicts: new Set(), [area]: new Set([n.path]) })
+    setFocus({ area, path: n.path })
+  }
+
+  const onListKey = (e: React.KeyboardEvent) => {
+    const k = keyName(e)
+    const area = (e.target as HTMLElement).closest<HTMLElement>('.worktree-list')?.dataset.area as Area | undefined
+    if (!area) return
+    const handled = () => { e.preventDefault(); e.stopPropagation() }
+    if (k === 'Ctrl+N' || k === 'Alt+Down' || k === 'Down') { handled(); moveFocus(1) }
+    else if (k === 'Ctrl+P' || k === 'Alt+Up' || k === 'Up') { handled(); moveFocus(-1) }
+    else if (k === 'S' && area !== 'staged') { handled(); void stagePaths(selPaths(area)) }
+    else if (k === 'U' && area === 'staged') { handled(); void unstagePaths(selPaths('staged')) }
+    else if (k === 'R' && area === 'unstaged') { handled(); askDiscard() }
+    else if (k === 'Ctrl+S') { handled(); void run(() => api.stageAll()) }
+    else if (k === 'H' && focus) { handled(); setHistory(focus.path) }
+    else if (k === 'Shift+F4' && focus) { handled(); void api.openWorkingFile(focus.path).catch(err => notify(errorMessage(err), 'error')) }
+    else if (k === 'Enter' && focus) { handled(); if (area === 'conflicts') openResolveConflicts(); else onRowDouble(area, lists[area].find(f => f.path === focus.path)!) }
+  }
+
   const firstLen = useMemo(() => (message.split('\n')[0] ?? '').length, [message])
   const hintClass = firstLen > 72 ? 'bad' : firstLen > 50 ? 'warn' : ''
 
@@ -318,21 +357,22 @@ export function WorktreeView() {
         onClick={() => run(() => api.unstageAll())} />
     </>
   )
-  const conflictBtns = (
+  const conflictBtns = (<>
+    <IconBtn label="Resolve merge conflicts…" icon={<WarningRegular />} onClick={openResolveConflicts} />
     <IconBtn label="Mark resolved" icon={<CheckmarkRegular />} disabled={sel.conflicts.size === 0}
       onClick={() => stagePaths(selPaths('conflicts'))} />
-  )
+  </>)
 
   if (!status) return <div className="placeholder"><Spinner size="tiny" label="Loading…" /></div>
 
   return (
     <div className="worktree">
       <div className="worktree-main">
-        <div className="worktree-left" style={{ width: leftW }}>
+        <div className="worktree-left" style={{ width: leftW }} onKeyDown={onListKey}>
           <FileViewToggle value={view} onChange={setView} />
           {conflicts.length > 0 && (
             <Section title="Conflicts" area="conflicts" files={conflicts} rows={rows?.conflicts ?? null} selected={sel.conflicts} focus={focus}
-              onRowClick={onRowClick} onRowDouble={(_, f) => stagePaths([f.path])} onToggleDir={toggleDir} buttons={conflictBtns} />
+              onRowClick={onRowClick} onRowDouble={() => openResolveConflicts()} onToggleDir={toggleDir} buttons={conflictBtns} />
           )}
           <Section title="Unstaged changes" area="unstaged" files={unstaged} rows={rows?.unstaged ?? null} selected={sel.unstaged} focus={focus}
             onRowClick={onRowClick} onRowDouble={onRowDouble} onToggleDir={toggleDir} buttons={stageBtns} />
@@ -355,7 +395,7 @@ export function WorktreeView() {
 
       <Splitter dir="row" after size={commitH} onChange={setCommitH} initial={commitInit} min={110} minRest={200} />
       <div className="worktree-commit" style={{ height: commitH }}>
-        <Textarea value={message} placeholder="Commit message (Ctrl/Cmd+Enter to commit)" resize="none"
+        <Textarea ref={msgRef} value={message} placeholder="Commit message (Ctrl/Cmd+Enter to commit)" resize="none"
           aria-label="Commit message" className="worktree-msg" textarea={{ className: 'worktree-msg-input' }}
           onChange={(_, d) => setMessage(d.value)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doCommit() } }} />
@@ -369,6 +409,7 @@ export function WorktreeView() {
         </div>
       </div>
 
+      {history && <FileHistoryDialog path={history} isDir={false} rev="HEAD" onClose={() => setHistory(null)} />}
       {confirm && (
         <Dialog title="Discard changes" onClose={() => setConfirm(null)}
           actions={<>

@@ -62,7 +62,15 @@ export type TagKind = 'lightweight' | 'annotated' | 'signed' | 'signedKey'
 export interface TagOptions { name: string; ref: string; kind: TagKind; keyId: string; message: string }
 export interface Stash { index: number; ref: string; hash: string; message: string; date: number }
 
-export interface MergeOptions { branch: string; noFF: boolean; squash: boolean; message: string }
+export interface MergeOptions {
+  branch: string; noFF: boolean; squash: boolean; noCommit: boolean
+  /** '' = git's default strategy */
+  strategy: '' | 'resolve' | 'recursive' | 'octopus' | 'ours' | 'subtree'
+  allowUnrelated: boolean
+  /** --log=<n>; 0 = off */
+  log: number
+  message: string
+}
 export interface OpResult { success: boolean; conflicts: string[]; output: string }
 
 export interface Remote { name: string; fetchUrl: string; pushUrl: string }
@@ -83,3 +91,19 @@ export interface AskpassPrompt {
   id: string; kind: 'passphrase' | 'hostkey' | 'generic'; text: string
   keyPath: string; canRemember: boolean; verifiable: boolean
 }
+
+export interface WorktreePathInfo { exists: boolean; isDir: boolean; full: string }
+
+export interface BlameLine { hash: string; text: string }
+export interface BlameCommit { hash: string; author: string; authorEmail: string; authorTime: number; summary: string; filename: string }
+export interface Blame {
+  path: string; binary: boolean; tooLarge: boolean
+  lines: BlameLine[]; commits: Record<string, BlameCommit>
+}
+
+export interface ArchiveOptions { revision: string; path: string; format: 'zip' | 'tar' | 'tar.gz'; output: string }
+
+export type ConflictSideName = 'local' | 'remote' | 'base'
+export interface ConflictSide { exists: boolean; hash: string; mode: string }
+export interface Conflict { path: string; base: ConflictSide; local: ConflictSide; remote: ConflictSide; submodule: boolean }
+export interface ConflictFile { path: string; exists: boolean; binary: boolean; tooLarge: boolean; text: string }

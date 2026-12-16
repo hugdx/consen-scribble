@@ -58,12 +58,31 @@ func (r *Runner) Merge(ctx context.Context, opts MergeOptions) (OpResult, error)
 	if opts.Branch == "" {
 		return OpResult{}, errors.New("branch to merge is empty")
 	}
+	if strings.HasPrefix(opts.Branch, "-") {
+		return OpResult{}, fmt.Errorf("invalid branch %q", opts.Branch)
+	}
 	args := []string{"merge"}
 	if opts.NoFF {
 		args = append(args, "--no-ff")
 	}
+	switch opts.Strategy {
+	case "":
+	case "resolve", "recursive", "octopus", "ours", "subtree", "ort":
+		args = append(args, "--strategy="+opts.Strategy)
+	default:
+		return OpResult{}, fmt.Errorf("unknown merge strategy %q", opts.Strategy)
+	}
 	if opts.Squash {
 		args = append(args, "--squash")
+	}
+	if opts.NoCommit {
+		args = append(args, "--no-commit")
+	}
+	if opts.AllowUnrelated {
+		args = append(args, "--allow-unrelated-histories")
+	}
+	if opts.Log > 0 {
+		args = append(args, fmt.Sprintf("--log=%d", opts.Log))
 	}
 	if opts.Message != "" {
 		args = append(args, "-m", opts.Message)

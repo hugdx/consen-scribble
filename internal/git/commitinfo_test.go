@@ -39,3 +39,20 @@ func TestCommitDetailAndDiff(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestResolveCommit(t *testing.T) {
+	r := newTestRepo(t)
+	h := commitFile(t, r, "a.txt", "a\n", "first")
+	mustGit(t, r, "tag", "v1")
+	for _, rev := range []string{"HEAD", "v1", h[:7], " " + h + " "} {
+		got, err := r.ResolveCommit(context.Background(), rev)
+		if err != nil || got != h {
+			t.Errorf("ResolveCommit(%q) = %q, %v; want %q", rev, got, err, h)
+		}
+	}
+	for _, rev := range []string{"", "nope", "--help"} {
+		if _, err := r.ResolveCommit(context.Background(), rev); err == nil {
+			t.Errorf("ResolveCommit(%q): want error", rev)
+		}
+	}
+}

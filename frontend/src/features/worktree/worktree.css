@@ -32,7 +32,8 @@
 .worktree-hint.warn { color: var(--warn); }
 .worktree-hint.bad { color: var(--danger); }
 
-.worktree-hunk-actions { display: flex; gap: 4px; }
+.worktree-hunk-actions { display: flex; gap: 4px; flex: none; }
+.worktree-hunk-actions .fui-Button { white-space: nowrap; flex: none; }
 .worktree-danger-text.fui-Button:not(:disabled) { color: var(--danger); }
 .worktree-danger-btn.fui-Button:not(:disabled),
 .worktree-danger-btn.fui-Button:not(:disabled):hover { background-color: var(--danger); border-color: var(--danger); color: #fff; }

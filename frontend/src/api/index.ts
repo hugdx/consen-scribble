@@ -40,6 +40,29 @@ export const api = {
   getTree: (rev: string) => call<T.TreeEntry[]>('GetTree', rev),
   getFileContent: (rev: string, path: string) => call<T.FileContent>('GetFileContent', rev, path),
 
+  // file tree context menu (app_filetree.go)
+  worktreePathInfo: (path: string) => call<T.WorktreePathInfo>('GetWorktreePathInfo', path),
+  getBlame: (rev: string, path: string) => call<T.Blame>('GetBlame', rev, path),
+  resetPathToRevision: (rev: string, path: string) => call<void>('ResetPathToRevision', rev, path),
+  saveRevisionFileAs: (rev: string, path: string) => call<string>('SaveRevisionFileAs', rev, path),
+  openRevisionFile: (rev: string, path: string) => call<void>('OpenRevisionFile', rev, path),
+  showInFolder: (path: string) => call<void>('ShowInFolder', path),
+  pickSaveFile: (title: string, defaultName: string, filterName: string, pattern: string) =>
+    call<string>('PickSaveFile', title, defaultName, filterName, pattern),
+  archive: (opts: T.ArchiveOptions) => call<void>('Archive', opts),
+
+  // merge conflicts (app_conflicts.go)
+  listConflicts: () => call<T.Conflict[]>('ListConflicts'),
+  resolveCommit: (rev: string) => call<string>('ResolveCommit', rev),
+  resolveConflictsWith: (paths: string[], side: T.ConflictSideName) => call<void>('ResolveConflictsWith', paths, side),
+  markConflictsResolved: (paths: string[]) => call<void>('MarkConflictsResolved', paths),
+  readConflictFile: (path: string) => call<T.ConflictFile>('ReadConflictFile', path),
+  openConflictSide: (path: string, side: T.ConflictSideName) => call<void>('OpenConflictSide', path, side),
+  saveConflictSideAs: (path: string, side: T.ConflictSideName) => call<string>('SaveConflictSideAs', path, side),
+  mergeToolName: () => call<string>('MergeToolName'),
+  runMergeTool: (paths: string[]) => call<void>('RunMergeTool', paths),
+  openWorkingFile: (path: string) => call<void>('OpenWorkingFile', path),
+
   // working tree (app_worktree.go)
   getStatus: () => call<T.Status>('GetStatus'),
   getWorkingDiff: (path: string, staged: boolean) => call<T.FileDiff>('GetWorkingDiff', path, staged),

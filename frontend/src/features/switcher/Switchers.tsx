@@ -46,9 +46,9 @@ export function BranchSwitcher() {
   const label = status.detached ? `detached @ ${status.headHash.slice(0, 7)}` : status.branch
   return (
     <QuickPicker
-      placeholder="Search branches…" emptyText="No branches" width={420}
+      placeholder="Search branches…" emptyText="No branches" width={420} command="checkoutBranch"
       trigger={
-        <Button appearance="subtle" className="switcher-btn switcher-branch" icon={<BranchRegular />} title="Switch branch">
+        <Button appearance="subtle" className="switcher-btn switcher-branch" icon={<BranchRegular />} title="Switch branch (Ctrl+.)">
           <span className="switcher-label">{label}</span>
           {(status.ahead > 0 || status.behind > 0) && <Caption1 className="muted">↑{status.ahead} ↓{status.behind}</Caption1>}
           <ChevronDownRegular className="switcher-chevron" />

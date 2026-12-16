@@ -56,10 +56,7 @@
 .ft-folder { color: var(--colorPaletteMarigoldForeground1); } .ft-file { color: var(--muted); } .ft-sub { color: var(--accent); }
 .ft-label { overflow: hidden; text-overflow: ellipsis; }
 .ft-view { flex: 1; min-width: 0; overflow: auto; }
-.ft-code { display: flex; align-items: flex-start; min-width: max-content; font: var(--fontSizeBase300)/1.45 var(--mono); }
-.ft-code pre { margin: 0; }
-.ft-gutter { position: sticky; left: 0; padding: 0 8px 0 6px; text-align: right; color: var(--muted); background: var(--bg); border-right: 1px solid var(--border); user-select: none; }
-.ft-text { padding: 0 8px; user-select: text; }
+.ft-view > .code-host { height: 100%; }
 .history-diff { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .history-diff > .diff, .history-diff > .diff-empty { flex: 1; min-height: 0; overflow: auto; }
 .history-diff-title { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 8px; background: var(--bg-2); border-bottom: 1px solid var(--border); flex: none; }
@@ -86,3 +83,46 @@
 .history-row:hover { --row-bg: var(--hover); }
 .history-row.selected .ref-label-in { background: var(--bg); }
 .ref-list { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+
+/* "Filter file in grid" chip in the history filter bar */
+.history-pathfilter { display: inline-flex; align-items: center; gap: 4px; padding: 0 0 0 8px; border-radius: var(--borderRadiusMedium); background: var(--colorBrandBackground2); color: var(--colorBrandForeground2); max-width: 40%; }
+.history-pathfilter-text { font-family: var(--mono); font-size: var(--fontSizeBase200); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Blame (File tree tab and File history) */
+.blame { --blame-gutter: 360px; height: 100%; overflow: auto; position: relative; font: var(--fontSizeBase300)/18px var(--mono); }
+.blame-row { position: absolute; left: 0; right: 0; display: flex; white-space: pre; tab-size: var(--code-tab-size, 4); }
+.blame-row.odd { background: var(--bg-2); }
+.blame-row.start { box-shadow: inset 0 1px 0 var(--border); }
+.blame-commit { position: sticky; left: 0; z-index: 1; flex: none; width: var(--blame-gutter); display: flex; gap: 8px; padding: 0 8px; overflow: hidden; background: inherit; background-color: var(--bg); border-right: 1px solid var(--border); cursor: pointer; font-family: var(--fontFamilyBase); font-size: var(--fontSizeBase200); }
+.blame-row.odd .blame-commit { background-color: var(--bg-2); }
+.blame-commit:hover { color: var(--accent); }
+.blame-hash { font-family: var(--mono); color: var(--accent); flex: none; }
+.blame-author { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.blame-date { flex: none; color: var(--muted); }
+.blame-summary { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.blame-ln { flex: none; text-align: right; padding-right: 8px; color: var(--muted); user-select: none; }
+.blame-text { user-select: text; padding-right: 8px; }
+
+/* File history dialog */
+.fh { display: flex; flex-direction: column; height: min(78vh, 900px); min-height: 0; }
+.fh-bar { display: flex; align-items: center; gap: 12px; padding-bottom: 4px; flex: none; }
+.fh-list { flex: none; overflow: auto; border: 1px solid var(--border); outline: none; }
+.fh-row { display: flex; gap: 12px; padding: 0 8px; height: 22px; align-items: center; white-space: nowrap; cursor: default; font-size: var(--fontSizeBase300); }
+.fh-row:hover { background: var(--hover); }
+.fh-row.selected { background: var(--selected); }
+.fh-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fh-author { width: 160px; flex: none; overflow: hidden; text-overflow: ellipsis; }
+.fh-date { width: 170px; flex: none; color: var(--muted); }
+.fh-hash { width: 72px; flex: none; font-family: var(--mono); color: var(--muted); }
+.fh-more { padding: 4px 8px; }
+.fh-detail { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); }
+.fh-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.fh-pane > .diff-empty, .fh-pane > .fh-scroll { flex: 1; overflow: auto; }
+.fh-scroll > .code-host { height: 100%; }
+.fh-scroll:has(> .code-host) { overflow: hidden; min-height: 0; }
+.fh-pane > .history-diff, .fh-pane > .history-files { flex: 1; min-height: 0; }
+.fh-pane > .code-host { flex: 1; height: auto; }
+
+/* File tree dialogs */
+.mono { font-family: var(--mono); }
+.find-list { height: 50vh; max-height: 50vh; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); padding: 2px; }

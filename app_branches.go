@@ -175,3 +175,12 @@ func (a *App) StashDrop(index int) error {
 	}
 	return r.StashDrop(a.ctx, index)
 }
+
+// ResolveCommit: the full hash of the commit a revision names ("Go to commit").
+func (a *App) ResolveCommit(rev string) (string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return "", err
+	}
+	return r.ResolveCommit(a.ctx, rev)
+}

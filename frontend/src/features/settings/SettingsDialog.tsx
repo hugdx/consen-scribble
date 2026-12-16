@@ -1,0 +1,78 @@
+import { useState } from 'react'
+import { Button, Field, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
+import { ArrowResetRegular, CodeRegular, KeyboardRegular } from '@fluentui/react-icons'
+import { Dialog } from '../../components/Dialog'
+import { CodeView } from '../../components/code/CodeView'
+import { useDiffWrap } from '../../components/DiffView'
+import { DEFAULT_SETTINGS, setSettings, useSettings } from '../../state/settings'
+import { ShortcutsList } from './ShortcutsDialog'
+import './settings.css'
+
+type Page = 'code' | 'shortcuts'
+
+const SAMPLE = `// Preview
+import { readFile } from 'node:fs/promises'
+
+/** Counts the lines of a file. */
+export async function countLines(path: string): Promise<number> {
+\tconst text = await readFile(path, 'utf8')
+\treturn text.split('\\n').length // 42
+}
+`
+
+/** Settings (Ctrl+,): code display and keyboard shortcuts. */
+export function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const s = useSettings()
+  const [wrap, setWrap] = useDiffWrap()
+  const [page, setPage] = useState<Page>('code')
+  const num = (v: number | null | undefined, min: number, max: number, fallback: number) =>
+    v == null || Number.isNaN(v) ? fallback : Math.max(min, Math.min(max, Math.round(v)))
+
+  return (
+    <Dialog title="Settings" xwide onClose={onClose} actions={<Button appearance="primary" onClick={onClose}>Close</Button>}>
+      <div className="settings">
+        <TabList vertical size="small" selectedValue={page} onTabSelect={(_, d) => setPage(d.value as Page)} className="settings-nav">
+          <Tab value="code" icon={<CodeRegular />}>Code &amp; diff</Tab>
+          <Tab value="shortcuts" icon={<KeyboardRegular />}>Keyboard shortcuts</Tab>
+        </TabList>
+        <div className="settings-page">
+          {page === 'code' ? <>
+            <Text as="h3" weight="semibold" size={400} block>Syntax highlighting</Text>
+            <Switch label="Highlight code in file views (File tree, file history, blame)" checked={s.highlight}
+                    onChange={(_, d) => setSettings({ highlight: d.checked })} />
+            <Switch label="Highlight code in diffs" checked={s.highlightDiff} disabled={!s.highlight}
+                    onChange={(_, d) => setSettings({ highlightDiff: d.checked })} />
+            <div className="settings-row">
+              <Field label="Highlight files up to (lines)" hint="Longer files are shown as plain text.">
+                <SpinButton value={s.highlightMaxLines} min={1000} max={1_000_000} step={10_000} disabled={!s.highlight}
+                            onChange={(_, d) => setSettings({ highlightMaxLines: num(d.value ?? Number(d.displayValue), 1000, 1_000_000, s.highlightMaxLines) })} />
+              </Field>
+              <Field label="Skip files with a line longer than (characters)" hint="Minified code is shown as plain text.">
+                <SpinButton value={s.highlightMaxLineLength} min={200} max={100_000} step={1000} disabled={!s.highlight}
+                            onChange={(_, d) => setSettings({ highlightMaxLineLength: num(d.value ?? Number(d.displayValue), 200, 100_000, s.highlightMaxLineLength) })} />
+              </Field>
+            </div>
+            <Text size={200} className="muted" block>
+              Long files stay responsive: only the lines on screen are drawn, and files over 1,500 lines are highlighted
+              in the background (the lines on screen first).
+            </Text>
+
+            <Text as="h3" weight="semibold" size={400} block className="settings-h">Display</Text>
+            <div className="settings-row">
+              <Field label="Tab width">
+                <SpinButton value={s.tabSize} min={1} max={16}
+                            onChange={(_, d) => setSettings({ tabSize: num(d.value ?? Number(d.displayValue), 1, 16, s.tabSize) })} />
+              </Field>
+            </div>
+            <Switch label="Wrap long lines (file views, blame, diffs, conflicts)" checked={wrap} onChange={(_, d) => setWrap(d.checked)} />
+
+            <div className="settings-preview"><CodeView text={SAMPLE} path="preview.ts" /></div>
+            <div>
+              <Button icon={<ArrowResetRegular />} onClick={() => setSettings(DEFAULT_SETTINGS)}>Restore defaults</Button>
+            </div>
+          </> : <ShortcutsList />}
+        </div>
+      </div>
+    </Dialog>
+  )
+}

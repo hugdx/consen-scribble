@@ -5,9 +5,11 @@ import {
 import { ArrowDownRegular, ArrowSyncRegular, ArrowUpRegular, CloudRegular } from '@fluentui/react-icons'
 import { api, errorMessage, type FetchOptions, type OpResult, type PullOptions, type PushOptions, type Remote } from '../../api'
 import { Dialog } from '../../components/Dialog'
+import { useCommand } from '../../state/hotkeys'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from './ProgressDialog'
 import { RemotesDialog } from './RemotesDialog'
+import { askResolveConflicts } from '../conflicts/conflictsStore'
 import './remote.css'
 
 type Job = { title: string; start: (opId: string) => Promise<unknown>; onSuccess?: (r: any) => void }
@@ -128,20 +130,30 @@ export function RemoteToolbar() {
     title: 'Pull',
     start: id => api.pull(id, o),
     onSuccess: (r: OpResult) => {
-      if (!r.success && r.conflicts?.length) notify(`Pull stopped with conflicts in ${r.conflicts.length} file(s). Resolve them in the Commit tab.`, 'error')
+      if (!r.success && r.conflicts?.length) { notify(`Pull stopped with conflicts in ${r.conflicts.length} file(s)`, 'error'); askResolveConflicts() }
     },
   })
   const push = (o: PushOptions) => setJob({ title: 'Push', start: id => api.push(id, o) })
   const go = <O,>(fn: (o: O) => void) => (o: O) => { setPanel(null); fn(o) }
+  const quickPush = () => push(status?.upstream
+    ? { remote: '', branch: '', setUpstream: false, force: false, tags: false }
+    : { remote: 'origin', branch: '', setUpstream: true, force: false, tags: false })
+  const quickPull = () => pull({ remote: '', branch: '', rebase: false })
+  const free = !job && !panel
+  useCommand('pull', free ? () => setPanel('pull') : null)
+  useCommand('push', free ? () => setPanel('push') : null)
+  useCommand('quickFetch', free ? () => fetch({ remote: '', prune: true, tags: false }) : null)
+  useCommand('quickPull', free ? quickPull : null)
+  // Git Extensions' default for the F8 "pull or fetch" button is pull.
+  useCommand('quickPullOrFetch', free ? quickPull : null)
+  useCommand('quickPush', free ? quickPush : null)
 
   return (
     <div className="remote-toolbar">
-      <Split label="Fetch" icon={<ArrowSyncRegular />} title="Fetch all remotes (prune)" onMain={() => fetch({ remote: '', prune: true, tags: false })} onOptions={() => setPanel('fetch')} />
-      <Split label="Pull" icon={<ArrowDownRegular />} title="Pull from upstream" onMain={() => pull({ remote: '', branch: '', rebase: false })} onOptions={() => setPanel('pull')} />
-      <Split label="Push" icon={<ArrowUpRegular />} title={status?.upstream ? `Push to ${status.upstream}` : 'Push and set upstream on origin'}
-        onMain={() => push(status?.upstream
-          ? { remote: '', branch: '', setUpstream: false, force: false, tags: false }
-          : { remote: 'origin', branch: '', setUpstream: true, force: false, tags: false })}
+      <Split label="Fetch" icon={<ArrowSyncRegular />} title="Fetch all remotes (prune) — Ctrl+Shift+Down" onMain={() => fetch({ remote: '', prune: true, tags: false })} onOptions={() => setPanel('fetch')} />
+      <Split label="Pull" icon={<ArrowDownRegular />} title="Pull from upstream — Ctrl+Shift+P / F8 (options: Ctrl+Down)" onMain={quickPull} onOptions={() => setPanel('pull')} />
+      <Split label="Push" icon={<ArrowUpRegular />} title={`${status?.upstream ? `Push to ${status.upstream}` : 'Push and set upstream on origin'} — Ctrl+Shift+Up (options: Ctrl+Up)`}
+        onMain={quickPush}
         onOptions={() => setPanel('push')} />
       <Tooltip content="Manage remotes" relationship="description">
         <Button appearance="subtle" icon={<CloudRegular />} onClick={() => setPanel('remotes')}>Remotes…</Button>
