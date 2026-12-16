@@ -17,3 +17,7 @@
 .branches-danger-text { color: var(--danger); }
 .branches-banner { border-radius: 0; }
 .branches-banner.merging { border-left-color: var(--colorPalettePurpleBorderActive); }
+/* Delete tag dialog (Git Extensions layout). */
+.tag-delete-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.tag-delete-remote { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tag-delete-remote-pick { min-width: 0; width: 12em; }

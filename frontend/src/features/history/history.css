@@ -68,3 +68,9 @@
 .history-diff > .diff, .history-diff > .diff-empty { flex: 1; min-height: 0; overflow: auto; }
 .history-diff-title { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 8px; background: var(--bg-2); border-bottom: 1px solid var(--border); flex: none; }
 .history-diff-path { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Create tag dialog: label column + field column (Git Extensions layout). */
+.tag-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.tag-form .tag-rev { width: 12em; font-family: var(--mono); }
+.tag-form .tag-kind { min-width: 0; width: 15em; }
+.tag-form .tag-key { width: 12em; }
+.tag-form .tag-msg-label { align-self: start; padding-top: 6px; }

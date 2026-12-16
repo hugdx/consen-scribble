@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -138,11 +139,17 @@ func TestBranchCreateDeleteRename(t *testing.T) {
 func TestTagAnnotatedAndLightweight(t *testing.T) {
 	r := newTestRepo(t)
 	h := commitFile(t, r, "a.txt", "1", "one")
-	if err := r.CreateTag(bctx, "light", "", ""); err != nil {
+	if err := r.CreateTag(bctx, TagOptions{Name: "light", Kind: TagLightweight}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.CreateTag(bctx, "ann", h, "release notes"); err != nil {
+	if err := r.CreateTag(bctx, TagOptions{Name: "ann", Ref: h, Kind: TagAnnotated, Message: "release notes"}); err != nil {
 		t.Fatal(err)
+	}
+	if typ := mustGit(t, r, "cat-file", "-t", "refs/tags/ann"); typ != "tag" {
+		t.Fatalf("ann is %q, want an annotated tag object", typ)
+	}
+	if typ := mustGit(t, r, "cat-file", "-t", "refs/tags/light"); typ != "commit" {
+		t.Fatalf("light is %q, want a lightweight tag", typ)
 	}
 	tags, err := r.ListTags(bctx)
 	if err != nil || len(tags) != 2 {
@@ -158,6 +165,76 @@ func TestTagAnnotatedAndLightweight(t *testing.T) {
 	}
 	if tags, _ = r.ListTags(bctx); len(tags) != 1 {
 		t.Fatalf("%+v", tags)
+	}
+}
+
+func TestCreateTagValidation(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "a.txt", "1", "one")
+	cases := map[string]TagOptions{
+		"empty name":            {Kind: TagLightweight},
+		"bad name":              {Name: "a..b", Kind: TagLightweight},
+		"annotated, no message": {Name: "x", Kind: TagAnnotated, Message: "  "},
+		"signed, no message":    {Name: "x", Kind: TagSigned},
+		"key, no key id":        {Name: "x", Kind: TagSignedKey, Message: "m"},
+		"unknown kind":          {Name: "x", Kind: "bogus"},
+		"unknown ref":           {Name: "x", Kind: TagLightweight, Ref: "no-such-rev"},
+	}
+	for name, o := range cases {
+		if err := r.CreateTag(bctx, o); err == nil {
+			t.Errorf("%s: expected error", name)
+		}
+	}
+	if tags, _ := r.ListTags(bctx); len(tags) != 0 {
+		t.Fatalf("no tag should exist: %+v", tags)
+	}
+}
+
+func TestTagArgs(t *testing.T) {
+	cases := []struct {
+		o    TagOptions
+		want []string
+	}{
+		{TagOptions{Name: "v1", Kind: TagLightweight, Message: "ignored"}, []string{"tag", "--", "v1"}},
+		{TagOptions{Name: "v1", Ref: "abc", Kind: TagAnnotated, Message: "m"}, []string{"tag", "-a", "-m", "m", "--", "v1", "abc"}},
+		{TagOptions{Name: "v1", Kind: TagSigned, Message: "m"}, []string{"tag", "-s", "-m", "m", "--", "v1"}},
+		{TagOptions{Name: "v1", Kind: TagSignedKey, KeyID: " ABCD ", Message: "m"}, []string{"tag", "-u", "ABCD", "-m", "m", "--", "v1"}},
+	}
+	for _, c := range cases {
+		got, err := tagArgs(c.o)
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%+v: got %q %v, want %q", c.o, got, err, c.want)
+		}
+	}
+}
+
+func TestPushTag(t *testing.T) {
+	bare := newBare(t)
+	a := cloneOf(t, bare)
+	commitFile(t, a, "f.txt", "1\n", "first")
+	mustGit(t, a, "branch", "-M", "main")
+	mustGit(t, a, "push", "-q", "-u", "origin", "main")
+	if err := a.CreateTag(bctx, TagOptions{Name: "v1.0.0-rc.1", Kind: TagAnnotated, Message: "rc"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.PushTag(bctx, "origin", "v1.0.0-rc.1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustGit(t, a, "ls-remote", "--tags", "origin"); !strings.Contains(out, "refs/tags/v1.0.0-rc.1") {
+		t.Fatalf("tag not on remote: %q", out)
+	}
+	if err := a.PushTag(bctx, "origin", "", nil); err == nil {
+		t.Fatal("expected error for empty tag name")
+	}
+
+	if err := a.DeleteRemoteTag(bctx, "origin", "v1.0.0-rc.1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustGit(t, a, "ls-remote", "--tags", "origin"); strings.Contains(out, "v1.0.0-rc.1") {
+		t.Fatalf("tag still on remote: %q", out)
+	}
+	if err := a.DeleteRemoteTag(bctx, "origin", "", nil); err == nil {
+		t.Fatal("expected error for empty tag name")
 	}
 }
 

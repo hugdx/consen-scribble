@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import {
-  Badge, Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text, Textarea,
+  Badge, Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text,
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
@@ -13,6 +13,8 @@ import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
 import { DeleteBranchDialog } from '../branches/DeleteBranchDialog'
+import { CreateTagDialog } from './CreateTagDialog'
+import { DeleteTagDialog } from '../branches/DeleteTagDialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import './history.css'
@@ -25,6 +27,7 @@ type Dlg =
   | { kind: 'reset'; hash: string }
   | { kind: 'merge'; target: string; label: string }
   | { kind: 'deleteBranch'; name: string; remote: boolean }
+  | { kind: 'deleteTag'; tag: string }
   | null
 
 function relDate(sec: number): string {
@@ -176,8 +179,9 @@ export function HistoryView() {
       sep,
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, onClick: () => setDlg({ kind: 'reset', hash: h }) },
       ...deleteItem(row),
+      ...deleteTagItem(row),
       sep,
-      { label: 'Copy hash', icon: <CopyRegular />, onClick: () => { navigator.clipboard?.writeText(h).then(() => notify('Hash copied'), () => notify('Copy failed', 'error')) } },
+      copyItem(row),
     ]
   }
 
@@ -213,6 +217,53 @@ export function HistoryView() {
         label: r.name, icon: r.kind === 'remote' ? <CloudRegular /> : <BranchRegular />,
         onClick: () => setDlg({ kind: 'deleteBranch', name: r.name, remote: r.kind === 'remote' }),
       })),
+    }]
+  }
+
+  // "Copy to clipboard" submenu (Git Extensions' layout): the branch and tag
+  // names on the commit, numbered, then hash, message, author and date(s).
+  // Each label shows the value it copies, shortened to 40 characters.
+  const copyItem = (row: GraphRow): MenuItem => {
+    const c = row.commit
+    const copy = (what: string, text: string) => () => {
+      navigator.clipboard?.writeText(text).then(() => notify(`${what} copied`), () => notify('Copy failed', 'error'))
+    }
+    const short = (v: string) => { const one = v.replace(/\s+/g, ' ').trim(); return one.length > 40 ? one.slice(0, 39) + '…' : one }
+    const value = (label: string, v: string): MenuItem => ({ label: `${label}:   ${short(v)}`, onClick: copy(label, v) })
+    const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
+    let n = 0
+    const refGroup = (title: string, kinds: Ref["kind"][], icon: ReactElement): MenuItem[] => {
+      const refs = (c.refs ?? []).filter(r => kinds.includes(r.kind) && !r.name.endsWith('/HEAD'))
+      if (refs.length === 0) return []
+      return [
+        { label: title, disabled: true, onClick: () => {} },
+        ...refs.map(r => { n++; return { label: n <= 10 ? `${n % 10}:   ${r.name}` : r.name, icon, onClick: copy(r.name, r.name) } }),
+        sep,
+      ]
+    }
+    const date = (sec: number) => new Date(sec * 1000).toLocaleString()
+    return {
+      label: 'Copy to clipboard', icon: <CopyRegular />, onClick: () => {},
+      children: [
+        ...refGroup('Branches', ['branch', 'remote'], <BranchRegular />),
+        ...refGroup('Tags', ['tag'], <TagRegular />),
+        value('Commit hash', c.hash),
+        value('Message', c.body ? `${c.subject}\n\n${c.body}` : c.subject),
+        value('Author', `${c.authorName} <${c.authorEmail}>`),
+        ...(c.authorDate === c.commitDate
+          ? [value('Date', date(c.authorDate))]
+          : [value('Author date', date(c.authorDate)), value('Commit date', date(c.commitDate))]),
+      ],
+    }
+  }
+
+  // "Delete tag" submenu: the tags on the row's commit (Git Extensions style).
+  const deleteTagItem = (row: GraphRow): MenuItem[] => {
+    const tags = (row.commit.refs ?? []).filter(r => r.kind === 'tag')
+    if (tags.length === 0) return []
+    return [{
+      label: 'Delete tag', icon: <DeleteRegular />, danger: true, onClick: () => {},
+      children: tags.map(r => ({ label: r.name, icon: <TagRegular />, onClick: () => setDlg({ kind: 'deleteTag', tag: r.name }) })),
     }]
   }
 
@@ -261,11 +312,12 @@ export function HistoryView() {
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row)} onClose={() => setMenu(null)} />}
       {dlg?.kind === 'branch' && <BranchDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'tag' && <TagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.target} label={dlg.label} current={status?.detached ? undefined : status?.branch}
         onClose={() => setDlg(null)} onSubmit={o => { setDlg(null); op(() => api.merge(o), `Merge ${dlg.label}`) }} />}
       {dlg?.kind === 'reset' && <ResetDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
     </div>
   )
 }
@@ -284,26 +336,6 @@ function BranchDialog({ hash, onClose }: { hash: string; onClose: () => void }) 
         <Input autoFocus value={name} onChange={(_, d) => setName(d.value)} onKeyDown={e => e.key === 'Enter' && submit()} />
       </Field>
       <Checkbox label="Checkout after create" checked={checkout} onChange={(_, d) => setCheckout(!!d.checked)} />
-    </Dialog>
-  )
-}
-
-function TagDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
-  const { run } = useRepo()
-  const [name, setName] = useState('')
-  const [msg, setMsg] = useState('')
-  const ok = name.trim() !== ''
-  const submit = () => { if (!ok) return; onClose(); run(() => api.createTag(name.trim(), hash, msg)) }
-  return (
-    <Dialog title={`Create tag at ${hash.slice(0, 7)}`} onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!ok} onClick={submit}>Create</Button></>}>
-      <Field label="Tag name" required>
-        <Input autoFocus value={name} onChange={(_, d) => setName(d.value)} onKeyDown={e => e.key === 'Enter' && submit()} />
-      </Field>
-      <Field label="Message" hint="Optional; makes an annotated tag">
-        <Textarea rows={3} value={msg} onChange={(_, d) => setMsg(d.value)} />
-      </Field>
     </Dialog>
   )
 }

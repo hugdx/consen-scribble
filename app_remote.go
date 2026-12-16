@@ -132,6 +132,26 @@ func (a *App) Push(opID string, opts git.PushOptions) error {
 	return finish(r.Push(ctx, opts, onLine))
 }
 
+// PushTag pushes one tag to remote ("" = the default remote).
+func (a *App) PushTag(opID, remote, name string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	return finish(r.PushTag(ctx, remote, name, onLine))
+}
+
+// DeleteRemoteTag deletes one tag on remote ("" = the default remote).
+func (a *App) DeleteRemoteTag(opID, remote, name string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	return finish(r.DeleteRemoteTag(ctx, remote, name, onLine))
+}
+
 // DeleteRemoteBranches deletes remote-tracking branches such as "origin/feat"
 // on their remotes (`git push origin --delete feat ...`).
 func (a *App) DeleteRemoteBranches(opID string, names []string) error {

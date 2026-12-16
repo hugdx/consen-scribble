@@ -11,6 +11,7 @@ import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
 import { MergeDialog } from '../../components/MergeDialog'
 import { DeleteBranchDialog } from './DeleteBranchDialog'
+import { DeleteTagDialog } from './DeleteTagDialog'
 import { useRepo } from '../../state/repo'
 import './branches.css'
 
@@ -116,7 +117,7 @@ export function BranchesSidebar() {
   ]
   const tagMenu = (t: Tag): MenuItem[] => [
     { label: 'Checkout (detached)', onClick: () => checkout(t.name) },
-    { label: 'Delete', danger: true, onClick: () => setDlg({ kind: 'deleteTag', tag: t.name }) },
+    { label: 'Delete…', danger: true, onClick: () => setDlg({ kind: 'deleteTag', tag: t.name }) },
     { label: '', sep: true, onClick: () => {} },
     copyName(t.name),
   ]
@@ -266,14 +267,7 @@ export function BranchesSidebar() {
           </>}>
           <div>Drop <b>{dlg.stash.ref}</b>: {dlg.stash.message}? This cannot be undone.</div>
         </Dialog>)}
-      {dlg?.kind === 'deleteTag' && (
-        <Dialog title="Delete tag" onClose={() => setDlg(null)}
-          actions={<>
-            <Button onClick={() => setDlg(null)}>Cancel</Button>
-            <Button appearance="primary" className="branches-danger-btn" onClick={async () => { const t = dlg.tag; setDlg(null); await run(() => api.deleteTag(t)) }}>Delete</Button>
-          </>}>
-          <div>Delete tag <b>{dlg.tag}</b>?</div>
-        </Dialog>)}
+      {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
     </div>
   )
 }

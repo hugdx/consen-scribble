@@ -230,6 +230,24 @@ type PushOptions struct {
 	Tags        bool   `json:"tags"`
 }
 
+// TagKind selects what `git tag` makes.
+type TagKind string
+
+const (
+	TagLightweight TagKind = "lightweight" // a plain ref, no message
+	TagAnnotated   TagKind = "annotated"   // -a
+	TagSigned      TagKind = "signed"      // -s: the default GPG key
+	TagSignedKey   TagKind = "signedKey"   // -u <KeyID>
+)
+
+type TagOptions struct {
+	Name    string  `json:"name"`
+	Ref     string  `json:"ref"` // commit to tag; "" = HEAD
+	Kind    TagKind `json:"kind"`
+	KeyID   string  `json:"keyId"`   // TagSignedKey only
+	Message string  `json:"message"` // required unless lightweight
+}
+
 type CloneOptions struct {
 	URL       string `json:"url"`
 	Directory string `json:"directory"` // destination path (OS-native)
