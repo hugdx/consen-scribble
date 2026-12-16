@@ -1,5 +1,5 @@
 .remote-toolbar { display: flex; align-items: center; gap: 4px; }
-.remote-form { display: flex; flex-direction: column; gap: 12px; min-width: 380px; }
+.remote-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .remote-row { display: flex; gap: 8px; align-items: flex-end; }
 .remote-row > .grow { flex: 1; min-width: 0; }
 .remote-table { table-layout: fixed; width: 100%; }
@@ -8,7 +8,7 @@
 .remote-name { font-weight: 600; }
 .remote-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); user-select: text; font-family: var(--mono); }
 .remote-actions { display: flex; gap: 2px; justify-content: flex-end; }
-.remote-progress { min-width: 520px; display: flex; flex-direction: column; gap: 8px; }
+.remote-progress { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .remote-log { height: 220px; overflow: auto; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); padding: 6px 8px; font: 12px/1.4 var(--mono); white-space: pre-wrap; word-break: break-all; user-select: text; }
 .remote-error { white-space: pre-wrap; user-select: text; }
 .remote-danger, .remote-danger:hover { background: var(--colorPaletteRedBackground3); border-color: transparent; color: var(--colorNeutralForegroundOnBrand); }
