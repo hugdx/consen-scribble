@@ -310,11 +310,14 @@ func (r *Runner) BisectRun(ctx context.Context, script string, args []string, on
 	if info.Bad == "" || len(info.Good) == 0 {
 		return "", errors.New("mark a bad and a good commit before running a script")
 	}
-	var tail string
+	var tail strings.Builder
 	collect := func(line string) {
-		tail += line + "\n"
-		if len(tail) > 2*maxBisectOutput { // keep memory bounded
-			tail = trimTail(tail, maxBisectOutput)
+		tail.WriteString(line)
+		tail.WriteByte('\n')
+		if tail.Len() > 2*maxBisectOutput { // keep memory bounded, amortized
+			s := trimTail(tail.String(), maxBisectOutput)
+			tail.Reset()
+			tail.WriteString(s)
 		}
 		if onLine != nil {
 			onLine(line)
@@ -325,7 +328,7 @@ func (r *Runner) BisectRun(ctx context.Context, script string, args []string, on
 		return "", ErrCancelled
 	}
 	err = r.bisectStepError(ctx, err, info.Log)
-	return strings.TrimRight(trimTail(tail, maxBisectOutput), "\n"), err
+	return strings.TrimRight(trimTail(tail.String(), maxBisectOutput), "\n"), err
 }
 
 // trimTail keeps at most max bytes of s, cutting at a line boundary: a

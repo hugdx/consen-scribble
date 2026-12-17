@@ -161,13 +161,22 @@ func TestBisectRunAlreadyCancelled(t *testing.T) {
 func TestBisectRunAbortingScript(t *testing.T) {
 	skipWindowsScripts(t)
 	r, h := eightCommits(t)
-	s := script(t, t.TempDir(), "abort.sh", "exit 130")
+	// Call 1 judges normally (BISECT_LOG grows), call 2 aborts with 130.
+	counter := filepath.Join(t.TempDir(), "calls")
+	s := script(t, t.TempDir(), "abort.sh", `if [ -e "`+counter+`" ]; then exit 130; fi
+: > "`+counter+`"
+grep -q ok bug`)
 	startBisect(t, r, h)
+	before := bisectState(t, r).Log
 	if _, err := r.BisectRun(context.Background(), s, nil, nil); err == nil {
 		t.Fatal("aborting script reported success")
 	}
-	if info := bisectState(t, r); !info.Active || info.FirstBad != "" {
+	info := bisectState(t, r)
+	if !info.Active || info.FirstBad != "" {
 		t.Fatalf("state = %+v", info)
+	}
+	if len(info.Log) <= len(before) {
+		t.Fatalf("BISECT_LOG did not grow: %q -> %q", before, info.Log)
 	}
 }
 
