@@ -70,27 +70,43 @@ func (r *Runner) BisectStart(ctx context.Context, o BisectStartOptions) (string,
 		args = append(args, o.Good...)
 	}
 	args = append(args, "--")
-	return r.bisectRun(ctx, args...)
+	out, err := r.Run(ctx, nil, args...)
+	return strings.TrimRight(string(out), "\r\n"), err
 }
 
-// bisectRun runs a bisect command and returns its stdout. Exit code 2 ("only
-// skipped commits left") is not an error.
-func (r *Runner) bisectRun(ctx context.Context, args ...string) (string, error) {
+// bisectLog returns the BISECT_LOG content ("" when absent).
+func (r *Runner) bisectLog(ctx context.Context) string {
+	p, err := r.gitPaths(ctx, "BISECT_LOG")
+	if err != nil || p == nil {
+		return ""
+	}
+	data, _ := os.ReadFile(p[0])
+	return string(data)
+}
+
+// RunBisectStep runs a bisect command that marks commits or runs a script
+// (not start) and returns its stdout. A failing git is still a success when
+// the command did its job: BISECT_LOG changed during the call and git exited
+// with 2 ("only skipped commits left"), or the re-read state shows a result
+// (FirstBad or Candidates). Without a log change the error stands, so a bad
+// revision is reported even after a result exists. before is the BISECT_LOG
+// snapshot taken before the call.
+func (r *Runner) RunBisectStep(ctx context.Context, before string, args ...string) (string, error) {
 	out, err := r.Run(ctx, nil, args...)
 	text := strings.TrimRight(string(out), "\r\n")
 	if err == nil {
 		return text, nil
 	}
 	var ge *Error
-	if errors.As(err, &ge) && ge.ExitCode == 2 {
+	if !errors.As(err, &ge) || r.bisectLog(context.WithoutCancel(ctx)) == before {
+		return text, err
+	}
+	if ge.ExitCode == 2 {
 		return text, nil
 	}
-	// A result in the re-read state means the command did its job.
-	if ge != nil {
-		if info, ierr := r.BisectState(context.WithoutCancel(ctx)); ierr == nil && info.Active &&
-			(info.FirstBad != "" || len(info.Candidates) > 0) {
-			return text, nil
-		}
+	if info, ierr := r.BisectState(context.WithoutCancel(ctx)); ierr == nil && info.Active &&
+		(info.FirstBad != "" || len(info.Candidates) > 0) {
+		return text, nil
 	}
 	return text, err
 }
@@ -125,7 +141,7 @@ func (r *Runner) BisectMark(ctx context.Context, rev, verdict string) (string, e
 	if rev != "" {
 		args = append(args, rev)
 	}
-	return r.bisectRun(ctx, args...)
+	return r.RunBisectStep(ctx, info.Log, args...)
 }
 
 // BisectReset ends the session and returns to where it started.

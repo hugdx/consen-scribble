@@ -251,3 +251,44 @@ func TestBisectStartGuards(t *testing.T) {
 		t.Fatal("bisect started during a merge")
 	}
 }
+
+func TestBisectMarkBadRevAfterResult(t *testing.T) {
+	ctx := context.Background()
+	r, h := eightCommits(t)
+	if _, err := r.BisectStart(ctx, BisectStartOptions{Bad: "HEAD", Good: []string{h[5]}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := r.BisectMark(ctx, "", "skip"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if info := bisectState(t, r); len(info.Candidates) == 0 {
+		t.Fatalf("no candidates: %+v", info)
+	}
+	if _, err := r.BisectMark(ctx, "nosuchrev", "bad"); err == nil {
+		t.Fatal("bad revision accepted after only-skipped-left")
+	}
+	if err := r.BisectReset(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := r.BisectStart(ctx, BisectStartOptions{Bad: "HEAD", Good: []string{h[0]}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5 && bisectState(t, r).FirstBad == ""; i++ {
+		verdict := "bad"
+		if readBug(t, r) {
+			verdict = "good"
+		}
+		if _, err := r.BisectMark(ctx, "", verdict); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if bisectState(t, r).FirstBad == "" {
+		t.Fatal("no first bad commit")
+	}
+	if _, err := r.BisectMark(ctx, "nosuchrev", "bad"); err == nil {
+		t.Fatal("bad revision accepted after FirstBad")
+	}
+}
