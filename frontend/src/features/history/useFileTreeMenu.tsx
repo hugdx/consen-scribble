@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   ArchiveRegular, ArrowCounterclockwiseRegular, ArrowMinimizeVerticalRegular, ArrowMaximizeVerticalRegular,
-  CopyRegular, FilterRegular, FolderOpenRegular, HistoryRegular, OpenRegular, PersonBoardRegular, SaveRegular, SearchRegular, BoxRegular,
+  CopyRegular, FilterRegular, GlobeRegular, FolderOpenRegular, HistoryRegular, OpenRegular, PersonBoardRegular, SaveRegular, SearchRegular, BoxRegular,
 } from '@fluentui/react-icons'
 import { api, type WorktreePathInfo } from '../../api'
 import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
@@ -9,6 +9,8 @@ import { useRepo } from '../../state/repo'
 import { useAppInfo } from '../about/AboutDialog'
 import { ArchiveDialog, ConfirmDialog, FindFileDialog } from './FileTreeDialogs'
 import { FileHistoryDialog } from './FileHistoryDialog'
+import { openInBrowser } from '../hosting/OpenInBrowser'
+import { useHostedRemotes } from '../hosting/useHostedRemotes'
 
 /** A file-tree item the menu acts on. */
 export interface TreeItem { kind: 'dir' | 'file'; path: string; submodule?: boolean }
@@ -48,6 +50,7 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
 }) {
   const { root, run, notify, openRepo } = useRepo()
   const info = useAppInfo()
+  const hosted = useHostedRemotes().current
   const windows = info?.platform.startsWith('windows') ?? false
   const [menu, setMenu] = useState<{ x: number; y: number; item: TreeItem | null; wt: WorktreePathInfo | null } | null>(null)
   const [dlg, setDlg] = useState<Dlg>(null)
@@ -72,6 +75,7 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
     openTemp: (it: TreeItem) => { api.openRevisionFile(rev, it.path).catch(fail) },
     saveAs: (it: TreeItem) => { api.saveRevisionFileAs(rev, it.path).then(f => f && notify(`Saved to ${f}`)).catch(fail) },
     copyFullNative: (it: TreeItem) => copy('Full path', fullNative(it.path)),
+    openInBrowser: (it: TreeItem) => { if (hosted) void openInBrowser(hosted.remote, { kind: 'file', ref: rev, path: it.path, line: 0, base: '' }, notify) },
     showInFolder: (it: TreeItem) => { api.showInFolder(it.path).catch(fail) },
     filterInGrid: (it: TreeItem) => onFilterPath?.(it.kind === 'dir' ? it.path + '/' : it.path),
     history: (it: TreeItem) => setDlg({ kind: 'history', item: it }),
@@ -109,6 +113,7 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
       ...show(isFile, [
         { label: 'Open this revision (temp file)', icon: <OpenRegular />, shortcut: 'Ctrl+F3', onClick: () => act.openTemp(it) },
         { label: 'Save as…', icon: <SaveRegular />, onClick: () => act.saveAs(it) },
+        ...show(!!hosted, { label: 'Open in browser', icon: <GlobeRegular />, onClick: () => act.openInBrowser(it) }),
         SEP,
       ]),
       ...show(selected, [

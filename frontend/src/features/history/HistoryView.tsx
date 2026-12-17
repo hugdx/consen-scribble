@@ -5,6 +5,7 @@ import {
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowUpRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
   BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, PlayRegular, TagRegular, CheckmarkRegular, WrenchRegular,
+  OpenRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type Commit, type GitFeatures, type ResetMode, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
@@ -48,6 +49,9 @@ import { BisectStartDialog } from '../bisect/BisectStartDialog'
 import { BisectRunDialog } from '../bisect/BisectRunDialog'
 import { BisectResetConfirm, useBisectInfo, useBisectMark, useStopBisect } from '../bisect/BisectShared'
 import { bisectMenuModel } from '../bisect/bisectText'
+import { browserTargets } from '../hosting/hostingText'
+import { openInBrowser } from '../hosting/OpenInBrowser'
+import { useHostedRemotes } from '../hosting/useHostedRemotes'
 import { useHistoryJump } from '../../state/historyJump'
 import { RangeDiffDialog } from './RangeDiffDialog'
 import { HistoryFilterBar } from './HistoryFilterBar'
@@ -119,6 +123,7 @@ export function HistoryView() {
   const setCmp = (c: { base: string; target: string } | null) => { cmpReq.current++; setCompare(c) }
   const [dlg, setDlg] = useState<Dlg>(null)
   const bisect = useBisectInfo()
+  const hosted = useHostedRemotes()
   const markBisect = useBisectMark()
   const stopBisect = useStopBisect()
   const askCheckoutCommit = useCheckoutCommit()
@@ -443,6 +448,16 @@ export function HistoryView() {
     }
   }
 
+  // "Open in browser" submenu: the commit, each branch and each tag on the row (only with a remote on a known host).
+  const browserItem = (row: GraphRow): MenuItem[] => {
+    const targets = browserTargets(row.commit.refs ?? [], row.commit.hash, hosted.list, hosted.current?.remote ?? '')
+    if (targets.length === 0) return []
+    return [{
+      label: 'Open in browser', icon: <OpenRegular />, onClick: () => {},
+      children: targets.map(t => ({ label: t.label, onClick: () => { void openInBrowser(t.remote, t.target, notify) } })),
+    }]
+  }
+
   const menuItems = (row: GraphRow, prev: string | null): MenuItem[] => {
     const h = row.commit.hash, s = row.commit.shortHash
     const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
@@ -472,6 +487,7 @@ export function HistoryView() {
       ...multiItems,
       ...stashItems,
       copyItem(row),
+      ...browserItem(row),
       compareItem(row, prev),
       ...checkoutBranchItem(row),
       sep,

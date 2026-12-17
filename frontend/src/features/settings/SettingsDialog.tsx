@@ -1,6 +1,6 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { createContext, useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, PlugConnectedRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -14,6 +14,7 @@ import { AppearancePage } from './pages/AppearancePage'
 import { GraphPage } from './pages/GraphPage'
 import { GitConfigPage } from './pages/GitConfigPage'
 import { ProxyPage } from './pages/ProxyPage'
+import { HostingPage } from './pages/HostingPage'
 import { AdvancedPage } from './pages/AdvancedPage'
 import { SettingsBusyContext, SettingsDirtyContext } from './settingsBusy'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
@@ -24,7 +25,10 @@ import './settings.css'
 
 export type { Scope }
 export type SettingsPage = 'appearance' | 'graph' | 'code' | 'commit' | 'remote' | 'confirmations' | 'shortcuts' | 'scripts'
-  | 'gitconfig' | 'proxy' | 'ssh' | 'advanced' | 'about'
+  | 'hosting' | 'buildServer' | 'revisionLinks' | 'gitconfig' | 'proxy' | 'ssh' | 'advanced' | 'about'
+
+/** Lets a page switch to another Settings page (asks first when the page holds unsaved edits). */
+export const SettingsNavContext = createContext<(p: SettingsPage) => void>(() => {})
 
 interface PageDef { id: SettingsPage; label: string; icon: ReactElement; scoped?: boolean; render: (scope: Scope) => ReactNode }
 
@@ -201,6 +205,7 @@ const PAGES: PageDef[] = [
   { id: 'code', label: 'Code & diff', icon: <CodeRegular />, scoped: true, render: scope => <CodePage scope={scope} /> },
   { id: 'commit', label: 'Commit dialog', icon: <EditRegular />, scoped: true, render: scope => <CommitPage scope={scope} /> },
   { id: 'remote', label: 'Remote', icon: <CloudRegular />, scoped: true, render: scope => <RemotePage scope={scope} /> },
+  { id: 'hosting', label: 'Hosting', icon: <PlugConnectedRegular />, render: () => <HostingPage /> },
   { id: 'confirmations', label: 'Confirmations', icon: <CheckmarkCircleRegular />, render: () => <ConfirmationsPage /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: <KeyboardRegular />, render: () => <ShortcutsList /> },
   { id: 'scripts', label: 'Scripts', icon: <PlayRegular />, render: () => <ScriptsPage /> },
@@ -246,6 +251,7 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
             actions={<Button appearance="primary" disabled={busy} onClick={() => guarded(onClose)}>Close</Button>}>
       <SettingsBusyContext.Provider value={setBusy}>
       <SettingsDirtyContext.Provider value={setDirty}>
+      <SettingsNavContext.Provider value={p => guarded(() => setPageId(p))}>
       <div className="settings">
         <TabList vertical size="small" disabled={busy} selectedValue={def.id} onTabSelect={(_, d) => guarded(() => setPageId(d.value as SettingsPage))} className="settings-nav">
           {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{p.label}</Tab>)}
@@ -256,6 +262,7 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
         </div>
       </div>
       {leave && <ConfirmDialog title="Discard changes?" text="The changes on this page are not saved." okLabel="Discard" danger onOk={leave} onClose={() => setLeave(null)} />}
+      </SettingsNavContext.Provider>
       </SettingsDirtyContext.Provider>
       </SettingsBusyContext.Provider>
     </Dialog>

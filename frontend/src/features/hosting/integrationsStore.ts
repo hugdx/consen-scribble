@@ -1,0 +1,51 @@
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { api, errorMessage } from '../../api'
+import type { Integrations, RepoIntegrationsSnapshot } from '../../api/types'
+import { useRepo } from '../../state/repo'
+import { scopedValue, type Scoped } from '../submodules/submoduleText'
+
+let current: Integrations | null = null
+const listeners = new Set<() => void>()
+const emit = () => listeners.forEach(l => l())
+const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb) } }
+
+/** Reads the global integrations (app start, after a save, after Settings closes). Returns the error text, or ''. */
+export async function reloadIntegrations(): Promise<string> {
+  try {
+    current = await api.getIntegrations()
+    emit()
+    return ''
+  } catch (e) {
+    current = null
+    emit()
+    return errorMessage(e)
+  }
+}
+
+/** The saved global integrations; null until the first load and when the settings file is damaged. */
+export function useIntegrations(): Integrations | null { return useSyncExternalStore(subscribe, () => current) }
+
+/** Validates and saves through Go (which keeps the stored accounts), then re-reads. Rejects with Go's validation message. */
+export async function saveIntegrations(next: Integrations): Promise<void> {
+  await api.saveIntegrations(next)
+  await reloadIntegrations()
+}
+
+const NONE: RepoIntegrationsSnapshot | null = null
+
+/** The open repository's integrations section. Tagged with its root: after a switch the old one is never shown. */
+export function useRepoIntegrations(): { data: RepoIntegrationsSnapshot | null; reload: () => void } {
+  const { root, notify } = useRepo()
+  const [data, setData] = useState<Scoped<RepoIntegrationsSnapshot | null> | null>(null)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!root) return
+    let alive = true
+    api.getRepoIntegrations()
+      .then(s => { if (alive) setData({ root, value: s }) })
+      .catch(e => { if (alive) { setData({ root, value: null }); notify(errorMessage(e), 'error') } })
+    return () => { alive = false }
+  }, [root, tick, notify])
+  const reload = useCallback(() => setTick(t => t + 1), [])
+  return { data: scopedValue(data, root, NONE), reload }
+}

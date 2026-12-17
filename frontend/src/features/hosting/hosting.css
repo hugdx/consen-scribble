@@ -1,0 +1,7 @@
+.hosting-page { display: flex; flex-direction: column; gap: 10px; }
+.hosting-form { display: flex; flex-direction: column; gap: 10px; }
+.hosting-table { border-collapse: collapse; width: 100%; }
+.hosting-table td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.hosting-actions { text-align: right; white-space: nowrap; }
+.hosting-server { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.hosting-server > .fui-Field { width: 190px; }

@@ -15,6 +15,9 @@ import { WorktreeView } from './features/worktree/WorktreeView'
 import { BranchesSidebar } from './features/branches/BranchesSidebar'
 import { OperationBanner } from './features/branches/OperationBanner'
 import { RemoteToolbar } from './features/remote/RemoteToolbar'
+import { HostingMenu } from './features/hosting/HostingMenu'
+import { reloadIntegrations } from './features/hosting/integrationsStore'
+import { setSettingsPageSink } from './state/settingsNav'
 import { CloneButton } from './features/remote/CloneButton'
 import { InitRepoDialog } from './features/init/InitRepoDialog'
 import { Dashboard } from './features/dashboard/Dashboard'
@@ -112,6 +115,7 @@ function Main({ banner }: { banner: ReactNode }) {
         <SubmodulesButton />
         <BranchSwitcher />
         <RemoteToolbar />
+        <HostingMenu />
         <MergeButton />
         <RepositoryMenu />
         <ToolsMenu />
@@ -176,6 +180,7 @@ function Shell() {
   const s = useSettings()
   const [settings, setSettingsOpen] = useState<SettingsPage | null>(null)
   const openSettings = useCallback((page: SettingsPage) => setSettingsOpen(page), [])
+  useEffect(() => { setSettingsPageSink(openSettings); return () => setSettingsPageSink(null) }, [openSettings])
   const [outputOpen, setOutputOpen] = useState(false)
   const [issues, setIssues] = useState<SetupIssue[]>([])
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
@@ -209,6 +214,15 @@ function Shell() {
     void reloadScripts().then(m => {
       if (m !== '' && m !== scriptsError.current) notify(m, 'error') // once per distinct problem
       scriptsError.current = m
+    })
+  }, [settingsClosed, notify])
+  // Integrations (self-hosted servers, accounts): loaded at start and whenever Settings closes; a failure is reported once per distinct message.
+  const integrationsError = useRef('')
+  useEffect(() => {
+    if (!settingsClosed) return
+    void reloadIntegrations().then(m => {
+      if (m !== '' && m !== integrationsError.current) notify(m, 'error')
+      integrationsError.current = m
     })
   }, [settingsClosed, notify])
   const scripts = useScripts()
@@ -250,7 +264,7 @@ function Shell() {
     <MessagePromptHost />
     <ScriptRunHost />
     {outputOpen && <OutputHistoryDialog onClose={() => setOutputOpen(false)} />}
-    {settings && <SettingsDialog initialPage={settings} onClose={() => setSettingsOpen(null)} />}
+    {settings && <SettingsDialog key={settings} initialPage={settings} onClose={() => setSettingsOpen(null)} />}
   </>
 }
 
