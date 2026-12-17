@@ -24,6 +24,8 @@ import { CreateTagDialog } from './CreateTagDialog'
 import { PushDialog } from '../remote/PushDialog'
 import { RefLabels } from './RefLabel'
 import { DeleteTagDialog } from '../branches/DeleteTagDialog'
+import { RenameBranchDialog } from '../branches/RenameBranchDialog'
+import { VerifyTagDialog } from '../branches/VerifyTagDialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { useOp } from '../branches/useOp'
@@ -50,6 +52,8 @@ type Dlg =
   | { kind: 'merge'; target: string; label: string }
   | { kind: 'deleteBranch'; name: string; remote: boolean }
   | { kind: 'deleteTag'; tag: string }
+  | { kind: 'renameBranch'; branch: string }
+  | { kind: 'verifyTag'; tag: string }
   | { kind: 'rebase'; upstream: string }
   | { kind: 'interactive'; opts: RebaseOptions; todo: TodoItem[]; title: string }
   | { kind: 'reword'; hash: string }
@@ -435,7 +439,9 @@ export function HistoryView() {
       { label: 'Revert this commit…', icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
       { label: 'Cherry-pick this commit…', icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: [row.commit] }) },
       sep,
+      ...renameItem(row),
       ...deleteItem(row),
+      ...verifyTagItem(row),
       ...deleteTagItem(row),
     ]
   }
@@ -533,6 +539,26 @@ export function HistoryView() {
     }
   }
 
+  // "Rename branch…" submenu: the local branches pointing at the row's commit.
+  const renameItem = (row: GraphRow): MenuItem[] => {
+    const refs = (row.commit.refs ?? []).filter(r => r.kind === 'branch')
+    if (refs.length === 0) return []
+    return [{
+      label: 'Rename branch…', icon: <BranchRegular />, onClick: () => {},
+      children: refs.map(r => ({ label: r.name, icon: <BranchRegular />, onClick: () => setDlg({ kind: 'renameBranch', branch: r.name }) })),
+    }]
+  }
+
+  // "Verify signature…" submenu: the tags on the row's commit.
+  const verifyTagItem = (row: GraphRow): MenuItem[] => {
+    const tags = (row.commit.refs ?? []).filter(r => r.kind === 'tag')
+    if (tags.length === 0) return []
+    return [{
+      label: 'Verify signature…', icon: <TagRegular />, onClick: () => {},
+      children: tags.map(r => ({ label: r.name, icon: <TagRegular />, onClick: () => setDlg({ kind: 'verifyTag', tag: r.name }) })),
+    }]
+  }
+
   // "Delete tag" submenu: the tags on the row's commit (Git Extensions style).
   const deleteTagItem = (row: GraphRow): MenuItem[] => {
     const tags = (row.commit.refs ?? []).filter(r => r.kind === 'tag')
@@ -625,6 +651,8 @@ export function HistoryView() {
       {dlg?.kind === 'reset' && <ResetDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'renameBranch' && <RenameBranchDialog branch={dlg.branch} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'verifyTag' && <VerifyTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.upstream} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'interactive' && <InteractiveRebaseDialog opts={dlg.opts} todo={dlg.todo} title={dlg.title} fixupAmend={features.fixupAmend} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'reword' && <RewordDialog hash={dlg.hash} onClose={() => setDlg(null)} />}

@@ -6,9 +6,15 @@ import {
   AddRegular, ArchiveRegular, ArrowDownRegular, ArrowUpRegular, BranchRegular, CheckmarkCircleFilled,
   CloudRegular, CopyRegular, FolderRegular, SearchRegular, TagRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type Branch, type Stash, type Tag } from '../../api'
+import { api, errorMessage, type Branch, type Remote, type Stash, type Tag } from '../../api'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
+import { PushDialog } from '../remote/PushDialog'
+import { groupRemoteBranches } from './branchGroups'
+import { DeleteBranchesDialog } from './DeleteBranchesDialog'
+import { UpstreamDialog } from './UpstreamDialog'
+import { VerifyTagDialog } from './VerifyTagDialog'
+import { RenameBranchDialog } from './RenameBranchDialog'
 import { RebaseDialog } from '../rebase/RebaseDialog'
 import { MergeDialog } from '../../components/MergeDialog'
 import { useOp } from './useOp'
@@ -47,6 +53,10 @@ type DialogState =
   | { kind: 'delete'; branch: string; remote?: boolean }
   | { kind: 'dropStash'; stash: Stash }
   | { kind: 'deleteTag'; tag: string }
+  | { kind: 'push'; branch: string }
+  | { kind: 'upstream'; branch: string }
+  | { kind: 'deleteMany'; initial: string[] }
+  | { kind: 'verifyTag'; tag: string }
 
 /** A leaf's visual content plus its row handlers; `renderTree` decides whether it becomes a leaf or a branch item. */
 interface LeafSpec { key: string; layout: ReactNode; title?: string; onDoubleClick?: () => void; onContextMenu?: (e: React.MouseEvent) => void }
@@ -56,6 +66,7 @@ export function BranchesSidebar() {
   const [branches, setBranches] = useState<Branch[]>([])
   const [tags, setTags] = useState<Tag[]>([])
   const [stashes, setStashes] = useState<Stash[]>([])
+  const [remotes, setRemotes] = useState<Remote[]>([])
   const [filter, setFilter] = useState('')
   // Remotes and Tags start closed; they open only when clicked.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(['remotes', 'tags']))
@@ -64,8 +75,8 @@ export function BranchesSidebar() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([api.listBranches(), api.listTags(), api.listStashes()])
-      .then(([b, t, s]) => { if (alive) { setBranches(b ?? []); setTags(t ?? []); setStashes(s ?? []) } })
+    Promise.all([api.listBranches(), api.listTags(), api.listStashes(), api.listRemotes()])
+      .then(([b, t, s, r]) => { if (alive) { setBranches(b ?? []); setTags(t ?? []); setStashes(s ?? []); setRemotes(r ?? []) } })
       .catch(e => notify(errorMessage(e), 'error'))
     return () => { alive = false }
   }, [revision, notify])
@@ -101,8 +112,11 @@ export function BranchesSidebar() {
     { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
     { label: 'Rebase current onto…', onClick: () => setDlg({ kind: 'rebase', branch: b.name }) },
     { label: 'Create branch from…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
+    { label: 'Push…', onClick: () => setDlg({ kind: 'push', branch: b.name }) },
+    { label: 'Set upstream…', onClick: () => setDlg({ kind: 'upstream', branch: b.name }) },
+    ...(b.upstream ? [{ label: 'Unset upstream', onClick: () => { void run(() => api.unsetUpstream(b.name)) } }] : []),
     { label: 'Rename…', onClick: () => setDlg({ kind: 'rename', branch: b.name }) },
-    { label: 'Delete…', danger: true, onClick: () => setDlg({ kind: 'delete', branch: b.name }) },
+    { label: 'Delete…', danger: true, onClick: () => setDlg({ kind: 'deleteMany', initial: [b.name] }) },
     { label: '', sep: true, onClick: () => {} },
     copyName(b.name),
   ]
@@ -117,6 +131,7 @@ export function BranchesSidebar() {
   ]
   const tagMenu = (t: Tag): MenuItem[] => [
     { label: 'Checkout (detached)', onClick: () => checkout(t.name) },
+    { label: 'Verify signature…', onClick: () => setDlg({ kind: 'verifyTag', tag: t.name }) },
     { label: 'Delete…', danger: true, onClick: () => setDlg({ kind: 'deleteTag', tag: t.name }) },
     { label: '', sep: true, onClick: () => {} },
     copyName(t.name),
@@ -159,14 +174,15 @@ export function BranchesSidebar() {
     const b = n.item as Branch
     return {
       key: b.fullName,
-      title: `${b.name}\n${b.subject}`,
+      title: `${b.name}\n${b.subject}${b.upstreamGone ? `\nUpstream ${b.upstream} is gone` : ''}`,
       onDoubleClick: () => checkout(b.name),
       onContextMenu: e => openMenu(e, b.isRemote ? remoteMenu(b) : localMenu(b)),
       layout: (
         <TreeItemLayout className={b.isCurrent ? 'branches-current' : undefined}
           iconBefore={b.isCurrent ? <CheckmarkCircleFilled /> : <BranchRegular />}
-          aside={(b.ahead > 0 || b.behind > 0) ? (
+          aside={(b.ahead > 0 || b.behind > 0 || b.upstreamGone) ? (
             <span className="branches-aside">
+              {b.upstreamGone && <span className="branches-gone">gone</span>}
               {b.ahead > 0 && <span className="branches-ahead"><ArrowUpRegular />{b.ahead}</span>}
               {b.behind > 0 && <span className="branches-behind"><ArrowDownRegular />{b.behind}</span>}
             </span>) : undefined}>
@@ -177,21 +193,18 @@ export function BranchesSidebar() {
 
   const local = useMemo(() => buildTree(branches.filter(b => !b.isRemote && match(b.name)), b => b.name), [branches, q]) // eslint-disable-line react-hooks/exhaustive-deps
   const remoteGroups = useMemo(() => {
-    const groups = new Map<string, Branch[]>()
-    for (const b of branches) {
-      if (!b.isRemote || !match(b.name)) continue
-      const remote = b.name.split('/')[0]
-      groups.set(remote, [...(groups.get(remote) ?? []), b])
-    }
-    return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([remote, list]) => ({ remote, tree: buildTree(list, b => b.name.slice(remote.length + 1)) }))
-  }, [branches, q]) // eslint-disable-line react-hooks/exhaustive-deps
+    const names = remotes.map(r => r.name)
+    return groupRemoteBranches(branches.filter(b => b.isRemote && match(b.name)), names).map(g => {
+      const shortOf = new Map(g.branches.map(x => [x.branch, x.short]))
+      return { remote: g.remote, count: g.branches.length, tree: buildTree(g.branches.map(x => x.branch), b => shortOf.get(b) ?? b.name) }
+    })
+  }, [branches, remotes, q]) // eslint-disable-line react-hooks/exhaustive-deps
   const tagTree = useMemo(() => buildTree(tags.filter(t => match(t.name)), t => t.name), [tags, q]) // eslint-disable-line react-hooks/exhaustive-deps
   const shownStashes = stashes.filter(s => match(s.message) || match(s.ref))
 
-  const section = (key: string, title: string, icon: ReactElement, count: number, body: ReactNode) => (
+  const section = (key: string, title: string, icon: ReactElement, count: number, body: ReactNode, onContextMenu?: (e: React.MouseEvent) => void) => (
     <TreeItem key={key} value={key} itemType="branch" {...openProps(key)}>
-      <TreeItemLayout className="branches-section-title" iconBefore={icon}
+      <TreeItemLayout className="branches-section-title" iconBefore={icon} onContextMenu={onContextMenu}
         aside={<CounterBadge count={count} showZero size="small" appearance="ghost" color="informative" />}>
         {title}
       </TreeItemLayout>
@@ -204,7 +217,7 @@ export function BranchesSidebar() {
   )
 
   const localCount = branches.filter(b => !b.isRemote && match(b.name)).length
-  const remoteCount = remoteGroups.reduce((n, g) => n + g.tree.children.size, 0)
+  const remoteCount = remoteGroups.reduce((n, g) => n + g.count, 0)
 
   return (
     <div className="branches-root" onContextMenu={e => e.preventDefault()}>
@@ -220,7 +233,8 @@ export function BranchesSidebar() {
       </div>
       <div className="branches-scroll">
         <Tree size="small" aria-label="Branches">
-          {section('local', 'Local branches', <BranchRegular />, localCount, renderTree(local, 'local', branchLeaf))}
+          {section('local', 'Local branches', <BranchRegular />, localCount, renderTree(local, 'local', branchLeaf),
+            e => openMenu(e, [{ label: 'Delete branches…', danger: true, onClick: () => setDlg({ kind: 'deleteMany', initial: [] }) }]))}
           {section('remotes', 'Remotes', <CloudRegular />, remoteCount, remoteGroups.map(g => {
             const key = `remote:${g.remote}`
             return (
@@ -250,9 +264,7 @@ export function BranchesSidebar() {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
 
       {dlg?.kind === 'create' && <CreateBranchDialog start={dlg.start} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'rename' && <PromptDialog title={`Rename ${dlg.branch}`} label="New name" initial={dlg.branch} okLabel="Rename"
-        onClose={() => setDlg(null)}
-        onSubmit={async v => { const old = dlg.branch; setDlg(null); await run(() => api.renameBranch(old, v)) }} />}
+      {dlg?.kind === 'rename' && <RenameBranchDialog branch={dlg.branch} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.branch} current={current} onClose={() => setDlg(null)}
         onSubmit={opts => { setDlg(null); void op(() => api.merge(opts), `Merge ${opts.branch}`, res => mergeOutcome(res, opts.branch, opts.noCommit || opts.squash)) }} />}
       {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.branch} onClose={() => setDlg(null)} />}
@@ -268,22 +280,11 @@ export function BranchesSidebar() {
           <div>Drop <b>{dlg.stash.ref}</b>: {dlg.stash.message}? This cannot be undone.</div>
         </Dialog>)}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'push' && <PushDialog initial={{ branch: dlg.branch }} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'upstream' && <UpstreamDialog branch={dlg.branch} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'deleteMany' && <DeleteBranchesDialog initial={dlg.initial} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'verifyTag' && <VerifyTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
     </div>
-  )
-}
-
-function PromptDialog({ title, label, initial, okLabel, onSubmit, onClose }: {
-  title: string; label: string; initial: string; okLabel: string; onSubmit: (v: string) => void; onClose: () => void
-}) {
-  const [v, setV] = useState(initial)
-  const ok = v.trim() !== '' && v.trim() !== initial
-  return (
-    <Dialog title={title} onClose={onClose}
-      actions={<><Button onClick={onClose}>Cancel</Button><Button appearance="primary" disabled={!ok} onClick={() => onSubmit(v.trim())}>{okLabel}</Button></>}>
-      <Field label={label}>
-        <Input autoFocus value={v} onChange={(_, d) => setV(d.value)} onKeyDown={e => e.key === 'Enter' && ok && onSubmit(v.trim())} />
-      </Field>
-    </Dialog>
   )
 }
 
