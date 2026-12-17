@@ -34,7 +34,7 @@ import { useHistoryJumpRequests } from './state/historyJump'
 import { ToolsMenu } from './features/tools/ToolsMenu'
 import { RepositoryMenu } from './features/maintenance/RepositoryMenu'
 import logo from './assets/logo.png'
-import { handleGlobalKey, runCommand, useCommand } from './state/hotkeys'
+import { handleGlobalKey, runCommand, setHotkeyOverrides, useCommand } from './state/hotkeys'
 import { IS_MAC, WindowControls, onDragAreaDoubleClick } from './components/WindowControls'
 import { SettingsDialog, type SettingsPage } from './features/settings/SettingsDialog'
 
@@ -199,6 +199,7 @@ function Shell() {
     const w = takeSettingsLoadWarning()
     if (w) notify(w, 'error')
   }, [notify])
+  useEffect(() => { setHotkeyOverrides(s.hotkeys) }, [s.hotkeys])
   useCommand('settings', () => setSettingsOpen('code'))
   useEffect(() => {
     window.addEventListener('keydown', handleGlobalKey)
