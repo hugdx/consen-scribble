@@ -220,6 +220,8 @@ export const api = {
   initSubmodules: (paths: string[]) => call<void>('InitSubmodules', paths),
   syncSubmodules: (paths: string[]) => call<void>('SyncSubmodules', paths),
   removeSubmodule: (path: string, force: boolean) => call<void>('RemoveSubmodule', path, force),
+  addSubmodule: (opId: string, opts: T.AddSubmoduleOptions) => call<void>('AddSubmodule', opId, opts),
+  updateSubmodules: (opId: string, opts: T.UpdateSubmodulesOptions) => call<void>('UpdateSubmodules', opId, opts),
   setBackgroundFetch: (minutes: number, prune: boolean) => call<void>('SetBackgroundFetch', minutes, prune),
 }
 

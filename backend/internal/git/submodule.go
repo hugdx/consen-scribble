@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -445,4 +446,365 @@ func (r *Runner) RemoveSubmodule(ctx context.Context, subPath string, force bool
 		return err
 	}
 	return os.RemoveAll(modules)
+}
+
+// AddSubmoduleOptions describes `git submodule add`.
+type AddSubmoduleOptions struct {
+	URL    string `json:"url"`
+	Path   string `json:"path"`   // relative to the repository root (absolute inside it is accepted)
+	Branch string `json:"branch"` // "" = the remote's HEAD
+}
+
+// UpdateSubmodulesOptions describes `git submodule update`.
+type UpdateSubmodulesOptions struct {
+	Recursive bool     `json:"recursive"`
+	Remote    bool     `json:"remote"` // --remote: the remote-tracking branch, not the recorded commit
+	Init      bool     `json:"init"`
+	Force     bool     `json:"force"` // discards local changes in the submodules
+	Paths     []string `json:"paths"` // direct submodules; empty = all
+}
+
+// strictlyInside reports whether p lies below root (never equal), lexically.
+func strictlyInside(root, p string) bool {
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(p))
+	return err == nil && rel != "." && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// repoRelative turns an absolute path inside the repository into a path
+// relative to root ('/' separated on every system); a relative path is only
+// slash-converted (on Windows) and cleaned.
+func repoRelative(root, p string) (string, error) {
+	if !filepath.IsAbs(p) {
+		return path.Clean(filepath.ToSlash(p)), nil
+	}
+	// Resolve the existing parent so that symlinked temp folders compare equal.
+	abs := filepath.Join(normPath(filepath.Dir(p)), filepath.Base(p))
+	if !insidePath(abs, root) || samePathOS(abs, root) {
+		return "", fmt.Errorf("path is outside the repository: %s", p)
+	}
+	rel, err := filepath.Rel(normPath(root), abs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("path is outside the repository: %s", p)
+	}
+	return path.Clean(filepath.ToSlash(rel)), nil
+}
+
+// indexEntry returns the `ls-files --stage` record of one path ("" = none).
+func (r *Runner) indexEntry(ctx context.Context, p string) (string, error) {
+	out, err := r.RunString(ctx, literal, "ls-files", "--stage", "--", p)
+	return out, err
+}
+
+// addSnapshot is what AddSubmodule found before running, so a failure can
+// remove exactly what the failed call created.
+type addSnapshot struct {
+	root          string
+	folder        string
+	folderExisted bool
+	modules       string // "" = unknown or unsafe: never deleted
+	modulesExists bool
+	configExisted bool
+	gitmodules    string
+	gmExisted     bool
+	gmSection     bool
+	gmModified    bool
+	indexEntry    string
+	lockExisted   bool
+	lock          string
+}
+
+// AddSubmodule clones url into path and stages the gitlink and .gitmodules
+// (not committed). A cancelled or failed call removes what it created.
+func (r *Runner) AddSubmodule(ctx context.Context, o AddSubmoduleOptions, onLine func(string)) error {
+	if strings.TrimSpace(o.URL) == "" {
+		return errors.New("enter a repository URL")
+	}
+	if strings.TrimSpace(o.Path) == "" {
+		return errors.New("enter a path")
+	}
+	if err := checkPath(o.Path); err != nil {
+		return err
+	}
+	if o.Branch != "" {
+		if err := checkRev(o.Branch); err != nil {
+			return err
+		}
+	}
+	top, err := r.TopLevel(ctx)
+	if err != nil {
+		return err
+	}
+	root := filepath.Clean(filepath.FromSlash(top))
+	rel, err := repoRelative(root, o.Path)
+	if err != nil {
+		return err
+	}
+	if err := checkPath(rel); err != nil {
+		return err
+	}
+	if err := r.requireNoOperation(ctx, "add a submodule"); err != nil {
+		return err
+	}
+	rr := r.at(root)
+	snap, err := rr.snapshotAdd(ctx, root, rel)
+	if err != nil {
+		return err
+	}
+	args := []string{literal, "submodule", "add", "--progress"}
+	if o.Branch != "" {
+		args = append(args, "-b", o.Branch)
+	}
+	args = append(args, "--", strings.TrimSpace(o.URL), rel)
+	err = rr.RunStream(ctx, onLine, args...)
+	if err == nil {
+		return nil
+	}
+	ret := cancelled(ctx, err)
+	// the cleanup must run although ctx was cancelled
+	cctx := context.WithoutCancel(ctx)
+	if cerr := rr.restoreAdd(cctx, snap, rel); cerr != nil {
+		ret = errors.Join(ret, cerr)
+	}
+	if pathExists(snap.lock) && !snap.lockExisted {
+		ret = fmt.Errorf("%w; index.lock was left by the cancelled git process", ret)
+	}
+	return ret
+}
+
+func (r *Runner) snapshotAdd(ctx context.Context, root, rel string) (addSnapshot, error) {
+	s := addSnapshot{root: root, folder: filepath.Join(root, filepath.FromSlash(rel))}
+	s.folderExisted = true
+	if _, err := os.Lstat(s.folder); errors.Is(err, fs.ErrNotExist) {
+		s.folderExisted = false
+	}
+	if dir, err := r.ModulesDir(ctx, rel); err == nil {
+		s.modules, s.modulesExists = dir, pathExists(dir)
+	}
+	if _, err := r.Run(ctx, nil, "config", "--get", "submodule."+rel+".url"); err == nil {
+		s.configExisted = true
+	}
+	s.gitmodules = filepath.Join(root, ".gitmodules")
+	if _, err := os.Stat(s.gitmodules); err == nil {
+		s.gmExisted = true
+		entries, err := r.readGitmodules(ctx, root)
+		if err != nil {
+			return s, err
+		}
+		for _, e := range entries {
+			if e.name == rel || e.path == rel {
+				s.gmSection = true
+			}
+		}
+		out, err := r.RunString(ctx, literal, "status", "--porcelain", "-z", "--", ".gitmodules")
+		if err != nil {
+			return s, err
+		}
+		s.gmModified = out != ""
+	}
+	entry, err := r.indexEntry(ctx, rel)
+	if err != nil {
+		return s, err
+	}
+	s.indexEntry = entry
+	if ps, err := r.gitPaths(ctx, "index.lock"); err == nil && len(ps) == 1 {
+		s.lock = ps[0]
+		s.lockExisted = pathExists(s.lock)
+	}
+	return s, nil
+}
+
+// restoreAdd undoes a failed add: the folder, repository copy and config
+// section that did not exist before, the staged gitlink and the .gitmodules
+// section. It never deletes index.lock (another git may hold it).
+func (r *Runner) restoreAdd(ctx context.Context, s addSnapshot, rel string) error {
+	var errs []error
+	if !s.folderExisted && strictlyInside(s.root, s.folder) && pathExists(s.folder) {
+		errs = append(errs, os.RemoveAll(s.folder))
+	}
+	if !s.modulesExists && s.modules != "" && pathExists(s.modules) {
+		errs = append(errs, os.RemoveAll(s.modules))
+	}
+	if !s.configExisted {
+		if _, err := r.Run(ctx, nil, "config", "--get", "submodule."+rel+".url"); err == nil {
+			if _, err := r.Run(ctx, nil, "config", "--remove-section", "submodule."+rel); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	if pathExists(s.lock) && !s.lockExisted {
+		// the index cannot be touched while the lock is there
+		return errors.Join(errs...)
+	}
+	if now, err := r.indexEntry(ctx, rel); err != nil {
+		errs = append(errs, err)
+	} else if s.indexEntry == "" && strings.HasPrefix(now, "160000 ") {
+		if _, err := r.Run(ctx, nil, literal, "rm", "--cached", "-q", "--ignore-unmatch", "--", rel); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	switch {
+	case !s.gmExisted:
+		if pathExists(s.gitmodules) {
+			if _, err := r.Run(ctx, nil, literal, "rm", "--cached", "-q", "--ignore-unmatch", "--", ".gitmodules"); err != nil {
+				errs = append(errs, err)
+			}
+			if err := os.Remove(s.gitmodules); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	case !s.gmSection:
+		entries, err := r.readGitmodules(ctx, s.root)
+		if err != nil {
+			errs = append(errs, err)
+			break
+		}
+		for _, e := range entries {
+			if e.name != rel && e.path != rel {
+				continue
+			}
+			if _, err := r.Run(ctx, nil, "config", "-f", ".gitmodules", "--remove-section", "submodule."+e.name); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if s.gmModified {
+			errs = append(errs, errors.New(".gitmodules had local changes before the add and was left as it is"))
+		} else if _, err := r.Run(ctx, nil, literal, "add", "--", ".gitmodules"); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// pendingClone is a submodule that `submodule update --init` may clone.
+type pendingClone struct {
+	sub           Submodule
+	modules       string // its repository copy
+	modulesExists bool
+	folderEmpty   bool // the folder was absent or empty before
+	root          string
+}
+
+// cloneSnapshot records, for every uninitialized submodule the call may clone,
+// whether its repository copy and folder exist.
+func (r *Runner) cloneSnapshot(ctx context.Context, o UpdateSubmodulesOptions, list []Submodule) ([]pendingClone, error) {
+	if !o.Init {
+		return nil, nil
+	}
+	top, err := r.TopLevel(ctx)
+	if err != nil {
+		return nil, err
+	}
+	root := filepath.Clean(filepath.FromSlash(top))
+	byPath := map[string]Submodule{}
+	for _, s := range list {
+		byPath[s.Path] = s
+	}
+	wanted := func(s Submodule) bool {
+		if len(o.Paths) == 0 {
+			return true
+		}
+		top := s
+		for top.Parent != "" {
+			top = byPath[top.Parent]
+		}
+		if s.Parent != "" && !o.Recursive {
+			return false
+		}
+		for _, p := range o.Paths {
+			if path.Clean(filepath.ToSlash(p)) == top.Path {
+				return true
+			}
+		}
+		return false
+	}
+	var res []pendingClone
+	for _, s := range list {
+		if s.Status != SubUninitialized || !wanted(s) {
+			continue
+		}
+		parentDir := root
+		if s.Parent != "" {
+			parentDir = byPath[s.Parent].FullPath
+		}
+		dir, err := r.at(parentDir).ModulesDir(ctx, s.Name)
+		if err != nil {
+			continue // cannot be cleaned safely: left alone
+		}
+		p := pendingClone{sub: s, modules: dir, modulesExists: pathExists(dir), root: root}
+		if entries, err := os.ReadDir(s.FullPath); err != nil {
+			p.folderEmpty = errors.Is(err, fs.ErrNotExist)
+		} else {
+			p.folderEmpty = len(entries) == 0
+		}
+		res = append(res, p)
+	}
+	return res, nil
+}
+
+// restore removes, deepest first, the repository copy and the folder
+// contents of every snapshotted submodule that was cloned (or half cloned) by
+// the failed call. The empty folder stays, as git keeps it.
+func restoreClones(pending []pendingClone) error {
+	var errs []error
+	for i := len(pending) - 1; i >= 0; i-- {
+		p := pending[i]
+		if !p.modulesExists && pathExists(p.modules) {
+			errs = append(errs, os.RemoveAll(p.modules))
+		}
+		folder := p.sub.FullPath
+		fi, err := os.Lstat(folder)
+		if !p.folderEmpty || err != nil || !fi.IsDir() || !strictlyInside(p.root, folder) {
+			continue
+		}
+		entries, err := os.ReadDir(folder)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, e := range entries {
+			errs = append(errs, os.RemoveAll(filepath.Join(folder, e.Name())))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// UpdateSubmodules runs `git submodule update --progress`. A cancelled or
+// failed call removes the repositories it started to clone, so the
+// submodules stay uninitialized and the next update starts clean.
+func (r *Runner) UpdateSubmodules(ctx context.Context, o UpdateSubmodulesOptions, onLine func(string)) error {
+	if err := checkPaths(o.Paths); err != nil {
+		return err
+	}
+	list, err := r.ListSubmodules(ctx)
+	if err != nil {
+		return err
+	}
+	pending, err := r.cloneSnapshot(ctx, o, list)
+	if err != nil {
+		return err
+	}
+	args := []string{literal, "submodule", "update", "--progress"}
+	for _, f := range []struct {
+		on   bool
+		flag string
+	}{{o.Init, "--init"}, {o.Recursive, "--recursive"}, {o.Remote, "--remote"}, {o.Force, "--force"}} {
+		if f.on {
+			args = append(args, f.flag)
+		}
+	}
+	args = append(args, "--")
+	args = append(args, o.Paths...)
+	top, err := r.TopLevel(ctx)
+	if err != nil {
+		return err
+	}
+	err = r.at(filepath.Clean(filepath.FromSlash(top))).RunStream(ctx, onLine, args...)
+	if err == nil {
+		return nil
+	}
+	ret := cancelled(ctx, err)
+	if cerr := restoreClones(pending); cerr != nil {
+		ret = errors.Join(ret, cerr)
+	}
+	return ret
 }

@@ -222,4 +222,6 @@ export interface Submodule {
   name: string; path: string; fullPath: string; parent: string; url: string; branch: string
   hash: string; status: SubmoduleStatus; dirty: boolean
 }
+export interface AddSubmoduleOptions { url: string; path: string; branch: string }
+export interface UpdateSubmodulesOptions { recursive: boolean; remote: boolean; init: boolean; force: boolean; paths: string[] }
 export interface AddWorktreeOptions { path: string; branch: string; newBranch: boolean; startPoint: string; detach: boolean }

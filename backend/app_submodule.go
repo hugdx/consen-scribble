@@ -33,3 +33,23 @@ func (a *App) RemoveSubmodule(path string, force bool) error {
 	}
 	return r.RemoveSubmodule(a.ctx, path, force)
 }
+
+// AddSubmodule clones and stages a new submodule (progress events, cancellable).
+func (a *App) AddSubmodule(opID string, opts git.AddSubmoduleOptions) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	return finish(r.AddSubmodule(ctx, opts, onLine))
+}
+
+// UpdateSubmodules updates (and optionally initializes) submodules (progress events, cancellable).
+func (a *App) UpdateSubmodules(opID string, opts git.UpdateSubmodulesOptions) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	return finish(r.UpdateSubmodules(ctx, opts, onLine))
+}
