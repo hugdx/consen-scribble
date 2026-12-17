@@ -180,3 +180,19 @@ func applyNumstat(m map[string]numstatEntry, list []FileChange) {
 		}
 	}
 }
+
+// ListIgnored returns ignored files; fully ignored directories are collapsed
+// into one entry that keeps its trailing "/". The slice is never nil.
+func (r *Runner) ListIgnored(ctx context.Context) ([]FileChange, error) {
+	list := []FileChange{}
+	out, err := r.Run(ctx, nil, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+	if err != nil {
+		return list, err
+	}
+	for _, p := range strings.Split(string(out), "\x00") {
+		if p != "" {
+			list = append(list, FileChange{Path: p, State: StateIgnored, Added: -1, Deleted: -1})
+		}
+	}
+	return list, nil
+}

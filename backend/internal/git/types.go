@@ -78,6 +78,7 @@ const (
 	StateRenamed    FileState = "renamed"
 	StateCopied     FileState = "copied"
 	StateUntracked  FileState = "untracked"
+	StateIgnored    FileState = "ignored"
 	StateConflicted FileState = "conflicted"
 	StateTypeChange FileState = "typechange"
 )

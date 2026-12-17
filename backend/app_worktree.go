@@ -190,3 +190,21 @@ func (a *App) Clean(opts git.CleanOptions) error {
 	}
 	return r.Clean(a.ctx, opts)
 }
+
+// ListIgnored returns ignored files (fully ignored directories collapsed).
+func (a *App) ListIgnored() ([]git.FileChange, error) {
+	r, err := a.repo()
+	if err != nil {
+		return []git.FileChange{}, err
+	}
+	return r.ListIgnored(a.ctx)
+}
+
+// StageIgnored force-adds ignored paths to the index.
+func (a *App) StageIgnored(paths []string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.StageIgnored(a.ctx, paths)
+}

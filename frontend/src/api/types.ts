@@ -20,7 +20,7 @@ export interface LogPage { rows: GraphRow[]; hasMore: boolean }
 
 export type FileState =
   | 'modified' | 'added' | 'deleted' | 'renamed' | 'copied'
-  | 'untracked' | 'conflicted' | 'typechange'
+  | 'untracked' | 'ignored' | 'conflicted' | 'typechange'
 
 export interface FileChange {
   path: string; oldPath: string; state: FileState

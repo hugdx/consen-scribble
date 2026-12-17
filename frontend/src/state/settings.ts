@@ -20,6 +20,10 @@ export interface Settings {
   commitWarnSecondLine: boolean
   /** Wrap long body lines when committing. */
   commitAutoWrap: boolean
+  /** Commit tab: list untracked files. */
+  commitShowUntracked: boolean
+  /** Commit tab: list ignored files. */
+  commitShowIgnored: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -32,6 +36,8 @@ export const DEFAULT_SETTINGS: Settings = {
   commitShowGuide: true,
   commitWarnSecondLine: true,
   commitAutoWrap: false,
+  commitShowUntracked: true,
+  commitShowIgnored: false,
 }
 
 const KEY = 'settings.v1'

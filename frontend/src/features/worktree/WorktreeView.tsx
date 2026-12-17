@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, errorMessage, type DiffHunk, type FileChange, type FileDiff } from '../../api'
 import {
-  Badge, Button, Checkbox, CounterBadge, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Spinner, Text, Textarea, Toolbar, Tooltip,
+  Badge, Button, Checkbox, CounterBadge, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Spinner, Text, Textarea, Toolbar, Tooltip,
   type BadgeProps,
 } from '@fluentui/react-components'
 import {
   AddRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
   ChevronDoubleDownRegular, ChevronDoubleUpRegular, HistoryRegular, SubtractRegular,
-  BroomRegular, EyeOffRegular, ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled, WarningRegular,
+  BroomRegular, EyeOffRegular, FilterRegular, ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled, WarningRegular,
 } from '@fluentui/react-icons'
 import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { treeRows, type TreeRow } from '../../components/fileGroups'
 import { useRepo } from '../../state/repo'
-import { useSettings } from '../../state/settings'
+import { setSettings, useSettings } from '../../state/settings'
 import { messageProblems, stripTemplateComments, wrapBody } from './commitMessage'
 import { Dialog } from '../../components/Dialog'
 import { DiffView, DiffWrapToggle } from '../../components/DiffView'
@@ -25,6 +25,7 @@ import { buildHunkPatch, buildLinePatch } from './hunkPatch'
 import { nextLineSelection } from '../../components/lineSelection'
 import { useWorktreeMenu, type Area } from './useWorktreeMenu'
 import { MoreMenu } from './MoreMenu'
+import { filterChanges } from './fileFilter'
 import { FlaggedFilesDialog } from './FlaggedFilesDialog'
 import { CleanDialog } from './CleanDialog'
 import './worktree.css'
@@ -34,12 +35,12 @@ const INDENT = 16
 
 const LETTER: Record<string, string> = {
   modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C',
-  untracked: '?', conflicted: 'U', typechange: 'T',
+  untracked: '?', ignored: '!', conflicted: 'U', typechange: 'T',
 }
 
 const STATE_COLOR: Record<string, BadgeProps['color']> = {
   modified: 'warning', typechange: 'warning', added: 'success', deleted: 'danger',
-  renamed: 'brand', copied: 'brand', untracked: 'subtle', conflicted: 'danger',
+  renamed: 'brand', copied: 'brand', untracked: 'subtle', ignored: 'subtle', conflicted: 'danger',
 }
 
 /** Icon-only toolbar button with a tooltip. */
@@ -80,8 +81,10 @@ function FileRow({ f, selected, focused, onClick, onDoubleClick, onContextMenu, 
   )
 }
 
-function Section({ title, area, files, rows, selected, focus, activeDir, onRowClick, onRowDouble, onRowContext, onDirContext, onToggleDir, buttons }: {
-  title: string; area: Area; files: FileChange[]; selected: Set<string>; focus: Focus | null
+function Section({ title, total, area, files, rows, selected, focus, activeDir, onRowClick, onRowDouble, onRowContext, onDirContext, onToggleDir, buttons }: {
+  title: string; area: Area; files: FileChange[]
+  /** Unfiltered file count; when larger than files.length the title shows "(filtered)". */
+  total?: number; selected: Set<string>; focus: Focus | null
   /** Tree view rows; null for the flat list. */
   rows: TreeRow<FileChange>[] | null
   onRowClick: (area: Area, path: string, e: React.MouseEvent) => void
@@ -105,6 +108,7 @@ function Section({ title, area, files, rows, selected, focus, activeDir, onRowCl
     <div className="worktree-section">
       <div className="worktree-section-head">
         <Text weight="semibold" size={300}>{title}</Text>
+        {total !== undefined && total > files.length && <Text size={200} className="worktree-filtered">(filtered)</Text>}
         <CounterBadge count={files.length} showZero size="small" appearance="ghost" color="informative" />
         <Toolbar size="small" className="worktree-section-tools">{buttons}</Toolbar>
       </div>
@@ -127,9 +131,23 @@ function Section({ title, area, files, rows, selected, focus, activeDir, onRowCl
 export function WorktreeView() {
   const { status, revision, run, notify } = useRepo()
   const settings = useSettings()
-  const unstaged = status?.unstaged ?? []
-  const staged = status?.staged ?? []
-  const conflicts = status?.conflicts ?? []
+  const [query, setQuery] = useState('')
+  const [ignored, setIgnored] = useState<FileChange[]>([])
+  const showIgnored = settings.commitShowIgnored
+  // Ignored files are not part of `status`; load them on every refresh while shown.
+  useEffect(() => {
+    if (!showIgnored) { setIgnored([]); return }
+    let cancelled = false
+    api.listIgnored().then(l => { if (!cancelled) setIgnored(l) }).catch(() => { if (!cancelled) setIgnored([]) })
+    return () => { cancelled = true }
+  }, [showIgnored, revision])
+  const unstagedAll = useMemo(() => [...(status?.unstaged ?? []), ...ignored], [status, ignored])
+  // Everything below (selection, ranges, menus) only sees the visible files.
+  const unstaged = useMemo(
+    () => filterChanges(unstagedAll, { query, showUntracked: settings.commitShowUntracked }),
+    [unstagedAll, query, settings.commitShowUntracked])
+  const staged = useMemo(() => filterChanges(status?.staged ?? [], { query, showUntracked: true }), [status, query])
+  const conflicts = useMemo(() => filterChanges(status?.conflicts ?? [], { query, showUntracked: true }), [status, query])
 
   const [sel, setSel] = useState<Record<Area, Set<string>>>({
     unstaged: new Set(), staged: new Set(), conflicts: new Set(),
@@ -191,7 +209,7 @@ export function WorktreeView() {
       const next = { ...prev }
       let changed = false
       for (const a of ['unstaged', 'staged', 'conflicts'] as Area[]) {
-        const exist = new Set(status[a].map(f => f.path))
+        const exist = new Set(lists[a].map(f => f.path))
         const kept = new Set([...prev[a]].filter(p => exist.has(p)))
         if (kept.size !== prev[a].size) { next[a] = kept; changed = true }
       }
@@ -199,13 +217,14 @@ export function WorktreeView() {
     })
     setFocus(f => {
       if (!f) return f
-      if (status[f.area].some(x => x.path === f.path)) return f
+      if (lists[f.area].some(x => x.path === f.path)) return f
       // The file may have moved to the other list (stage/unstage): follow it.
       const other: Area = f.area === 'staged' ? 'unstaged' : 'staged'
-      if (f.area !== 'conflicts' && status[other].some(x => x.path === f.path)) return { area: other, path: f.path }
+      if (f.area !== 'conflicts' && lists[other].some(x => x.path === f.path)) return { area: other, path: f.path }
       return null
     })
-  }, [status])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, unstaged, staged, conflicts])
 
   const diffKey = useRef('')
   // Load the diff of the focused file whenever focus or revision changes.
@@ -217,6 +236,7 @@ export function WorktreeView() {
     // refresh (revision change) keep the old diff to avoid flicker.
     const key = `${focus.area}\0${focus.path}`
     if (diffKey.current !== key) { diffKey.current = key; setDiff(null) }
+    if (focus.path.endsWith('/') && focus.area === 'unstaged' && ignored.some(f => f.path === focus.path)) { setDiff(null); return }
     api.getWorkingDiff(focus.path, focus.area === 'staged').then(d => { if (!cancelled) setDiff(d) })
       .catch(() => { if (!cancelled) setDiff(null) })
     return () => { cancelled = true }
@@ -248,7 +268,16 @@ export function WorktreeView() {
 
   const selPaths = (a: Area) => lists[a].filter(f => sel[a].has(f.path)).map(f => f.path)
 
-  const stagePaths = (paths: string[]) => paths.length > 0 && run(() => api.stage(paths))
+  const stagePaths = (paths: string[]) => {
+    if (paths.length === 0) return false
+    const ign = new Set(unstaged.filter(f => f.state === 'ignored').map(f => f.path))
+    const forced = paths.filter(p => ign.has(p))
+    const normal = paths.filter(p => !ign.has(p))
+    return run(async () => {
+      if (normal.length > 0) await api.stage(normal)
+      if (forced.length > 0) await api.stageIgnored(forced)
+    })
+  }
   const unstagePaths = (paths: string[]) => {
     if (paths.length === 0) return
     // A staged rename's deletion lives at oldPath: unstage both sides.
@@ -264,14 +293,14 @@ export function WorktreeView() {
   const askDiscard = () => {
     const paths = selPaths('unstaged')
     if (paths.length === 0) return
-    const untracked = unstaged.filter(f => sel.unstaged.has(f.path) && f.state === 'untracked').length
+    const untracked = unstaged.filter(f => sel.unstaged.has(f.path) && (f.state === 'untracked' || f.state === 'ignored')).length
     setConfirm({ kind: 'files', paths, untracked })
   }
 
   const discardPaths = (paths: string[]) => {
     if (paths.length === 0) return
     const set = new Set(paths)
-    setConfirm({ kind: 'files', paths, untracked: unstaged.filter(f => set.has(f.path) && f.state === 'untracked').length })
+    setConfirm({ kind: 'files', paths, untracked: unstaged.filter(f => set.has(f.path) && (f.state === 'untracked' || f.state === 'ignored')).length })
   }
 
   // ----- context menu (Git Extensions' FormCommit file list menu) -----
@@ -366,6 +395,7 @@ export function WorktreeView() {
     await run(() => api.applyPatch(p, mode !== 'reset', mode !== 'stage'))
   }
   const lineN = `${lineSel.size} line${lineSel.size === 1 ? '' : 's'}`
+  const ignoredFolder = !!focus && focus.path.endsWith('/') && lists[focus.area].some(f => f.path === focus.path && f.state === 'ignored')
   const canResetLines = focus?.area === 'unstaged' && diff?.state !== 'untracked'
 
   const onRightKey = (e: React.KeyboardEvent) => {
@@ -530,6 +560,8 @@ export function WorktreeView() {
       <IconBtn label="Discard selected" icon={<ArrowUndoRegular />} disabled={sel.unstaged.size === 0}
         onClick={askDiscard} />
       <MoreMenu items={[
+        { label: 'Show untracked files', checked: settings.commitShowUntracked, onClick: () => setSettings({ commitShowUntracked: !settings.commitShowUntracked }) },
+        { label: 'Show ignored files', checked: settings.commitShowIgnored, onClick: () => setSettings({ commitShowIgnored: !settings.commitShowIgnored }) },
         { label: 'Clean working directory…', icon: <BroomRegular />, onClick: () => setCleanOpen(true) },
         { label: 'Assumed-unchanged / skip-worktree files…', icon: <EyeOffRegular />, onClick: () => setFlaggedOpen(true) },
       ]} />
@@ -555,14 +587,19 @@ export function WorktreeView() {
     <div className="worktree">
       <div className="worktree-main">
         <div className="worktree-left" style={{ width: leftW }} onKeyDown={onListKey}>
-          <FileViewToggle value={view} onChange={setView} />
+          <div className="worktree-filter">
+            <FileViewToggle value={view} onChange={setView} />
+            <Input size="small" className="worktree-filter-input" contentBefore={<FilterRegular />} placeholder="Filter files"
+              aria-label="Filter files" value={query} onChange={(_, d) => setQuery(d.value)}
+              onKeyDown={e => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery('') } }} />
+          </div>
           {conflicts.length > 0 && (
-            <Section title="Conflicts" area="conflicts" files={conflicts} rows={rows?.conflicts ?? null} selected={sel.conflicts} focus={focus}
+            <Section title="Conflicts" total={status.conflicts.length} area="conflicts" files={conflicts} rows={rows?.conflicts ?? null} selected={sel.conflicts} focus={focus}
               onRowClick={onRowClick} onRowDouble={() => openResolveConflicts()} onRowContext={onRowContext} activeDir={ctxDir?.area === 'conflicts' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={conflictBtns} />
           )}
-          <Section title="Unstaged changes" area="unstaged" files={unstaged} rows={rows?.unstaged ?? null} selected={sel.unstaged} focus={focus}
+          <Section title="Unstaged changes" total={unstagedAll.length} area="unstaged" files={unstaged} rows={rows?.unstaged ?? null} selected={sel.unstaged} focus={focus}
             onRowClick={onRowClick} onRowDouble={onRowDouble} onRowContext={onRowContext} activeDir={ctxDir?.area === 'unstaged' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={stageBtns} />
-          <Section title="Staged changes" area="staged" files={staged} rows={rows?.staged ?? null} selected={sel.staged} focus={focus}
+          <Section title="Staged changes" total={status.staged.length} area="staged" files={staged} rows={rows?.staged ?? null} selected={sel.staged} focus={focus}
             onRowClick={onRowClick} onRowDouble={onRowDouble} onRowContext={onRowContext} activeDir={ctxDir?.area === 'staged' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={unstageBtns} />
         </div>
         <Splitter dir="col" size={leftW} onChange={setLeftW} initial={leftInit} min={220} minRest={260} />
@@ -584,8 +621,10 @@ export function WorktreeView() {
             ))}
             <DiffWrapToggle />
           </div>}
-          <DiffView diff={diff} renderHunkActions={hunkActions}
-            selectedLines={canLines ? lineSel : undefined} onLineClick={canLines ? onLineClick : undefined} />
+          {ignoredFolder
+            ? <div className="diff-empty">Ignored folder — its files are not listed</div>
+            : <DiffView diff={diff} renderHunkActions={hunkActions}
+                selectedLines={canLines ? lineSel : undefined} onLineClick={canLines ? onLineClick : undefined} />}
         </div>
       </div>
 
@@ -687,7 +726,7 @@ export function WorktreeView() {
             <div>
               <Text block>Discard changes in {confirm.paths.length} file(s)? This cannot be undone.</Text>
               {confirm.untracked > 0 && (
-                <Text block weight="semibold" className="worktree-hint bad">{confirm.untracked} untracked file(s) will be deleted from disk.</Text>
+                <Text block weight="semibold" className="worktree-hint bad">{confirm.untracked} untracked or ignored file(s) will be deleted from disk.</Text>
               )}
             </div>
           ) : confirm.kind === 'lines' ? <Text block>Reset {confirm.count} selected line(s) in the working tree? This cannot be undone.</Text>

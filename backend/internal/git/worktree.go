@@ -40,7 +40,9 @@ func (r *Runner) runPaths(ctx context.Context, paths []string, args ...string) e
 	return err
 }
 
-// untrackedSet returns which of paths are untracked (not in the index).
+// untrackedSet returns which of paths are untracked, meaning not in the index.
+// Ignored files count too (no --exclude-standard), so they get the all-added
+// diff and can be discarded like untracked ones.
 func (r *Runner) untrackedSet(ctx context.Context, paths []string) (map[string]bool, error) {
 	set := map[string]bool{}
 	if len(paths) == 0 {
@@ -49,7 +51,7 @@ func (r *Runner) untrackedSet(ctx context.Context, paths []string) (map[string]b
 	// ls-files has no pathspec-from-file; chunk to stay below command-line limits.
 	for i := 0; i < len(paths); i += 100 {
 		end := min(i+100, len(paths))
-		a := append([]string{"--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--"}, paths[i:end]...)
+		a := append([]string{"--literal-pathspecs", "ls-files", "--others", "-z", "--"}, paths[i:end]...)
 		out, err := r.Run(ctx, nil, a...)
 		if err != nil {
 			return nil, err
@@ -113,6 +115,11 @@ func (r *Runner) WorkingDiff(ctx context.Context, path string, staged bool) (Fil
 // Stage adds paths (new, modified and deleted files) to the index.
 func (r *Runner) Stage(ctx context.Context, paths []string) error {
 	return r.runPaths(ctx, paths, "add", "-A")
+}
+
+// StageIgnored force-adds ignored paths to the index.
+func (r *Runner) StageIgnored(ctx context.Context, paths []string) error {
+	return r.runPaths(ctx, paths, "add", "-f")
 }
 
 // Unstage removes paths from the index, keeping worktree content.

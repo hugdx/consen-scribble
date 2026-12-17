@@ -59,3 +59,7 @@
 .flagged-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clean-list { max-height: 40vh; overflow: auto; }
 .clean-confirm { color: var(--colorPaletteRedForeground1); }
+
+.worktree-filter { display: flex; align-items: center; gap: 6px; flex: none; padding-right: 6px; }
+.worktree-filter-input { flex: 1; min-width: 80px; }
+.worktree-filtered { color: var(--muted); }

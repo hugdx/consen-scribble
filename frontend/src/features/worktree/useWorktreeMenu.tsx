@@ -95,11 +95,11 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
   }
 
   const blameable = (f: FileChange | null, wt: WorktreePathInfo | null) =>
-    !!f && !!wt?.exists && f.state !== 'untracked' && f.state !== 'added' && f.state !== 'conflicted'
-  const hunkable = (f: FileChange | null) => !!f && f.state !== 'untracked' && f.state !== 'conflicted'
+    !!f && !!wt?.exists && f.state !== 'untracked' && f.state !== 'ignored' && f.state !== 'added' && f.state !== 'conflicted'
+  const hunkable = (f: FileChange | null) => !!f && f.state !== 'untracked' && f.state !== 'ignored' && f.state !== 'conflicted'
 
   /** Index flags apply to tracked files only. */
-  const taggable = (t: Target) => t.files.length > 0 && !t.files.some(f => f.state === 'untracked')
+  const taggable = (t: Target) => t.files.length > 0 && !t.files.some(f => f.state === 'untracked' || f.state === 'ignored')
   const flag = (t: Target, kind: 'assume' | 'skip') => {
     const ps = paths(t)
     void run(() => (kind === 'assume' ? api.setAssumeUnchanged(ps, true) : api.setSkipWorktree(ps, true))
