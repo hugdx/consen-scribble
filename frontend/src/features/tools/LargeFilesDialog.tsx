@@ -23,6 +23,7 @@ export function LargeFilesDialog({ onClose }: { onClose: () => void }) {
   const [progress, setProgress] = useState('')
   const [result, setResult] = useState<LargeFilesResult | null>(null)
   const [error, setError] = useState('')
+  const [cancelled, setCancelled] = useState(false)
   const [selected, setSelected] = useState('')
   const [commits, setCommits] = useState<BlobCommit[] | null>(null)
   const [commitsError, setCommitsError] = useState('')
@@ -39,14 +40,16 @@ export function LargeFilesDialog({ onClose }: { onClose: () => void }) {
     const id = newOpId('largefiles')
     opId.current = id
     commitsReq.current++
-    setScanning(true); setError(''); setProgress('Scanning objects…'); setResult(null); setSelected(''); setCommits(null); setCommitsError('')
+    setScanning(true); setError(''); setCancelled(false); setProgress('Scanning objects…'); setResult(null); setSelected(''); setCommits(null); setCommitsError('')
     try {
       const res = await api.largeFiles(id, bytes)
       if (alive.current) setResult({ blobs: res.blobs ?? [], truncated: res.truncated })
     } catch (e) {
       if (!alive.current) return
       const msg = errorMessage(e)
-      setError(isCancelledMessage(msg) ? 'The scan was cancelled.' : msg)
+      const c = isCancelledMessage(msg)
+      setCancelled(c)
+      setError(c ? 'The scan was cancelled.' : msg)
     } finally { if (alive.current) setScanning(false) }
   }
 
@@ -72,7 +75,7 @@ export function LargeFilesDialog({ onClose }: { onClose: () => void }) {
           <Button appearance="primary" disabled={scanning || bytes === null} onClick={() => void scan()}>Find</Button>
         </div>
         {scanning && <Text className="maint-current">{progress}</Text>}
-        {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
+        {error && <MessageBar intent={cancelled ? 'info' : 'error'}><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
         {result && result.blobs.length === 0 && <Text>No blobs of that size found.</Text>}
         {result && result.blobs.length > 0 && <>
           <div className="maint-tablewrap">

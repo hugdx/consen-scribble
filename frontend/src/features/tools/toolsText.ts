@@ -34,5 +34,9 @@ export function splitObsolete(keys: string[], list: ObsoleteBranch[]): { local: 
   return out
 }
 
+/** One line per branch for the delete confirmation: "local: x" / "remote: origin/x", locals first. */
+export const obsoleteConfirmLines = (split: { local: string[]; remote: string[] }): string[] =>
+  [...split.local.map(n => `local: ${n}`), ...split.remote.map(n => `remote: ${n}`)]
+
 /** Path column of the large-files table. A tag can point at a blob directly, so "no path" is not "unreachable". */
 export const largeFilePathLabel = (path: string): string => path || 'no path (pointed to by a tag, or unreachable)'

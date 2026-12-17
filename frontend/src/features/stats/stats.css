@@ -40,3 +40,5 @@
 .stats-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .stats-total { color: var(--colorNeutralForeground3); }
 .stats-pane { display: flex; flex-direction: column; gap: 10px; min-height: 0; max-height: 68vh; overflow: auto; }
+
+.viz-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

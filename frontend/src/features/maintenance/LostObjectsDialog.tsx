@@ -21,6 +21,8 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
   const [objects, setObjects] = useState<LostObject[] | null>(null) // null while scanning
   const [progress, setProgress] = useState('')
   const [scanError, setScanError] = useState('')
+  const [scanCancelled, setScanCancelled] = useState(false)
+  const [truncated, setTruncated] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [filter, setFilter] = useState('')
   const [selected, setSelected] = useState('')
@@ -34,11 +36,13 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
     const off = onProgress(e => { if (e.opId === opId.current && e.line && alive.current) setProgress(e.line) })
     if (!started.current) {
       started.current = true
-      api.lostObjects(opId.current).then(l => { if (alive.current) setObjects(l ?? []) })
+      api.lostObjects(opId.current).then(r => { if (alive.current) { setObjects(r?.objects ?? []); setTruncated(!!r?.truncated) } })
         .catch(e => {
           if (!alive.current) return
           const msg = errorMessage(e)
-          setScanError(isCancelledMessage(msg) ? 'The scan was cancelled.' : msg)
+          const c = isCancelledMessage(msg)
+          setScanCancelled(c)
+          setScanError(c ? 'The scan was cancelled.' : msg)
           setObjects([])
         })
     }
@@ -92,7 +96,7 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
       <div className="maint-split">
         <Text className="maint-current">Lists objects no branch, tag or reflog references.</Text>
         {scanning && <Text className="maint-current">{progress || 'Scanning the object database…'}</Text>}
-        {scanError && <MessageBar intent="error"><MessageBarBody className="remote-error">{scanError}</MessageBarBody></MessageBar>}
+        {scanError && <MessageBar intent={scanCancelled ? 'info' : 'error'}><MessageBarBody className="remote-error">{scanError}</MessageBarBody></MessageBar>}
         {!scanning && objects && objects.length === 0 && !scanError && <Text>No lost objects found.</Text>}
         {!scanning && objects && objects.length > 0 && <>
           <div className="maint-bar">
@@ -113,6 +117,7 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
               </tbody>
             </table>
           </div>
+          {truncated && <Text className="maint-current">Showing the first {objects.length.toLocaleString('en-US')}. More lost objects exist than are listed.</Text>}
           {visible.length > MAX_ROWS && <Text className="maint-current">Showing the first {MAX_ROWS} of {visible.length}. Use the filter to narrow the list.</Text>}
           {sel && <>
             <div className="maint-actions">

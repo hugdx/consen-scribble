@@ -57,5 +57,7 @@ export function finishOutcome(res: OpResult, branch: string): OpOutcome {
   const o = opOutcome(res, `Finish ${branch}`)
   if (o.kind === 'ok') return res.output ? { kind: 'ok', text: `${o.text}\n${res.output}` } : o
   const text = o.kind === 'conflicts' && res.output ? `${o.text}\n${res.output}` : o.text
+  // Only a merge that is waiting for the user has something to run again; a plain failure does not.
+  if (o.kind === 'failed') return { kind: o.kind, text }
   return { kind: o.kind, text: `${text}\n${FINISH_AGAIN}` }
 }

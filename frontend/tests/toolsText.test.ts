@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ObsoleteBranch } from '../src/api/types'
-import { DEFAULT_PROTECTED, obsoleteKey, largeFilePathLabel, obsoleteSummary, parseMegabytes, splitObsolete } from '../src/features/tools/toolsText'
+import { DEFAULT_PROTECTED, obsoleteConfirmLines, obsoleteKey, largeFilePathLabel, obsoleteSummary, parseMegabytes, splitObsolete } from '../src/features/tools/toolsText'
 
 const b = (name: string, remote: boolean): ObsoleteBranch => ({ name, remote, hash: 'h', date: 0, author: '', subject: '' })
 
@@ -46,5 +46,12 @@ describe('largeFilePathLabel', () => {
 describe('DEFAULT_PROTECTED', () => {
   it('matches the planned default', () => {
     expect(DEFAULT_PROTECTED).toBe('^(main|master|develop|dev|trunk)$')
+  })
+})
+
+describe('obsoleteConfirmLines', () => {
+  it('marks each line local or remote, locals first', () => {
+    expect(obsoleteConfirmLines({ local: ['old', 'x/y'], remote: ['origin/old'] })).toEqual(['local: old', 'local: x/y', 'remote: origin/old'])
+    expect(obsoleteConfirmLines({ local: [], remote: [] })).toEqual([])
   })
 })

@@ -42,7 +42,7 @@ export function ReleaseNotesDialog({ onClose }: { onClose: () => void }) {
   }
 
   const copy = async (format: NotesFormat) => {
-    if (!result) return
+    if (!result || busy) return
     try {
       await copyText(formatReleaseNotes(result.lines, format, opts))
       notify('Copied')
@@ -55,10 +55,10 @@ export function ReleaseNotesDialog({ onClose }: { onClose: () => void }) {
       actions={<Button appearance="primary" disabled={busy} onClick={onClose}>Close</Button>}>
       <div className="stats-bar" onKeyDown={enterToSubmit(() => void generate())}>
         <Field label="From" hint="Empty = the whole history up to To.">
-          <Input value={from} disabled={busy} placeholder="tag, branch or commit" onChange={(_, d) => { edited.current = true; setFrom(d.value) }} />
+          <Input value={from} disabled={busy} placeholder="tag, branch or commit" onChange={(_, d) => { edited.current = true; setFrom(d.value); setResult(null) }} />
         </Field>
-        <Field label="To"><Input value={to} disabled={busy} onChange={(_, d) => setTo(d.value)} /></Field>
-        <Checkbox label="Exclude merges" checked={noMerges} disabled={busy} onChange={(_, d) => setNoMerges(!!d.checked)} />
+        <Field label="To"><Input value={to} disabled={busy} onChange={(_, d) => { setTo(d.value); setResult(null) }} /></Field>
+        <Checkbox label="Exclude merges" checked={noMerges} disabled={busy} onChange={(_, d) => { setNoMerges(!!d.checked); setResult(null) }} />
         <Button appearance="primary" disabled={busy} onClick={() => void generate()}>Generate</Button>
       </div>
       {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
@@ -68,9 +68,9 @@ export function ReleaseNotesDialog({ onClose }: { onClose: () => void }) {
           <Checkbox label="Commit hash" checked={opts.hash} onChange={toggle('hash')} />
           <Checkbox label="Author" checked={opts.author} onChange={toggle('author')} />
           <Checkbox label="Message body" checked={opts.body} onChange={toggle('body')} />
-          <Button onClick={() => void copy('text')}>Copy as text</Button>
-          <Button onClick={() => void copy('markdown')}>Copy as Markdown</Button>
-          <Button onClick={() => void copy('html')}>Copy as HTML</Button>
+          <Button disabled={busy} onClick={() => void copy('text')}>Copy as text</Button>
+          <Button disabled={busy} onClick={() => void copy('markdown')}>Copy as Markdown</Button>
+          <Button disabled={busy} onClick={() => void copy('html')}>Copy as HTML</Button>
         </div>
         {result.truncated && <Text className="maint-current">Only the newest 5 000 commits are listed.</Text>}
         <div className="maint-tablewrap" style={{ maxHeight: '48vh' }}>

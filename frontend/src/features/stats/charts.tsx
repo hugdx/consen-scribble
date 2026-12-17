@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { Button } from '@fluentui/react-components'
-import { compactNumber, niceTicks, type Series } from './statsModel'
+import { compactNumber, full, niceTicks, type Series } from './statsModel'
 import './stats.css'
 
-const full = (n: number) => n.toLocaleString('en-US')
 const colorOf = (slot: number) => (slot === 0 ? 'var(--series-other)' : `var(--series-${slot})`)
 
 interface Tip { x: number; y: number; title: string; rows: { color?: string; value: string; name?: string }[] }
@@ -39,6 +38,14 @@ function Tooltip({ tip, boxWidth }: { tip: Tip; boxWidth: number }) {
   )
 }
 
+const tipText = (tip: Tip | null): string =>
+  tip ? `${tip.title}: ${tip.rows.map(r => (r.name ? `${r.name} ${r.value}` : r.value)).join(', ')}` : ''
+
+/** Visually hidden live region that announces what the tooltip shows. */
+function LiveTip({ tip }: { tip: Tip | null }) {
+  return <div className="viz-sr" aria-live="polite" aria-atomic="true">{tipText(tip)}</div>
+}
+
 function ModeToggle({ mode, onChange }: { mode: 'chart' | 'table'; onChange: (m: 'chart' | 'table') => void }) {
   return (
     <div className="viz-head" role="group" aria-label="View">
@@ -64,6 +71,8 @@ export function BarChart({ rows, format = full, ariaLabel }: {
 }) {
   const [mode, setMode] = useState<'chart' | 'table'>('chart')
   const [tip, setTip] = useState<Tip | null>(null)
+  const [stop, setStop] = useState(0) // the one bar in the tab order
+  const barRefs = useRef<(SVGGElement | null)[]>([])
   const [wrap, width] = useWidth(mode === 'chart')
   const max = rows.reduce((m, r) => Math.max(m, r.value), 0)
   const ticks = niceTicks(max, 4, true)
@@ -82,6 +91,15 @@ export function BarChart({ rows, format = full, ariaLabel }: {
     setTip({ x, y, title: r.label, rows: [{ value: format(r.value) }] })
   }
 
+  const barKey = (e: KeyboardEvent, i: number) => {
+    const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : null
+    if (to === null) return
+    e.preventDefault()
+    const j = Math.min(rows.length - 1, Math.max(0, to))
+    setStop(j); barRefs.current[j]?.focus()
+  }
+  const tabStop = Math.min(stop, Math.max(0, rows.length - 1))
+
   return (
     <div className="viz-root">
       <ModeToggle mode={mode} onChange={m => { setMode(m); setTip(null) }} />
@@ -94,7 +112,7 @@ export function BarChart({ rows, format = full, ariaLabel }: {
         </div>
       ) : (
         <div className="viz-plot" ref={wrap} onPointerLeave={() => setTip(null)}>
-          <svg role="img" aria-label={ariaLabel} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+          <svg role="group" aria-label={`${ariaLabel}. Arrow keys move between bars.`} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
             {ticks.map(t => {
               const x = labelW + (t / top) * plotW
               return <g key={t}>
@@ -106,8 +124,9 @@ export function BarChart({ rows, format = full, ariaLabel }: {
               const y = i * ROW + (ROW - BAR) / 2
               const w = (r.value / top) * plotW
               return (
-                <g key={r.key} className="viz-bar" tabIndex={0} role="img" aria-label={`${r.label}: ${format(r.value)}`}
-                   onPointerMove={(e: PointerEvent) => show(r, e, i)} onFocus={() => show(r, null, i)} onBlur={() => setTip(null)}>
+                <g key={r.key} className="viz-bar" ref={el => { barRefs.current[i] = el }} tabIndex={i === tabStop ? 0 : -1} role="img" aria-label={`${r.label}: ${format(r.value)}`}
+                   onPointerMove={(e: PointerEvent) => show(r, e, i)} onFocus={() => { setStop(i); show(r, null, i) }} onBlur={() => setTip(null)}
+                   onKeyDown={e => barKey(e, i)}>
                   <rect className="viz-hit" x={0} y={i * ROW} width={width} height={ROW} />
                   <text x={labelW - 8} y={y + BAR / 2 + 4} textAnchor="end">{fit(r.label)}</text>
                   {w > 0 && <path className="viz-mark" d={barPath(labelW, y, w, BAR)} fill={colorOf(1)} />}
@@ -117,6 +136,7 @@ export function BarChart({ rows, format = full, ariaLabel }: {
             })}
           </svg>
           {tip && <Tooltip tip={tip} boxWidth={width} />}
+          <LiveTip tip={tip} />
         </div>
       )}
     </div>
@@ -196,7 +216,7 @@ export function StackedAreaChart({ labels, series, format = full, ariaLabel }: {
         </div>
       ) : (
         <div className="viz-plot" ref={wrap} onPointerLeave={() => setActive(null)}>
-          <svg role="img" aria-label={ariaLabel} width={width} height={PLOT_H + PAD_B} viewBox={`0 0 ${width} ${PLOT_H + PAD_B}`}>
+          <svg role="group" aria-label={ariaLabel} width={width} height={PLOT_H + PAD_B} viewBox={`0 0 ${width} ${PLOT_H + PAD_B}`}>
             {ticks.map(t => <g key={t}>
               <line className="viz-grid" x1={PAD_L} x2={PAD_L + plotW} y1={yAt(t)} y2={yAt(t)} />
               <text x={PAD_L - 6} y={yAt(t) + 4} textAnchor="end">{compactNumber(t)}</text>
@@ -214,6 +234,7 @@ export function StackedAreaChart({ labels, series, format = full, ariaLabel }: {
                   onPointerMove={move} onKeyDown={key} onFocus={() => setActive(a => a ?? { i: 0, y: 20 })} onBlur={() => setActive(null)} />
           </svg>
           {tip && <Tooltip tip={tip} boxWidth={width} />}
+          <LiveTip tip={tip} />
         </div>
       )}
     </div>

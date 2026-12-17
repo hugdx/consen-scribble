@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ageText, countsSummary, formatBytes, gcCancelledText, gcConfirmText, lostObjectsView, processLabel, recoverName, reflogKey, reflogReloadLimit, reflogKind } from '../src/features/maintenance/maintenanceText'
+import { ageText, countsSummary, formatBytes, gcCancelledText, gcConfirmText, lostObjectsView, processLabel, recoverName, reflogKey, reflogPage, reflogReloadLimit, reflogKind, isCancelledMessage, isGitBusyMessage, killConfirmFor, killConfirmText } from '../src/features/maintenance/maintenanceText'
 
 describe('formatBytes', () => {
   it('uses binary units with one decimal above bytes', () => {
@@ -104,9 +104,52 @@ describe('reflogKey', () => {
   it('ignores the position, so a prepended entry keeps the selection', () => {
     expect(reflogKey({ ...e, selector: 'HEAD@{3}' })).toBe(reflogKey(e))
   })
-  it('differs by hash, time or subject', () => {
+  it('differs by hash, time, action or subject', () => {
+    expect(reflogKey({ ...e, action: 'reset: moving to HEAD~1' })).not.toBe(reflogKey(e))
     expect(reflogKey({ ...e, hash: 'abd' })).not.toBe(reflogKey(e))
     expect(reflogKey({ ...e, time: 6 })).not.toBe(reflogKey(e))
     expect(reflogKey({ ...e, subject: 't' })).not.toBe(reflogKey(e))
+  })
+})
+
+describe('reflogPage', () => {
+  it('has more only when the extra entry came back', () => {
+    expect(reflogPage([1, 2, 3], 2)).toEqual({ entries: [1, 2], more: true })
+    expect(reflogPage([1, 2], 2)).toEqual({ entries: [1, 2], more: false })
+    expect(reflogPage([], 2)).toEqual({ entries: [], more: false })
+  })
+})
+
+describe('isCancelledMessage', () => {
+  it('matches the backend cancel text', () => {
+    expect(isCancelledMessage('operation cancelled')).toBe(true)
+    expect(isCancelledMessage('git gc: operation cancelled by the user')).toBe(true)
+  })
+  it('does not match other errors', () => {
+    expect(isCancelledMessage('')).toBe(false)
+    expect(isCancelledMessage('fatal: not a git repository')).toBe(false)
+    expect(isCancelledMessage('Operation Cancelled')).toBe(false)
+  })
+})
+
+describe('killConfirmFor', () => {
+  it('lists the redacted command lines', () => {
+    const t = killConfirmFor([{ args: ['fetch', 'https://***@h/x'] }, { args: ['gc'] }])
+    expect(t.startsWith(killConfirmText)).toBe(true)
+    expect(t).toContain('git fetch https://***@h/x\ngit gc')
+  })
+  it('caps the list', () => {
+    const t = killConfirmFor(Array.from({ length: 12 }, (_, i) => ({ args: ['x' + i] })), 10)
+    expect(t).toContain('git x9')
+    expect(t).not.toContain('git x10')
+    expect(t).toContain('… and 2 more')
+  })
+  it('is the plain text without processes', () => { expect(killConfirmFor([])).toBe(killConfirmText) })
+})
+
+describe('isGitBusyMessage', () => {
+  it('only matches the still-running error', () => {
+    expect(isGitBusyMessage('a git command started by the app is still running: git fetch')).toBe(true)
+    expect(isGitBusyMessage('index.lock is not a regular file')).toBe(false)
   })
 })

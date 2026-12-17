@@ -8,12 +8,12 @@ import { LostObjectsDialog } from './LostObjectsDialog'
 import { ReflogDialog } from './ReflogDialog'
 import { LfsDialog } from '../lfs/LfsDialog'
 import { SparseDialog } from '../sparse/SparseDialog'
-import { api, errorMessage } from '../../api'
+import { api } from '../../api'
 import { useRepo } from '../../state/repo'
 import { scopedValue, type Scoped } from '../submodules/submoduleText'
 import { RepoFileDialog } from '../repofiles/RepoFileDialog'
 import { repoFileTitle } from '../repofiles/repoFileText'
-import type { LfsInfo, RepoFileKind } from '../../api/types'
+import type { RepoFileKind } from '../../api/types'
 import type { RepoDialog } from './maintenanceText'
 
 const FILE_KINDS: RepoFileKind[] = ['gitignore', 'exclude', 'gitattributes', 'mailmap', 'config']
@@ -22,15 +22,16 @@ const FILE_KINDS: RepoFileKind[] = ['gitignore', 'exclude', 'gitattributes', 'ma
 export function RepositoryMenu() {
   const [dlg, setDlg] = useState<RepoDialog | null>(null)
   const close = () => setDlg(null)
-  const { root, notify } = useRepo()
-  const [lfsData, setLfsData] = useState<Scoped<LfsInfo> | null>(null)
-  const lfs = scopedValue(lfsData, root, null)
-  // Git LFS is probed when the menu opens: the item is hidden when git-lfs is not installed.
+  const { root } = useRepo()
+  const [lfsData, setLfsData] = useState<Scoped<boolean> | null>(null)
+  const lfsAvailable = scopedValue(lfsData, root, false)
+  // Git LFS is probed (a cached `git lfs version`) when the menu opens: the item is hidden when git-lfs
+  // is not installed. A failing probe means "not available"; it is not worth a toast on every open.
   const probeLfs = useCallback(() => {
     const r = root
     if (!r) return
-    api.lfsInfo().then(i => setLfsData({ root: r, value: i })).catch(e => notify(errorMessage(e), 'error'))
-  }, [root, notify])
+    api.lfsAvailable().then(ok => setLfsData({ root: r, value: ok })).catch(() => setLfsData({ root: r, value: false }))
+  }, [root])
   return <>
     <Menu onOpenChange={(_, d) => { if (d.open) probeLfs() }}>
       <MenuTrigger disableButtonEnhancement>
@@ -58,7 +59,7 @@ export function RepositoryMenu() {
           </Menu>
           <MenuDivider />
           <MenuItem onClick={() => setDlg('sparse')}>Sparse checkout…</MenuItem>
-          {lfs?.available && <MenuItem onClick={() => setDlg('lfs')}>Git LFS…</MenuItem>}
+          {lfsAvailable && <MenuItem onClick={() => setDlg('lfs')}>Git LFS…</MenuItem>}
         </MenuList>
       </MenuPopover>
     </Menu>

@@ -83,6 +83,7 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
       if (alive.current) setLockPath('')
     } catch (e) { notify(errorMessage(e), 'error'); if (alive.current) setLocksBusy(false); return }
     // Reload under a fresh operation id, so Cancel (and Close) stop this load, not the finished command.
+    if (!alive.current) return // closed while the command ran: do not start a load nobody can cancel
     await loadLocks()
   }
 

@@ -11,8 +11,11 @@ export interface Series {
   values: number[]
 }
 
+/** Whole number with thousands separators, always en-US so the UI and the charts agree. */
+export const full = (n: number): string => n.toLocaleString('en-US')
+
 /** Keeps the first max-1 items and merges the rest into one when the list is longer than max. The list must already be ordered. */
-export function foldTop<T>(list: T[], max: number, _value: (t: T) => number, merge: (rest: T[]) => T): T[] {
+export function foldTop<T>(list: T[], max: number, merge: (rest: T[]) => T): T[] {
   if (list.length <= max) return list
   return [...list.slice(0, max - 1), merge(list.slice(max - 1))]
 }
@@ -24,11 +27,10 @@ export function foldTop<T>(list: T[], max: number, _value: (t: T) => number, mer
 export function stackSeries(d: ImpactData, metric: 'commits' | 'lines'): Series[] {
   const pick = (p: { commits: number; added: number; deleted: number }) => (metric === 'commits' ? p.commits : p.added + p.deleted)
   const valuesOf = (authors: ImpactData['authors']): number[] => {
-    const at = new Map<number, number>(d.buckets.map((b, i) => [b, i]))
     const out = d.buckets.map(() => 0)
     for (const a of authors) for (const p of a.points) {
-      const i = at.get(p.bucket)
-      if (i !== undefined) out[i] += pick(p)
+      const i = p.bucket // index into d.buckets, not a timestamp
+      if (Number.isInteger(i) && i >= 0 && i < out.length) out[i] += pick(p)
     }
     return out
   }
@@ -74,7 +76,7 @@ export function bucketLabel(unix: number, bucket: 'week' | 'month'): string {
 /** Full under 10,000 (9,999), compact from there (10K, 12.5K, 2M). */
 export function compactNumber(n: number): string {
   const abs = Math.abs(n)
-  if (abs < 10000) return n.toLocaleString('en-US')
+  if (abs < 10000) return full(n)
   const [div, suffix] = abs >= 1e9 ? [1e9, 'B'] : abs >= 1e6 ? [1e6, 'M'] : [1e3, 'K']
   return `${parseFloat((n / div).toFixed(1))}${suffix}`
 }

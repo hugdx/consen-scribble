@@ -10,20 +10,20 @@ const data = (n: number, points: ImpactAuthor['points'] = []): ImpactData =>
 describe('foldTop', () => {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
   it('merges everything past max-1 into one item', () => {
-    const out = foldTop([10, 9, 8, 7, 6, 5, 4, 3, 2, 1], 8, x => x, rest => sum(rest))
+    const out = foldTop([10, 9, 8, 7, 6, 5, 4, 3, 2, 1], 8, rest => sum(rest))
     expect(out).toHaveLength(8)
     expect(out.slice(0, 7)).toEqual([10, 9, 8, 7, 6, 5, 4])
     expect(out[7]).toBe(6) // 3 + 2 + 1
   })
   it('passes the merged tail to merge', () => {
     let seen: number[] = []
-    foldTop([5, 4, 3, 2, 1, 0], 4, x => x, rest => { seen = rest; return 0 })
+    foldTop([5, 4, 3, 2, 1, 0], 4, rest => { seen = rest; return 0 })
     expect(seen).toEqual([2, 1, 0])
   })
   it('leaves a list that fits unchanged', () => {
     const l = [3, 2, 1, 0, 0]
-    expect(foldTop(l, 8, x => x, rest => sum(rest))).toEqual(l)
-    expect(foldTop([1, 2], 2, x => x, rest => sum(rest))).toEqual([1, 2])
+    expect(foldTop(l, 8, rest => sum(rest))).toEqual(l)
+    expect(foldTop([1, 2], 2, rest => sum(rest))).toEqual([1, 2])
   })
 })
 
@@ -41,15 +41,15 @@ describe('stackSeries', () => {
     expect(s.map(x => x.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
   it('treats a bucket missing from the points as 0 and sums lines as added + deleted', () => {
-    const points = [{ bucket: 200, commits: 2, added: 5, deleted: 3 }]
+    const points = [{ bucket: 1, commits: 2, added: 5, deleted: 3 }]
     const d = data(1, points)
     expect(stackSeries(d, 'commits')[0].values).toEqual([0, 2, 0])
     expect(stackSeries(d, 'lines')[0].values).toEqual([0, 8, 0])
   })
   it('sums the folded authors into Other', () => {
     const d = data(9)
-    d.authors[7].points = [{ bucket: 100, commits: 1, added: 1, deleted: 1 }]
-    d.authors[8].points = [{ bucket: 100, commits: 2, added: 4, deleted: 0 }]
+    d.authors[7].points = [{ bucket: 0, commits: 1, added: 1, deleted: 1 }]
+    d.authors[8].points = [{ bucket: 0, commits: 2, added: 4, deleted: 0 }]
     expect(stackSeries(d, 'commits')[7].values).toEqual([3, 0, 0])
     expect(stackSeries(d, 'lines')[7].values).toEqual([6, 0, 0])
   })
@@ -57,6 +57,20 @@ describe('stackSeries', () => {
     const d = data(9)
     const a = stackSeries(d, 'commits'), b = stackSeries(d, 'lines')
     expect(a.map(x => [x.key, x.slot])).toEqual(b.map(x => [x.key, x.slot]))
+  })
+  it('reads the backend contract: point.bucket is an index into buckets', () => {
+    const d: ImpactData = {
+      buckets: [1767571200, 1768176000, 1768780800], commits: 3, truncated: false,
+      authors: [{ name: 'Ann', email: 'a@x', commits: 3, added: 6, deleted: 0, points: [
+        { bucket: 0, commits: 1, added: 2, deleted: 0 }, { bucket: 2, commits: 2, added: 4, deleted: 0 },
+      ] }],
+    }
+    expect(stackSeries(d, 'commits')[0].values).toEqual([1, 0, 2])
+    expect(stackSeries(d, 'lines')[0].values).toEqual([2, 0, 4])
+  })
+  it('ignores an out-of-range or fractional index', () => {
+    const d = data(1, [{ bucket: 3, commits: 1, added: 0, deleted: 0 }, { bucket: -1, commits: 1, added: 0, deleted: 0 }, { bucket: 0.5, commits: 1, added: 0, deleted: 0 }])
+    expect(stackSeries(d, 'commits')[0].values).toEqual([0, 0, 0])
   })
   it('an empty impact has no series', () => {
     expect(stackSeries({ buckets: [], authors: [], commits: 0, truncated: false }, 'commits')).toEqual([])

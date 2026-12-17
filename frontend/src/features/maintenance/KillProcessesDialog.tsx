@@ -5,7 +5,7 @@ import type { GitProcess } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
-import { ageText, killConfirmText, processLabel } from './maintenanceText'
+import { ageText, killConfirmFor, processLabel } from './maintenanceText'
 import './maintenance.css'
 
 /** Repository › Maintenance › Kill git processes: stops the git commands the app started. */
@@ -46,7 +46,7 @@ export function KillProcessesDialog({ onClose, onLockFound }: { onClose: () => v
   }
 
   if (confirm) {
-    return <ConfirmDialog title="Kill git processes" text={killConfirmText} okLabel="Kill" danger
+    return <ConfirmDialog title="Kill git processes" text={killConfirmFor(procs ?? [])} okLabel="Kill" danger
                           onOk={() => void kill()} onClose={() => setConfirm(false)} />
   }
   const now = Date.now()

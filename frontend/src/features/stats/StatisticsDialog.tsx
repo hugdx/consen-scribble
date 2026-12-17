@@ -5,12 +5,11 @@ import type { AuthorCount, LanguageLines } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { enterToSubmit } from '../../components/textEntry'
 import { BarChart } from './charts'
-import { foldTop } from './statsModel'
+import { foldTop, full } from './statsModel'
 import './stats.css'
 
 const TOP_AUTHORS = 20
 const DEFAULT_IGNORE = 'node_modules vendor dist build target bin obj .venv'
-const full = (n: number) => n.toLocaleString('en-US')
 
 /** Tools › Statistics: commits by author and lines of code by language. */
 export function StatisticsDialog({ onClose }: { onClose: () => void }) {
@@ -54,13 +53,13 @@ export function StatisticsDialog({ onClose }: { onClose: () => void }) {
   }, [tab])
 
   const totalCommits = (authors ?? []).reduce((s, a) => s + a.commits, 0)
-  const bars = foldTop(authors ?? [], TOP_AUTHORS, a => a.commits,
+  const bars = foldTop(authors ?? [], TOP_AUTHORS,
     rest => ({ name: `Other (${rest.length} authors)`, email: '', commits: rest.reduce((s, a) => s + a.commits, 0) }))
   const totalLines = (langs ?? []).reduce((s, l) => s + l.lines, 0)
 
   return (
-    <Dialog title="Statistics" xwide ignoreBackdropClick onClose={busy ? () => {} : onClose}
-      actions={<Button appearance="primary" disabled={busy} onClick={onClose}>Close</Button>}>
+    <Dialog title="Statistics" xwide ignoreBackdropClick onClose={onClose}
+      actions={<Button appearance="primary" onClick={onClose}>Close</Button>}>
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as 'authors' | 'lines')}>
         <Tab value="authors">Commits by author</Tab>
         <Tab value="lines">Lines of code</Tab>

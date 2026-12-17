@@ -20,12 +20,18 @@ export function SparseDialog({ onClose }: { onClose: () => void }) {
   const [warnings, setWarnings] = useState('')
   const [confirmOff, setConfirmOff] = useState(false)
 
-  /** Shows what git has now; returns false when it could not be read. */
-  const reload = useCallback(async (): Promise<boolean> => {
+  /**
+   * Shows what git has now; returns false when it could not be read. With keepText only the on/off state
+   * and the cone mode git reports are refreshed, so a failed Apply does not throw away what was typed.
+   */
+  const reload = useCallback(async (keepText = false): Promise<boolean> => {
     try {
       const s = await api.sparseList()
       if (!alive.current) return true
-      setEnabled(s.enabled); setCone(s.enabled ? s.cone : true); setText((s.patterns ?? []).join('\n')); setLoaded(true)
+      setEnabled(s.enabled)
+      if (!keepText || s.enabled) setCone(s.enabled ? s.cone : true)
+      if (!keepText) setText((s.patterns ?? []).join('\n'))
+      setLoaded(true)
       return true
     } catch (e) {
       if (alive.current) setError(errorMessage(e))
@@ -53,7 +59,7 @@ export function SparseDialog({ onClose }: { onClose: () => void }) {
       // The set may have enabled sparse checkout before it failed: show what git has now, keep the error.
       const msg = errorMessage(e)
       refresh()
-      if (alive.current) { await reload(); setError(msg) }
+      if (alive.current) { await reload(true); setError(msg) }
     } finally { if (alive.current) setBusy(false) }
   }
   const apply = () => { void call(() => api.sparseSet(parseSparseLines(text, cone), cone), 'Sparse checkout updated') }

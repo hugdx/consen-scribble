@@ -54,7 +54,7 @@ export function RepoFileDialog({ kind, onClose }: { kind: RepoFileKind; onClose:
   const requestReload = () => { if (changed) setConfirmDiscard('reload'); else load() }
 
   const addTemplate = async (name: string) => {
-    if (busy) return
+    if (busy || loading) return // a reload in flight would replace the text the template is merged into
     setBusy(true)
     try {
       const t = await api.gitignoreTemplate(name)
@@ -83,7 +83,7 @@ export function RepoFileDialog({ kind, onClose }: { kind: RepoFileKind; onClose:
           {hasTemplates && (
             <Menu>
               <MenuTrigger disableButtonEnhancement>
-                <Button disabled={busy || !loaded || templates.length === 0}>Add template</Button>
+                <Button disabled={busy || loading || !loaded || templates.length === 0}>Add template</Button>
               </MenuTrigger>
               <MenuPopover>
                 <MenuList className="repofile-templates">

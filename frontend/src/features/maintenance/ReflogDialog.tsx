@@ -9,7 +9,7 @@ import { useRepo } from '../../state/repo'
 import { requestHistoryJump } from '../../state/historyJump'
 import { CreateBranchDialog } from '../branches/CreateBranchDialog'
 import { CheckoutCommitDialog, ResetDialog } from '../history/CommitActionDialogs'
-import { reflogKey, reflogKind, reflogReloadLimit } from './maintenanceText'
+import { reflogKey, reflogKind, reflogPage, reflogReloadLimit } from './maintenanceText'
 import './maintenance.css'
 
 const PAGE = 500
@@ -39,11 +39,11 @@ export function ReflogDialog({ onClose }: { onClose: () => void }) {
   const load = useCallback((skip: number, limit: number) => {
     const id = ++req.current
     setLoading(true)
-    api.reflog(ref, skip, limit).then(l => {
+    api.reflog(ref, skip, limit + 1).then(l => {
       if (!alive.current || id !== req.current) return
-      const page = l ?? []
+      const { entries: page, more } = reflogPage(l ?? [], limit)
       setEntries(e => skip === 0 ? page : [...e, ...page])
-      setFull(page.length === limit)
+      setFull(more)
       setLoading(false)
     }).catch(e => {
       if (!alive.current || id !== req.current) return

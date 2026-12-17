@@ -45,6 +45,17 @@ export function processLabel(p: Pick<GitProcess, 'args'>, max = 120): string {
 export const countsSummary = (c: ObjectCounts): string =>
   `${c.loose} loose (${formatBytes(c.looseSize)}), ${c.packs} packs (${formatBytes(c.packSize)})`
 
+/** The backend's ErrGitBusy text: deleting index.lock was refused because the app's own git command still runs. */
+export const isGitBusyMessage = (msg: string): boolean => msg.includes('a git command started by the app is still running')
+
+/** The kill confirmation plus the (redacted) commands that will be stopped, at most `max` of them. */
+export function killConfirmFor(procs: Pick<GitProcess, 'args'>[], max = 10): string {
+  if (procs.length === 0) return killConfirmText
+  const lines = procs.slice(0, max).map(p => processLabel(p))
+  if (procs.length > max) lines.push(`… and ${procs.length - max} more`)
+  return `${killConfirmText}\n\nWill be stopped:\n${lines.join('\n')}`
+}
+
 export const killConfirmText = 'Every git command the app started in this window will be stopped. '
   + 'Interrupted commands may leave index.lock or refs/*.lock files behind. Git commands started by other programs are not touched.'
 
@@ -70,4 +81,9 @@ export const recoverName = (o: Pick<LostObject, 'hash'>): string => 'recovered-'
 export const reflogReloadLimit = (loaded: number, page: number, cap = 1000): number => Math.min(cap, Math.max(page, loaded))
 
 /** Identity of a reflog entry that survives a reload ("HEAD@{n}" shifts when an entry is prepended). */
-export const reflogKey = (e: Pick<ReflogEntry, 'hash' | 'time' | 'subject'>): string => `${e.hash}\0${e.time}\0${e.subject}`
+export const reflogKey = (e: Pick<ReflogEntry, 'hash' | 'time' | 'subject' | 'action'>): string => `${e.hash}\0${e.time}\0${e.action}\0${e.subject}`
+
+/** A page is fetched with one extra entry: `more` is true only when that extra one came back. */
+export function reflogPage<T>(fetched: T[], limit: number): { entries: T[]; more: boolean } {
+  return { entries: fetched.slice(0, limit), more: fetched.length > limit }
+}

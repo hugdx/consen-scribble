@@ -73,6 +73,13 @@ describe('finishOutcome', () => {
     const o = finishOutcome(res({ output: 'boom' }), 'feature/a')
     expect(o.kind).toBe('failed')
     expect(o.text.match(/boom/g)).toHaveLength(1)
+  })
+  it('does not tell a plain failure to run Finish again', () => {
+    expect(finishOutcome(res({ output: 'boom' }), 'feature/a').text).not.toContain('run Finish again')
+  })
+  it('tells a stopped merge to run Finish again', () => {
+    const o = finishOutcome(res({ inProgress: true, output: 'paused' }), 'feature/a')
+    expect(o.kind).toBe('stopped')
     expect(o.text.endsWith('After committing the merge, run Finish again.')).toBe(true)
   })
 })

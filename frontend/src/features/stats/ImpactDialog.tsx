@@ -7,10 +7,8 @@ import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { isCancelledMessage } from '../maintenance/maintenanceText'
 import { StackedAreaChart } from './charts'
-import { bucketLabel, stackSeries } from './statsModel'
+import { bucketLabel, full, stackSeries } from './statsModel'
 import './stats.css'
-
-const full = (n: number) => n.toLocaleString('en-US')
 
 /** Tools › Impact graph: commits or changed lines per author over time, as a stacked area. */
 export function ImpactDialog({ onClose }: { onClose: () => void }) {
@@ -25,6 +23,7 @@ export function ImpactDialog({ onClose }: { onClose: () => void }) {
   const [progress, setProgress] = useState('')
   const [result, setResult] = useState<{ data: ImpactData; bucket: 'week' | 'month' } | null>(null)
   const [error, setError] = useState('')
+  const [cancelled, setCancelled] = useState(false)
 
   useEffect(() => {
     alive.current = true
@@ -36,14 +35,16 @@ export function ImpactDialog({ onClose }: { onClose: () => void }) {
     if (running) return
     const id = newOpId('impact')
     opId.current = id
-    setRunning(true); setError(''); setProgress('Reading history…')
+    setRunning(true); setError(''); setCancelled(false); setProgress('Reading history…')
     try {
       const data = await api.impact(id, { bucket, all, since: since.trim() })
       if (alive.current) setResult({ data: { ...data, buckets: data.buckets ?? [], authors: data.authors ?? [] }, bucket })
     } catch (e) {
       if (!alive.current) return
       const msg = errorMessage(e)
-      setError(isCancelledMessage(msg) ? 'The run was cancelled.' : msg)
+      const c = isCancelledMessage(msg)
+      setResult(null); setCancelled(c)
+      setError(c ? 'The run was cancelled.' : msg)
     } finally { if (alive.current) setRunning(false) }
   }
 
@@ -68,7 +69,7 @@ export function ImpactDialog({ onClose }: { onClose: () => void }) {
         <Button appearance="primary" disabled={running} onClick={() => void run()}>Run</Button>
       </div>
       {running && <Text className="maint-current">{progress}</Text>}
-      {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
+      {error && <MessageBar intent={cancelled ? 'info' : 'error'}><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
       {result && empty && <Text>No commits to show.</Text>}
       {result && !empty && (
         <div className="stats-pane">

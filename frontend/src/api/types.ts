@@ -244,6 +244,7 @@ export interface ObjectCounts {
 export interface GcOptions { aggressive: boolean; prune: '' | 'now' | 'never' }
 export interface GcResult { before: ObjectCounts; after: ObjectCounts }
 export interface IndexLockInfo { path: string; exists: boolean; modified: number; size: number }
+export interface LostObjectsResult { objects: LostObject[]; truncated: boolean }
 export interface LostObject { hash: string; type: 'commit' | 'tag' | 'blob' | 'tree'; date: number; author: string; subject: string }
 export interface ObjectPreview { text: string; truncated: boolean }
 export type RecoverKind = 'branch' | 'tag'
@@ -256,7 +257,7 @@ export interface AuthorCount { name: string; email: string; commits: number }
 export interface LinesOptions { extensions: string[]; ignoreDirs: string[] }
 export interface LanguageLines { language: string; files: number; lines: number; testLines: number }
 export interface ImpactOptions { bucket: 'week' | 'month'; all: boolean; since: string }
-export interface ImpactPoint { bucket: number; commits: number; added: number; deleted: number }
+export interface ImpactPoint { /** index into ImpactData.buckets */ bucket: number; commits: number; added: number; deleted: number }
 export interface ImpactAuthor { name: string; email: string; commits: number; added: number; deleted: number; points: ImpactPoint[] }
 export interface ImpactData { buckets: number[]; authors: ImpactAuthor[]; commits: number; truncated: boolean }
 export interface ReleaseLine { hash: string; shortHash: string; author: string; date: number; subject: string; body: string }

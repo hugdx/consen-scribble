@@ -8,7 +8,7 @@ import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { useRemotesState } from '../remote/remoteControls'
-import { DEFAULT_PROTECTED, obsoleteKey, obsoleteSummary, splitObsolete } from './toolsText'
+import { DEFAULT_PROTECTED, obsoleteConfirmLines, obsoleteKey, obsoleteSummary, splitObsolete } from './toolsText'
 import '../maintenance/maintenance.css'
 
 /** What a list was searched with. Any change to the fields drops the list, so stale names are never sent. */
@@ -89,7 +89,7 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
   const toggle = (name: string, on: boolean) => setChecked(c => { const n = new Set(c); if (on) n.add(name); else n.delete(name); return n })
   const all = listed !== null && listed.names.length > 0 && checked.size === listed.names.length
 
-  const confirmText = `${obsoleteSummary(listed ? listed.names.filter(b => checked.has(obsoleteKey(b))) : [])} will be deleted:\n\n${[...split.local, ...split.remote].join('\n')}`
+  const confirmText = `${obsoleteSummary(listed ? listed.names.filter(b => checked.has(obsoleteKey(b))) : [])} will be deleted:\n\n${obsoleteConfirmLines(split).join('\n')}`
     + (split.remote.length > 0 ? `\n\nRemote branches are deleted on ${remote || 'their remote'} and cannot be restored by this app.` : '')
     + (split.local.length > 0 ? `\n\nLocal branches are deleted only if they are merged into ${listed?.into || 'HEAD'}.` : '')
 

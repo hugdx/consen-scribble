@@ -5,7 +5,7 @@ import type { IndexLockInfo } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
-import { ageText, indexLockWarning } from './maintenanceText'
+import { ageText, indexLockWarning, isGitBusyMessage } from './maintenanceText'
 import './maintenance.css'
 
 /** Repository › Maintenance › Delete index.lock: never automatic, always a danger confirm. */
@@ -44,6 +44,7 @@ export function IndexLockDialog({ onClose, onKill }: { onClose: () => void; onKi
   return (
     <Dialog title="Delete index.lock" onClose={busy ? () => {} : onClose} actions={<>
       <Button onClick={onClose} disabled={busy}>{present ? 'Cancel' : 'Close'}</Button>
+      {present && <Button disabled={busy} onClick={onKill}>Kill git processes…</Button>}
       {present && <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => setConfirm(true)}>Delete</Button>}</>}>
       <div className="maint-form">
         {!info && !error && <Spinner size="tiny" label="Checking…" />}
@@ -55,7 +56,7 @@ export function IndexLockDialog({ onClose, onKill }: { onClose: () => void; onKi
         </>}
         {error && (
           <MessageBar intent="error"><MessageBarBody className="pre-wrap">{error}</MessageBarBody>
-            <Button size="small" onClick={onKill}>Kill git processes…</Button></MessageBar>
+            {isGitBusyMessage(error) && <Button size="small" onClick={onKill}>Kill git processes…</Button>}</MessageBar>
         )}
       </div>
     </Dialog>
