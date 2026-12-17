@@ -570,7 +570,7 @@ func TestMethodsRefuseBadRepositoryWithoutRequest(t *testing.T) {
 		"List":      func() error { _, err := g.ListPullRequests(bg, "..", "x", "open", 1); return err },
 		"PR":        func() error { _, err := g.PullRequest(bg, "o/x", "r", 1); return err },
 		"Diff":      func() error { _, _, err := g.PullRequestDiff(bg, "o", "r?x=1", 1); return err },
-		"Send fork": func() error { return g.Send(bg, g.PlanFork("..", "..", ""), nil) },
+		"Plan fork": func() error { _, err := g.PlanFork("..", "..", ""); return err },
 	}
 	for name, call := range calls {
 		if err := call(); err == nil {
@@ -649,7 +649,10 @@ func TestPlanForkAndSend(t *testing.T) {
 	f.json("/repos/octo/hello/forks", 202, `{"full_name": "me/hello", "owner": {"login": "me"}, "name": "hello"}`)
 	g := f.client(t, "t0k")
 
-	o := g.PlanFork("octo", "hello", "")
+	o, err := g.PlanFork("octo", "hello", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if o.Method != "POST" || o.URL != f.srv.URL+"/repos/octo/hello/forks" || o.Body != "" {
 		t.Fatalf("plan %+v", o)
 	}
@@ -663,7 +666,10 @@ func TestPlanForkAndSend(t *testing.T) {
 		t.Fatalf("server saw %+v", r)
 	}
 
-	o = g.PlanFork("octo", "hello", "acme")
+	o, err = g.PlanFork("octo", "hello", "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var body map[string]string
 	if err := json.Unmarshal([]byte(o.Body), &body); err != nil || len(body) != 1 || body["organization"] != "acme" {
 		t.Fatalf("body %q %v", o.Body, err)
@@ -676,9 +682,12 @@ func TestPlanForkAndSend(t *testing.T) {
 	}
 
 	// An organization that is not a name gives an unsendable plan.
-	bad := g.PlanFork("octo", "hello", `a","x":"y`)
-	if bad.Method != "" || bad.URL != "" || bad.Body != "" {
-		t.Fatalf("bad organization planned %+v", bad)
+	bad, err := g.PlanFork("octo", "hello", `a","x":"y`)
+	if err == nil || !strings.Contains(err.Error(), "invalid organization") || bad != (Outgoing{}) {
+		t.Fatalf("bad organization planned %+v, %v", bad, err)
+	}
+	if _, err := g.PlanFork("..", "x", ""); err == nil || !strings.Contains(err.Error(), "invalid repository") {
+		t.Fatalf("bad repository: %v", err)
 	}
 }
 
@@ -793,7 +802,7 @@ func TestTokenNeverInErrors(t *testing.T) {
 func TestStartsNoRequestOnConstruction(t *testing.T) {
 	f := newFakeGitHub(t)
 	g := f.client(t, "t0k")
-	_ = g.PlanFork("o", "r", "")
+	_, _ = g.PlanFork("o", "r", "")
 	if _, err := g.PlanPullRequest(ghRepo("o", "r"), PullRequestInput{BaseOwner: "o", BaseName: "r", Title: "t", Head: "a", Base: "b"}); err != nil {
 		t.Fatal(err)
 	}

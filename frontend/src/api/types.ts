@@ -305,6 +305,28 @@ export interface HostedRemote { remote: string; url: string; repo: HostRepo; api
 export interface WebTarget { kind: 'repo' | 'commit' | 'branch' | 'tag' | 'file' | 'pulls' | 'newPullRequest'; ref: string; path: string; line: number; base: string }
 export interface DefaultHosted { remote: HostedRemote; found: boolean }
 
+export interface RepoInfo {
+  fullName: string; owner: string; name: string; description: string; private: boolean; fork: boolean
+  defaultBranch: string; cloneUrl: string; sshUrl: string; htmlUrl: string; stars: number; parent: RepoInfo | null
+}
+export interface RepoPage { items: RepoInfo[]; total: number; hasMore: boolean }
+export interface PullRequest {
+  number: number; title: string; state: 'open' | 'closed' | 'merged'; draft: boolean; author: string
+  head: string; headRepo: string; base: string; url: string; created: number; updated: number; comments: number
+}
+export interface PullRequestPage { items: PullRequest[]; hasMore: boolean }
+export interface PullComment { author: string; body: string; path: string; line: number; created: number; url: string; review: boolean }
+export interface PullRequestInfo extends PullRequest {
+  body: string; additions: number; deletions: number; changedFiles: number; commits: number
+  commentList: PullComment[]; commentsTruncated: boolean
+}
+export interface PullRequestInput { baseOwner: string; baseName: string; title: string; body: string; head: string; base: string; draft: boolean }
+/** A request that changes something on the server; shown for review, then sent as rebuilt by the backend. */
+export interface Outgoing { method: string; url: string; body: string }
+export interface PullRequestDetail { info: PullRequestInfo; files: FileDiff[]; diffTruncated: boolean; diffError: string }
+export interface ForkResult { repo: RepoInfo; remoteName: string; remoteUrl: string; remoteError: string }
+export interface UpstreamPlan { name: string; url: string; parent: string; exists: boolean }
+
 export interface AvatarPrefs { provider: 'off' | 'initials' | 'gravatar' | 'custom'; customUrl: string }
 export interface HostServer { kind: 'github' | 'gitlab' | 'gitea'; hosts: string[]; webUrl: string; apiUrl: string }
 export interface HostAccount { kind: string; origin: string; user: string; login: string }

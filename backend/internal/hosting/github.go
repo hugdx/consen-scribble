@@ -261,6 +261,19 @@ func (a *apiRepo) info() RepoInfo {
 	return out
 }
 
+// DecodeRepo decodes a repository answer (for example the one of a fork
+// request) with the same URL filtering as every other read of the client.
+func DecodeRepo(raw []byte) (RepoInfo, error) {
+	var a apiRepo
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return RepoInfo{}, errors.New("unexpected answer from the server")
+	}
+	if ValidRepoPath(a.Owner.Login, a.Name) != nil {
+		return RepoInfo{}, errors.New("the server returned an unexpected repository")
+	}
+	return a.info(), nil
+}
+
 type apiPull struct {
 	Number   int      `json:"number"`
 	Title    string   `json:"title"`
@@ -593,23 +606,23 @@ func (g *GitHubClient) PlanPullRequest(from Repo, in PullRequestInput) (Outgoing
 }
 
 // PlanFork builds the call that forks owner/name, into organization when it is
-// not empty. An invalid owner, name or organization gives the zero Outgoing,
-// which Send refuses.
-func (g *GitHubClient) PlanFork(owner, name, organization string) Outgoing {
+// not empty. An invalid owner, name or organization is an error, never an
+// unsendable plan.
+func (g *GitHubClient) PlanFork(owner, name, organization string) (Outgoing, error) {
 	p, err := repoPath(owner, name)
 	if err != nil {
-		return Outgoing{}
+		return Outgoing{}, err
 	}
 	o := Outgoing{Method: http.MethodPost, URL: g.api() + p + "/forks"}
 	if organization != "" {
 		if !validPart(organization) {
-			return Outgoing{}
+			return Outgoing{}, fmt.Errorf("invalid organization %q", organization)
 		}
 		o.Body = jsonBody(struct {
 			Organization string `json:"organization"`
 		}{organization})
 	}
-	return o
+	return o, nil
 }
 
 // checkOutgoing accepts only what PlanPullRequest and PlanFork produce: a POST

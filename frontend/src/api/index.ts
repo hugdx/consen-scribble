@@ -253,6 +253,24 @@ export const api = {
   defaultHostedRemote: () => call<T.DefaultHosted>('DefaultHostedRemote'),
   webUrl: (remote: string, t: T.WebTarget) => call<string>('WebURL', remote, t),
   openUrl: (url: string) => call<void>('OpenURL', url),
+  // GitHub (app_hosting.go). The create and fork calls take the reviewed plan back only to be compared with the one the backend rebuilds.
+  repositoryInfo: (opId: string, remote: string) => call<T.RepoInfo>('RepositoryInfo', opId, remote),
+  listPullRequests: (opId: string, remote: string, repo: string, state: string, page: number) =>
+    call<T.PullRequestPage>('ListPullRequests', opId, remote, repo, state, page),
+  getPullRequest: (opId: string, remote: string, repo: string, number: number) =>
+    call<T.PullRequestDetail>('GetPullRequest', opId, remote, repo, number),
+  planPullRequest: (remote: string, input: T.PullRequestInput) => call<T.Outgoing>('PlanPullRequest', remote, input),
+  createPullRequest: (opId: string, remote: string, input: T.PullRequestInput, reviewed: T.Outgoing) =>
+    call<T.PullRequest>('CreatePullRequest', opId, remote, input, reviewed),
+  planFork: (remote: string, organization: string) => call<T.Outgoing>('PlanFork', remote, organization),
+  forkRepository: (opId: string, remote: string, organization: string, remoteName: string, reviewed: T.Outgoing) =>
+    call<T.ForkResult>('ForkRepository', opId, remote, organization, remoteName, reviewed),
+  searchRepositories: (opId: string, apiUrl: string, query: string, page: number) =>
+    call<T.RepoPage>('SearchRepositories', opId, apiUrl, query, page),
+  userRepositories: (opId: string, apiUrl: string, page: number) => call<T.RepoPage>('UserRepositories', opId, apiUrl, page),
+  upstreamPlan: (opId: string, remote: string) => call<T.UpstreamPlan>('UpstreamPlan', opId, remote),
+  fetchPullRequest: (opId: string, remote: string, source: string, number: number, branch: string) =>
+    call<void>('FetchPullRequest', opId, remote, source, number, branch),
   renameRemote: (oldName: string, newName: string) => call<void>('RenameRemote', oldName, newName),
   setRemotePushURL: (name: string, url: string) => call<void>('SetRemotePushURL', name, url),
   setRemoteFetchRefspecs: (name: string, refspecs: string[]) => call<void>('SetRemoteFetchRefspecs', name, refspecs),
