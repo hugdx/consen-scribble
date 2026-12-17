@@ -295,3 +295,12 @@ export interface SetupIssue { id: string; severity: 'error' | 'warning' | 'info'
 export interface Category { name: string; repos: string[] }
 export interface Dashboard { categories: Category[]; pinned: string[] }
 export interface DashboardData { dashboard: Dashboard; recent: string[]; infos: RecentRepoInfo[]; warning: string; readOnly: boolean }
+
+export type HostKind = 'github' | 'gitlab' | 'azure' | 'bitbucket' | 'gitea'
+export interface HostRepo {
+  kind: HostKind; host: string; owner: string; project: string; name: string
+  webUrl: string; apiUrl: string; enterprise: boolean
+}
+export interface HostedRemote { remote: string; url: string; repo: HostRepo; api: boolean }
+export interface WebTarget { kind: 'repo' | 'commit' | 'branch' | 'tag' | 'file' | 'pulls' | 'newPullRequest'; ref: string; path: string; line: number; base: string }
+export interface DefaultHosted { remote: HostedRemote; found: boolean }

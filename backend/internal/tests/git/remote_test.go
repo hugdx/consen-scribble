@@ -301,3 +301,21 @@ func TestDeleteRemoteBranch(t *testing.T) {
 		}
 	}
 }
+
+// DefaultRemote is the upstream remote of the current branch, else the only
+// configured remote.
+func TestDefaultRemoteExported(t *testing.T) {
+	isolateGitConfig(t)
+	ctx := context.Background()
+	r := oneCommit(t)
+	mustGit(t, r, "remote", "add", "only", "/o")
+	if got := r.DefaultRemote(ctx); got != "only" {
+		t.Errorf("single remote: %q", got)
+	}
+	mustGit(t, r, "remote", "add", "zeta", "/z")
+	mustGit(t, r, "config", "branch.main.remote", "zeta")
+	mustGit(t, r, "config", "branch.main.merge", "refs/heads/main")
+	if got := r.DefaultRemote(ctx); got != "zeta" {
+		t.Errorf("upstream remote: %q", got)
+	}
+}

@@ -235,6 +235,12 @@ export const api = {
   addRemote: (name: string, url: string) => call<void>('AddRemote', name, url),
   removeRemote: (name: string) => call<void>('RemoveRemote', name),
   setRemoteURL: (name: string, url: string) => call<void>('SetRemoteURL', name, url),
+
+  // hosting (app_hosting.go)
+  hostedRemotes: () => call<T.HostedRemote[]>('HostedRemotes'),
+  defaultHostedRemote: () => call<T.DefaultHosted>('DefaultHostedRemote'),
+  webUrl: (remote: string, t: T.WebTarget) => call<string>('WebURL', remote, t),
+  openUrl: (url: string) => call<void>('OpenURL', url),
   renameRemote: (oldName: string, newName: string) => call<void>('RenameRemote', oldName, newName),
   setRemotePushURL: (name: string, url: string) => call<void>('SetRemotePushURL', name, url),
   setRemoteFetchRefspecs: (name: string, refspecs: string[]) => call<void>('SetRemoteFetchRefspecs', name, refspecs),

@@ -553,3 +553,7 @@ func (r *Runner) PullRebaseConfigured(ctx context.Context) bool {
 	_, err = r.RunString(ctx, "config", "--get", "branch."+branch+".rebase")
 	return err == nil
 }
+
+// DefaultRemote is the upstream remote of the current branch, else the only
+// configured remote, else "origin".
+func (r *Runner) DefaultRemote(ctx context.Context) string { return r.defaultRemote(ctx) }
