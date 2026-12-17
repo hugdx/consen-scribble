@@ -11,6 +11,9 @@ import { BisectStartDialog } from '../bisect/BisectStartDialog'
 import { LargeFilesDialog } from './LargeFilesDialog'
 import { ObsoleteBranchesDialog } from './ObsoleteBranchesDialog'
 import { TrackingBranchesDialog } from './TrackingBranchesDialog'
+import { ImpactDialog } from '../stats/ImpactDialog'
+import { ReleaseNotesDialog } from '../stats/ReleaseNotesDialog'
+import { StatisticsDialog } from '../stats/StatisticsDialog'
 
 /** Toolbar "Tools" menu (Git Extensions' Tools): patches, format-patch and archive of HEAD. */
 export function ToolsMenu() {
@@ -19,7 +22,7 @@ export function ToolsMenu() {
   const [format, setFormat] = useState(false)
   const [archive, setArchive] = useState(false)
   const [bisectStart, setBisectStart] = useState(false)
-  const [branchTool, setBranchTool] = useState<'obsolete' | 'tracking' | 'large' | null>(null)
+  const [branchTool, setBranchTool] = useState<'obsolete' | 'tracking' | 'large' | 'stats' | 'impact' | 'notes' | null>(null)
   const [viewPath, setViewPath] = useState<string | null>(null)
 
   const viewFile = async () => {
@@ -48,6 +51,10 @@ export function ToolsMenu() {
           <MenuItem onClick={() => setBranchTool('obsolete')}>Delete obsolete branches…</MenuItem>
           <MenuItem onClick={() => setBranchTool('tracking')}>Create local tracking branches…</MenuItem>
           <MenuItem onClick={() => setBranchTool('large')}>Find large files…</MenuItem>
+          <MenuDivider />
+          <MenuItem onClick={() => setBranchTool('stats')}>Statistics…</MenuItem>
+          <MenuItem onClick={() => setBranchTool('impact')}>Impact graph…</MenuItem>
+          <MenuItem onClick={() => setBranchTool('notes')}>Release notes…</MenuItem>
         </MenuList>
       </MenuPopover>
     </Menu>
@@ -58,6 +65,9 @@ export function ToolsMenu() {
     {branchTool === 'obsolete' && <ObsoleteBranchesDialog onClose={() => setBranchTool(null)} />}
     {branchTool === 'tracking' && <TrackingBranchesDialog onClose={() => setBranchTool(null)} />}
     {branchTool === 'large' && <LargeFilesDialog onClose={() => setBranchTool(null)} />}
+    {branchTool === 'stats' && <StatisticsDialog onClose={() => setBranchTool(null)} />}
+    {branchTool === 'impact' && <ImpactDialog onClose={() => setBranchTool(null)} />}
+    {branchTool === 'notes' && <ReleaseNotesDialog onClose={() => setBranchTool(null)} />}
     {viewPath && <ViewPatchDialog source={{ kind: 'file', path: viewPath }} onClose={() => setViewPath(null)} />}
   </>
 }
