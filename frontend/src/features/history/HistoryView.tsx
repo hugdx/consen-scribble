@@ -18,6 +18,8 @@ import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
 import { DeleteBranchDialog } from '../branches/DeleteBranchDialog'
+import { CreateBranchDialog } from '../branches/CreateBranchDialog'
+import { useCheckout } from '../branches/checkoutStore'
 import { CreateTagDialog } from './CreateTagDialog'
 import { PushDialog } from '../remote/PushDialog'
 import { RefLabels } from './RefLabel'
@@ -348,6 +350,7 @@ export function HistoryView() {
   }
 
   const op = useOp()
+  const checkout = useCheckout()
 
   const compareItem = (row: GraphRow, prev: string | null): MenuItem => {
     const h = row.commit.hash
@@ -451,7 +454,7 @@ export function HistoryView() {
       children: [...refs].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'branch' ? -1 : 1)).map(r => ({
         label: r.name, icon: r.kind === 'remote' ? <CloudRegular /> : <BranchRegular />,
         onClick: () => {
-          if (r.kind === 'branch') void run(async () => { await api.checkout(r.name); notify(`Switched to ${r.name}`) })
+          if (r.kind === 'branch') checkout(r.name, () => notify(`Switched to ${r.name}`))
           else setDlg({ kind: 'checkoutRemote', ref: r.name })
         },
       })),
@@ -612,7 +615,7 @@ export function HistoryView() {
         : <CommitDetails hash={selected} onSelectHash={select} onFilterPath={setPathFilter} />}</div>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row, menu.prev)} onClose={() => setMenu(null)} />}
-      {dlg?.kind === 'branch' && <BranchDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'branch' && <CreateBranchDialog start={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'push' && <PushDialog initial={{ commit: dlg.hash }} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.target} label={dlg.label} current={status?.detached ? undefined : status?.branch}
@@ -630,7 +633,7 @@ export function HistoryView() {
       {dlg?.kind === 'checkoutCommit' && (
         <Dialog title="Checkout this commit" onClose={() => setDlg(null)} actions={<>
           <Button onClick={() => setDlg(null)}>Cancel</Button>
-          <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); void run(async () => { await api.checkout(h); notify(`HEAD is now at ${h.slice(0, 7)} (detached)`) }) }}>Checkout</Button></>}>
+          <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); checkout(h, () => notify(`HEAD is now at ${h.slice(0, 7)} (detached)`)) }}>Checkout</Button></>}>
           <Text block>Check out commit <code>{dlg.hash.slice(0, 10)}</code>?</Text>
           <Text block className="muted">HEAD will be detached: new commits will not belong to any branch unless you create one (Ctrl+B).</Text>
         </Dialog>
@@ -649,24 +652,6 @@ export function HistoryView() {
         onSelectCommit={h => { setCmp(null); void goTo(h) }} />}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
     </div>
-  )
-}
-
-function BranchDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
-  const { run } = useRepo()
-  const [name, setName] = useState('')
-  const [checkout, setCheckout] = useState(true)
-  const ok = name.trim() !== ''
-  const submit = () => { if (!ok) return; onClose(); run(() => api.createBranch(name.trim(), hash, checkout)) }
-  return (
-    <Dialog title={`Create branch at ${hash.slice(0, 7)}`} onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!ok} onClick={submit}>Create</Button></>}>
-      <Field label="Branch name" required>
-        <Input autoFocus value={name} onChange={(_, d) => setName(d.value)} onKeyDown={e => e.key === 'Enter' && submit()} />
-      </Field>
-      <Checkbox label="Checkout after create" checked={checkout} onChange={(_, d) => setCheckout(!!d.checked)} />
-    </Dialog>
   )
 }
 
@@ -730,6 +715,7 @@ function GoToCommitDialog({ onClose, onGo }: { onClose: () => void; onGo: (hash:
  */
 function CheckoutRemoteDialog({ remoteRef, onClose }: { remoteRef: string; onClose: () => void }) {
   const { run, notify } = useRepo()
+  const checkout = useCheckout()
   const defName = remoteRef.slice(remoteRef.indexOf('/') + 1)
   const [locals, setLocals] = useState<string[] | null>(null)
   const [name, setName] = useState(defName)
@@ -748,10 +734,10 @@ function CheckoutRemoteDialog({ remoteRef, onClose }: { remoteRef: string; onClo
     if (!ok) return
     onClose()
     const n = name.trim()
+    if (mode === 'switch') { checkout(defName, () => notify(`Switched to ${defName}`)); return }
     void run(async () => {
-      if (mode === 'switch') await api.checkout(defName)
-      else await api.checkoutRemoteBranch(remoteRef, n, mode)
-      notify(mode === 'detach' ? `HEAD is now at ${remoteRef} (detached)` : `Switched to ${mode === 'switch' ? defName : n}`)
+      await api.checkoutRemoteBranch(remoteRef, n, mode)
+      notify(mode === 'detach' ? `HEAD is now at ${remoteRef} (detached)` : `Switched to ${n}`)
     })
   }
   return (

@@ -22,6 +22,7 @@ import { useAppInfo } from './features/about/AboutDialog'
 import { AskpassHost } from './features/askpass/AskpassHost'
 import { MessagePromptHost } from './features/rebase/MessagePromptHost'
 import { ConflictsHost } from './features/conflicts/ConflictsHost'
+import { CheckoutHost } from './features/branches/CheckoutHost'
 import { MergeButton } from './features/branches/MergeButton'
 import logo from './assets/logo.png'
 import { handleGlobalKey, runCommand, useCommand } from './state/hotkeys'
@@ -145,6 +146,7 @@ function Main() {
         </section>
       </div>
       <ConflictsHost />
+      <CheckoutHost />
     </div>
   )
 }

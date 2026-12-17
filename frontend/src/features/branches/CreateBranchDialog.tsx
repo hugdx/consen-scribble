@@ -1,0 +1,59 @@
+import { useState } from 'react'
+import { Button, Checkbox, Field, Input, Text } from '@fluentui/react-components'
+import { api } from '../../api'
+import { Dialog } from '../../components/Dialog'
+import { useRepo } from '../../state/repo'
+
+/** Create a branch at `start`, optionally checking it out, or an orphan branch (no history). */
+export function CreateBranchDialog({ start: initialStart, onClose }: { start: string; onClose: () => void }) {
+  const { run } = useRepo()
+  const [name, setName] = useState('')
+  const [start, setStart] = useState(initialStart)
+  const [checkout, setCheckout] = useState(true)
+  const [orphan, setOrphan] = useState(false)
+  const [clear, setClear] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const ok = name.trim() !== ''
+  const close = () => { if (!busy) onClose() }
+  const submit = async () => {
+    if (!ok || busy) return
+    setBusy(true)
+    try {
+      const n = name.trim(), s = start.trim()
+      const done = await run(async () => {
+        if (orphan) await api.createOrphanBranch(n, clear ? '' : s, clear)
+        else await api.createBranch(n, s, checkout)
+        return true
+      })
+      // On error the toast is shown and the dialog stays open.
+      if (done) onClose()
+    } finally { setBusy(false) }
+  }
+  const onCreate = () => { if (orphan && clear) setConfirm(true); else void submit() }
+
+  if (confirm) return (
+    <Dialog title="Create branch" ignoreBackdropClick onClose={close} actions={<>
+      <Button disabled={busy} onClick={() => setConfirm(false)}>Back</Button>
+      <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => void submit()}>Create empty branch</Button></>}>
+      <Text>All tracked files are removed from the working directory (untracked files stay). Continue?</Text>
+    </Dialog>
+  )
+  return (
+    <Dialog title="Create branch" ignoreBackdropClick onClose={close} actions={<>
+      <Button disabled={busy} onClick={close}>Cancel</Button>
+      <Button appearance="primary" disabled={!ok || busy} onClick={onCreate}>Create</Button></>}>
+      <Field label="Name">
+        <Input autoFocus value={name} disabled={busy} onChange={(_, d) => setName(d.value)}
+               onKeyDown={e => e.key === 'Enter' && onCreate()} />
+      </Field>
+      <Field label="Start point">
+        <Input value={start} placeholder="HEAD" disabled={busy || (orphan && clear)} onChange={(_, d) => setStart(d.value)} />
+      </Field>
+      {!orphan && <Checkbox checked={checkout} disabled={busy} onChange={(_, d) => setCheckout(!!d.checked)} label="Checkout after create" />}
+      <Checkbox checked={orphan} disabled={busy} onChange={(_, d) => setOrphan(!!d.checked)} label="Orphan (no history)" />
+      {orphan && <Checkbox checked={clear} disabled={busy} onChange={(_, d) => setClear(!!d.checked)} label="Clear working directory and index" />}
+    </Dialog>
+  )
+}

@@ -14,6 +14,8 @@ import { MergeDialog } from '../../components/MergeDialog'
 import { useOp } from './useOp'
 import { mergeOutcome } from './opOutcome'
 import { DeleteBranchDialog } from './DeleteBranchDialog'
+import { CreateBranchDialog } from './CreateBranchDialog'
+import { useCheckout } from './checkoutStore'
 import { DeleteTagDialog } from './DeleteTagDialog'
 import { useRepo } from '../../state/repo'
 import './branches.css'
@@ -82,7 +84,7 @@ export function BranchesSidebar() {
 
   const op = useOp()
 
-  const checkout = (ref: string) => run(() => api.checkout(ref))
+  const checkout = useCheckout()
 
   const openMenu = (e: React.MouseEvent, items: MenuItem[]) => {
     e.preventDefault(); e.stopPropagation()
@@ -247,8 +249,7 @@ export function BranchesSidebar() {
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
 
-      {dlg?.kind === 'create' && <CreateBranchDialog start={dlg.start} current={current} onClose={() => setDlg(null)}
-        onSubmit={async (name, start, co) => { setDlg(null); await run(() => api.createBranch(name, start, co)) }} />}
+      {dlg?.kind === 'create' && <CreateBranchDialog start={dlg.start} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'rename' && <PromptDialog title={`Rename ${dlg.branch}`} label="New name" initial={dlg.branch} okLabel="Rename"
         onClose={() => setDlg(null)}
         onSubmit={async v => { const old = dlg.branch; setDlg(null); await run(() => api.renameBranch(old, v)) }} />}
@@ -282,27 +283,6 @@ function PromptDialog({ title, label, initial, okLabel, onSubmit, onClose }: {
       <Field label={label}>
         <Input autoFocus value={v} onChange={(_, d) => setV(d.value)} onKeyDown={e => e.key === 'Enter' && ok && onSubmit(v.trim())} />
       </Field>
-    </Dialog>
-  )
-}
-
-function CreateBranchDialog({ start: initialStart, current, onSubmit, onClose }: {
-  start: string; current?: string; onSubmit: (name: string, start: string, checkout: boolean) => void; onClose: () => void
-}) {
-  const [name, setName] = useState('')
-  const [start, setStart] = useState(initialStart)
-  const [co, setCo] = useState(true)
-  const ok = name.trim() !== ''
-  return (
-    <Dialog title="Create branch" onClose={onClose}
-      actions={<><Button onClick={onClose}>Cancel</Button><Button appearance="primary" disabled={!ok} onClick={() => onSubmit(name.trim(), start.trim(), co)}>Create</Button></>}>
-      <Field label="Name">
-        <Input autoFocus value={name} onChange={(_, d) => setName(d.value)} onKeyDown={e => e.key === 'Enter' && ok && onSubmit(name.trim(), start.trim(), co)} />
-      </Field>
-      <Field label="Start point">
-        <Input value={start} placeholder={current ? `HEAD (${current})` : 'HEAD'} onChange={(_, d) => setStart(d.value)} />
-      </Field>
-      <Checkbox checked={co} onChange={(_, d) => setCo(!!d.checked)} label="Checkout after create" />
     </Dialog>
   )
 }

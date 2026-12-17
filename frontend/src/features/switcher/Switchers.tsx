@@ -5,6 +5,7 @@ import {
 import { api, errorMessage } from '../../api'
 import { QuickPicker } from '../../components/QuickPicker'
 import { useRepo } from '../../state/repo'
+import { useCheckout } from '../branches/checkoutStore'
 import './switcher.css'
 
 /** Shows the folder chooser and opens the chosen repository. */
@@ -41,7 +42,8 @@ export function RepoSwitcher() {
 
 /** Toolbar dropdown: check out another local branch. */
 export function BranchSwitcher() {
-  const { status, run, notify } = useRepo()
+  const { status, notify } = useRepo()
+  const checkout = useCheckout()
   if (!status) return null
   const label = status.detached ? `detached @ ${status.headHash.slice(0, 7)}` : status.branch
   return (
@@ -66,7 +68,7 @@ export function BranchSwitcher() {
           }))
         } catch (e) { notify(errorMessage(e), 'error'); return [] }
       }}
-      onPick={it => { if (!it.current) void run(() => api.checkout(it.key)) }}
+      onPick={it => { if (!it.current) checkout(it.key) }}
       actions={status.detached ? [] : [{
         key: 'copy', label: 'Copy branch name', icon: <CopyRegular />,
         onClick: () => { navigator.clipboard?.writeText(status.branch).then(() => notify(`Copied "${status.branch}"`), () => notify('Copy failed', 'error')) },

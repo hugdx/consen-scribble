@@ -1,0 +1,70 @@
+import { useState } from 'react'
+import { Button, Checkbox, Radio, RadioGroup, Text } from '@fluentui/react-components'
+import { api } from '../../api'
+import { Dialog } from '../../components/Dialog'
+import { checkoutWhat, needsCheckoutConfirm, parseSavedMode } from './checkoutForm'
+import { closeCheckoutRequest, useCheckoutRequest, type CheckoutRequest } from './checkoutStore'
+import { useOp } from './useOp'
+import type { LocalChangesMode } from '../../api/types'
+
+const MODE_KEY = 'checkout.localChanges'
+
+function loadMode(): LocalChangesMode {
+  try { return parseSavedMode(localStorage.getItem(MODE_KEY)) } catch { return 'keep' }
+}
+function saveMode(m: LocalChangesMode) {
+  try { if (m !== 'reset') localStorage.setItem(MODE_KEY, m) } catch { /* ignore */ }
+}
+
+/** Renders the checkout prompt opened through checkoutStore. Mount once. */
+export function CheckoutHost() {
+  const req = useCheckoutRequest()
+  // Keyed by request so every prompt starts from the remembered choice.
+  return req ? <CheckoutDialog key={req.ref} req={req} /> : null
+}
+
+function CheckoutDialog({ req }: { req: CheckoutRequest }) {
+  const op = useOp()
+  const [mode, setMode] = useState<LocalChangesMode>(loadMode)
+  const [popStash, setPopStash] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const close = () => { if (!busy) closeCheckoutRequest() }
+  const go = async () => {
+    setBusy(true)
+    try {
+      saveMode(mode)
+      const res = await op(() => api.checkoutWith({ ref: req.ref, localChanges: mode, popStash: mode === 'stash' && popStash }), checkoutWhat(req.ref))
+      // A git refusal comes back as an error (undefined here): keep the dialog so another choice can be made.
+      if (res === undefined) return
+      closeCheckoutRequest()
+      req.after?.()
+    } finally { setBusy(false) }
+  }
+
+  if (confirm) return (
+    <Dialog title={`Checkout ${req.ref}`} ignoreBackdropClick onClose={close} actions={<>
+      <Button disabled={busy} onClick={() => setConfirm(false)}>Back</Button>
+      <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => void go()}>Discard and checkout</Button></>}>
+      <Text>Local changes to tracked files will be lost. Continue?</Text>
+    </Dialog>
+  )
+  return (
+    <Dialog title={`Checkout ${req.ref}`} ignoreBackdropClick onClose={close} actions={<>
+      <Button disabled={busy} onClick={close}>Cancel</Button>
+      <Button appearance="primary" disabled={busy}
+              onClick={() => { if (needsCheckoutConfirm(mode)) setConfirm(true); else void go() }}>Checkout</Button></>}>
+      <Text block>You have local changes. What should happen to them?</Text>
+      <RadioGroup value={mode} disabled={busy} onChange={(_, d) => setMode(d.value as LocalChangesMode)}>
+        <Radio value="keep" label="Don't change (git keeps them or refuses)" />
+        <Radio value="merge" label="Merge them into the new branch" />
+        <Radio value="stash" label="Stash them" />
+        {mode === 'stash' && (
+          <Checkbox style={{ marginLeft: 24 }} label="Apply the stash after checkout" checked={popStash} disabled={busy}
+                    onChange={(_, d) => setPopStash(!!d.checked)} />)}
+        <Radio value="reset" label="Reset (discard local changes)" />
+      </RadioGroup>
+    </Dialog>
+  )
+}
