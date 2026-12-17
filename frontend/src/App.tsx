@@ -14,6 +14,7 @@ import { BranchesSidebar } from './features/branches/BranchesSidebar'
 import { OperationBanner } from './features/branches/OperationBanner'
 import { RemoteToolbar } from './features/remote/RemoteToolbar'
 import { CloneButton } from './features/remote/CloneButton'
+import { InitRepoDialog } from './features/init/InitRepoDialog'
 import { Splitter, useSplitSize } from './components/Splitter'
 import { BranchSwitcher, RepoSwitcher, pickAndOpenRepo } from './features/switcher/Switchers'
 import { StashMenu } from './features/stash/StashMenu'
@@ -32,16 +33,15 @@ function Welcome() {
   const { openRepo, notify } = useRepo()
   const [recent, setRecent] = useState<RecentRepoInfo[]>([])
   const [gitVersion, setGitVersion] = useState('')
+  const [initOpen, setInitOpen] = useState(false)
   const info = useAppInfo()
   useEffect(() => {
     api.recentRepositoryInfos().then(r => setRecent(r ?? [])).catch(() => {})
     api.gitVersion().then(setGitVersion).catch(() => setGitVersion(''))
   }, [])
-  const pick = async (init: boolean) => {
-    const dir = await api.pickDirectory(init ? 'Choose folder for new repository' : 'Open repository').catch(() => '')
-    if (!dir) return
-    if (init) await api.initRepository(dir).then(() => openRepo(dir)).catch(e => notify(String(e), 'error'))
-    else await openRepo(dir)
+  const pick = async () => {
+    const dir = await api.pickDirectory('Open repository').catch(() => '')
+    if (dir) await openRepo(dir)
   }
   const remove = async (path: string) => {
     await api.removeRecentRepository(path).catch(e => notify(String(e), 'error'))
@@ -59,10 +59,11 @@ function Welcome() {
       </div>
       <Caption1 className="muted">{gitVersion || 'git was not found — install git and add it to PATH'}</Caption1>
       <div className="welcome-actions">
-        <Button appearance="primary" icon={<FolderOpenRegular />} onClick={() => pick(false)}>Open repository…</Button>
-        <Button icon={<FolderAddRegular />} onClick={() => pick(true)}>Create new repository…</Button>
+        <Button appearance="primary" icon={<FolderOpenRegular />} onClick={pick}>Open repository…</Button>
+        <Button icon={<FolderAddRegular />} onClick={() => setInitOpen(true)}>Create new repository…</Button>
         <CloneButton />
       </div>
+      {initOpen && <InitRepoDialog onClose={() => setInitOpen(false)} />}
       {recent.length > 0 && <>
         <Text weight="semibold" size={400}>Recent repositories</Text>
         <div className="recent">

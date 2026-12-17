@@ -83,7 +83,7 @@ export interface Remote { name: string; fetchUrl: string; pushUrl: string }
 export interface FetchOptions { remote: string; prune: boolean; tags: boolean }
 export interface PullOptions { remote: string; branch: string; rebase: boolean }
 export interface PushOptions { remote: string; branch: string; setUpstream: boolean; force: boolean; tags: boolean }
-export interface CloneOptions { url: string; directory: string; branch: string; depth: number; recursive: boolean; sshKey: string }
+export interface CloneOptions { url: string; directory: string; branch: string; depth: number; recursive: boolean; bare: boolean; sshKey: string }
 export interface RecentRepoInfo { path: string; branch: string; missing: boolean }
 
 export interface ProgressEvent { opId: string; line: string; percent: number; done: boolean; error: string }

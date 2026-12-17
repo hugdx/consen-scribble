@@ -273,6 +273,7 @@ type CloneOptions struct {
 	Branch    string `json:"branch"`
 	Depth     int    `json:"depth"`
 	Recursive bool   `json:"recursive"`
+	Bare      bool   `json:"bare"` // --bare: no working directory
 	// SSHKey is an optional private key file for SSH URLs. It is used for the
 	// clone and saved as core.sshCommand in the new repository, so later
 	// fetch/pull/push use the same key.

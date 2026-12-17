@@ -308,6 +308,9 @@ func (r *Runner) Clone(ctx context.Context, opts CloneOptions, onLine func(strin
 	if err := requireNonEmpty("destination directory", opts.Directory); err != nil {
 		return err
 	}
+	if opts.Bare && opts.Recursive {
+		return errors.New("submodules cannot be checked out in a bare clone")
+	}
 	dir, err := filepath.Abs(opts.Directory)
 	if err != nil {
 		return err
@@ -315,6 +318,9 @@ func (r *Runner) Clone(ctx context.Context, opts CloneOptions, onLine func(strin
 	_, statErr := os.Stat(dir)
 	existed := !errors.Is(statErr, fs.ErrNotExist) // unknown => assume it existed, never delete
 	args := []string{"clone", "--progress"}
+	if opts.Bare {
+		args = append(args, "--bare")
+	}
 	if opts.Branch != "" {
 		args = append(args, "--branch", opts.Branch)
 	}

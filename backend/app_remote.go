@@ -163,11 +163,15 @@ func (a *App) DeleteRemoteBranches(opID string, names []string) error {
 	return finish(r.DeleteRemoteBranches(ctx, names, onLine))
 }
 
-// Clone clones a repository, opens it, and returns the new repository root.
+// Clone clones a repository, opens it, and returns the new repository root
+// ("" without opening for a bare clone).
 func (a *App) Clone(opID string, opts git.CloneOptions) (string, error) {
 	ctx, onLine, finish := a.beginOp(opID)
 	if err := finish((&git.Runner{}).Clone(ctx, opts, onLine)); err != nil {
 		return "", err
+	}
+	if opts.Bare {
+		return "", nil
 	}
 	return a.OpenRepository(opts.Directory)
 }

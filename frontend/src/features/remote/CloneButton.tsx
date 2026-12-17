@@ -40,6 +40,7 @@ export function CloneButton({ compact }: { compact?: boolean } = {}) {
   const [branch, setBranch] = useState('')
   const [depth, setDepth] = useState('')
   const [recursive, setRecursive] = useState(false)
+  const [bare, setBare] = useState(false)
   const [sshKey, setSshKey] = useState('')
   const [job, setJob] = useState<{ dir: string } | null>(null)
 
@@ -69,7 +70,7 @@ export function CloneButton({ compact }: { compact?: boolean } = {}) {
 
   const start = (opId: string) => api.clone(opId, {
     url: url.trim(), directory: dir, branch: branch.trim(),
-    depth: depthN > 0 ? depthN : 0, recursive, sshKey: sshKey.trim(),
+    depth: depthN > 0 ? depthN : 0, recursive: recursive && !bare, bare, sshKey: sshKey.trim(),
   })
 
   return (
@@ -116,13 +117,19 @@ export function CloneButton({ compact }: { compact?: boolean } = {}) {
                 <Button icon={<FolderOpenRegular />} onClick={browseKey}>Browse…</Button>
               </div>
             </Field>
-            <Checkbox label="Recurse submodules" checked={recursive} onChange={(_, d) => setRecursive(!!d.checked)} />
+            <Checkbox label="Bare repository (no working directory)" checked={bare}
+                      onChange={(_, d) => { setBare(!!d.checked); if (d.checked) setRecursive(false) }} />
+            <Checkbox label="Recurse submodules" checked={recursive} disabled={bare} onChange={(_, d) => setRecursive(!!d.checked)} />
           </div>
         </Dialog>
       )}
       {job && (
         <ProgressDialog title="Clone" start={start}
-          onSuccess={root => { setOpen(false); openRepo(root as string) }}
+          onSuccess={root => {
+            setOpen(false)
+            if (root) void openRepo(root as string)
+            else notify(`Cloned bare repository into ${job.dir}`)
+          }}
           onClose={() => setJob(null)} />
       )}
     </>

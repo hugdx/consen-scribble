@@ -78,13 +78,14 @@ func (a *App) OpenRepository(path string) (string, error) {
 	return root, nil
 }
 
-// InitRepository runs `git init` in path and opens it.
-func (a *App) InitRepository(path string) (string, error) {
-	if err := os.MkdirAll(path, 0o755); err != nil {
+// InitRepository runs `git init` (or `git init --bare`) in path. A personal
+// repository is opened and its root returned; a bare one returns "".
+func (a *App) InitRepository(path string, bare bool) (string, error) {
+	if err := (&git.Runner{}).Init(a.ctx, path, bare); err != nil {
 		return "", err
 	}
-	if _, err := (&git.Runner{Dir: path}).Run(a.ctx, nil, "init"); err != nil {
-		return "", err
+	if bare {
+		return "", nil
 	}
 	return a.OpenRepository(path)
 }
