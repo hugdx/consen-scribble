@@ -8,7 +8,10 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { useOp } from './useOp'
+import { opOutcome } from './opOutcome'
 import './branches.css'
+
+const OP_NAMES: Record<string, string> = { merging: 'Merge', rebasing: 'Rebase', 'cherry-picking': 'Cherry-pick', reverting: 'Revert' }
 
 const TITLES: Record<string, string> = {
   merging: 'Merge in progress',
@@ -43,10 +46,13 @@ export function OperationBanner() {
     )
   }
 
-  const handle = async (fn: () => Promise<OpResult>, what: string) => {
+  const handle = async (fn: () => Promise<OpResult>) => {
     setBusy(true)
     try {
-      const res = await op(fn, what)
+      const res = await op(fn, OP_NAMES[state] ?? 'Operation', r => {
+        const o = opOutcome(r, OP_NAMES[state] ?? 'Operation')
+        return o.kind === 'conflicts' ? { ...o, text: `${o.text}: resolve them, stage, then Continue` } : o
+      })
       if (res) setLastConflicts(res.success ? null : res.conflicts)
     } finally { setBusy(false) }
   }
@@ -70,9 +76,9 @@ export function OperationBanner() {
           <Button size="small" appearance="primary" icon={<WarningRegular />} disabled={busy} onClick={openResolveConflicts}>Resolve conflicts…</Button>
         )}
         <Button size="small" appearance={conflicts > 0 ? 'secondary' : 'primary'} icon={<PlayRegular />} disabled={busy}
-                onClick={() => handle(() => api.continueOperation(), 'Continue')}>Continue</Button>
+                onClick={() => handle(() => api.continueOperation())}>Continue</Button>
         {state !== 'merging' && (
-          <Button size="small" icon={<NextRegular />} disabled={busy} onClick={() => handle(() => api.skipOperation(), 'Skip')}>Skip</Button>
+          <Button size="small" icon={<NextRegular />} disabled={busy} onClick={() => handle(() => api.skipOperation())}>Skip</Button>
         )}
         <Button size="small" icon={<DismissCircleRegular />} className="branches-danger-text" disabled={busy}
                 onClick={() => setConfirmAbort(true)}>Abort</Button>

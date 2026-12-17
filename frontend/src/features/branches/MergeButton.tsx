@@ -5,11 +5,12 @@ import { api } from '../../api'
 import { MergeDialog } from '../../components/MergeDialog'
 import { useRepo } from '../../state/repo'
 import { useOp } from './useOp'
+import { mergeOutcome } from './opOutcome'
 import { useCommand } from '../../state/hotkeys'
 
 /** Toolbar "Merge…" (Git Extensions' Commands › Merge branches…). */
 export function MergeButton() {
-  const { status, notify } = useRepo()
+  const { status } = useRepo()
   const op = useOp()
   const [open, setOpen] = useState(false)
   const busy = !!status && status.state !== 'normal'
@@ -21,8 +22,7 @@ export function MergeButton() {
     {open && <MergeDialog branch="" current={status?.detached ? undefined : status?.branch} onClose={() => setOpen(false)}
       onSubmit={async o => {
         setOpen(false)
-        const res = await op(() => api.merge(o), `Merge ${o.branch}`)
-        if (res?.success && !res.inProgress && (o.noCommit || o.squash)) notify('Not committed yet: commit in the Commit tab')
+        await op(() => api.merge(o), `Merge ${o.branch}`, res => mergeOutcome(res, o.branch, o.noCommit || o.squash))
       }} />}
   </>
 }

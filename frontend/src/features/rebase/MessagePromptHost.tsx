@@ -3,10 +3,8 @@ import { Button, Caption1, MessageBar, MessageBarBody, Textarea } from '@fluentu
 import { api, errorMessage, onMessagePrompt, onMessagePromptCancel } from '../../api'
 import type { MessagePrompt } from '../../api'
 import { Dialog } from '../../components/Dialog'
-import { promptTitle } from './messagePrompt'
+import { promptTitle, TOO_LARGE_CODE } from './messagePrompt'
 import './rebase.css'
-
-const TOO_LARGE = 'message too large'
 
 /** Queues commit message prompts from git (rebase) and shows them one at a time; none is dropped silently. */
 export function MessagePromptHost() {
@@ -37,7 +35,7 @@ function PromptDialog({ prompt, waiting, onDone }: { prompt: MessagePrompt; wait
       onDone()
     } catch (e) {
       // An oversized message keeps the prompt open so the text is not lost.
-      if (!cancelled && errorMessage(e).startsWith(TOO_LARGE)) { setError(errorMessage(e)); setBusy(false) }
+      if (!cancelled && errorMessage(e).startsWith(TOO_LARGE_CODE)) { setError(errorMessage(e).slice(TOO_LARGE_CODE.length).trim()); setBusy(false) }
       else onDone() // prompt expired / unknown on the Go side
     }
   }
@@ -50,7 +48,7 @@ function PromptDialog({ prompt, waiting, onDone }: { prompt: MessagePrompt; wait
   </>
 
   return (
-    <Dialog wide title={promptTitle(prompt)} onClose={cancel} actions={actions}>
+    <Dialog wide ignoreBackdropClick title={promptTitle(prompt)} onClose={cancel} actions={actions}>
       <div className="rebase-prompt-body">
         <Textarea className="rebase-msg" rows={12} autoFocus value={text} readOnly={busy}
           onChange={(_, d) => setText(d.value)}

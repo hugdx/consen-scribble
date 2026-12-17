@@ -16,3 +16,9 @@ export function opOutcome(res: OpResult, what: string): OpOutcome {
   }
   return { kind: 'failed', text: `${what} failed:\n${res.output}` }
 }
+
+/** Merge outcome; --no-commit / --squash leave the merge uncommitted (MERGE_HEAD may remain), which is not "stopped". */
+export function mergeOutcome(res: OpResult, branch: string, uncommitted: boolean): OpOutcome {
+  if (res.success && uncommitted) return { kind: 'ok', text: `Merged ${branch} (not committed yet: commit in the Commit tab)` }
+  return opOutcome(res, `Merge ${branch}`)
+}

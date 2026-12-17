@@ -34,7 +34,11 @@ var ErrUnknownPrompt = errors.New("editor: unknown prompt")
 
 // ErrMessageTooLarge is returned by Answer for a message the helper could not
 // read back (the wire line is limited); the prompt stays open.
-var ErrMessageTooLarge = errors.New("editor: message too large")
+var ErrMessageTooLarge = errors.New(TooLargeCode + " message too large (limit 1 MiB)")
+
+// TooLargeCode starts ErrMessageTooLarge's text; the frontend matches it
+// (TOO_LARGE_CODE in features/rebase/messagePrompt.ts).
+const TooLargeCode = "E_TOO_LARGE:"
 
 // requestTimeout bounds how long a helper may take to send its request.
 const requestTimeout = 10 * time.Second

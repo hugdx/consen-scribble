@@ -67,9 +67,5 @@ func (a *App) AnswerMessage(id, message string, cancelled bool) error {
 	if a.editor == nil {
 		return errors.New("message editor unavailable")
 	}
-	err := a.editor.Answer(id, message, cancelled)
-	if errors.Is(err, editor.ErrMessageTooLarge) {
-		return errors.New("message too large (limit 1 MiB)")
-	}
-	return err
+	return a.editor.Answer(id, message, cancelled)
 }

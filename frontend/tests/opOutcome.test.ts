@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { opOutcome } from '../src/features/branches/opOutcome'
+import { mergeOutcome, opOutcome } from '../src/features/branches/opOutcome'
 import type { OpResult } from '../src/api/types'
 
 const res = (r: Partial<OpResult>): OpResult => ({ success: false, conflicts: [], output: '', inProgress: false, ...r })
@@ -22,4 +22,16 @@ describe('opOutcome', () => {
       .toBe('Rebase stopped; continue or abort from the banner'))
   it('failed', () =>
     expect(opOutcome(res({ output: 'x' }), 'Rebase')).toEqual({ kind: 'failed', text: 'Rebase failed:\nx' }))
+})
+
+describe('mergeOutcome', () => {
+  it('no-commit merge leaves MERGE_HEAD but is reported as not committed yet', () =>
+    expect(mergeOutcome(res({ success: true, inProgress: true }), 'dev', true))
+      .toEqual({ kind: 'ok', text: 'Merged dev (not committed yet: commit in the Commit tab)' }))
+  it('squash merge (no operation left) gets the same single message', () =>
+    expect(mergeOutcome(res({ success: true }), 'dev', true).text).toContain('not committed yet'))
+  it('plain merge uses the shared wording', () =>
+    expect(mergeOutcome(res({ success: true }), 'dev', false)).toEqual({ kind: 'ok', text: 'Merge dev completed' }))
+  it('conflicts are not masked by the uncommitted flag', () =>
+    expect(mergeOutcome(res({ inProgress: true, conflicts: ['a'] }), 'dev', true).kind).toBe('conflicts'))
 })
