@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Button, Caption1, CounterBadge, Tab, TabList, Text, Title1, Toaster, Tooltip, Card, CardHeader,
+  Button, Caption1, CounterBadge, Tab, TabList, Title1, Toaster, Tooltip,
 } from '@fluentui/react-components'
 import {
   ArrowClockwiseRegular, FolderOpenRegular, FolderAddRegular, HomeRegular, HistoryRegular,
-  CheckmarkCircleRegular, FolderRegular, DismissRegular, WarningRegular, SettingsRegular,
+  CheckmarkCircleRegular, SettingsRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, onScriptFinished, type RecentRepoInfo } from './api'
+import { api, errorMessage, onScriptFinished } from './api'
 import { setRepoLayer, setSettingsErrorSink, takeSettingsLoadWarning, useSettings } from './state/settings'
 import { normalizeRepoValues } from './state/settingsModel'
 import { RepoProvider, useRepo } from './state/repo'
@@ -17,6 +17,7 @@ import { OperationBanner } from './features/branches/OperationBanner'
 import { RemoteToolbar } from './features/remote/RemoteToolbar'
 import { CloneButton } from './features/remote/CloneButton'
 import { InitRepoDialog } from './features/init/InitRepoDialog'
+import { Dashboard } from './features/dashboard/Dashboard'
 import { Splitter, useSplitSize } from './components/Splitter'
 import { BranchSwitcher, RepoSwitcher, pickAndOpenRepo } from './features/switcher/Switchers'
 import { StashMenu } from './features/stash/StashMenu'
@@ -51,21 +52,16 @@ type Tab = 'history' | 'commit'
 
 function Welcome() {
   const { openRepo, notify } = useRepo()
-  const [recent, setRecent] = useState<RecentRepoInfo[]>([])
   const [gitVersion, setGitVersion] = useState('')
   const [initOpen, setInitOpen] = useState(false)
   const info = useAppInfo()
   useEffect(() => {
-    api.recentRepositoryInfos().then(r => setRecent(r ?? [])).catch(() => {})
     api.gitVersion().then(setGitVersion).catch(() => setGitVersion(''))
   }, [])
   const pick = async () => {
-    const dir = await api.pickDirectory('Open repository').catch(() => '')
+    let dir = ''
+    try { dir = await api.pickDirectory('Open repository') } catch (e) { notify(errorMessage(e), 'error'); return }
     if (dir) await openRepo(dir)
-  }
-  const remove = async (path: string) => {
-    await api.removeRecentRepository(path).catch(e => notify(String(e), 'error'))
-    setRecent(rs => rs.filter(r => r.path !== path))
   }
   return (
     <div className="welcome">
@@ -84,28 +80,7 @@ function Welcome() {
         <CloneButton />
       </div>
       {initOpen && <InitRepoDialog onClose={() => setInitOpen(false)} />}
-      {recent.length > 0 && <>
-        <Text weight="semibold" size={400}>Recent repositories</Text>
-        <div className="recent">
-          {recent.map(r => (
-            <Card key={r.path} size="small" appearance="subtle" className={r.missing ? 'recent-card missing' : 'recent-card'}
-                  onClick={() => { if (!r.missing) void openRepo(r.path) }}
-                  title={r.missing ? 'Folder not found — it was moved or deleted' : r.path}>
-              <CardHeader image={r.missing ? <WarningRegular fontSize={20} /> : <FolderRegular fontSize={20} />}
-                          header={<Text weight="semibold">{r.path.split(/[\\/]/).pop()}
-                            {r.missing ? <Caption1 className="recent-tag"> — folder not found</Caption1>
-                              : r.branch && <Caption1 className="muted"> · {r.branch}</Caption1>}</Text>}
-                          description={<Caption1 className="recent-path">{r.path}</Caption1>}
-                          action={
-                            <Tooltip content="Remove from recent" relationship="label">
-                              <Button appearance="subtle" size="small" icon={<DismissRegular />} className="recent-remove"
-                                      onClick={e => { e.stopPropagation(); void remove(r.path) }} />
-                            </Tooltip>
-                          } />
-            </Card>
-          ))}
-        </div>
-      </>}
+      <Dashboard />
     </div>
   )
 }

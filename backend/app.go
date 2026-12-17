@@ -170,8 +170,10 @@ type RecentRepoInfo struct {
 
 // RecentRepositoryInfos returns the recent repositories with their current
 // branch, for the repository switcher. Branches are read in parallel.
-func (a *App) RecentRepositoryInfos() []RecentRepoInfo {
-	paths := recent.Load()
+func (a *App) RecentRepositoryInfos() []RecentRepoInfo { return a.repoInfos(recent.Load()) }
+
+// repoInfos returns paths with their current branch; never nil. Branches are read in parallel.
+func (a *App) repoInfos(paths []string) []RecentRepoInfo {
 	out := make([]RecentRepoInfo, len(paths))
 	ctx, cancel := context.WithTimeout(a.ctx, 3*time.Second)
 	defer cancel()

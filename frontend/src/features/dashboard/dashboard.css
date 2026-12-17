@@ -1,0 +1,18 @@
+.dash { display: flex; flex-direction: column; gap: 8px; }
+.dash-bar { display: flex; align-items: center; gap: 8px; }
+.dash-bar .dash-spacer { flex: 1; }
+.dash-section { display: flex; flex-direction: column; gap: 4px; }
+.dash-head { display: flex; align-items: center; gap: 4px; }
+.dash-toggle {
+  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 4px 2px; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 4px;
+}
+.dash-toggle:hover { background: var(--colorSubtleBackgroundHover); }
+.dash-empty { padding: 2px 24px; }
+.recent { display: flex; flex-direction: column; gap: 4px; }
+.recent-card { cursor: pointer; }
+.recent-path { color: var(--muted); }
+.recent-card .recent-remove { opacity: 0; }
+.recent-card:hover .recent-remove, .recent-card.missing .recent-remove, .recent-remove:focus-visible { opacity: 1; }
+.recent-card.missing { cursor: default; color: var(--colorPaletteRedForeground1); }
+.recent-card.missing .recent-path, .recent-card.missing .recent-tag { color: var(--colorPaletteRedForeground1); }
