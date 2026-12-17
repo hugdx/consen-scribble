@@ -67,3 +67,15 @@ func TestGrepTruncates(t *testing.T) {
 		t.Fatalf("%v %d %v", err, len(res.Hits), res.Truncated)
 	}
 }
+
+func TestGrepIgnoresColumnConfig(t *testing.T) {
+	r := newTestRepo(t)
+	writeFile(t, r, "a.txt", "hello world\n")
+	mustGit(t, r, "add", "-A")
+	mustGit(t, r, "commit", "-q", "-m", "init")
+	mustGit(t, r, "config", "grep.column", "true")
+	res, err := r.GrepFiles(bctx, "HEAD", "world", GrepOptions{})
+	if err != nil || !reflect.DeepEqual(res.Hits, []GrepHit{{Path: "a.txt", Line: 1, Text: "hello world"}}) {
+		t.Fatalf("%v %+v", err, res)
+	}
+}

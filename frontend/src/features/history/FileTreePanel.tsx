@@ -133,7 +133,8 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
   const grepText = mode === 'content' ? filter : ''
   useEffect(() => {
     setGrepErr('')
-    if (!active || !grepText) { setGrep(null); return }
+    setGrep(null) // never show old hits under a new query / regex / commit
+    if (!active || !grepText) return
     let live = true
     const t = setTimeout(() => {
       api.grepFiles(hash, grepText, { regex: grepRegex, ignoreCase: true })

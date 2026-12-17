@@ -196,9 +196,11 @@ func parseBlamePorcelain(out []byte, b *Blame) {
 		case "summary":
 			c.Summary = val
 		case "filename":
-			c.Filename = val
+			c.Filename = unquote(val)
 		case "previous":
-			c.Previous, c.PreviousFilename, _ = strings.Cut(val, " ")
+			var name string
+			c.Previous, name, _ = strings.Cut(val, " ")
+			c.PreviousFilename = unquote(name)
 		default:
 			continue
 		}

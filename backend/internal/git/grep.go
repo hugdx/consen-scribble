@@ -20,7 +20,7 @@ func (r *Runner) GrepFiles(ctx context.Context, rev, pattern string, o GrepOptio
 	if pattern == "" {
 		return res, fmt.Errorf("empty search pattern")
 	}
-	args := []string{"grep", "-z", "-n", "-I", "--no-color"}
+	args := []string{"grep", "-z", "-n", "-I", "--no-color", "--no-column"}
 	if o.IgnoreCase {
 		args = append(args, "-i")
 	}

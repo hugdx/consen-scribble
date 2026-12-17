@@ -89,7 +89,7 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const [limit, setLimit] = useState(STEP)
   const sentinel = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
-  // Find bar / go to line. `current` is the highlighted row; `target` makes the next render scroll to a row.
+  // Find bar / go to line. `current` is the highlighted row; `pendingScroll` + `scrollTick` make the next render scroll to a row.
   const [findOpen, setFindOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [matchCase, setMatchCase] = useState(false)
@@ -105,7 +105,9 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const hits = useMemo(() => diff && findOpen ? findInDiff(diff, query, matchCase) : [], [diff, findOpen, query, matchCase])
   const hitKeys = useMemo(() => new Set(hits.map(h => h.key)), [hits])
   useEffect(() => { setLimit(STEP) }, [diff?.path, diff?.raw])
-  useEffect(() => { setCurrent(null); pendingScroll.current = null; setHitIdx(0) }, [diff?.path, diff?.raw])
+  // Another file: forget the current match. The same file with new content (e.g. after staging) keeps it.
+  useEffect(() => { setCurrent(null); pendingScroll.current = null; setHitIdx(0) }, [diff?.path])
+  useEffect(() => { setHitIdx(i => Math.min(i, Math.max(0, hits.length - 1))) }, [hits])
 
   const goTo = (hit: { key: string; flat: number }) => {
     setLimit(l => Math.max(l, hit.flat + 50))
@@ -122,7 +124,7 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   // Typing a query or toggling match case jumps to the first match.
   useEffect(() => {
     if (findOpen && hits.length > 0) { setHitIdx(0); goTo(hits[0]) } else if (findOpen) setCurrent(null)
-  }, [query, matchCase, findOpen, diff?.path, diff?.raw]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [query, matchCase, findOpen, diff?.path]) // eslint-disable-line react-hooks/exhaustive-deps
   // After the render that raised the limit, bring the target row into view.
   useEffect(() => {
     const key = pendingScroll.current

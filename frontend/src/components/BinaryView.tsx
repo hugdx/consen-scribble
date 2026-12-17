@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage, type Blob, type FileChange } from '../api'
-import { blobSides, isImagePath, type BlobRef, type DiffSource } from '../features/history/diffSource'
+import { blobSides, isImagePath, type BlobRef, type DiffSource } from '../features/history/diffSides'
 import { fmtSize } from '../features/history/FileTreePanel'
 import { useRepo } from '../state/repo'
 

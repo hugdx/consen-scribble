@@ -37,6 +37,11 @@ export function DiffToolbar({ allowStagingWarning }: { allowStagingWarning?: boo
           <Badge size="small" appearance="outline" color="warning">Staging off: whitespace ignored</Badge>
         </Tooltip>
       )}
+      {allowStagingWarning && p.treatAsText && (
+        <Tooltip content="Hunk and line staging need the exact diff; turn off Treat as text" relationship="description">
+          <Badge size="small" appearance="outline" color="warning">Staging off: treat as text</Badge>
+        </Tooltip>
+      )}
       <Menu checkedValues={{ whitespace: [p.ignoreWhitespace] }}
             onCheckedValueChange={(_, d) => set({ ignoreWhitespace: (d.checkedItems[0] ?? '') as DiffPrefs['ignoreWhitespace'] })}>
         <MenuTrigger disableButtonEnhancement>

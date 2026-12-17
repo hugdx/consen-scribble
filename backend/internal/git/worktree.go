@@ -99,8 +99,8 @@ func (r *Runner) WorkingDiffWith(ctx context.Context, path string, staged bool, 
 		}
 	}
 	if err == nil && !staged && strings.HasPrefix(string(out), "diff --cc ") {
-		// Unmerged path: ParsePatch does not handle combined diffs, so show the
-		// worktree file (with conflict markers) against HEAD instead.
+		// Unmerged path: show the worktree file (with conflict markers)
+		// against HEAD as a plain diff instead of a combined diff.
 		out, err = r.Run(ctx, nil, withArgs([]string{"--literal-pathspecs", "diff", "--no-ext-diff"}, dargs, "HEAD", "--", path)...)
 	}
 	if err != nil {

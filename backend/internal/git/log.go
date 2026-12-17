@@ -200,6 +200,7 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 	}
 	args = append(args, starts...)
 	if opts.Path != "" {
+		args = append([]string{"--literal-pathspecs"}, args...)
 		args = append(args, "--", opts.Path)
 	}
 	out, err := r.Run(ctx, nil, args...)

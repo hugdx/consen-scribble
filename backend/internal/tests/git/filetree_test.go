@@ -190,3 +190,41 @@ func TestBlameOptions(t *testing.T) {
 		t.Fatal("DetectMoves 4 should fail")
 	}
 }
+
+func TestBlameQuotedFilenames(t *testing.T) {
+	r := newTestRepo(t)
+	ctx := context.Background()
+	name := "q\"t.txt"
+	if err := os.WriteFile(filepath.Join(r.Dir, name), []byte("one\ntwo\n"), 0o644); err != nil {
+		t.Skip("name not valid on this platform")
+	}
+	mustGit(t, r, "add", "-A")
+	mustGit(t, r, "commit", "-q", "-m", "c1")
+	mustGit(t, r, "mv", name, "r\"n.txt")
+	mustGit(t, r, "commit", "-q", "-m", "c2")
+	writeFile(t, r, "r\"n.txt", "one\ntwo\nthree\n")
+	mustGit(t, r, "add", "-A")
+	mustGit(t, r, "commit", "-q", "-m", "c3")
+	b, err := r.Blame(ctx, "HEAD", "r\"n.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawName, sawPrev bool
+	for _, c := range b.Commits {
+		if c.Filename == "q\"t.txt" {
+			sawName = true
+		}
+		if c.PreviousFilename == "r\"n.txt" {
+			sawPrev = true
+		}
+		if strings.Contains(c.Filename, "\\") || strings.HasPrefix(c.Filename, "\"") || strings.HasPrefix(c.PreviousFilename, "\"") {
+			t.Fatalf("still quoted: %+v", c)
+		}
+	}
+	if !sawName {
+		t.Fatalf("no unquoted filename: %+v", b.Commits)
+	}
+	if !sawPrev {
+		t.Fatalf("no unquoted previous filename: %+v", b.Commits)
+	}
+}

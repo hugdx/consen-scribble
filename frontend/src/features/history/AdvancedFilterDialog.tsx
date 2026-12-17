@@ -18,7 +18,10 @@ export function AdvancedFilterDialog({ value, path, onApply, onClose }: {
     <Dialog wide title="Advanced filter" onClose={onClose} actions={<>
       <Button onClick={() => { setA(EMPTY_ADVANCED); setP('') }}>Reset</Button>
       <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" onClick={() => onApply({ ...a, since: a.since.trim(), until: a.until.trim() }, p.trim())}>Apply</Button>
+      <Button appearance="primary" onClick={() => onApply({
+        ...a, author: a.author.trim(), committer: a.committer.trim(), message: a.message.trim(),
+        branchFilter: a.branchFilter.trim(), revision: a.revision.trim(), since: a.since.trim(), until: a.until.trim(),
+      }, p.trim())}>Apply</Button>
     </>}>
       <Text size={200} className="muted">All conditions must match.</Text>
       <div className="history-adv-grid">

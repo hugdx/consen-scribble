@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blobSides, difftoolOptions, isImagePath, type DiffSource } from '../src/features/history/diffSource'
+import { blobSides, difftoolOptions, isImagePath, type DiffSource } from '../src/features/history/diffSides'
 import type { FileChange, FileState } from '../src/api/types'
 
 const F = (path: string, state: FileState, oldPath = ''): FileChange => ({ path, oldPath, state, binary: false, added: 0, deleted: 0 })

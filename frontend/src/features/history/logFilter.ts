@@ -74,6 +74,10 @@ export function buildLogOptions(i: {
     o.pickaxeRegex = quick.regex
     return o
   }
+  if ((adv.author || adv.committer || adv.message) && adv.regex !== quick.regex) {
+    // git's --fixed-strings / --extended-regexp is global, not per filter.
+    throw new Error('Quick filter and advanced filter must use the same regular-expression setting')
+  }
   o.regex = quick.regex
   const legacy = quick.field === 'message' ? /^author:\s*(.*)$/s.exec(text) : null
   if (legacy) o.author = legacy[1].trim()

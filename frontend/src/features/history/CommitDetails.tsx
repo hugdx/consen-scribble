@@ -11,7 +11,8 @@ import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
 import { DiffToolbar } from '../../components/DiffToolbar'
 import { toDiffOptions } from '../../components/diffOptions'
 import { useDiffPrefs } from '../../components/useDiffPrefs'
-import { difftoolOptions, isImagePath, loadFileDiff, type DiffSource } from './diffSource'
+import { difftoolOptions, isImagePath, type DiffSource } from './diffSides'
+import { loadFileDiff } from './diffSource'
 import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { treeRows } from '../../components/fileGroups'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -161,8 +162,9 @@ function ContainedLines({ hash }: { hash: string }) {
   useEffect(() => {
     // Debounced so arrowing through the grid does not stack for-each-ref processes.
     let live = true
+    setErr(null)
     const t = setTimeout(() => {
-      api.containedIn(hash).then(c => live && setRes({ hash, c })).catch(e => live && setErr({ hash, msg: errorMessage(e) }))
+      api.containedIn(hash).then(c => { if (live) { setErr(null); setRes({ hash, c }) } }).catch(e => live && setErr({ hash, msg: errorMessage(e) }))
     }, 150)
     return () => { live = false; clearTimeout(t) }
   }, [hash])

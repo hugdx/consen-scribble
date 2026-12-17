@@ -31,6 +31,14 @@ describe('buildLogOptions', () => {
   it('quick author overrides advanced author', () => {
     expect(build({ text: 'bob', field: 'author' }, { author: 'x' }).author).toBe('bob')
   })
+  it('rejects mixed regex settings between quick and advanced text filters', () => {
+    expect(() => build({ text: 'fix', regex: true }, { author: 'bob' })).toThrow(/same regular-expression/)
+    expect(() => build({ text: 'fix', regex: false }, { message: 'x', regex: true })).toThrow(/same regular-expression/)
+    expect(build({ text: 'fix', regex: true }, { author: 'bob', regex: true }).regex).toBe(true)
+    expect(build({ text: 'fix', regex: true }).regex).toBe(true)
+    expect(build({ text: 'foo', field: 'pickaxe', regex: true }, { author: 'bob' }).pickaxe).toBe('foo')
+    expect(build({ text: '--since=1.week', regex: true }, { author: 'bob' }).rawArgs).toEqual(['--since=1.week'])
+  })
   it('-- prefix becomes rawArgs', () => {
     const o = build({ text: '--since=1.week --author="Jane Roe"' })
     expect(o.rawArgs).toEqual(['--since=1.week', '--author=Jane Roe']); expect(o.message).toBe('')

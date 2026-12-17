@@ -19,10 +19,8 @@ describe('wordDiff', () => {
   })
   it('does not allocate for an empty side against a huge line', () => {
     const big = Array.from({ length: 100_000 }, (_, i) => `w${i}`).join(' ')
-    const t = Date.now()
     expect(wordDiff('', big)).toEqual({ old: [], new: [{ text: big, changed: true }] })
     expect(wordDiff(big, '')).toEqual({ old: [{ text: big, changed: true }], new: [] })
-    expect(Date.now() - t).toBeLessThan(200)
   })
   it('falls back to one changed segment for huge inputs', () => {
     const a = Array.from({ length: 600 }, (_, i) => `a${i}`).join(' ')

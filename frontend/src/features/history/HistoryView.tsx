@@ -93,6 +93,7 @@ export function HistoryView() {
   const qsRef = useRef('')
   const lastQs = useRef('')
   const qsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const qsRecorded = useRef(false)
   const [myEmail, setMyEmail] = useState('')
   const [bottomH, setBottomH, bottomInit] = useSplitSize('layout.historyDetailsHeight', 320)
 
@@ -153,7 +154,10 @@ export function HistoryView() {
       const ml = page.rows.reduce((m, r) => Math.max(m, r.lanes), 1)
       setMaxLanes(prev => Math.max(reset ? 1 : prev, ml))
     } catch (e) {
-      if (g === gen.current) { setError(errorMessage(e)); setHasMore(false) }
+      if (g === gen.current) {
+        setError(errorMessage(e)); setHasMore(false)
+        if (reset) { setRows([]); rowsRef.current = [] }
+      }
     } finally {
       if (g === gen.current) { loadingRef.current = false; setLoading(false) }
     }
@@ -273,14 +277,14 @@ export function HistoryView() {
     qsRef.current = v
     setQs(v)
     clearTimeout(qsTimer.current)
-    if (v) { lastQs.current = v; qsTimer.current = setTimeout(() => { qsRef.current = ''; setQs(''); setQsMiss(false) }, 1500) }
-    else setQsMiss(false)
+    if (v) { lastQs.current = v; qsTimer.current = setTimeout(() => { qsRef.current = ''; qsRecorded.current = false; setQs(''); setQsMiss(false) }, 1500) }
+    else { qsRecorded.current = false; setQsMiss(false) }
   }
   // `record`: add the previous selection to the Alt+Left history (once per search, not per keystroke).
   const jump = (q: string, dir: 1 | -1, inclusive: boolean, record: boolean) => {
     const i = findRow(rows, q, selIndex < 0 ? 0 : selIndex, dir, inclusive)
     setQsMiss(i < 0)
-    if (i >= 0) select(rows[i].commit.hash, record)
+    if (i >= 0) { select(rows[i].commit.hash, record); if (record) qsRecorded.current = true }
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -303,10 +307,9 @@ export function HistoryView() {
     }
     if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
-      const first = qsRef.current === ''
       const v = qsRef.current + e.key
       setQuery(v)
-      jump(v, 1, true, first)
+      jump(v, 1, true, !qsRecorded.current)
       return
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return

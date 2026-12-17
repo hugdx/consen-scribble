@@ -107,3 +107,13 @@ func TestLogShowsEveryStash(t *testing.T) {
 		t.Fatal("want error with nothing staged")
 	}
 }
+
+func TestLogPathIsLiteral(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "a*.txt", "1\n", "star")
+	commitFile(t, r, "ab.txt", "2\n", "plain")
+	p, err := r.Log(context.Background(), LogOptions{Path: "a*.txt"})
+	if err != nil || len(p.Rows) != 1 || p.Rows[0].Commit.Subject != "star" {
+		t.Fatalf("%v %+v", err, p.Rows)
+	}
+}
