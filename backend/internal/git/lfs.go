@@ -76,25 +76,31 @@ func ParseLfsTrack(out string) []LfsPattern {
 }
 
 // lfsSourceStart returns the index of the space before the "(" that opens the
-// trailing "(<source>)" of s (which ends with ")"), balancing nested
-// parentheses inside the source; -1 when there is none.
+// trailing "(<source>)" of s (which ends with ")"), or -1. git-lfs prints
+// pattern and source unescaped, so either may contain " (" or unbalanced
+// parentheses. Candidates are tried right to left and accepted when the source
+// is a root attributes file (no "/", or under ".git/"), or ends with
+// "/.gitattributes" and the pattern starts with that directory. Otherwise the
+// last " (" is used.
 func lfsSourceStart(s string) int {
-	depth := 0
-	for i := len(s) - 1; i >= 0; i-- {
-		switch s[i] {
-		case ')':
-			depth++
-		case '(':
-			depth--
-			if depth == 0 {
-				if i > 0 && s[i-1] == ' ' {
-					return i - 1
-				}
-				return -1
-			}
+	inner := s[:len(s)-1]
+	last := -1
+	for i := len(inner) - 2; i >= 0; i-- {
+		if inner[i] != ' ' || inner[i+1] != '(' {
+			continue
+		}
+		if last < 0 {
+			last = i
+		}
+		src := inner[i+2:]
+		if !strings.Contains(src, "/") || strings.HasPrefix(src, ".git/") {
+			return i
+		}
+		if dir, ok := strings.CutSuffix(src, "/.gitattributes"); ok && strings.HasPrefix(inner[:i], dir+"/") {
+			return i
 		}
 	}
-	return -1
+	return last
 }
 
 // ParseLfsLocks reads the JSON of `git lfs locks --json`.

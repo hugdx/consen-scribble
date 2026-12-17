@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	. "consen-scribble/internal/git"
 )
@@ -49,6 +50,16 @@ func TestParseLfsTrack(t *testing.T) {
 	if len(paren) != 2 || paren[0].Pattern != "My Folder (old)/*.zip" || paren[0].Source != "My Folder (old)/.gitattributes" || paren[0].Lockable ||
 		paren[1].Pattern != "My Folder (old)/*.psd" || paren[1].Source != "My Folder (old)/.gitattributes" || !paren[1].Lockable {
 		t.Errorf("paren = %+v", paren)
+	}
+	unbal := ParseLfsTrack("Listing tracked patterns\n    x(/*.bin (x(/.gitattributes)\n    y)/*.bin (y)/.gitattributes)\n    a(b*.bin (.gitattributes)\n    *.psd\n    z.bin [lockable] (.git/info/attributes)\n")
+	wantU := []LfsPattern{
+		{Pattern: "x(/*.bin", Source: "x(/.gitattributes"},
+		{Pattern: "y)/*.bin", Source: "y)/.gitattributes"},
+		{Pattern: "a(b*.bin", Source: ".gitattributes"},
+		{Pattern: "z.bin", Source: ".git/info/attributes", Lockable: true},
+	}
+	if !reflect.DeepEqual(unbal, wantU) {
+		t.Errorf("unbalanced = %+v", unbal)
 	}
 	// A pattern containing parentheses and spaces parses from the right.
 	odd := ParseLfsTrack("Listing tracked patterns\n    a (b) c.bin [lockable] (.gitattributes)\n")
@@ -175,6 +186,33 @@ func TestLfsFetchPullSmokeLocalRemote(t *testing.T) {
 	for _, l := range lines {
 		if low := strings.ToLower(l); strings.Contains(low, "error") || strings.Contains(low, "fatal") {
 			t.Errorf("error line in output: %q", l)
+		}
+	}
+}
+
+func TestLfsCancelledMidRun(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-in is Unix-only")
+	}
+	fake := filepath.Join(t.TempDir(), "fakegit")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nsleep 5\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := &Runner{GitPath: fake}
+	for name, run := range map[string]func(ctx context.Context) error{
+		"fetch": func(ctx context.Context) error { return r.LfsFetch(ctx, false, nil) },
+		"lock":  func(ctx context.Context) error { return r.LfsLock(ctx, "a.psd") },
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(200*time.Millisecond, cancel)
+		start := time.Now()
+		err := run(ctx)
+		cancel()
+		if !errors.Is(err, ErrCancelled) {
+			t.Errorf("%s: %v, want ErrCancelled", name, err)
+		}
+		if time.Since(start) > 4*time.Second {
+			t.Errorf("%s: not stopped by cancel", name)
 		}
 	}
 }
