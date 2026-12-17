@@ -114,3 +114,34 @@ export function sideBySide(hunk: DiffHunk, hunkIndex: number): SbsRow[] {
 export function visibleWhitespace(text: string): string {
   return text.replace(/\t/g, '→\t').replace(/ /g, '·')
 }
+
+export interface DiffHit { key: string; flat: number } // flat = index of the line in display order (all hunks)
+
+/** Lines whose text contains query (case-insensitive unless caseSensitive), in display order; [] for an empty query. */
+export function findInDiff(diff: FileDiff, query: string, caseSensitive: boolean): DiffHit[] {
+  if (!query) return []
+  const q = caseSensitive ? query : query.toLowerCase()
+  const out: DiffHit[] = []
+  let flat = 0
+  diff.hunks.forEach((h, i) => h.lines.forEach((l, j) => {
+    if ((caseSensitive ? l.text : l.text.toLowerCase()).includes(q)) out.push({ key: lineKey(i, j), flat })
+    flat++
+  }))
+  return out
+}
+
+/** First line with newLine === n; else the first line whose newLine is greater; null if none. */
+export function rowForNewLine(diff: FileDiff, n: number): DiffHit | null {
+  let flat = 0
+  let best: DiffHit | null = null, bestLine = Infinity
+  for (let i = 0; i < diff.hunks.length; i++) {
+    const lines = diff.hunks[i].lines
+    for (let j = 0; j < lines.length; j++, flat++) {
+      const nl = lines[j].newLine
+      if (!nl) continue
+      if (nl === n) return { key: lineKey(i, j), flat }
+      if (nl > n && nl < bestLine) { best = { key: lineKey(i, j), flat }; bestLine = nl }
+    }
+  }
+  return best
+}

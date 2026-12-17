@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DiffHunk, DiffLine, FileDiff } from '../src/api/types'
-import { crFlags, pairLines, rawHunkLines, sideBySide, visibleWhitespace, wordDiff } from '../src/components/diffText'
+import { crFlags, findInDiff, pairLines, rowForNewLine, rawHunkLines, sideBySide, visibleWhitespace, wordDiff } from '../src/components/diffText'
 
 const L = (kind: DiffLine['kind'], text: string): DiffLine => ({ kind, oldLine: 0, newLine: 0, text })
 const hunk = (lines: DiffLine[]): DiffHunk => ({ header: '@@ -1,4 +1,4 @@', oldStart: 1, oldLines: 4, newStart: 1, newLines: 4, lines })
@@ -60,5 +60,28 @@ describe('raw lines', () => {
   it('extracts raw lines and CR flags', () => {
     expect(rawHunkLines(diff)).toEqual([[' a\r', '-b\r', '+B']])
     expect(crFlags(diff)).toEqual([[true, true, false]])
+  })
+})
+
+describe('find and go to line', () => {
+  const N = (kind: DiffLine['kind'], text: string, newLine: number): DiffLine => ({ kind, oldLine: 0, newLine, text })
+  const d: FileDiff = {
+    path: 'x', oldPath: 'x', state: 'modified', binary: false, raw: '',
+    hunks: [
+      hunk([N('context', 'Foo', 1), N('delete', 'bar', 0), N('add', 'Bar baz', 2)]),
+      hunk([N('context', 'foo', 10), N('add', 'x', 11)]),
+    ],
+  }
+  it('finds lines containing the query', () => {
+    const ci = findInDiff(d, 'foo', false)
+    expect(ci.map(h => h.key)).toEqual(['0:0', '1:0'])
+    expect(ci.map(h => h.flat)).toEqual([0, 3])
+    expect(findInDiff(d, 'foo', true).map(h => h.key)).toEqual(['1:0'])
+    expect(findInDiff(d, '', false)).toEqual([])
+  })
+  it('finds the row for a new-file line number', () => {
+    expect(rowForNewLine(d, 2)).toEqual({ key: '0:2', flat: 2 })
+    expect(rowForNewLine(d, 5)).toEqual({ key: '1:0', flat: 3 })
+    expect(rowForNewLine(d, 99)).toBeNull()
   })
 })

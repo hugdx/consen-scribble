@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ToggleButton, Tooltip } from '@fluentui/react-components'
-import { TextWrapRegular } from '@fluentui/react-icons'
+import { Button, Input, ToggleButton, Tooltip } from '@fluentui/react-components'
+import { ArrowDownRegular, ArrowUpRegular, DismissRegular, TextWrapRegular } from '@fluentui/react-icons'
 import type { DiffHunk, DiffLine, FileDiff } from '../api'
 import { useHighlight, useHighlightLang } from './code/useHighlight'
 import { useSelectAll } from './code/useSelectAll'
 import { lineKey } from './lineSelection'
 import { useDiffPrefs } from './useDiffPrefs'
 import { useSettings } from '../state/settings'
-import { crFlags, pairLines, sideBySide, visibleWhitespace, wordDiff, type SbsRow, type Seg } from './diffText'
+import { crFlags, findInDiff, pairLines, rowForNewLine, sideBySide, visibleWhitespace, wordDiff, type SbsRow, type Seg } from './diffText'
 import './code/code.css'
 
 // "Wrap long lines" preference, shared by every DiffView and persisted.
@@ -88,7 +88,47 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const onLineClick = combined ? undefined : onLineClickProp
   const [limit, setLimit] = useState(STEP)
   const sentinel = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null)
+  // Find bar / go to line. `current` is the highlighted row; `target` makes the next render scroll to a row.
+  const [findOpen, setFindOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [matchCase, setMatchCase] = useState(false)
+  const [hitIdx, setHitIdx] = useState(0)
+  const [gotoOpen, setGotoOpen] = useState(false)
+  const [gotoBad, setGotoBad] = useState(false)
+  const [current, setCurrent] = useState<string | null>(null)
+  const [target, setTarget] = useState<{ key: string; n: number } | null>(null)
+  const hits = useMemo(() => diff && findOpen ? findInDiff(diff, query, matchCase) : [], [diff, findOpen, query, matchCase])
+  const hitKeys = useMemo(() => new Set(hits.map(h => h.key)), [hits])
   useEffect(() => { setLimit(STEP) }, [diff?.path, diff?.raw])
+  useEffect(() => { setCurrent(null); setTarget(null); setHitIdx(0) }, [diff?.path, diff?.raw])
+
+  const goTo = (hit: { key: string; flat: number }) => {
+    setLimit(l => Math.max(l, hit.flat + 50))
+    setCurrent(hit.key)
+    setTarget(t => ({ key: hit.key, n: (t?.n ?? 0) + 1 }))
+  }
+  const goHit = (i: number) => {
+    if (hits.length === 0) return
+    const k = (i + hits.length) % hits.length
+    setHitIdx(k)
+    goTo(hits[k])
+  }
+  // Typing a query or toggling match case jumps to the first match.
+  useEffect(() => {
+    if (findOpen && hits.length > 0) { setHitIdx(0); goTo(hits[0]) } else if (findOpen) setCurrent(null)
+  }, [query, matchCase, findOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  // After the render that raised the limit, bring the target row into view.
+  useEffect(() => {
+    if (!target) return
+    root.current?.querySelector(`[data-k="${target.key}"]`)?.scrollIntoView({ block: 'center' })
+  }, [target, limit])
+  const closeFind = () => { setFindOpen(false); root.current?.focus() }
+  const submitGoto = (v: string) => {
+    const hit = diff && v.trim() !== '' ? rowForNewLine(diff, Number(v)) : null
+    setGotoBad(!hit)
+    if (hit) goTo(hit)
+  }
 
   const rows = useMemo<SbsRow[][]>(() => sbs && diff ? diff.hunks.map((h, i) => sideBySide(h, i)) : [], [sbs, diff])
   const pairs = useMemo(() => words && diff ? diff.hunks.map((h, i) => pairLines(h, i)) : [], [words, diff])
@@ -160,13 +200,15 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
       : <td className={`code${extra}`} data-k={dataK}>{l.text}</td>
   }
 
+  const findCls = (key: string) => `${hitKeys.has(key) ? ' diff-line-match' : ''}${key === current ? ' diff-line-current' : ''}`
+
   const pickOf = (key: string, l: DiffLine) => onLineClick && (l.kind === 'add' || l.kind === 'delete')
     ? (e: React.MouseEvent) => onLineClick(key, e) : undefined
 
   const unifiedRow = (i: number, j: number, l: DiffLine) => {
     const key = lineKey(i, j), pick = pickOf(key, l), pickCls = pick ? ' diff-pick' : ''
     return (
-      <tr key={j} data-k={key} className={`diff-line diff-${l.kind}${selectedLines?.has(key) ? ' diff-line-selected' : ''}`}>
+      <tr key={j} data-k={key} className={`diff-line diff-${l.kind}${selectedLines?.has(key) ? ' diff-line-selected' : ''}${findCls(key)}`}>
         <td className={`ln${pickCls}`} onClick={pick}>{l.oldLine || ''}</td>
         <td className={`ln${pickCls}`} onClick={pick}>{l.newLine || ''}</td>
         <td className={`sign${pickCls}`} onClick={pick}>{signOf(l)}</td>
@@ -179,7 +221,7 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const sbsHalf = (i: number, side: 'old' | 'new', c: SbsRow['left']) => {
     if (!c) return [<td key="ln" className="ln diff-blank" />, <td key="sign" className="sign diff-blank" />, <td key="code" className="code diff-blank" />]
     const l = c.line, pick = pickOf(c.key, l), pickCls = pick ? ' diff-pick' : ''
-    const cls = `diff-${l.kind}${selectedLines?.has(c.key) ? ' diff-sel' : ''}`
+    const cls = `diff-${l.kind}${selectedLines?.has(c.key) ? ' diff-sel' : ''}${findCls(c.key)}`
     const j = Number(c.key.split(':')[1])
     return [
       <td key="ln" className={`ln ${cls}${pickCls}`} onClick={pick}>{(side === 'old' ? l.oldLine : l.newLine) || ''}</td>,
@@ -191,7 +233,39 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   let budget = limit
   return (
     <div className={`${wrap ? 'diff diff-wrap' : 'diff'}${diffRulerColumn > 0 ? ' diff-ruler' : ''}${sbs ? ' diff-sbs' : ''}${sel.className}`}
-         style={diffRulerColumn > 0 ? { '--diff-ruler': `${diffRulerColumn}ch` } as React.CSSProperties : undefined} {...sel.props}>
+         style={diffRulerColumn > 0 ? { '--diff-ruler': `${diffRulerColumn}ch` } as React.CSSProperties : undefined} {...sel.props} ref={root}
+         onKeyDown={e => {
+           const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, k = e.key.toLowerCase()
+           if (mod && k === 'f') { e.preventDefault(); e.stopPropagation(); setGotoOpen(false); setFindOpen(true) }
+           else if (mod && k === 'g') { e.preventDefault(); e.stopPropagation(); setFindOpen(false); setGotoBad(false); setGotoOpen(true) }
+           else if (e.key === 'F3' && findOpen) { e.preventDefault(); e.stopPropagation(); goHit(hitIdx + (e.shiftKey ? -1 : 1)) }
+           else if (!(e.target as HTMLElement).closest('.diff-find')) sel.props.onKeyDown(e)
+         }}>
+      {findOpen && (
+        <div className="diff-find" onMouseDown={e => e.stopPropagation()}>
+          <Input size="small" autoFocus placeholder="Find in diff" value={query} onChange={(_, d) => setQuery(d.value)}
+                 onKeyDown={e => {
+                   if (e.key === 'Enter' || e.key === 'F3') { e.preventDefault(); e.stopPropagation(); goHit(hitIdx + (e.shiftKey ? -1 : 1)) }
+                   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind() }
+                 }} />
+          <ToggleButton size="small" appearance="subtle" checked={matchCase} onClick={() => setMatchCase(v => !v)} aria-label="Match case">Aa</ToggleButton>
+          <span className="diff-find-count">{hits.length ? `${hitIdx + 1} of ${hits.length}` : query ? 'No results' : ''}</span>
+          <Button size="small" appearance="subtle" icon={<ArrowUpRegular />} aria-label="Previous match" onClick={() => goHit(hitIdx - 1)} />
+          <Button size="small" appearance="subtle" icon={<ArrowDownRegular />} aria-label="Next match" onClick={() => goHit(hitIdx + 1)} />
+          <Button size="small" appearance="subtle" icon={<DismissRegular />} aria-label="Close find" onClick={closeFind} />
+        </div>
+      )}
+      {gotoOpen && (
+        <div className="diff-find" onMouseDown={e => e.stopPropagation()}>
+          <Input size="small" autoFocus type="number" placeholder="Go to line (new file)" aria-invalid={gotoBad}
+                 onChange={() => setGotoBad(false)}
+                 onBlur={() => setGotoBad(false)}
+                 onKeyDown={e => {
+                   if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submitGoto(e.currentTarget.value) }
+                   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setGotoOpen(false); root.current?.focus() }
+                 }} />
+        </div>
+      )}
       {diff.hunks.map((h, i) => {
         if (budget <= 0) return null
         const n = sbs ? rows[i].length : h.lines.length
