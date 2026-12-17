@@ -120,6 +120,11 @@ export interface Branch {
 }
 export interface BranchDeleteFailure { name: string; error: string; unmerged: boolean }
 export interface DeleteBranchesResult { deleted: string[]; failed: BranchDeleteFailure[] }
+/** into "" = HEAD; remote "" = local branches only; protected = Go regexp on the short name. */
+export interface ObsoleteOptions { into: string; olderThanDays: number; remote: string; protected: string }
+export interface ObsoleteBranch { name: string; remote: boolean; hash: string; date: number; author: string; subject: string }
+export interface TrackingSkip { name: string; reason: string }
+export interface TrackingResult { created: string[]; skipped: TrackingSkip[] }
 export interface TagVerification { valid: boolean; output: string }
 export interface Tag { name: string; hash: string; subject: string }
 export type TagKind = 'lightweight' | 'annotated' | 'signed' | 'signedKey'
