@@ -180,7 +180,14 @@ func (a *App) Fetch(opID string, opts git.FetchOptions) error {
 		return err
 	}
 	ctx, onLine, finish := a.beginOp(opID)
-	return finish(r.Fetch(ctx, opts, onLine))
+	if err := a.beforeEvent(ctx, r, "beforeFetch", onLine); err != nil {
+		return finish(err)
+	}
+	err = r.Fetch(ctx, opts, onLine)
+	if err == nil {
+		a.afterEvent(r, "afterFetch")
+	}
+	return finish(err)
 }
 
 func (a *App) Pull(opID string, opts git.PullOptions) (git.OpResult, error) {
@@ -189,7 +196,18 @@ func (a *App) Pull(opID string, opts git.PullOptions) (git.OpResult, error) {
 		return git.OpResult{}, err
 	}
 	ctx, onLine, finish := a.beginOp(opID)
+	// A pull in "fetch" mode is a fetch: it fires the fetch events.
+	before, after, fetchOnly := "beforePull", "afterPull", opts.Mode == "fetch"
+	if fetchOnly {
+		before, after = "beforeFetch", "afterFetch"
+	}
+	if err := a.beforeEvent(ctx, r, before, onLine); err != nil {
+		return git.OpResult{Conflicts: []string{}}, finish(err)
+	}
 	res, err := r.Pull(ctx, opts, onLine)
+	if err == nil && (fetchOnly || res.Success && !res.InProgress) {
+		a.afterEvent(r, after)
+	}
 	return res, finish(err)
 }
 
@@ -199,7 +217,14 @@ func (a *App) Push(opID string, opts git.PushOptions) error {
 		return err
 	}
 	ctx, onLine, finish := a.beginOp(opID)
-	return finish(r.Push(ctx, opts, onLine))
+	if err := a.beforeEvent(ctx, r, "beforePush", onLine); err != nil {
+		return finish(err)
+	}
+	err = r.Push(ctx, opts, onLine)
+	if err == nil {
+		a.afterEvent(r, "afterPush")
+	}
+	return finish(err)
 }
 
 // PushTag pushes one tag to remote ("" = the default remote).

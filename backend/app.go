@@ -37,14 +37,23 @@ type App struct {
 	bgPrune atomic.Bool        // --prune for background fetches
 
 	settings *settings.Store // user settings file; never nil
+
+	// scriptsCtx bounds background and after-event scripts; shutdown cancels it.
+	scriptsCtx    context.Context
+	scriptsCancel context.CancelFunc
 }
 
 var errNoRepo = errors.New("no repository is open")
 
-func NewApp() *App { return &App{settings: settings.NewStore(settings.DefaultPath())} }
+func NewApp() *App {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &App{settings: settings.NewStore(settings.DefaultPath()), scriptsCtx: ctx, scriptsCancel: cancel}
+}
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.scriptsCancel()
+	a.scriptsCtx, a.scriptsCancel = context.WithCancel(ctx)
 	a.bg = bgfetch.New(bgfetch.Config{Fetch: a.backgroundFetch, Busy: a.bgBusy})
 	a.startAskpass()
 	a.startEditor()

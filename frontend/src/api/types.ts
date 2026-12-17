@@ -261,6 +261,13 @@ export interface CommandEntry {
 }
 export interface CommandLogPage { entries: CommandEntry[]; seq: number }
 
+export interface Script {
+  id: string; name: string; enabled: boolean; command: string; arguments: string; shell: boolean
+  mode: 'progress' | 'background'; event: string; inMenu: boolean; inGrid: boolean; hotkey: string; confirm: boolean
+}
+export interface ScriptRun { exitCode: number; output: string }
+export interface ScriptFinished { name: string; event: string; exitCode: number; output: string; error: string }
+
 export interface AuthorCount { name: string; email: string; commits: number }
 export interface LinesOptions { extensions: string[]; ignoreDirs: string[] }
 export interface LanguageLines { language: string; files: number; lines: number; testLines: number }

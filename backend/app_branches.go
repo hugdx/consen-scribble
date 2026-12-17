@@ -23,7 +23,17 @@ func (a *App) CreateBranch(name, startPoint string, checkout bool) error {
 	if err != nil {
 		return err
 	}
-	return r.CreateBranch(a.ctx, name, startPoint, checkout)
+	if !checkout {
+		return r.CreateBranch(a.ctx, name, startPoint, false)
+	}
+	if err := a.beforeEventTimed(r, "beforeCheckout"); err != nil {
+		return err
+	}
+	err = r.CreateBranch(a.ctx, name, startPoint, true)
+	if err == nil {
+		a.afterEvent(r, "afterCheckout")
+	}
+	return err
 }
 
 // Checkout switches to a branch, tag or commit. A remote branch "origin/x"
@@ -33,7 +43,14 @@ func (a *App) Checkout(ref string) error {
 	if err != nil {
 		return err
 	}
-	return r.Checkout(a.ctx, ref)
+	if err := a.beforeEventTimed(r, "beforeCheckout"); err != nil {
+		return err
+	}
+	err = r.Checkout(a.ctx, ref)
+	if err == nil {
+		a.afterEvent(r, "afterCheckout")
+	}
+	return err
 }
 
 // CheckoutWith switches to ref and applies the chosen handling of local changes.
@@ -42,7 +59,14 @@ func (a *App) CheckoutWith(opts git.CheckoutOptions) (git.OpResult, error) {
 	if err != nil {
 		return git.OpResult{}, err
 	}
-	return r.CheckoutWith(a.ctx, opts)
+	if err := a.beforeEventTimed(r, "beforeCheckout"); err != nil {
+		return git.OpResult{Conflicts: []string{}}, err
+	}
+	res, err := r.CheckoutWith(a.ctx, opts)
+	if err == nil && res.Success {
+		a.afterEvent(r, "afterCheckout")
+	}
+	return res, err
 }
 
 // CreateOrphanBranch creates a history-less branch and switches to it.
@@ -51,7 +75,14 @@ func (a *App) CreateOrphanBranch(name, start string, clear bool) error {
 	if err != nil {
 		return err
 	}
-	return r.CreateOrphanBranch(a.ctx, name, start, clear)
+	if err := a.beforeEventTimed(r, "beforeCheckout"); err != nil {
+		return err
+	}
+	err = r.CreateOrphanBranch(a.ctx, name, start, clear)
+	if err == nil {
+		a.afterEvent(r, "afterCheckout")
+	}
+	return err
 }
 
 func (a *App) DeleteBranch(name string, force bool) error {
@@ -217,7 +248,14 @@ func (a *App) CheckoutRemoteBranch(ref, local, mode string) error {
 	if err != nil {
 		return err
 	}
-	return r.CheckoutRemoteBranch(a.ctx, ref, local, mode)
+	if err := a.beforeEventTimed(r, "beforeCheckout"); err != nil {
+		return err
+	}
+	err = r.CheckoutRemoteBranch(a.ctx, ref, local, mode)
+	if err == nil {
+		a.afterEvent(r, "afterCheckout")
+	}
+	return err
 }
 
 func (a *App) SetUpstream(branch, upstream string) error {

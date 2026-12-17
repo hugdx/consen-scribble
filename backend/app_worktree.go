@@ -78,7 +78,14 @@ func (a *App) Commit(opts git.CommitOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return r.Commit(a.ctx, opts)
+	if err := a.beforeEventTimed(r, "beforeCommit"); err != nil {
+		return "", err
+	}
+	hash, err := r.Commit(a.ctx, opts)
+	if err == nil {
+		a.afterEvent(r, "afterCommit")
+	}
+	return hash, err
 }
 
 // LastCommitMessage returns HEAD's full message (for amend).
