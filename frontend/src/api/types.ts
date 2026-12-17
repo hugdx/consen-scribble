@@ -1,4 +1,4 @@
-// Mirror of internal/git/types.go — keep in sync (JSON field names).
+// Mirror of backend/internal/git/types.go — keep in sync (JSON field names).
 
 export interface Ref { name: string; fullName: string; kind: 'head' | 'branch' | 'remote' | 'tag' | 'stash' }
 

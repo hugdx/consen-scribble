@@ -112,9 +112,9 @@ sudo apt install ./build/dist/consen-scribble_*_amd64.deb   # apt tự cài WebK
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
-Thủ công: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3`, rồi `wails build` (Linux thêm `-tags webkit2_41`; macOS: `-platform darwin/universal`).
+Thủ công: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3`, rồi chạy `wails build` trong thư mục `backend/` (Linux thêm `-tags webkit2_41`; macOS: `-platform darwin/universal`).
 
-Kiểm thử: `go test ./internal/...` và `cd frontend && npx tsc --noEmit`. CI (`.github/workflows/build.yml`) build trên cả 3 hệ điều hành.
+Kiểm thử: `cd backend && go test ./...` và `cd frontend && npx tsc --noEmit`. CI (`.github/workflows/build.yml`) build trên cả 3 hệ điều hành.
 
 ### Version build
 
@@ -122,7 +122,7 @@ Version hiển thị trong hộp thoại **About** (nút ⓘ trên thanh công c
 
 - Biến môi trường `VERSION` nếu có: `VERSION=1.2.0 scripts/build.sh` (Windows: `$env:VERSION='1.2.0'`).
 - Nếu không: tag git gần nhất dạng `v*` (`v1.2.0` → `1.2.0`; sau tag thêm `-N-gHASH`, có thay đổi chưa commit thêm `-dirty`).
-- Không có tag: `productVersion` trong `wails.json` + `-dev`.
+- Không có tag: `productVersion` trong `backend/wails.json` + `-dev`.
 
 ### Phát hành (GitHub Release)
 
@@ -144,10 +144,12 @@ Kèm `SHA256SUMS.txt`. Chạy tay từ tab *Actions → release → Run workflow
 ## Cấu trúc dự án
 
 ```
-main.go, app*.go        Wails app + các binding Go gọi từ frontend
-internal/git/           Runner (os/exec), parser, DTO dùng chung, định vị git (locate.go)
-frontend/src/           React + TypeScript (api/, state/, components/, features/)
+backend/                Toàn bộ code Go (go.mod, wails.json; thư mục dự án của Wails)
+backend/main.go, app*.go  Wails app + các binding Go gọi từ frontend
+backend/internal/git/   Runner (os/exec), parser, DTO dùng chung, định vị git (locate.go)
 build/                  Tài nguyên nền tảng của Wails (icon, manifest, Info.plist, NSIS)
+backend/appicon.png     Bản sao build/appicon.png (go:embed không đọc được ../build; có test kiểm tra đồng bộ)
+frontend/src/           React + TypeScript (api/, state/, components/, features/); build ra backend/frontend/dist
 scripts/                Script build/dev
 ```
 

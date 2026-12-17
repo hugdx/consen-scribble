@@ -9,4 +9,5 @@ if [ "$(uname -s)" = "Linux" ] && command -v pkg-config >/dev/null 2>&1 && pkg-c
   args+=(-tags webkit2_41)
 fi
 [ -d frontend/node_modules ] || (cd frontend && npm ci)
+cd backend
 exec wails dev "${args[@]}" "$@"

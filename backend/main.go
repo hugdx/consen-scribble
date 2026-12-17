@@ -17,7 +17,9 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-//go:embed build/appicon.png
+// appicon.png is a copy of ../build/appicon.png (go:embed cannot read outside the module);
+// TestAppIconCopyMatchesBuildIcon keeps the two in sync.
+//go:embed appicon.png
 var appIcon []byte
 
 func main() {

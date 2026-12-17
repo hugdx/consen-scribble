@@ -39,5 +39,5 @@ esac
 source scripts/version.sh
 echo "Version $VERSION ($COMMIT)"
 (cd frontend && npm ci)
-wails build "${args[@]}" -ldflags "$GO_LDFLAGS" "$@"
+(cd backend && wails build "${args[@]}" -ldflags "$GO_LDFLAGS" "$@")
 echo "Done. Output in build/bin"

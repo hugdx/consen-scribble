@@ -3,12 +3,12 @@
 # flags that stamp them into the binary; the About dialog shows them).
 #   VERSION     env override, else the nearest v* git tag (v1.2.3 -> 1.2.3,
 #               with -N-gHASH after it when HEAD is past the tag), else
-#               wails.json productVersion + "-dev".
+#               backend/wails.json productVersion + "-dev".
 _root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -z "${VERSION:-}" ]]; then
   VERSION="$(git -C "$_root" describe --tags --match 'v[0-9]*' --dirty 2>/dev/null | sed 's/^v//' || true)"
   if [[ -z "$VERSION" ]]; then
-    VERSION="$(sed -n 's/.*"productVersion": *"\([^"]*\)".*/\1/p' "$_root/wails.json")-dev"
+    VERSION="$(sed -n 's/.*"productVersion": *"\([^"]*\)".*/\1/p' "$_root/backend/wails.json")-dev"
   fi
 fi
 VERSION="${VERSION#v}"

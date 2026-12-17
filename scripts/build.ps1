@@ -23,7 +23,7 @@ if (-not $version) {
   # try/catch: with ErrorActionPreference=Stop, PowerShell 5 turns git's stderr into an error.
   try { $version = (git describe --tags --match 'v[0-9]*' --dirty 2>$null) } catch { $version = $null }
   if (-not $version) {
-    $version = ((Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion) + '-dev'
+    $version = ((Get-Content backend\wails.json -Raw | ConvertFrom-Json).info.productVersion) + '-dev'
   }
 }
 $version = $version -replace '^v', ''
@@ -39,6 +39,9 @@ npm ci
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
 Pop-Location
 
+Push-Location backend
 wails build -clean -platform windows/amd64 -webview2 embed -ldflags $ldflags @args
-if ($LASTEXITCODE -ne 0) { throw 'wails build failed' }
+$wailsExit = $LASTEXITCODE
+Pop-Location
+if ($wailsExit -ne 0) { throw 'wails build failed' }
 Write-Host 'Done. Output in build\bin\consen-scribble.exe'

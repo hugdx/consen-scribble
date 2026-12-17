@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  WAILS_VERSION: v2.17.3 # keep in sync with go.mod
+  WAILS_VERSION: v2.17.3 # keep in sync with backend/go.mod
   APP: consen-scribble
 
 jobs:
@@ -43,7 +43,7 @@ jobs:
           fetch-depth: 0 # git describe needs tags
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -61,7 +61,7 @@ jobs:
           # Windows VERSIONINFO / NSIS / macOS plist need plain X.Y.Z.
           NUMERIC="$(echo "$VERSION" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo 0.0.0)"
           node -e '
-            const fs = require("fs"); const p = "wails.json";
+            const fs = require("fs"); const p = "backend/wails.json";
             const j = JSON.parse(fs.readFileSync(p, "utf8"));
             j.info.productVersion = process.argv[1];
             fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
@@ -95,7 +95,7 @@ jobs:
       - name: Build (macOS)
         if: runner.os == 'macOS'
         run: |
-          wails build -clean -platform ${{ matrix.platform }} -ldflags "$GO_LDFLAGS"
+          (cd backend && wails build -clean -platform ${{ matrix.platform }} -ldflags "$GO_LDFLAGS")
           mkdir -p dist
           app="$(ls -d build/bin/*.app | head -1)"
           ditto -c -k --keepParent "$app" "dist/$APP-$VERSION-macos-universal.zip"
@@ -118,7 +118,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          wails build -clean -platform ${{ matrix.platform }} -webview2 embed -nsis -ldflags "$GO_LDFLAGS"
+          (cd backend && wails build -clean -platform ${{ matrix.platform }} -webview2 embed -nsis -ldflags "$GO_LDFLAGS")
           mkdir -p dist
           (cd build/bin && 7z a -tzip "../../dist/$APP-$VERSION-${{ matrix.name }}-portable.zip" "$APP.exe")
           cp build/bin/*installer.exe "dist/$APP-$VERSION-${{ matrix.name }}-setup.exe"

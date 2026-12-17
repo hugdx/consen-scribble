@@ -34,9 +34,9 @@ docker run --rm \
   -e HOME=/tmp -e GOFLAGS=-buildvcs=false \
   -e GOMODCACHE=/gomod -e GOCACHE=/gocache \
   -v "$GOMODCACHE_HOST:/gomod" -v "$GOCACHE_HOST:/gocache" \
-  -v "$PWD:/src" -w /src \
+  -v "$PWD:/src" -w /src/backend \
   "$IMAGE" \
-  go build -tags desktop,production,webkit2_41 -trimpath -ldflags "-s -w $GO_LDFLAGS" -o build/bin/consen-scribble .
+  go build -tags desktop,production,webkit2_41 -trimpath -ldflags "-s -w $GO_LDFLAGS" -o ../build/bin/consen-scribble .
 
 echo "==> Built build/bin/consen-scribble"
 

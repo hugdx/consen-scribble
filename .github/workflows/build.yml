@@ -6,7 +6,7 @@ on:
   pull_request:
 
 env:
-  WAILS_VERSION: v2.17.3 # keep in sync with go.mod
+  WAILS_VERSION: v2.17.3 # keep in sync with backend/go.mod
 
 jobs:
   frontend-typecheck:
@@ -45,7 +45,7 @@ jobs:
           fetch-depth: 0 # version from git describe
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -57,19 +57,24 @@ jobs:
           git config --global user.name "CI"
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
-      - name: Go tests
-        run: go test ./internal/...
-      - name: Install Wails CLI
-        if: runner.os != 'Linux'
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
       - name: Install frontend deps
         run: npm ci
         working-directory: frontend
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
+      - name: Go tests
+        run: go test ./...
+        working-directory: backend
+      - name: Install Wails CLI
+        if: runner.os != 'Linux'
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
       - name: Build
         if: runner.os != 'Linux'
         shell: bash
         run: |
           source scripts/version.sh
+          cd backend
           wails build -clean -platform ${{ matrix.platform }} ${{ matrix.flags }} -ldflags "$GO_LDFLAGS"
       # Linux: build inside Debian 12 (old glibc => runs on most distros) and
       # package .deb/.rpm that pull GTK/WebKitGTK in as dependencies.

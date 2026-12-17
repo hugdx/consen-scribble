@@ -7,7 +7,7 @@ const laneColor = (c: number) => `var(--lane-${((c % 8) + 8) % 8})`
 const lx = (lane: number) => lane * LANE_W + LANE_W / 2
 
 /**
- * Draws one graph row. Edge convention (see internal/git/graph.go):
+ * Draws one graph row. Edge convention (see backend/internal/git/graph.go):
  *  - fromLane === toLane       : full-height pass-through line
  *  - toLane === -1             : top half, (x(from),0) -> dot
  *  - fromLane === -1           : bottom half, dot -> (x(to),H)
