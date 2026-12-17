@@ -24,8 +24,8 @@ export function OperationBanner() {
   const [busy, setBusy] = useState(false)
   const [viewPatch, setViewPatch] = useState(false)
   const [lastConflicts, setLastConflicts] = useState<string[] | null>(null)
-  const askAbort = useConfirmFresh('abortOperation')
-  const dontAskAbort = useDontAskAgain('abortOperation')
+  const [askAbort] = useConfirmFresh('abortOperation')
+  const dontAskAbort = useDontAskAgain('abortOperation', confirmAbort)
 
   if (!status) return null
   const state = status.state

@@ -181,11 +181,14 @@ export function WorktreeView() {
   const [resetAuthor, setResetAuthor] = useState(false)
   const [extras, setExtras] = useState<CommitExtras>(NO_EXTRAS)
   const [busy, setBusy] = useState(false)
-  const [undo, setUndo] = useState<string | null>(null)
+  // `warn`: the upstream the commit is already on (from the fresh status that decided to ask), else ''.
+  const [undo, setUndo] = useState<{ first: string; warn: string } | null>(null)
+  const undoAsking = useRef(false) // a double click must not start a second ask
+  const undoRunning = useRef(false) // ... nor undo a second commit
   const askUndo2 = useConfirm('undoCommit')
-  const dontAskUndo = useDontAskAgain('undoCommit')
+  const dontAskUndo = useDontAskAgain('undoCommit', undo !== null)
   // 'discardChanges' is locked: always asked, so this renders no checkbox and the Discard handler needs no commit().
-  const dontAskDiscard = useDontAskAgain('discardChanges')
+  const dontAskDiscard = useDontAskAgain('discardChanges', confirm !== null)
   const [recent, setRecent] = useState<string[]>([])
   // Ctrl+Up/Down history: the cached list, the position in it (-1 = the draft) and the draft.
   const histCache = useRef<string[] | null>(null)
@@ -508,17 +511,27 @@ export function WorktreeView() {
   }
 
   const askUndo = async () => {
-    let m = ''
-    try { m = await api.lastCommitMessage() } catch (err) { notify(errorMessage(err), 'error'); return }
-    const first = m.split('\n')[0]
-    // A published commit always asks: the force-push warning must be seen. The status is read fresh (not the
-    // state copy, which can be stale); when it cannot be read, ask.
-    let published = true
-    try { const st = await api.getStatus(); published = !!st.upstream && st.ahead === 0 } catch { /* ask */ }
-    if (published) setUndo(first)
-    else askUndo2(() => setUndo(first), () => { void doUndo() })
+    if (undoAsking.current || undoRunning.current) return
+    undoAsking.current = true
+    try {
+      let m = ''
+      try { m = await api.lastCommitMessage() } catch (err) { notify(errorMessage(err), 'error'); return }
+      const first = m.split('\n')[0]
+      // A published commit always asks: the force-push warning must be seen. The status is read fresh (not the
+      // state copy, which can be stale); when it cannot be read, ask (without the warning, which is not known).
+      let warn = '', published = true
+      try {
+        const st = await api.getStatus()
+        published = !!st.upstream && st.ahead === 0
+        if (published) warn = st.upstream
+      } catch { /* ask */ }
+      if (published) setUndo({ first, warn })
+      else askUndo2(() => setUndo({ first, warn: '' }), () => { void doUndo() })
+    } finally { undoAsking.current = false }
   }
   const doUndo = async () => {
+    if (undoRunning.current) return
+    undoRunning.current = true
     setUndo(null)
     setBusy(true)
     try {
@@ -528,7 +541,7 @@ export function WorktreeView() {
         if (shouldRefillAfterUndo(message, templateRef.current)) setMessage(m)
         notify('Last commit undone')
       }
-    } finally { setBusy(false) }
+    } finally { setBusy(false); undoRunning.current = false }
   }
 
   const onAmend = async (checked: boolean) => {
@@ -739,11 +752,11 @@ export function WorktreeView() {
             <Button appearance="primary" className="worktree-danger-btn" onClick={() => { dontAskUndo.commit(); void doUndo() }}>Undo commit</Button>
           </>}>
           <div>
-            <Text block>Undo the last commit "{undo}"?</Text>
+            <Text block>Undo the last commit "{undo.first}"?</Text>
             <Text block>The commit is removed from the branch; its changes stay staged.</Text>
-            {status?.upstream && status.ahead === 0 && (
+            {undo.warn && (
               <Text block weight="semibold" className="worktree-hint bad">
-                This commit is already on {status.upstream}. Undoing it rewrites published history; you will have to force-push.
+                This commit is already on {undo.warn}. Undoing it rewrites published history; you will have to force-push.
               </Text>
             )}
             {dontAskUndo.checkbox && <div style={{ marginTop: 10 }}>{dontAskUndo.checkbox}</div>}

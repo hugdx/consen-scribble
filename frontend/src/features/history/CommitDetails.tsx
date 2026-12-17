@@ -206,7 +206,7 @@ function CommitInfo({ detail, onSelectHash, onNoteChanged }: {
   const { status, run, notify } = useRepo()
   const [noteDlg, setNoteDlg] = useState<'edit' | 'remove' | null>(null)
   const askRemoveNote = useConfirm('removeNote')
-  const dontAskNote = useDontAskAgain('removeNote')
+  const dontAskNote = useDontAskAgain('removeNote', noteDlg === 'remove')
   const saveNote = async (text: string) => {
     setNoteDlg(null)
     const ok = await run(async () => { await api.setNote(c.hash, text); return true })

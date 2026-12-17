@@ -129,7 +129,7 @@ export function HistoryView() {
   const stopBisect = useStopBisect()
   const askCheckoutCommit = useCheckoutCommit()
   const askDropStash = useConfirm('dropStash')
-  const dontAskDrop = useDontAskAgain('dropStash')
+  const dontAskDrop = useDontAskAgain('dropStash', dlg?.kind === 'dropStash')
   const openDeleteBranch = useDeleteBranchOpener((name, remote, autoStart) => setDlg({ kind: 'deleteBranch', name, remote, autoStart }))
   const dropStash = (index: number, ref: string) => { void run(async () => { await api.stashDrop(index); notify(`Dropped ${ref}`) }) }
   const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false, ort: false })

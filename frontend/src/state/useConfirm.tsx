@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { Checkbox } from '@fluentui/react-components'
 import { api } from '../api'
 import { getSettings, setSettings } from './settings'
@@ -16,8 +16,10 @@ export function useConfirm(key: ConfirmKey): (show: () => void, proceed: () => v
 }
 
 /** The "Don't ask again" checkbox of a confirm (null for locked keys); `commit()` saves it when the user confirms. */
-export function useDontAskAgain(key: ConfirmKey): { checkbox: ReactElement | null; commit: () => void } {
+export function useDontAskAgain(key: ConfirmKey, open = true): { checkbox: ReactElement | null; commit: () => void } {
   const [checked, setChecked] = useState(false)
+  // A dialog hosted by a long-lived parent passes `open`: the tick is cleared when it closes, so Cancel forgets it.
+  useEffect(() => { if (!open) setChecked(false) }, [open])
   const label = dontAskLabel(key)
   const checkbox = label === null ? null
     : <Checkbox checked={checked} label={label} onChange={(_, d) => setChecked(!!d.checked)} />
@@ -34,12 +36,30 @@ export function useDontAskAgain(key: ConfirmKey): { checkbox: ReactElement | nul
  * stale (a file edited outside the app, a refresh still running), so it reads a fresh one and, if that fails,
  * asks. A status is only fetched when the confirm could be skipped.
  */
-export function useConfirmFresh(key: ConfirmKey): (show: () => void, proceed: () => void) => void {
+export function useConfirmFresh(key: ConfirmKey): [ask: (show: () => void, proceed: () => void) => void, cancel: () => void] {
   const ask = useConfirm(key)
-  return useCallback((show, proceed) => {
+  const pending = useRef(false)
+  const token = useRef(0)
+  // Unmounting cancels a pending ask: nothing may run afterwards.
+  useEffect(() => () => { token.current++; pending.current = false }, [])
+  const askFresh = useCallback((show: () => void, proceed: () => void) => {
+    if (pending.current) return // a status read is outstanding: a double click or repeated Enter acts once
     const prefs = getSettings().confirmations
     if (needsConfirm(key, prefs, false)) { show(); return }
     if (!needsConfirm(key, prefs, true)) { proceed(); return }
-    api.getStatus().then(st => ask(show, proceed, hasTrackedChanges(st)), () => show())
+    pending.current = true
+    const mine = ++token.current
+    api.getStatus().then(st => {
+      if (token.current !== mine) return
+      pending.current = false
+      ask(show, proceed, hasTrackedChanges(st))
+    }, () => {
+      if (token.current !== mine) return
+      pending.current = false
+      show()
+    })
   }, [key, ask])
+  /** The user cancelled or closed before the status arrived: neither `show` nor `proceed` runs. */
+  const cancel = useCallback(() => { token.current++; pending.current = false }, [])
+  return [askFresh, cancel]
 }

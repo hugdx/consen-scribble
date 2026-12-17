@@ -19,16 +19,17 @@ export function ResetDialog({ hash, onClose }: { hash: string; onClose: () => vo
   const [mode, setMode] = useState<ResetMode>('mixed')
   const [confirm, setConfirm] = useState(false)
   const destructive = mode === 'hard' || mode === 'merge'
-  const askReset = useConfirmFresh('resetHard')
+  const [askReset, cancelAsk] = useConfirmFresh('resetHard')
+  const close = () => { cancelAsk(); onClose() }
   const dontAsk = useDontAskAgain('resetHard')
   const doReset = () => { onClose(); run(() => api.resetTo(hash, mode)) }
   // The status in state can be stale, so askReset reads a fresh one before it may skip the confirm.
   const submit = () => destructive ? askReset(() => setConfirm(true), doReset) : doReset()
   return (
-    <Dialog title={`Reset current branch to ${hash.slice(0, 7)}`} onClose={onClose} actions={confirm ? <>
+    <Dialog title={`Reset current branch to ${hash.slice(0, 7)}`} onClose={close} actions={confirm ? <>
       <Button onClick={() => setConfirm(false)}>Back</Button>
       <Button appearance="primary" className="btn-danger" onClick={() => { dontAsk.commit(); doReset() }}>Discard changes and reset</Button></> : <>
-      <Button onClick={onClose}>Cancel</Button>
+      <Button onClick={close}>Cancel</Button>
       <Button appearance="primary" className={destructive ? 'btn-danger' : undefined}
               onClick={submit}>Reset</Button></>}>
       {confirm ? <>

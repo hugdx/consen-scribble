@@ -75,7 +75,7 @@ export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose
   const [dropAt, setDropAt] = useState<number | null>(null) // insertion position 0..n while dragging
   const [confirmDrop, setConfirmDrop] = useState(false)
   const askDrop = useConfirm('dropCommits')
-  const dontAskDrop = useDontAskAgain('dropCommits')
+  const dontAskDrop = useDontAskAgain('dropCommits', confirmDrop)
   const rowsRef = useRef(rows); rowsRef.current = rows
   const selRef = useRef(sel); selRef.current = sel
   const anchor = useRef<string | null>(null)

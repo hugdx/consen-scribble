@@ -51,17 +51,17 @@ export function DeleteBranchDialog({ name, remote, autoStart, onClose }: { name:
 
   async function deleteLocal(force = !!unmerged) {
     setBusy(true)
+    let handedOff = false // the forced delete runs on its own busy / refresh
     try {
       await api.deleteBranch(name, force)
       notify(`Deleted branch ${name}`)
       onClose()
     } catch (e) {
       const msg = errorMessage(e)
-      if (!force && /not fully merged/i.test(msg)) askForce(() => setUnmerged(msg), () => { void deleteLocal(true) })
+      if (!force && /not fully merged/i.test(msg)) askForce(() => setUnmerged(msg), () => { handedOff = true; void deleteLocal(true) })
       else { notify(msg, 'error'); onClose() }
     } finally {
-      setBusy(false)
-      refresh()
+      if (!handedOff) { setBusy(false); refresh() }
     }
   }
 
@@ -86,6 +86,7 @@ export function DeleteBranchDialog({ name, remote, autoStart, onClose }: { name:
           The branch is not fully merged. Force delete will lose its unmerged commits.
         </MessageBarBody></MessageBar>
       )}
+      {dontAsk.checkbox && <div style={{ marginTop: 10 }}>{dontAsk.checkbox}</div>}
     </Dialog>
   )
 }

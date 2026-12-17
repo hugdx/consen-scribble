@@ -92,8 +92,8 @@ function RemoteDetail({ remote, busy, act, onRenamed }: {
   const [pruning, setPruning] = useState(false)
   const askRemove = useConfirm('removeRemote')
   const askPrune = useConfirm('pruneRemote')
-  const dontAskRemove = useDontAskAgain('removeRemote')
-  const dontAskPrune = useDontAskAgain('pruneRemote')
+  const dontAskRemove = useDontAskAgain('removeRemote', confirm === 'remove')
+  const dontAskPrune = useDontAskAgain('pruneRemote', confirm === 'prune')
   const stored = useRef(remote)
 
   // Reload: take a new stored value only for fields the user has not edited (unsaved edits survive).

@@ -16,11 +16,11 @@ export function CreateBranchDialog({ start: initialStart, onClose }: { start: st
   const [clear, setClear] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
-  const askEmpty = useConfirmFresh('createEmptyBranch')
+  const [askEmpty, cancelAsk] = useConfirmFresh('createEmptyBranch')
   const dontAsk = useDontAskAgain('createEmptyBranch')
 
   const ok = name.trim() !== ''
-  const close = () => { if (!busy) onClose() }
+  const close = () => { if (!busy) { cancelAsk(); onClose() } }
   const submit = async () => {
     if (!ok || busy) return
     setBusy(true)

@@ -80,7 +80,6 @@ export function BranchesSidebar() {
   const { root, revision, run, notify, openRepo } = useRepo()
   const askRemoveWorktree = useConfirm('removeWorktree')
   const askDropStash = useConfirm('dropStash')
-  const dontAskDrop = useDontAskAgain('dropStash')
   const openDeleteBranch = useDeleteBranchOpener((name, remote, autoStart) => setDlg({ kind: 'delete', branch: name, remote, autoStart }))
   const removeSub = useRemoveSubmodule()
   const { list: submodules } = useSubmodules()
@@ -99,6 +98,7 @@ export function BranchesSidebar() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(['remotes', 'tags', 'submodules', 'worktrees']))
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [dlg, setDlg] = useState<DialogState | null>(null)
+  const dontAskDrop = useDontAskAgain('dropStash', dlg?.kind === 'dropStash')
 
   useEffect(() => {
     let alive = true
