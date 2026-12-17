@@ -1,4 +1,4 @@
-import type { GcOptions, GitProcess, LostObject, ObjectCounts, RepoFileKind } from '../../api/types'
+import type { GcOptions, GitProcess, LostObject, ObjectCounts, ReflogEntry, RepoFileKind } from '../../api/types'
 
 export type RepoDialog = 'gc' | 'indexLock' | 'kill' | 'lost' | 'reflog' | { file: RepoFileKind } | 'sparse' | 'lfs'
 
@@ -65,3 +65,9 @@ export const lostObjectsView = (list: LostObject[], showAll: boolean): LostObjec
 
 /** Default branch or tag name for a recovered object. */
 export const recoverName = (o: Pick<LostObject, 'hash'>): string => 'recovered-' + o.hash.slice(0, 7)
+
+/** Entries to fetch when a reflog is reloaded: the pages already loaded, at least one page, at most the backend cap. */
+export const reflogReloadLimit = (loaded: number, page: number, cap = 1000): number => Math.min(cap, Math.max(page, loaded))
+
+/** Identity of a reflog entry that survives a reload ("HEAD@{n}" shifts when an entry is prepended). */
+export const reflogKey = (e: Pick<ReflogEntry, 'hash' | 'time' | 'subject'>): string => `${e.hash}\0${e.time}\0${e.subject}`

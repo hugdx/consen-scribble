@@ -21,6 +21,7 @@ export function RepositoryMenu() {
       </MenuTrigger>
       <MenuPopover>
         <MenuList>
+          <MenuItem onClick={() => setDlg('reflog')}>Reflog…</MenuItem>
           <Menu>
             <MenuTrigger disableButtonEnhancement>
               <MenuItem icon={<WrenchRegular />}>Maintenance</MenuItem>
@@ -28,15 +29,12 @@ export function RepositoryMenu() {
             <MenuPopover>
               <MenuList>
                 <MenuItem onClick={() => setDlg('gc')}>Compress database (gc)…</MenuItem>
+                <MenuItem onClick={() => setDlg('lost')}>Recover lost objects…</MenuItem>
                 <MenuItem onClick={() => setDlg('indexLock')}>Delete index.lock…</MenuItem>
                 <MenuItem onClick={() => setDlg('kill')}>Kill git processes…</MenuItem>
               </MenuList>
             </MenuPopover>
           </Menu>
-          <MenuItem onClick={() => setDlg('lost')}>Recover lost objects…</MenuItem>
-          <Tooltip content="Unreachable commits appear only with View › Reflog" relationship="description">
-            <MenuItem onClick={() => setDlg('reflog')}>Reflog…</MenuItem>
-          </Tooltip>
         </MenuList>
       </MenuPopover>
     </Menu>

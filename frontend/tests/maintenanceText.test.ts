@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ageText, countsSummary, formatBytes, gcCancelledText, gcConfirmText, lostObjectsView, processLabel, recoverName, reflogKind } from '../src/features/maintenance/maintenanceText'
+import { ageText, countsSummary, formatBytes, gcCancelledText, gcConfirmText, lostObjectsView, processLabel, recoverName, reflogKey, reflogReloadLimit, reflogKind } from '../src/features/maintenance/maintenanceText'
 
 describe('formatBytes', () => {
   it('uses binary units with one decimal above bytes', () => {
@@ -87,5 +87,26 @@ describe('lostObjectsView', () => {
 describe('recoverName', () => {
   it('uses the first 7 characters of the hash', () => {
     expect(recoverName({ hash: 'abcdef0123', type: 'commit', date: 0, author: '', subject: '' })).toBe('recovered-abcdef0')
+  })
+})
+
+describe('reflogReloadLimit', () => {
+  it('keeps the loaded pages, between one page and the backend cap', () => {
+    expect(reflogReloadLimit(0, 500)).toBe(500)
+    expect(reflogReloadLimit(120, 500)).toBe(500)
+    expect(reflogReloadLimit(1000, 500)).toBe(1000)
+    expect(reflogReloadLimit(1500, 500)).toBe(1000)
+  })
+})
+
+describe('reflogKey', () => {
+  const e = { selector: 'HEAD@{0}', hash: 'abc', shortHash: 'abc', action: 'commit: x', time: 5, subject: 's' }
+  it('ignores the position, so a prepended entry keeps the selection', () => {
+    expect(reflogKey({ ...e, selector: 'HEAD@{3}' })).toBe(reflogKey(e))
+  })
+  it('differs by hash, time or subject', () => {
+    expect(reflogKey({ ...e, hash: 'abd' })).not.toBe(reflogKey(e))
+    expect(reflogKey({ ...e, time: 6 })).not.toBe(reflogKey(e))
+    expect(reflogKey({ ...e, subject: 't' })).not.toBe(reflogKey(e))
   })
 })

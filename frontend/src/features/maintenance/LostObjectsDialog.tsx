@@ -51,7 +51,9 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
     const v = lostObjectsView(objects ?? [], showAll)
     return f ? v.filter(o => `${o.hash} ${o.type} ${o.author} ${o.subject}`.toLowerCase().includes(f)) : v
   }, [objects, showAll, filter])
-  const sel = objects?.find(o => o.hash === selected) ?? null
+  // A selection hidden by the filter or the blobs/trees toggle is dropped.
+  const sel = visible.find(o => o.hash === selected) ?? null
+  useEffect(() => { if (selected && !sel) { previewReq.current++; setSelected(''); setPreview(null); setNaming(null) } }, [selected, sel])
 
   const select = (o: LostObject) => {
     setSelected(o.hash); setNaming(null); setPreview(null); setPreviewError('')
@@ -85,7 +87,7 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Recover lost objects" xwide ignoreBackdropClick onClose={scanning || busy ? () => {} : onClose} actions={<>
-      {scanning && <Button onClick={() => { void api.cancelOperation(opId.current) }}>Cancel scan</Button>}
+      {scanning && <Button onClick={() => { api.cancelOperation(opId.current).catch(e => notify(errorMessage(e), 'error')) }}>Cancel scan</Button>}
       <Button appearance={scanning ? 'secondary' : 'primary'} disabled={scanning || busy} onClick={onClose}>Close</Button></>}>
       <div className="maint-split">
         <Text className="maint-current">Lists objects no branch, tag or reflog references.</Text>
@@ -103,7 +105,7 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
               <thead><tr><th>Type</th><th>Hash</th><th>Date</th><th>Author</th><th>Subject</th></tr></thead>
               <tbody>
                 {visible.slice(0, MAX_ROWS).map(o => (
-                  <tr key={o.hash} className={o.hash === selected ? 'selected' : undefined} onClick={() => select(o)}>
+                  <tr key={o.hash} className={o.hash === selected ? 'selected' : undefined} onClick={() => { if (!busy) select(o) }}>
                     <td>{o.type}</td><td className="mono">{o.hash.slice(0, 7)}</td>
                     <td>{o.date > 0 ? new Date(o.date * 1000).toLocaleString() : ''}</td><td>{o.author}</td><td>{o.subject}</td>
                   </tr>

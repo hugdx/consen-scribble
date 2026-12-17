@@ -10,6 +10,7 @@ import { api, errorMessage, type Commit, type GitFeatures, type ResetMode, type 
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
+import { CheckoutCommitDialog, ResetDialog } from './CommitActionDialogs'
 import { RebaseDialog } from '../rebase/RebaseDialog'
 import { InteractiveRebaseDialog } from '../rebase/InteractiveRebaseDialog'
 import { RewordDialog } from '../rebase/RewordDialog'
@@ -708,14 +709,7 @@ export function HistoryView() {
       {dlg?.kind === 'reword' && <RewordDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'fixupMsg' && <FixupMessageDialog hash={dlg.hash} kind={dlg.fixup} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'checkoutRemote' && <CheckoutRemoteDialog remoteRef={dlg.ref} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'checkoutCommit' && (
-        <Dialog title="Checkout this commit" onClose={() => setDlg(null)} actions={<>
-          <Button onClick={() => setDlg(null)}>Cancel</Button>
-          <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); checkout(h, () => notify(`HEAD is now at ${h.slice(0, 7)} (detached)`)) }}>Checkout</Button></>}>
-          <Text block>Check out commit <code>{dlg.hash.slice(0, 10)}</code>?</Text>
-          <Text block className="muted">HEAD will be detached: new commits will not belong to any branch unless you create one (Ctrl+B).</Text>
-        </Dialog>
-      )}
+      {dlg?.kind === 'checkoutCommit' && <CheckoutCommitDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'dropStash' && (
         <Dialog title="Drop stash" onClose={() => setDlg(null)} actions={<>
           <Button onClick={() => setDlg(null)}>Cancel</Button>
@@ -735,40 +729,6 @@ export function HistoryView() {
       {dlg?.kind === 'archive' && <ArchiveDialog rev={dlg.rev} path="" onClose={() => setDlg(null)} />}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
     </div>
-  )
-}
-
-const RESET_MODES = [
-  ['soft', '— keep index and working tree'],
-  ['mixed', '— keep working tree, reset index'],
-  ['hard', '— discard all changes'],
-  ['merge', '— reset index and files that differ, keep other unstaged changes (staged changes are lost)'],
-  ['keep', '— keep local changes; refuse if a changed file differs between HEAD and the target'],
-] as const satisfies readonly (readonly [ResetMode, string])[]
-
-export function ResetDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
-  const { run } = useRepo()
-  const [mode, setMode] = useState<ResetMode>('mixed')
-  const [confirm, setConfirm] = useState(false)
-  const destructive = mode === 'hard' || mode === 'merge'
-  const doReset = () => { onClose(); run(() => api.resetTo(hash, mode)) }
-  return (
-    <Dialog title={`Reset current branch to ${hash.slice(0, 7)}`} onClose={onClose} actions={confirm ? <>
-      <Button onClick={() => setConfirm(false)}>Back</Button>
-      <Button appearance="primary" className="btn-danger" onClick={doReset}>Discard changes and reset</Button></> : <>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" className={destructive ? 'btn-danger' : undefined}
-              onClick={() => destructive ? setConfirm(true) : doReset()}>Reset</Button></>}>
-      {confirm ? <Text>{mode === 'merge'
-        ? 'A merge reset discards staged changes. This cannot be undone. Continue?'
-        : 'A hard reset discards all uncommitted changes in the working tree. This cannot be undone. Continue?'}</Text> : (
-        <RadioGroup value={mode} onChange={(_, d) => setMode(d.value as ResetMode)}>
-          {RESET_MODES.map(([m, caption]) => (
-            <Radio key={m} value={m} label={<><b>{m}</b> <span className="muted">{caption}</span></>} />
-          ))}
-        </RadioGroup>
-      )}
-    </Dialog>
   )
 }
 
