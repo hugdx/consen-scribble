@@ -69,6 +69,18 @@ func (r *Runner) gitPath() (string, error) {
 // It is nil in tests and the CLI.
 var AskpassEnv func(opID string) (env []string, release func())
 
+// AskpassQuietEnv is used instead of AskpassEnv for commands run with
+// WithoutPrompts. Nil means such commands get no askpass at all.
+var AskpassQuietEnv func(opID string) (env []string, release func())
+
+type quietKey struct{}
+
+// WithoutPrompts marks ctx so git never asks the user: the quiet askpass is
+// used and credential managers are told not to be interactive.
+func WithoutPrompts(ctx context.Context) context.Context {
+	return withEnv(context.WithValue(ctx, quietKey{}, true), "GCM_INTERACTIVE=never")
+}
+
 type opIDKey struct{}
 
 // WithOpID returns ctx carrying the id of the long-running operation that
@@ -110,8 +122,12 @@ func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, rel
 		"PATH="+EnrichedPath(os.Getenv("PATH")), // GUI apps may start with a minimal PATH
 	)
 	release = func() {}
-	if AskpassEnv != nil {
-		env, rel := AskpassEnv(OpIDFrom(ctx))
+	askpassEnv := AskpassEnv
+	if quiet, _ := ctx.Value(quietKey{}).(bool); quiet {
+		askpassEnv = AskpassQuietEnv
+	}
+	if askpassEnv != nil {
+		env, rel := askpassEnv(OpIDFrom(ctx))
 		cmd.Env = append(cmd.Env, env...)
 		if rel != nil {
 			release = rel

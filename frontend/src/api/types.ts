@@ -159,6 +159,9 @@ export interface PushOptions {
 export interface CloneOptions { url: string; directory: string; branch: string; depth: number; recursive: boolean; bare: boolean; sshKey: string }
 export interface RecentRepoInfo { path: string; branch: string; missing: boolean }
 
+/** Emitted as "repo:refreshed" after a background fetch. */
+export interface BackgroundFetchEvent { root: string; changed: boolean; error: string; at: number }
+
 export interface ProgressEvent { opId: string; line: string; percent: number; done: boolean; error: string }
 
 export interface AppInfo {

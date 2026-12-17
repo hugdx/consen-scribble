@@ -49,10 +49,14 @@ func (a *App) startAskpass() {
 	}
 	a.askpass = srv
 	git.AskpassEnv = srv.Issue
+	git.AskpassQuietEnv = srv.IssueQuiet
 }
 
 func (a *App) shutdown(ctx context.Context) {
 	a.askpassDown.Store(true)
+	if a.bg != nil {
+		a.bg.Stop() // cancels and awaits a running fetch while askpass is still up
+	}
 	if a.askpass != nil {
 		_ = a.askpass.Close()
 	}

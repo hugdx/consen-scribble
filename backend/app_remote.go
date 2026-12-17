@@ -122,6 +122,18 @@ func (a *App) beginOp(opID string) (ctx context.Context, onLine func(string), fi
 	emit := func(line string, pct int) {
 		runtime.EventsEmit(a.ctx, "git:progress", git.ProgressEvent{OpID: opID, Line: line, Percent: pct})
 	}
+	// Wait for a running background fetch instead of killing it. Cancelling
+	// the op while it waits returns at once (the command then fails as
+	// cancelled); the hold is already dropped in that case.
+	releaseBg := func() {}
+	if a.bg != nil {
+		if a.bg.Running() {
+			emit("Waiting for the background fetch to finish…", -1)
+		}
+		if rel, err := a.bg.Hold(ctx); err == nil {
+			releaseBg = rel
+		}
+	}
 	onLine = func(line string) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -145,6 +157,7 @@ func (a *App) beginOp(opID string) (ctx context.Context, onLine func(string), fi
 		delete(ops, opID)
 		opsMu.Unlock()
 		cancel()
+		releaseBg()
 		err = git.AuthHint(err)
 		ev := git.ProgressEvent{OpID: opID, Percent: percent, Done: true}
 		if err != nil {

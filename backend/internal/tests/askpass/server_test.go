@@ -489,3 +489,36 @@ func TestServerSilentAnswerRefusedAfterRelease(t *testing.T) {
 	}
 	fx.ui.noShow(t, 50*time.Millisecond)
 }
+
+func TestServerQuietNeverPrompts(t *testing.T) {
+	fx := newFixture(t)
+	env, release := fx.srv.IssueQuiet("op1")
+	defer release()
+	setEnv(t, env)
+	for _, prompt := range []string{
+		passPrompt(fx.key),
+		"Are you sure you want to continue connecting (yes/no/[fingerprint])? ",
+		"Password: ",
+	} {
+		if code, _ := startHelper(prompt).wait(t); code == 0 {
+			t.Fatalf("quiet helper answered %q", prompt)
+		}
+		fx.ui.noShow(t, 100*time.Millisecond)
+	}
+	if ops := fx.cancelledOps(); len(ops) != 0 {
+		t.Fatalf("quiet refusal cancelled ops: %v", ops)
+	}
+}
+
+func TestServerQuietUsesRemembered(t *testing.T) {
+	fx := newFixture(t)
+	fx.cache.Set(fx.key, "secret")
+	env, release := fx.srv.IssueQuiet("op1")
+	defer release()
+	setEnv(t, env)
+	code, out := startHelper(passPrompt(fx.key)).wait(t)
+	if code != 0 || out != "secret\n" {
+		t.Fatalf("helper = %d %q", code, out)
+	}
+	fx.ui.noShow(t, 50*time.Millisecond)
+}

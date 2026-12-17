@@ -72,6 +72,7 @@ type Server struct {
 	mu      sync.Mutex
 	closed  bool
 	tokens  map[string]string // token -> opID
+	quiet   map[string]bool   // tokens that never prompt the user
 	pending map[string]*pending
 	queue   []*pending // queue[0] is the prompt currently shown
 }
@@ -96,6 +97,7 @@ func NewServer(cfg Config) (*Server, error) {
 	s := &Server{
 		cfg: cfg, dir: dir, sock: sock, ln: ln,
 		tokens:  map[string]string{},
+		quiet:   map[string]bool{},
 		pending: map[string]*pending{},
 	}
 	go s.acceptLoop()
@@ -111,9 +113,23 @@ func randomHex(n int) string {
 // Issue creates a token for one git command and returns the environment to
 // add to it. release revokes the token; it is safe to call more than once.
 func (s *Server) Issue(opID string) (env []string, release func()) {
+	return s.issue(opID, false)
+}
+
+// IssueQuiet is Issue for a command that must never interrupt the user (a
+// background fetch): a remembered passphrase that still verifies is answered,
+// every other request is refused without showing anything.
+func (s *Server) IssueQuiet(opID string) (env []string, release func()) {
+	return s.issue(opID, true)
+}
+
+func (s *Server) issue(opID string, quiet bool) (env []string, release func()) {
 	token := randomHex(32)
 	s.mu.Lock()
 	s.tokens[token] = opID
+	if quiet {
+		s.quiet[token] = true
+	}
 	s.mu.Unlock()
 	env = []string{
 		"SSH_ASKPASS=" + s.cfg.Executable,
@@ -132,6 +148,7 @@ func (s *Server) Issue(opID string) (env []string, release func()) {
 func (s *Server) revoke(token string) {
 	s.mu.Lock()
 	delete(s.tokens, token)
+	delete(s.quiet, token)
 	removed, next := s.removeWhere(func(p *pending) bool { return p.token == token })
 	s.mu.Unlock()
 	s.failRemoved(removed, next)
@@ -144,15 +161,15 @@ func (s *Server) tokenLive(token string) bool {
 }
 
 // lookupToken returns the opID for token, comparing in constant time.
-func (s *Server) lookupToken(token string) (opID string, ok bool) {
+func (s *Server) lookupToken(token string) (opID string, quiet, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for t, op := range s.tokens {
 		if subtle.ConstantTimeCompare([]byte(t), []byte(token)) == 1 {
-			opID, ok = op, true
+			opID, quiet, ok = op, s.quiet[t], true
 		}
 	}
-	return opID, ok
+	return opID, quiet, ok
 }
 
 func (s *Server) acceptLoop() {
@@ -180,7 +197,7 @@ func (s *Server) handle(conn net.Conn) {
 		return
 	}
 	token := req.Token
-	opID, ok := s.lookupToken(token)
+	opID, quiet, ok := s.lookupToken(token)
 	if !ok {
 		writeResponse(conn, response{})
 		return
@@ -206,6 +223,10 @@ func (s *Server) handle(conn net.Conn) {
 			s.cfg.Cache.Delete(keyPath)
 		}
 		verifiable = Verifiable(keyPath)
+	}
+	if quiet { // no remembered answer: refuse, show nothing
+		writeResponse(conn, response{})
+		return
 	}
 	p := &pending{
 		prompt: Prompt{
@@ -380,6 +401,7 @@ func (s *Server) Close() error {
 	s.queue = nil
 	s.pending = map[string]*pending{}
 	s.tokens = map[string]string{}
+	s.quiet = map[string]bool{}
 	s.mu.Unlock()
 
 	if shown != "" {

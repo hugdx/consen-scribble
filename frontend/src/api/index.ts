@@ -192,6 +192,7 @@ export const api = {
   listSavedPassphrases: () => call<string[]>('ListSavedPassphrases'),
   forgetPassphrase: (path: string) => call<void>('ForgetPassphrase', path),
   forgetAllPassphrases: () => call<void>('ForgetAllPassphrases'),
+  setBackgroundFetch: (minutes: number, prune: boolean) => call<void>('SetBackgroundFetch', minutes, prune),
 }
 
 /** Subscribe to "git:progress" events. Returns an unsubscribe function. */
@@ -199,6 +200,13 @@ export function onProgress(cb: (e: T.ProgressEvent) => void): () => void {
   const rt = (window as any)?.runtime
   if (!rt?.EventsOn) return () => {}
   return rt.EventsOn('git:progress', cb)
+}
+
+/** Subscribe to "repo:refreshed" events (a background fetch finished). */
+export function onRepoRefreshed(cb: (e: T.BackgroundFetchEvent) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('repo:refreshed', cb)
 }
 
 /** Subscribe to "askpass:prompt" events (ssh asking for a passphrase / host-key confirmation). */
