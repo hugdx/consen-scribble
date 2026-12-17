@@ -343,3 +343,37 @@ func TestSubmoduleJobsAlreadyCancelled(t *testing.T) {
 		t.Errorf("UpdateSubmodules: %v", err)
 	}
 }
+
+// A failed `update --init` of a submodule whose repository copy survived a
+// deinit leaves only the .git file in the folder: it must be emptied again so
+// the submodule is uninitialized, not "+" with every file deleted.
+func TestUpdateSubmodulesFailureEmptiesFolderWithExistingModules(t *testing.T) {
+	ctx := context.Background()
+	top, lib, _ := superWithSub(t)
+	mustGit(t, top, "submodule", "deinit", "-q", "-f", "--", "sub ố") // the modules dir stays
+	commitFile(t, lib, "new.txt", "n\n", "newer")
+	newSha := mustGit(t, lib, "rev-parse", "HEAD")
+	mustGit(t, top, "update-index", "--cacheinfo", "160000,"+newSha+",sub ố")
+	mustGit(t, top, "commit", "-q", "-m", "record a commit the modules copy lacks")
+	gone := lib.Dir + "-gone"
+	if err := os.Rename(lib.Dir, gone); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(gone) })
+
+	err := top.UpdateSubmodules(ctx, UpdateSubmodulesOptions{Init: true, Paths: []string{"sub ố"}}, nil)
+	if err == nil {
+		t.Fatal("update must fail: the recorded commit is unreachable")
+	}
+	list, lerr := top.ListSubmodules(ctx)
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if len(list) != 1 || list[0].Status != SubUninitialized {
+		t.Errorf("list = %+v, want one uninitialized submodule", list)
+	}
+	entries, _ := os.ReadDir(filepath.Join(top.Dir, "sub ố"))
+	if len(entries) != 0 {
+		t.Errorf("folder holds %d entries, want it empty", len(entries))
+	}
+}

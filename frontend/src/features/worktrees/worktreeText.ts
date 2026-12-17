@@ -1,7 +1,6 @@
 import type { AddWorktreeOptions, Worktree } from '../../api/types'
 import { baseName } from '../submodules/submoduleText'
 
-
 export function worktreeLabel(w: Worktree): string {
   const name = baseName(w.path)
   if (w.bare) return `${name} (bare)`

@@ -775,7 +775,7 @@ func restoreClones(pending []pendingClone) error {
 		}
 		folder := p.sub.FullPath
 		fi, err := os.Lstat(folder)
-		if p.modulesExists || !p.folderEmpty || err != nil || !fi.IsDir() || !strictlyInside(p.root, folder) {
+		if !p.folderEmpty || err != nil || !fi.IsDir() || !strictlyInside(p.root, folder) {
 			continue
 		}
 		entries, err := os.ReadDir(folder)

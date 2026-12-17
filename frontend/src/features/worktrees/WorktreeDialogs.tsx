@@ -131,8 +131,10 @@ export function MoveWorktreeDialog({ worktree, onClose }: { worktree: Worktree; 
     setBusy(true)
     // When the target folder exists git moves the worktree into <to>/<name>: report the real path.
     const dest = await run(async () => {
-      const before = new Set((await api.listWorktrees()).map(w => w.path))
+      // A failed list must not block the move: without the "before" list the typed path is reported.
+      const before = await api.listWorktrees().then(l => new Set(l.map(w => w.path)), () => null)
       await api.moveWorktree(worktree.path, to.trim())
+      if (!before) return to.trim()
       const after = await api.listWorktrees().catch(() => [] as Worktree[])
       return after.find(w => !before.has(w.path))?.path ?? to.trim()
     })

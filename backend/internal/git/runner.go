@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -273,9 +274,25 @@ func ScanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
 // maxStreamToken bounds one token of ScanLinesCR; the scanner buffer is larger.
 const maxStreamToken = 32 << 10
 
-// Version returns the output of `git --version`.
+// versions caches `git --version` per git binary: the installed git does not
+// change while the app runs, and ListWorktrees asks on every call.
+var versions sync.Map // binary path -> version output
+
+// Version returns the output of `git --version` (cached per git binary; a
+// failed call is not cached).
 func (r *Runner) Version(ctx context.Context) (string, error) {
-	return r.RunString(ctx, "--version")
+	bin, err := r.gitPath()
+	if err != nil {
+		return "", err
+	}
+	if v, ok := versions.Load(bin); ok {
+		return v.(string), nil
+	}
+	out, err := r.RunString(ctx, "--version")
+	if err == nil {
+		versions.Store(bin, out)
+	}
+	return out, err
 }
 
 // TopLevel returns the absolute repository root for r.Dir.
