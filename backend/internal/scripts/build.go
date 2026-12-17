@@ -48,33 +48,42 @@ func isBatch(name string) bool {
 // shell.go), so a value is data in every quoting context.
 func BuildCommand(goos string, s settings.Script, vars map[string][]string, root string) (Command, error) {
 	if s.Shell {
-		text, used, err := RewriteShell(goos, s.Command)
+		text, used, env, err := RewriteShell(goos, s.Command, vars)
 		if err != nil {
 			return Command{}, fmt.Errorf("script \"%s\": %w", s.Name, err)
 		}
-		var env []string
-		for _, n := range used {
-			v := strings.Join(vars[n], " ")
-			if strings.ContainsRune(v, 0) {
+		for _, e := range env {
+			if strings.ContainsRune(e, 0) {
 				return Command{}, errNUL(s.Name)
 			}
-			env = append(env, envName(n)+"="+v)
 		}
-		if goos == "windows" {
-			u := utf16.Encode([]rune(text))
-			raw := make([]byte, 0, 2*len(u))
-			for _, c := range u {
-				raw = append(raw, byte(c), byte(c>>8))
+		if goos != "windows" {
+			return Command{Name: "/bin/sh", Args: []string{"-c", text}, Display: "sh -c " + text, Env: env}, nil
+		}
+		host, version := PowerShellHost()
+		for _, n := range used {
+			for _, v := range vars[n] {
+				if PSUnsafeValue(version, v) {
+					return Command{}, fmt.Errorf("script \"%s\": {%s} contains a double quote or a trailing backslash, which Windows PowerShell 5.1 cannot pass safely; install PowerShell 7.3+", s.Name, n)
+				}
 			}
-			return Command{
-				Name: "powershell.exe",
-				Args: []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-					"-EncodedCommand", base64.StdEncoding.EncodeToString(raw)},
-				Display: "powershell " + text,
-				Env:     env,
-			}, nil
 		}
-		return Command{Name: "/bin/sh", Args: []string{"-c", text}, Display: "sh -c " + text, Env: env}, nil
+		run := text
+		if nativeArgsStandard(version) {
+			run = "$PSNativeCommandArgumentPassing = 'Standard'; " + text
+		}
+		u := utf16.Encode([]rune(run))
+		raw := make([]byte, 0, 2*len(u))
+		for _, c := range u {
+			raw = append(raw, byte(c), byte(c>>8))
+		}
+		return Command{
+			Name: host,
+			Args: []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+				"-EncodedCommand", base64.StdEncoding.EncodeToString(raw)},
+			Display: "powershell " + text,
+			Env:     env,
+		}, nil
 	}
 	name := ExpandText(s.Command, vars, nil)
 	if strings.TrimSpace(name) == "" {

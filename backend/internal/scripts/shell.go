@@ -1,16 +1,25 @@
 package scripts
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
 // Shell mode never puts a value into shell code. Each placeholder in the
 // script text becomes a reference to an environment variable (CONSEN_<NAME>)
-// that carries the raw value, so sh and PowerShell expand it as data and never
-// parse it, in whatever quoting context the placeholder was written. A
-// placeholder where that is impossible (inside single quotes, after a
-// backslash or backtick) is refused instead.
+// that carries the raw value, so the shell expands it as data. A plain
+// expansion ("${VAR}") is never parsed again: not as code, not as words, not
+// as globs. It is NOT safe wherever the shell evaluates the expanded text
+// itself, so these are refused or are the script author's own risk:
+//   - refused: a placeholder inside single quotes, after a backslash or
+//     backtick, inside $(( )), (( )), $[ ], [[ ]] or a ${…} operand (bash
+//     evaluates variables there as arithmetic, so a[$(cmd)] runs cmd), and
+//     inside a case statement nested in $(…) (the scanner cannot follow it);
+//   - not detectable: eval, let, declare / typeset -i, array subscripts, trap,
+//     source and the like re-parse their arguments, whatever we put there.
+//     Do not feed a placeholder to them.
 
 // envName is the environment variable that carries variable name.
 func envName(name string) string {
@@ -51,42 +60,88 @@ func errEscaped(name, esc string) error {
 	return fmt.Errorf("{%s} directly after %s is not substituted; write it outside quotes or inside double quotes", name, esc)
 }
 
-// usedSet remembers the variables a template uses, in first-use order.
+// usedSet knows the variable values and which environment variables the
+// rewritten text refers to: NAME for the joined value, NAME_i for value i.
 type usedSet struct {
-	names []string
-	seen  map[string]bool
+	vars   map[string][]string
+	order  []string
+	seen   map[string]bool
+	joined map[string]bool
+	each   map[string]bool
 }
 
-func (u *usedSet) add(n string) {
+func (u *usedSet) note(n string) {
 	if u.seen == nil {
-		u.seen = map[string]bool{}
+		u.seen, u.joined, u.each = map[string]bool{}, map[string]bool{}, map[string]bool{}
 	}
 	if !u.seen[n] {
 		u.seen[n] = true
-		u.names = append(u.names, n)
+		u.order = append(u.order, n)
 	}
+}
+
+// joinedVar returns the environment variable holding all values of n joined
+// with a space.
+func (u *usedSet) joinedVar(n string) string {
+	u.note(n)
+	u.joined[n] = true
+	return envName(n)
+}
+
+// eachVar returns the environment variable holding value i (from 1) of n.
+func (u *usedSet) eachVar(n string, i int) string {
+	u.note(n)
+	u.each[n] = true
+	return envName(n) + "_" + strconv.Itoa(i)
+}
+
+// env returns the NAME=value entries for the variables the text uses.
+func (u *usedSet) env() []string {
+	var out []string
+	for _, n := range u.order {
+		vs := u.vars[n]
+		if u.joined[n] {
+			out = append(out, envName(n)+"="+strings.Join(vs, " "))
+		}
+		if u.each[n] {
+			for i, v := range vs {
+				out = append(out, envName(n)+"_"+strconv.Itoa(i+1)+"="+v)
+			}
+		}
+	}
+	return out
 }
 
 // RewriteShell checks and rewrites a shell-mode script text for goos
 // ("windows": PowerShell; otherwise sh). It returns the text with each
-// placeholder replaced by an environment variable reference, and the names of
-// the variables used.
-func RewriteShell(goos, text string) (string, []string, error) {
+// placeholder replaced by environment variable references, the names of the
+// variables used, and the environment entries that carry their values. A
+// placeholder outside quotes becomes one word per value; inside double quotes
+// or a heredoc it becomes the values joined with a space.
+func RewriteShell(goos, text string, vars map[string][]string) (string, []string, []string, error) {
+	u := &usedSet{vars: vars}
+	var out string
+	var err error
 	if goos == "windows" {
-		return rewritePS(text)
+		out, err = rewritePS(text, u)
+	} else {
+		out, err = rewriteSh(text, u)
 	}
-	return rewriteSh(text)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return out, u.order, u.env(), nil
 }
 
 // CheckShellTemplate returns the refusal RewriteShell would give, if any.
 func CheckShellTemplate(goos, text string) error {
-	_, _, err := RewriteShell(goos, text)
+	_, _, _, err := RewriteShell(goos, text, nil)
 	return err
 }
 
 // rewriteLine rewrites one line of a heredoc / here-string body whose
 // placeholders are expanded (esc is its escape rune). quoted bodies refuse.
-func rewriteLine(line string, esc rune, escName string, repl func(string) string, quoted bool, u *usedSet) (string, error) {
+func rewriteLine(line string, esc rune, escName string, repl func(string) string, quoted bool) (string, error) {
 	rs := []rune(line)
 	var out strings.Builder
 	for i := 0; i < len(rs); {
@@ -94,7 +149,6 @@ func rewriteLine(line string, esc rune, escName string, repl func(string) string
 			if quoted {
 				return "", errSingleQuoted(name)
 			}
-			u.add(name)
 			out.WriteString(repl(name))
 			i += n
 			continue
@@ -125,6 +179,10 @@ const (
 	shDSQ
 	shBT
 	shParen
+	shArith // $(( )) and (( )): bash evaluates variables there
+	shDBr   // [[ ]]
+	shParam // ${…}
+	shBrack // $[ ]
 )
 
 type heredoc struct {
@@ -132,10 +190,9 @@ type heredoc struct {
 	quoted, strip bool
 }
 
-func rewriteSh(text string) (string, []string, error) {
+func rewriteSh(text string, used *usedSet) (string, error) {
 	rs := []rune(text)
 	var out strings.Builder
-	var used usedSet
 	stack := []int{shPlain}
 	var pending []heredoc
 	top := func() int { return stack[len(stack)-1] }
@@ -146,20 +203,70 @@ func rewriteSh(text string) (string, []string, error) {
 		}
 	}
 	at := func(i int, r rune) bool { return i < len(rs) && rs[i] == r }
-	dq := func(n string) string { return "${" + envName(n) + "}" }
+	dq := func(n string) string { return "${" + used.joinedVar(n) + "}" }
+	plain := func(n string) string {
+		vs := used.vars[n]
+		switch len(vs) {
+		case 0:
+			return ""
+		case 1:
+			return `"` + dq(n) + `"`
+		}
+		words := make([]string, len(vs))
+		for k := range vs {
+			words[k] = `"${` + used.eachVar(n, k+1) + `}"`
+		}
+		return strings.Join(words, " ")
+	}
+	// inEval: an enclosing context (up to the nearest $( ) or backtick) is one
+	// in which bash evaluates or interprets the expanded text.
+	inEval := func() bool {
+		for k := len(stack) - 1; k >= 0; k-- {
+			switch stack[k] {
+			case shArith, shDBr, shParam, shBrack:
+				return true
+			case shParen, shBT:
+				return false
+			}
+		}
+		return false
+	}
+	var cases []int // stack depth at which each open `case` started
+	nested := func() bool {
+		for _, d := range cases {
+			if d > 1 {
+				return true
+			}
+		}
+		return false
+	}
+	blank := func(i int) bool { return i >= len(rs) || strings.ContainsRune(" \t\r\n", rs[i]) }
+	word := func(i int, w string) bool {
+		if !wordStart(rs, i) || !strings.HasPrefix(string(rs[i:min(i+len(w), len(rs))]), w) {
+			return false
+		}
+		j := i + len(w)
+		return j >= len(rs) || !(rs[j] == '_' || rs[j] >= 'a' && rs[j] <= 'z' || rs[j] >= 'A' && rs[j] <= 'Z' || rs[j] >= '0' && rs[j] <= '9')
+	}
 	for i := 0; i < len(rs); {
 		c := rs[i]
 		m := top()
 		if name, n, ok := placeholderAt(rs, i); ok {
 			switch m {
 			case shSQ, shDSQ:
-				return "", nil, errSingleQuoted(name)
-			case shDQ:
-				out.WriteString(dq(name))
-			default:
-				out.WriteString(`"` + dq(name) + `"`)
+				return "", errSingleQuoted(name)
 			}
-			used.add(name)
+			if inEval() {
+				return "", fmt.Errorf("{%s} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode", name)
+			}
+			if nested() {
+				return "", errNotFollowed
+			}
+			if m == shDQ {
+				out.WriteString(dq(name))
+			} else {
+				out.WriteString(plain(name))
+			}
 			i += n
 			continue
 		}
@@ -186,7 +293,7 @@ func rewriteSh(text string) (string, []string, error) {
 		case c == '\\':
 			if i+1 < len(rs) {
 				if name, _, ok := placeholderAt(rs, i+1); ok {
-					return "", nil, errEscaped(name, "a backslash")
+					return "", errEscaped(name, "a backslash")
 				}
 				out.WriteRune(c)
 				out.WriteRune(rs[i+1])
@@ -203,10 +310,58 @@ func rewriteSh(text string) (string, []string, error) {
 			}
 			out.WriteRune(c)
 			i++
+		case c == '$' && at(i+1, '(') && at(i+2, '('):
+			push(shArith)
+			push(shArith)
+			out.WriteString("$((")
+			i += 3
+		case c == '$' && at(i+1, '{'):
+			push(shParam)
+			out.WriteString("${")
+			i += 2
+		case c == '$' && at(i+1, '['):
+			push(shBrack)
+			out.WriteString("$[")
+			i += 2
 		case c == '$' && at(i+1, '('):
 			push(shParen)
 			out.WriteString("$(")
 			i += 2
+		case m == shParam && c == '}', m == shBrack && c == ']':
+			pop()
+			out.WriteRune(c)
+			i++
+		case m == shArith && c == '(':
+			push(shArith)
+			out.WriteRune(c)
+			i++
+		case m == shArith && c == ')':
+			pop()
+			out.WriteRune(c)
+			i++
+		case m == shDBr && c == ']' && at(i+1, ']'):
+			pop()
+			out.WriteString("]]")
+			i += 2
+		case m != shDQ && m != shArith && m != shParam && c == '(' && at(i+1, '(') && wordStart(rs, i):
+			push(shArith)
+			push(shArith)
+			out.WriteString("((")
+			i += 2
+		case m != shDQ && m != shArith && m != shParam && c == '[' && at(i+1, '[') && wordStart(rs, i) && blank(i+2):
+			push(shDBr)
+			out.WriteString("[[")
+			i += 2
+		case m != shDQ && m != shArith && m != shParam && word(i, "case") && blank(i+4):
+			cases = append(cases, len(stack))
+			out.WriteString("case")
+			i += 4
+		case m != shDQ && m != shArith && m != shParam && word(i, "esac"):
+			if len(cases) > 0 {
+				cases = cases[:len(cases)-1]
+			}
+			out.WriteString("esac")
+			i += 4
 		case c == '`':
 			if m == shBT {
 				pop()
@@ -231,12 +386,12 @@ func rewriteSh(text string) (string, []string, error) {
 			pop()
 			out.WriteRune(c)
 			i++
-		case m != shDQ && c == '#' && wordStart(rs, i):
+		case m != shDQ && m != shArith && m != shParam && c == '#' && wordStart(rs, i):
 			for i < len(rs) && rs[i] != '\n' {
 				out.WriteRune(rs[i])
 				i++
 			}
-		case m != shDQ && c == '<' && at(i+1, '<') && !at(i+2, '<'):
+		case m != shDQ && m != shArith && m != shDBr && m != shParam && c == '<' && at(i+1, '<') && !at(i+2, '<'):
 			j := i + 2
 			h := heredoc{}
 			if at(j, '-') {
@@ -295,9 +450,9 @@ func rewriteSh(text string) (string, []string, error) {
 						out.WriteString(line + nl)
 						break
 					}
-					s, err := rewriteLine(line, '\\', "a backslash", dq, h.quoted, &used)
+					s, err := rewriteLine(line, '\\', "a backslash", dq, h.quoted)
 					if err != nil {
-						return "", nil, err
+						return "", err
 					}
 					out.WriteString(s + nl)
 				}
@@ -308,8 +463,13 @@ func rewriteSh(text string) (string, []string, error) {
 			i++
 		}
 	}
-	return out.String(), used.names, nil
+	if len(stack) > 1 {
+		return "", errNotFollowed
+	}
+	return out.String(), nil
 }
+
+var errNotFollowed = errors.New("the shell script's quoting could not be followed")
 
 const (
 	psPlain = iota
@@ -321,10 +481,9 @@ const (
 func isPSSingle(r rune) bool { return strings.ContainsRune("'‘’‚‛", r) }
 func isPSDouble(r rune) bool { return strings.ContainsRune("\"“”„", r) }
 
-func rewritePS(text string) (string, []string, error) {
+func rewritePS(text string, used *usedSet) (string, error) {
 	rs := []rune(text)
 	var out strings.Builder
-	var used usedSet
 	stack := []int{psPlain}
 	top := func() int { return stack[len(stack)-1] }
 	push := func(m int) { stack = append(stack, m) }
@@ -334,16 +493,33 @@ func rewritePS(text string) (string, []string, error) {
 		}
 	}
 	at := func(i int, r rune) bool { return i < len(rs) && rs[i] == r }
-	ref := func(n string) string { return "${env:" + envName(n) + "}" }
+	ref := func(n string) string { return "${env:" + used.joinedVar(n) + "}" }
+	plain := func(n string) string {
+		vs := used.vars[n]
+		switch len(vs) {
+		case 0:
+			return "@()"
+		case 1:
+			return ref(n)
+		}
+		refs := make([]string, len(vs))
+		for k := range vs {
+			refs[k] = "${env:" + used.eachVar(n, k+1) + "}"
+		}
+		return "@(" + strings.Join(refs, ", ") + ")"
+	}
 	for i := 0; i < len(rs); {
 		c := rs[i]
 		m := top()
 		if name, n, ok := placeholderAt(rs, i); ok {
 			if m == psSQ {
-				return "", nil, errSingleQuoted(name)
+				return "", errSingleQuoted(name)
 			}
-			used.add(name)
-			out.WriteString(ref(name))
+			if m == psDQ {
+				out.WriteString(ref(name))
+			} else {
+				out.WriteString(plain(name))
+			}
 			i += n
 			continue
 		}
@@ -357,7 +533,7 @@ func rewritePS(text string) (string, []string, error) {
 		case c == '`':
 			if i+1 < len(rs) {
 				if name, _, ok := placeholderAt(rs, i+1); ok {
-					return "", nil, errEscaped(name, "a backtick")
+					return "", errEscaped(name, "a backtick")
 				}
 				out.WriteRune(c)
 				out.WriteRune(rs[i+1])
@@ -427,9 +603,9 @@ func rewritePS(text string) (string, []string, error) {
 					out.WriteString(line + nl)
 					break
 				}
-				s, err := rewriteLine(line, '`', "a backtick", ref, q == '\'', &used)
+				s, err := rewriteLine(line, '`', "a backtick", ref, q == '\'')
 				if err != nil {
-					return "", nil, err
+					return "", err
 				}
 				out.WriteString(s + nl)
 			}
@@ -438,7 +614,7 @@ func rewritePS(text string) (string, []string, error) {
 			i++
 		}
 	}
-	return out.String(), used.names, nil
+	return out.String(), nil
 }
 
 // hereStringStart reports whether only blanks follow up to a newline.

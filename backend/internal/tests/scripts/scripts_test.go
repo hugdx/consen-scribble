@@ -25,7 +25,8 @@ import (
 // nasty holds values an attacker controls (commit subjects, branch names).
 // "{cHash}" must never be expanded a second time (R18).
 var nasty = []string{"a'b", "$(touch pwned)", "`id`", "\"q\"", "x;y&z|w", "%PATH%", "!x", "l1\nl2",
-	"‘s’ ‚t‛", "-n", "ố -x", "", "{cHash}", "'; touch pwned; '", "x\ntouch pwned\n", "\\", "$HOME ${HOME}"}
+	"‘s’ ‚t‛", "-n", "ố -x", "", "{cHash}", "'; touch pwned; '", "x\ntouch pwned\n", "\\", "$HOME ${HOME}",
+	"a[$(touch pwned)]", "x[`touch pwned`]"}
 
 func isolate(t *testing.T) {
 	t.Helper()
@@ -193,6 +194,21 @@ func TestShellQuotingRoundTrip(t *testing.T) {
 					}
 				}
 			}
+			if got := run(`printf '<%s>' {sHashes}`, map[string][]string{"sHashes": {"a", "b"}}); got != "<a><b>" {
+				t.Errorf("two values, one word each = %q", got)
+			}
+			if got := run(`printf '<%s>' x {sHashes} y`, map[string][]string{"sHashes": {"a b", "$(touch pwned)", ""}}); got != "<x><a b><$(touch pwned)><><y>" {
+				t.Errorf("three values = %q", got)
+			}
+			if got := run(`printf '<%s>' x {sHashes} y`, map[string][]string{}); got != "<x><y>" {
+				t.Errorf("no values = %q", got)
+			}
+			if got := run("printf '%s' $((1<<2)); cat <<EOF\n{sMessage}\nEOF", map[string][]string{"sMessage": {"a[$(touch pwned)]"}}); got != "4a[$(touch pwned)]\n" {
+				t.Errorf("arithmetic shift, then heredoc = %q", got)
+			}
+			if got := run(`printf '%s' $(( 1 + 2 )) "{sMessage}"; case x in x) printf '%s' "{sMessage}";; esac; [ -n "{sMessage}" ] && printf '%s' ${HOME:+k}`, map[string][]string{"sMessage": {"a[$(touch pwned)]"}}); got != "3a[$(touch pwned)]a[$(touch pwned)]k" {
+				t.Errorf("allowed contexts = %q", got)
+			}
 			if got := run(`printf '<%s>' "{sHashes}"`, map[string][]string{"sHashes": {"a", "b"}}); got != "<a b>" {
 				t.Errorf("two values = %q", got)
 			}
@@ -222,6 +238,20 @@ func TestShellRefusesUnsafeContexts(t *testing.T) {
 		{"linux", `echo \{sMessage}`, `script "T": {sMessage} directly after a backslash` + tail},
 		{"linux", `echo "\{sMessage}"`, `script "T": {sMessage} directly after a backslash` + tail},
 		{"linux", "cat <<EOF\n\\{sMessage}\nEOF", `script "T": {sMessage} directly after a backslash` + tail},
+		{"linux", `echo $(( {sTag} ))`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `echo $(( "{sTag}" ))`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `echo "$(( {sTag} + 1 ))"`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `echo $((1+(2*{sTag})))`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `(( {sTag} ))`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `for ((i=0; i<{sTag}; i++)); do :; done`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `[[ {sTag} -eq 1 ]]`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `[[ "{sTag}" == x ]]`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `echo ${a:{sTag}}`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `echo "${a:-{sTag}}"`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `echo $[ {sTag} ]`, `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`},
+		{"linux", `echo "$(case x in x) echo {sTag};; esac)"`, `script "T": the shell script's quoting could not be followed`},
+		{"linux", `echo "abc {sTag}`, `script "T": the shell script's quoting could not be followed`},
+		{"linux", `echo $(echo {sTag}`, `script "T": the shell script's quoting could not be followed`},
 		{"windows", `Write-Output '{sMessage}'`, `script "T": {sMessage} inside single quotes` + tail},
 		{"windows", `Write-Output ‘{sMessage}’`, `script "T": {sMessage} inside single quotes` + tail},
 		{"windows", `Write-Output ‚{sMessage}‛`, `script "T": {sMessage} inside single quotes` + tail},
@@ -244,7 +274,7 @@ func TestShellRefusesUnsafeContexts(t *testing.T) {
 	}
 	// These are fine: an unknown {…}, an apostrophe inside double quotes, a
 	// double-quoted placeholder next to a single-quoted word, an escaped backslash.
-	for _, tpl := range []string{`echo '{nope}'`, `echo "it's" {sMessage}`, `echo 'a'"{sMessage}"`, `echo \\{sMessage}`, `echo '{' "{sMessage}"`, "echo $(echo '{nope}' \"{sMessage}\")"} {
+	for _, tpl := range []string{`echo $((1<<2)) "{sTag}"`, `echo $(( 1 + 2 )) "{sTag}"`, `case x in x) echo "{sTag}";; esac`, `[[ -n "x" ]] && echo "{sTag}"`, `echo ${HOME} {sTag}`, `echo ${#HOME} "{sTag}"`, `echo $(case x in x) echo hi;; esac) "{sTag}"`, `echo '{nope}'`, `echo "it's" {sMessage}`, `echo 'a'"{sMessage}"`, `echo \\{sMessage}`, `echo '{' "{sMessage}"`, "echo $(echo '{nope}' \"{sMessage}\")"} {
 		if _, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: tpl}, nil, "/r"); err != nil {
 			t.Errorf("%q refused: %v", tpl, err)
 		}
@@ -263,13 +293,13 @@ func TestShellEnvCarriesValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Args[1] != `echo "${CONSEN_SMESSAGE}" "${CONSEN_SHASHES}" "${CONSEN_WORKINGDIR}" "${CONSEN_SMESSAGE}"` {
+	if c.Args[1] != `echo "${CONSEN_SMESSAGE}" "${CONSEN_SHASHES_1}" "${CONSEN_SHASHES_2}" "${CONSEN_WORKINGDIR}" "${CONSEN_SMESSAGE}"` {
 		t.Errorf("text = %q", c.Args[1])
 	}
 	if strings.Contains(c.Display, "touch") {
 		t.Errorf("Display contains the value: %q", c.Display)
 	}
-	want := []string{"CONSEN_SMESSAGE=" + hostile, "CONSEN_SHASHES=a b", "CONSEN_WORKINGDIR=/w"}
+	want := []string{"CONSEN_SMESSAGE=" + hostile, "CONSEN_SHASHES_1=a", "CONSEN_SHASHES_2=b", "CONSEN_WORKINGDIR=/w"}
 	if !reflect.DeepEqual(c.Env, want) {
 		t.Errorf("Env = %q", c.Env)
 	}
@@ -348,7 +378,101 @@ func decodeUTF16LE(t *testing.T, b []byte) string {
 	return string(utf16.Decode(u))
 }
 
+// withPS makes BuildCommand see the given PowerShell (name, version).
+func withPS(t *testing.T, name, version string) {
+	t.Helper()
+	old := PowerShellHost
+	PowerShellHost = func() (string, string) { return name, version }
+	t.Cleanup(func() { PowerShellHost = old })
+}
+
+func decodeCommand(t *testing.T, c Command) string {
+	t.Helper()
+	raw, err := base64.StdEncoding.DecodeString(c.Args[len(c.Args)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return decodeUTF16LE(t, raw)
+}
+
+func TestPSUnsafeValue(t *testing.T) {
+	cases := []struct {
+		version, value string
+		want           bool
+	}{
+		{"", `a"b`, true}, {"", `a\`, true}, {"", `a\b`, false}, {"", "plain", false}, {"", "", false},
+		{"5.1.19041.1", `x" --output=C:\evil "y`, true},
+		{"7.2.9", `a"b`, true}, {"7.2.9", `a\`, true}, {"7.3.0", `a"b`, false}, {"7.3.0-preview.2", `a\`, false},
+		{"7.4.1", `a\`, false}, {"8.0.0", `a"b`, false}, {"garbage", `a"b`, true}, {"7", `a"b`, true},
+	}
+	for _, c := range cases {
+		if got := PSUnsafeValue(c.version, c.value); got != c.want {
+			t.Errorf("PSUnsafeValue(%q, %q) = %v, want %v", c.version, c.value, got, c.want)
+		}
+	}
+}
+
+func TestWindowsPowerShellHosts(t *testing.T) {
+	const evil = `x" --output=C:\evil "y`
+	script := settings.Script{Name: "T", Shell: true, Command: "git log {sMessage}"}
+	vars := map[string][]string{"sMessage": {evil}}
+	// PowerShell 7.3+: Standard native argument passing, any value.
+	withPS(t, "pwsh", "7.4.1")
+	c, err := BuildCommand("windows", script, vars, `C:\r`)
+	if err != nil || c.Name != "pwsh" {
+		t.Fatalf("pwsh 7.4: %+v, %v", c, err)
+	}
+	if got := decodeCommand(t, c); got != "$PSNativeCommandArgumentPassing = 'Standard'; git log ${env:CONSEN_SMESSAGE}" {
+		t.Errorf("text = %q", got)
+	}
+	if !reflect.DeepEqual(c.Env, []string{"CONSEN_SMESSAGE=" + evil}) {
+		t.Errorf("Env = %q", c.Env)
+	}
+	// Windows PowerShell 5.1 and pwsh before 7.3: refuse what it would mangle.
+	const msg = `script "T": {sMessage} contains a double quote or a trailing backslash, which Windows PowerShell 5.1 cannot pass safely; install PowerShell 7.3+`
+	for _, host := range [][2]string{{"powershell.exe", ""}, {"pwsh", "7.2.5"}} {
+		withPS(t, host[0], host[1])
+		for _, v := range []string{evil, `a"b`, `C:\dir\`} {
+			if _, err := BuildCommand("windows", script, map[string][]string{"sMessage": {v}}, `C:\r`); err == nil || err.Error() != msg {
+				t.Errorf("%v %q: err = %v", host, v, err)
+			}
+		}
+		c, err := BuildCommand("windows", script, map[string][]string{"sMessage": {`C:\a\b ‘x’`}}, `C:\r`)
+		if err != nil || c.Name != host[0] {
+			t.Errorf("%v safe value: %+v, %v", host, c, err)
+		} else if got := decodeCommand(t, c); got != "git log ${env:CONSEN_SMESSAGE}" {
+			t.Errorf("%v: text = %q", host, got)
+		}
+		// A variable the script does not use is not checked.
+		if _, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: "git log"}, vars, `C:\r`); err != nil {
+			t.Errorf("unused value refused: %v", err)
+		}
+	}
+}
+
+func TestPowerShellMultiValue(t *testing.T) {
+	withPS(t, "powershell.exe", "")
+	text := func(cmd string, vars map[string][]string) (string, []string) {
+		c, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: cmd}, vars, `C:\r`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return decodeCommand(t, c), c.Env
+	}
+	two := map[string][]string{"sHashes": {"a", "b"}}
+	if got, env := text("git show {sHashes}", two); got != "git show @(${env:CONSEN_SHASHES_1}, ${env:CONSEN_SHASHES_2})" || !reflect.DeepEqual(env, []string{"CONSEN_SHASHES_1=a", "CONSEN_SHASHES_2=b"}) {
+		t.Errorf("two values: %q %q", got, env)
+	}
+	if got, _ := text("git show {sTag}", map[string][]string{}); got != "git show @()" {
+		t.Errorf("no values: %q", got)
+	}
+	if got, env := text(`Write-Output "{sHashes}"`, two); got != `Write-Output "${env:CONSEN_SHASHES}"` || !reflect.DeepEqual(env, []string{"CONSEN_SHASHES=a b"}) {
+		t.Errorf("quoted: %q %q", got, env)
+	}
+}
+
 func TestBuildCommandWindowsEncoded(t *testing.T) {
+	withPS(t, "powershell.exe", "")
 	c, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: "Write-Output {sMessage}"},
 		map[string][]string{"sMessage": {"a'b"}}, `C:\r`)
 	if err != nil {
@@ -393,9 +517,11 @@ func TestPowerShellRoundTrip(t *testing.T) {
 	// the program prints base64 of the UTF-8 bytes it received (R19).
 	script := "[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes({sMessage})))"
 	for _, v := range nasty {
-		c, err := BuildCommand("windows", settings.Script{Shell: true, Command: script},
+		c, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: script},
 			map[string][]string{"sMessage": {v}}, dir)
-		if err != nil {
+		if _, version := PowerShellHost(); err != nil && PSUnsafeValue(version, v) {
+			continue // refused on purpose: this PowerShell cannot pass it safely
+		} else if err != nil {
 			t.Fatal(err)
 		}
 		c.Name = ps
