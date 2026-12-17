@@ -4,7 +4,7 @@ import {
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowUpRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
-  BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular, WrenchRegular,
+  BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, PlayRegular, TagRegular, CheckmarkRegular, WrenchRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type Commit, type GitFeatures, type ResetMode, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
@@ -35,6 +35,8 @@ import { useOp } from '../branches/useOp'
 import { mergeOutcome } from '../branches/opOutcome'
 import { CherryPickDialog, RevertDialog } from './PickDialogs'
 import { rangeHashes } from './selection'
+import { setScriptSelection } from '../scripts/scriptSelection'
+import { requestScriptRun, useScripts } from '../scripts/scriptStore'
 import { keyName, useCommand } from '../../state/hotkeys'
 import { useSettings, viewPrefs } from '../../state/settings'
 import { relativeDate } from './dateText'
@@ -478,6 +480,7 @@ export function HistoryView() {
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, disabled: !normal, onClick: () => setDlg({ kind: 'reset', hash: h }) },
       advancedItem(row, sep),
       bisectItem(row, range),
+      ...runScriptItem(row),
       sep,
       { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
       { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
@@ -622,6 +625,26 @@ export function HistoryView() {
   const own = (r: GraphRow) => settings.graphHighlightOwn && myEmail !== '' && r.commit.authorEmail.toLowerCase() === myEmail
 
   const multiSet = useMemo(() => new Set(multi), [multi])
+
+  // What a script run gets: the Shift+click range, else the selected row (stash rows are not commits to run on).
+  const scripts = useScripts()
+  const isStashRow = (hash: string) => !!rows.find(r => r.commit.hash === hash)?.commit.refs?.some(x => x.kind === 'stash')
+  const scriptHashes = useMemo(() => {
+    const picked = multi.length > 1 ? multi : selected ? [selected] : []
+    const stash = new Set(rows.filter(r => r.commit.refs?.some(x => x.kind === 'stash')).map(r => r.commit.hash))
+    return picked.filter(h => !stash.has(h))
+  }, [multi, selected, rows])
+  useEffect(() => {
+    setScriptSelection(root, scriptHashes)
+    return () => setScriptSelection(root, [])
+  }, [root, scriptHashes])
+  const runScriptItem = (row: GraphRow): MenuItem[] => {
+    const list = scripts.filter(x => x.enabled && x.inGrid)
+    if (list.length === 0 || isStashRow(row.commit.hash)) return []
+    const h = row.commit.hash
+    const hashes = multi.length > 1 && multiSet.has(h) ? scriptHashes : [h]
+    return [{ label: 'Run script', icon: <PlayRegular />, onClick: () => {}, children: list.map(x => ({ label: x.name, shortcut: x.hotkey || undefined, onClick: () => requestScriptRun(x, hashes) })) }]
+  }
   const graphW = Math.min(maxLanes, 24) * LANE_W + 4
 
   return (

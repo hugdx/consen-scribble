@@ -6,7 +6,7 @@ import {
   ArrowClockwiseRegular, FolderOpenRegular, FolderAddRegular, HomeRegular, HistoryRegular,
   CheckmarkCircleRegular, FolderRegular, DismissRegular, WarningRegular, SettingsRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type RecentRepoInfo } from './api'
+import { api, errorMessage, onScriptFinished, type RecentRepoInfo } from './api'
 import { setRepoLayer, setSettingsErrorSink, takeSettingsLoadWarning, useSettings } from './state/settings'
 import { normalizeRepoValues } from './state/settingsModel'
 import { RepoProvider, useRepo } from './state/repo'
@@ -35,9 +35,15 @@ import { ToolsMenu } from './features/tools/ToolsMenu'
 import { RepositoryMenu } from './features/maintenance/RepositoryMenu'
 import logo from './assets/logo.png'
 import { OutputHistoryDialog } from './features/output/OutputHistoryDialog'
-import { handleGlobalKey, runCommand, setHotkeyOverrides, useCommand } from './state/hotkeys'
+import { handleGlobalKey, runCommand, setHotkeyOverrides, setScriptHotkeys, useCommand } from './state/hotkeys'
+import { dialogGate } from './state/dialogGate'
 import { IS_MAC, WindowControls, onDragAreaDoubleClick } from './components/WindowControls'
 import { SettingsDialog, type SettingsPage } from './features/settings/SettingsDialog'
+import { ScriptsMenu } from './features/scripts/ScriptsMenu'
+import { ScriptRunHost } from './features/scripts/ScriptRunHost'
+import { getScriptSelection } from './features/scripts/scriptSelection'
+import { reloadScripts, requestScriptRun, useScripts } from './features/scripts/scriptStore'
+import { finishedToast } from './features/scripts/scriptText'
 import { SetupBanner } from './features/settings/SetupBanner'
 import type { SetupIssue } from './api/types'
 
@@ -134,6 +140,7 @@ function Main({ banner }: { banner: ReactNode }) {
         <MergeButton />
         <RepositoryMenu />
         <ToolsMenu />
+        <ScriptsMenu />
         <span className="spacer" />
         <Tooltip content="Refresh (F5)" relationship="label">
           <Button appearance="subtle" icon={<ArrowClockwiseRegular />} onClick={refresh} />
@@ -219,6 +226,25 @@ function Shell() {
     if (w) notify(w, 'error')
   }, [notify])
   useEffect(() => { setHotkeyOverrides(s.hotkeys) }, [s.hotkeys])
+  // Scripts: loaded at start and whenever Settings closes (the editor saves through the API, the store re-reads).
+  // A read failure is shown on the Scripts page; a damaged file is also reported by the settings load.
+  useEffect(() => { if (settingsClosed) void reloadScripts() }, [settingsClosed])
+  const scripts = useScripts()
+  useEffect(() => {
+    const map = new Map<string, () => void>()
+    if (root) {
+      for (const sc of scripts) {
+        if (sc.enabled && sc.hotkey !== '') map.set(sc.hotkey, () => requestScriptRun(sc, getScriptSelection(root)))
+      }
+    }
+    setScriptHotkeys(map)
+    return () => setScriptHotkeys(new Map())
+  }, [scripts, root])
+  useEffect(() => onScriptFinished(e => {
+    const t = finishedToast(e)
+    notify(t.text, t.kind)
+    dialogGate.request()
+  }), [notify])
   useCommand('settings', () => openSettings('appearance'))
   useEffect(() => {
     window.addEventListener('keydown', handleGlobalKey)
@@ -240,6 +266,7 @@ function Shell() {
     <Toaster toasterId={toasterId} position="bottom-end" limit={5} />
     <AskpassHost />
     <MessagePromptHost />
+    <ScriptRunHost />
     {outputOpen && <OutputHistoryDialog onClose={() => setOutputOpen(false)} />}
     {settings && <SettingsDialog initialPage={settings} onClose={() => setSettingsOpen(null)} />}
   </>

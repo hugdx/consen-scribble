@@ -10,3 +10,14 @@ export function useReportBusy(busy: boolean) {
     return () => set(false)
   }, [busy, set])
 }
+
+/** Lets a page tell the Settings dialog that it holds unsaved edits: Close, Esc and switching pages then ask first. */
+export const SettingsDirtyContext = createContext<(dirty: boolean) => void>(() => {})
+
+export function useReportDirty(dirty: boolean) {
+  const set = useContext(SettingsDirtyContext)
+  useEffect(() => {
+    set(dirty)
+    return () => set(false)
+  }, [dirty, set])
+}

@@ -4,7 +4,9 @@ import { Button, Text } from '@fluentui/react-components'
 import { GLOBAL_HOTKEYS, LOCAL_HOTKEYS, keyName } from '../../state/hotkeys'
 import { assignHotkey, effectiveHotkeys, hotkeyOwner, validateHotkey } from '../../state/hotkeyModel'
 import { setSettings, useSettings } from '../../state/settings'
+import { api, errorMessage } from '../../api'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
+import { reloadScripts, useScripts } from '../scripts/scriptStore'
 import './settings.css'
 
 const isMac = /Mac/i.test(navigator.platform)
@@ -24,18 +26,32 @@ export function ShortcutsList() {
   const [capturing, setCapturing] = useState<string | null>(null)
   const [error, setError] = useState<{ id: string; text: string } | null>(null)
   const [conflict, setConflict] = useState<{ id: string; keys: string; owner: { id: string; label: string } } | null>(null)
+  const scripts = useScripts()
+  const scriptKeys = scripts.filter(x => x.hotkey !== '').map(x => ({ id: x.id, name: x.name, hotkey: x.hotkey }))
   const effective = effectiveHotkeys(GLOBAL_HOTKEYS, s.hotkeys)
 
-  /** Applies keys to id; an owner of the same keys asks first (script shortcuts join in a later task). */
+  /** Applies keys to id; an owner of the same keys (a global shortcut or a script) asks first. */
   const apply = (id: string, keys: string) => {
     setError(null)
     if (keys !== '') {
       const bad = validateHotkey(keys)
       if (bad) { setError({ id, text: bad }); return }
-      const owner = hotkeyOwner(keys, id, effective, [])
+      const owner = hotkeyOwner(keys, id, effective, scriptKeys)
       if (owner) { setConflict({ id, keys, owner }); return }
     }
     setSettings({ hotkeys: assignHotkey(s.hotkeys, GLOBAL_HOTKEYS, id, keys) })
+  }
+
+  /** Reassign: a script owner loses its hotkey (saved, scripts reloaded) before the keys are assigned. */
+  const reassign = async (c: { id: string; keys: string; owner: { id: string; label: string } }) => {
+    if (c.owner.id.startsWith('script:')) {
+      const sid = c.owner.id.slice('script:'.length)
+      try {
+        await api.saveScripts(scripts.map(x => (x.id === sid ? { ...x, hotkey: '' } : x)))
+        await reloadScripts()
+      } catch (e) { setError({ id: c.id, text: errorMessage(e) }); return }
+    }
+    setSettings({ hotkeys: assignHotkey(s.hotkeys, GLOBAL_HOTKEYS, c.id, c.keys) })
   }
 
   const onCaptureKey = (e: KeyboardEvent) => {
@@ -109,7 +125,7 @@ export function ShortcutsList() {
       {conflict && (
         <ConfirmDialog title="Reassign shortcut" okLabel="Reassign"
           text={`${conflict.keys} is assigned to ${conflict.owner.label}. Reassign it?`}
-          onOk={() => setSettings({ hotkeys: assignHotkey(s.hotkeys, GLOBAL_HOTKEYS, conflict.id, conflict.keys) })}
+          onOk={() => void reassign(conflict)}
           onClose={() => setConflict(null)} />
       )}
     </div>

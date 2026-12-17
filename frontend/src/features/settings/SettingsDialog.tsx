@@ -1,6 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, InfoRegular, KeyboardRegular, KeyRegular, PersonRegular, WrenchRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -15,7 +15,9 @@ import { GraphPage } from './pages/GraphPage'
 import { GitConfigPage } from './pages/GitConfigPage'
 import { ProxyPage } from './pages/ProxyPage'
 import { AdvancedPage } from './pages/AdvancedPage'
-import { SettingsBusyContext } from './settingsBusy'
+import { SettingsBusyContext, SettingsDirtyContext } from './settingsBusy'
+import { ConfirmDialog } from '../history/FileTreeDialogs'
+import { ScriptsPage } from '../scripts/ScriptsPage'
 import { AboutPanel } from '../about/AboutDialog'
 import { SavedPassphrasesPanel } from '../askpass/SavedPassphrases'
 import './settings.css'
@@ -201,6 +203,7 @@ const PAGES: PageDef[] = [
   { id: 'remote', label: 'Remote', icon: <CloudRegular />, scoped: true, render: scope => <RemotePage scope={scope} /> },
   { id: 'confirmations', label: 'Confirmations', icon: <CheckmarkCircleRegular />, render: () => <ConfirmationsPage /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: <KeyboardRegular />, render: () => <ShortcutsList /> },
+  { id: 'scripts', label: 'Scripts', icon: <PlayRegular />, render: () => <ScriptsPage /> },
   { id: 'gitconfig', label: 'Git config', icon: <PersonRegular />, render: () => <GitConfigPage /> },
   { id: 'proxy', label: 'Proxy', icon: <GlobeRegular />, render: () => <ProxyPage /> },
   { id: 'ssh', label: 'SSH passphrases', icon: <KeyRegular />,
@@ -231,15 +234,20 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
   const [pageId, setPageId] = useState<SettingsPage>(initialPage)
   const [pickedScope, setScope] = useState<Scope>('global')
   const [busy, setBusy] = useState(false) // a page's call is running: Close and Esc wait for it
+  const [dirty, setDirty] = useState(false) // a page holds unsaved edits: leaving it asks first
+  const [leave, setLeave] = useState<(() => void) | null>(null)
+  /** Runs `action` now, or after the user agrees to drop the unsaved edits. */
+  const guarded = (action: () => void) => { if (dirty) setLeave(() => action); else action() }
   const def = PAGES.find(p => p.id === pageId) ?? PAGES[0]
   const scope: Scope = root ? pickedScope : 'global'
 
   return (
-    <Dialog title="Settings" xwide ignoreBackdropClick onClose={busy ? () => {} : onClose}
-            actions={<Button appearance="primary" disabled={busy} onClick={onClose}>Close</Button>}>
+    <Dialog title="Settings" xwide ignoreBackdropClick onClose={busy ? () => {} : () => guarded(onClose)}
+            actions={<Button appearance="primary" disabled={busy} onClick={() => guarded(onClose)}>Close</Button>}>
       <SettingsBusyContext.Provider value={setBusy}>
+      <SettingsDirtyContext.Provider value={setDirty}>
       <div className="settings">
-        <TabList vertical size="small" disabled={busy} selectedValue={def.id} onTabSelect={(_, d) => setPageId(d.value as SettingsPage)} className="settings-nav">
+        <TabList vertical size="small" disabled={busy} selectedValue={def.id} onTabSelect={(_, d) => guarded(() => setPageId(d.value as SettingsPage))} className="settings-nav">
           {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{p.label}</Tab>)}
         </TabList>
         <div className="settings-page">
@@ -247,6 +255,8 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
           {def.render(def.scoped ? scope : 'global')}
         </div>
       </div>
+      {leave && <ConfirmDialog title="Discard changes?" text="The changes on this page are not saved." okLabel="Discard" danger onOk={leave} onClose={() => setLeave(null)} />}
+      </SettingsDirtyContext.Provider>
       </SettingsBusyContext.Provider>
     </Dialog>
   )
