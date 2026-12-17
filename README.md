@@ -50,6 +50,12 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Git LFS (chỉ hiện khi đã cài git-lfs: cài git-lfs từ https://git-lfs.com, sau đó Repository › Git LFS › Install Git LFS hooks): cài hook cho repo, track / untrack pattern (có lockable; chỉ untrack được pattern khai báo trong .gitattributes ở thư mục gốc), lock / unlock (cả force), fetch, pull
 - Sparse checkout: chế độ cone (thư mục) hoặc pattern, sửa danh sách, tắt
 - Gource: chạy gource cho repo nếu đã cài (có tham số thêm)
+- Settings lưu trong file settings.json ở thư mục cấu hình của hệ điều hành (Linux ~/.config/consen-scribble, macOS ~/Library/Application Support/consen-scribble, Windows %AppData%\consen-scribble); ghi kiểu atomic, file hỏng được đổi tên giữ lại, file của bản mới hơn không bị ghi đè; cài đặt cũ trong trình duyệt được chuyển sang tự động
+- Cài đặt riêng cho từng repo (độ dài dòng commit, tab, thước dọc, background fetch, cập nhật submodule…) ghi đè cài đặt chung, lưu trong .git/consen.json (dùng chung cho mọi worktree của repo, không bị clone/fetch mang đi)
+- Giao diện sáng / tối / theo hệ thống, font và cỡ chữ cho code, ngày tương đối trong danh sách commit; màu các nhánh trên đồ thị và màu nhãn branch/tag chỉnh được theo từng theme
+- Xác nhận: bật/tắt từng loại hộp xác nhận (hoặc tick "Don't ask again"); các thao tác mất dữ liệu không thể khôi phục (bỏ thay đổi chưa commit, clean, xóa index.lock, dừng tiến trình git) luôn hỏi; reset hard, tạo branch rỗng và hủy merge/rebase vẫn hỏi khi còn thay đổi chưa commit
+- Phím tắt chỉnh được (đổi, xóa, khôi phục mặc định), báo trùng phím
+- Chỉ chạy một lệnh git thay đổi repo tại một thời điểm; danh sách branch/tag/stash/remote không lẫn dữ liệu khi đổi repo
 - Remote: thêm / xóa / đổi tên, URL push riêng, fetch refspec, prune; tab Default pull đặt upstream cho từng branch
 - Fetch: một hoặc mọi remote, tags, prune, unshallow; fetch nền định kỳ (không bao giờ hỏi mật khẩu; các prompt app không chặn được như mở khóa keyring của OS, keychain macOS, xác nhận của ssh-agent là giới hạn đã biết; remote cần mật khẩu làm fetch nền thất bại, lỗi hiện ở nút Fetch)
 - Pull: merge / rebase / chỉ fast-forward / chỉ fetch, từ remote hoặc URL, auto stash (báo rõ khi stash bị conflict), prune
