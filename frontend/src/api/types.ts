@@ -265,3 +265,8 @@ export interface ReleaseNotesResult { lines: ReleaseLine[]; truncated: boolean }
 export type FlowKind = 'feature' | 'release' | 'hotfix'
 export interface FlowConfig { initialized: boolean; master: string; develop: string; feature: string; release: string; hotfix: string; support: string; versionTag: string }
 export interface FlowFinishOptions { tagMessage: string; noTag: boolean; keepBranch: boolean }
+
+export interface LfsPattern { pattern: string; source: string; lockable: boolean }
+export interface LfsInfo { available: boolean; version: string; installed: boolean; patterns: LfsPattern[] }
+export interface LfsLock { id: string; path: string; owner: string; lockedAt: string }
+export interface SparseInfo { enabled: boolean; cone: boolean; patterns: string[] }
