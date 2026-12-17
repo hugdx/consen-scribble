@@ -97,33 +97,6 @@ func (r *Runner) CreateBranch(ctx context.Context, name, start string, checkout 
 	return err
 }
 
-// Checkout switches to a local branch, tracks a remote branch, or detaches at a tag/commit.
-func (r *Runner) Checkout(ctx context.Context, ref string) error {
-	if ref == "" {
-		return errors.New("ref is empty")
-	}
-	switch {
-	case r.RefExists(ctx, "refs/heads/"+ref):
-		_, err := r.Run(ctx, nil, "switch", ref)
-		return err
-	case r.RefExists(ctx, "refs/remotes/"+ref):
-		i := strings.Index(ref, "/")
-		if i < 0 {
-			return fmt.Errorf("invalid remote branch %q", ref)
-		}
-		local := ref[i+1:]
-		if r.RefExists(ctx, "refs/heads/"+local) {
-			_, err := r.Run(ctx, nil, "switch", local)
-			return err
-		}
-		_, err := r.Run(ctx, nil, "switch", "--track", "-c", local, ref)
-		return err
-	default:
-		_, err := r.Run(ctx, nil, "switch", "--detach", ref)
-		return err
-	}
-}
-
 // DeleteBranch deletes a local branch.
 func (r *Runner) DeleteBranch(ctx context.Context, name string, force bool) error {
 	if name == "" {

@@ -286,6 +286,14 @@ type OpResult struct {
 	InProgress bool `json:"inProgress"`
 }
 
+// CheckoutOptions controls CheckoutWith. LocalChanges is "keep" (default, git's
+// own behaviour), "merge", "stash" or "reset" (discard local changes).
+type CheckoutOptions struct {
+	Ref          string `json:"ref"`
+	LocalChanges string `json:"localChanges"`
+	PopStash     bool   `json:"popStash"` // stash only: apply the stash again after switching
+}
+
 // OperationInfo describes the merge / rebase / cherry-pick / revert in progress.
 type OperationInfo struct {
 	Kind      RepoState `json:"kind"`      // RepoClean when nothing is in progress

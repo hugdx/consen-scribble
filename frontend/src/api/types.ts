@@ -140,6 +140,9 @@ export interface RevertOptions { commits: string[]; noCommit: boolean; mainline:
 export type ResetMode = 'soft' | 'mixed' | 'hard' | 'merge' | 'keep'
 export interface OpResult { success: boolean; conflicts: string[]; output: string; inProgress: boolean }
 
+export type LocalChangesMode = 'keep' | 'merge' | 'stash' | 'reset'
+export interface CheckoutOptions { ref: string; localChanges: LocalChangesMode; popStash: boolean }
+
 export interface Remote { name: string; fetchUrl: string; pushUrl: string; pushUrlSet: boolean; fetchRefspecs: string[] }
 export interface RemoteHead { name: string; hash: string }
 export interface FetchOptions { remote: string; prune: boolean; tags: boolean; unshallow: boolean }

@@ -36,6 +36,24 @@ func (a *App) Checkout(ref string) error {
 	return r.Checkout(a.ctx, ref)
 }
 
+// CheckoutWith switches to ref and applies the chosen handling of local changes.
+func (a *App) CheckoutWith(opts git.CheckoutOptions) (git.OpResult, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.OpResult{}, err
+	}
+	return r.CheckoutWith(a.ctx, opts)
+}
+
+// CreateOrphanBranch creates a history-less branch and switches to it.
+func (a *App) CreateOrphanBranch(name, start string, clear bool) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.CreateOrphanBranch(a.ctx, name, start, clear)
+}
+
 func (a *App) DeleteBranch(name string, force bool) error {
 	r, err := a.repo()
 	if err != nil {
