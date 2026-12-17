@@ -40,11 +40,11 @@ func main() {
 
 	// The window colour must match the theme before the first paint. Peek
 	// never renames a damaged file, so the frontend's LoadSettings still sees it.
-	bg := &options.RGBA{R: 30, G: 31, B: 34, A: 1}
+	bg := &options.RGBA{R: 30, G: 31, B: 34, A: 255}
 	if f, err := app.settings.Peek(); err == nil {
 		var theme string
 		if json.Unmarshal(f.Values["theme"], &theme) == nil && theme == "light" {
-			bg = &options.RGBA{R: 255, G: 255, B: 255, A: 1}
+			bg = &options.RGBA{R: 255, G: 255, B: 255, A: 255}
 		}
 	}
 

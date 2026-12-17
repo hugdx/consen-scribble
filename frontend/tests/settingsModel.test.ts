@@ -38,7 +38,14 @@ describe('normalizeSettings', () => {
 
 describe('code font validation', () => {
   it('rejects quotes, backslash and !', () => {
-    for (const f of ['a"b', "a'b", 'a\\b', 'a!b']) expect(normalizeSettings({ codeFontFamily: f }).codeFontFamily).toBe('')
+    for (const f of ['a"b"c', "a'b", 'a\\b', 'a!b']) expect(normalizeSettings({ codeFontFamily: f }).codeFontFamily).toBe('')
+  })
+})
+
+describe('legacy quoted fonts', () => {
+  it('keeps the names and drops the quotes', () => {
+    expect(normalizeSettings({ codeFontFamily: '"Fira Code", monospace' }).codeFontFamily).toBe('Fira Code, monospace')
+    expect(normalizeSettings({ codeFontFamily: '3270' }).codeFontFamily).toBe('3270')
   })
 })
 

@@ -1,7 +1,7 @@
 import type { LogOrder } from '../api/types'
 import type { ViewPrefs } from '../features/history/logFilter'
 import { isConfirmKey } from './confirmations'
-import { GRAPH_COLORS, fontFamilyError, isHexColor, type GraphColorOverrides } from './themePalette'
+import { GRAPH_COLORS, fontFamilyError, isHexColor, stripFontQuotes, type GraphColorOverrides } from './themePalette'
 
 export type ThemeMode = 'dark' | 'light' | 'system'
 export type { GraphColorOverrides }
@@ -166,7 +166,11 @@ const NORMALIZERS: { [K in keyof Settings]: Norm<Settings[K]> } = {
   fileHistoryFollow: bool, fileHistoryExactRenames: bool,
   backgroundFetchMinutes: oneOf(BG_FETCH_MINUTES), backgroundFetchPrune: bool, updateSubmodulesOnCheckout: bool,
   theme: oneOf<ThemeMode>(['dark', 'light', 'system']),
-  codeFontFamily: v => (typeof v === 'string' && fontFamilyError(v) === '' ? v : undefined),
+  codeFontFamily: v => {
+    if (typeof v !== 'string') return undefined
+    const f = stripFontQuotes(v)
+    return fontFamilyError(f) === '' ? f : undefined
+  },
   codeFontSize: int(9, 24),
   relativeDates: bool,
   graphColors: v => {

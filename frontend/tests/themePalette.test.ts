@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  GRAPH_COLORS, SURFACE, codeRowHeight, contrastRatio, fontFamilyError, monoStack, graphColors, isHexColor, resolveTheme,
+  GRAPH_COLORS, SURFACE, codeRowHeight, contrastRatio, fontFamilyError, monoStack, stripFontQuotes, graphColors, isHexColor, resolveTheme,
   type GraphColorKey, type ResolvedTheme,
 } from '../src/state/themePalette'
 
@@ -70,8 +70,17 @@ describe('monoStack', () => {
     expect(monoStack('')).toBe(monoStack('   '))
     expect(monoStack('')).toContain('monospace')
     const s = monoStack(' Fira Code ')
-    expect(s.startsWith('Fira Code, ')).toBe(true)
+    expect(s.startsWith('"Fira Code", ')).toBe(true)
     expect(s.endsWith(monoStack(''))).toBe(true)
+  })
+  it('quotes names that are not generic keywords', () => {
+    expect(monoStack('3270').startsWith('"3270", ')).toBe(true)
+    expect(monoStack('Fira Code, monospace').startsWith('"Fira Code", monospace, ')).toBe(true)
+    expect(monoStack(' JetBrains Mono ,ui-monospace').startsWith('"JetBrains Mono", ui-monospace, ')).toBe(true)
+  })
+  it('strips quotes of a legacy value', () => {
+    expect(stripFontQuotes('"Fira Code", monospace')).toBe('Fira Code, monospace')
+    expect(stripFontQuotes("'A B' , C")).toBe('A B, C')
   })
 })
 

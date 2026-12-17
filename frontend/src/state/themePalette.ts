@@ -74,6 +74,16 @@ export function fontFamilyError(v: string): string {
 
 /** The CSS font-family list for code: the user's fonts followed by the built-in stack (so one missing font never falls to a proportional face). */
 export function monoStack(family: string): string {
-  const f = family.trim()
-  return f === '' ? MONO_FALLBACK : `${f}, ${MONO_FALLBACK}`
+  const names = family.split(',').map(n => n.trim()).filter(n => n !== '')
+  if (names.length === 0) return MONO_FALLBACK
+  // Names are quoted so that one starting with a digit (3270) or holding spaces is a valid CSS family name.
+  return `${names.map(n => (GENERIC_FAMILIES.has(n.toLowerCase()) ? n : `"${n}"`)).join(', ')}, ${MONO_FALLBACK}`
+}
+
+const GENERIC_FAMILIES = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif',
+  'ui-sans-serif', 'ui-monospace', 'ui-rounded', 'emoji', 'math', 'fangsong'])
+
+/** A value saved with quoted names (`"Fira Code", monospace`) without the quotes; users never type them. */
+export function stripFontQuotes(family: string): string {
+  return family.split(',').map(n => n.trim().replace(/^(["'])(.*)\1$/, '$2').trim()).filter(n => n !== '').join(', ')
 }

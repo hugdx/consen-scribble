@@ -48,6 +48,7 @@ const CSS_COLOR_VARS: Record<GraphColorKey, string> = {
 }
 
 let lastWindowDark: boolean | null = null
+let windowColorFailed = false
 
 /**
  * Applies theme, graph colours and code font to the document and returns the resolved theme.
@@ -68,8 +69,13 @@ export function applyAppearance(s: Settings, prefersDark: boolean): ResolvedThem
   const dark = resolved === 'dark'
   if (lastWindowDark !== dark) {
     // Remembered only on success, so a later apply retries after a failure.
-    api.setWindowBackground(dark).then(() => { lastWindowDark = dark })
-      .catch(e => errorSink(`The window colour could not be set: ${errorMessage(e)}`))
+    api.setWindowBackground(dark).then(() => { lastWindowDark = dark; windowColorFailed = false })
+      .catch(e => {
+        // Reported once; later applies retry silently.
+        if (windowColorFailed) return
+        windowColorFailed = true
+        errorSink(`The window colour could not be set: ${errorMessage(e)}`)
+      })
   }
   return resolved
 }
