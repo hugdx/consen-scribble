@@ -70,8 +70,9 @@ func TestCommandLogRedacts(t *testing.T) {
 	cmdlog.Clear()
 	isolateGitConfig(t)
 	r := oneCommit(t)
-	_, _ = r.Run(context.Background(), nil, "ls-remote", "https://u:s3cret@127.0.0.1:1/x.git")
-	es := logFor(r.Dir, "ls-remote")
+	// checkout echoes its pathspec on stderr, so the secret reaches the output unless it is redacted.
+	_, _ = r.Run(context.Background(), nil, "checkout", "https://u:s3cret@x/y")
+	es := logFor(r.Dir, "checkout")
 	if len(es) != 1 {
 		t.Fatalf("entries = %+v", es)
 	}
@@ -89,11 +90,11 @@ func TestCommandLogRedactsStream(t *testing.T) {
 	cmdlog.Clear()
 	isolateGitConfig(t)
 	r := oneCommit(t)
-	_ = r.RunStream(context.Background(), nil, "ls-remote", "https://u:s3cret@127.0.0.1:1/x.git")
-	_ = r.StreamLines(context.Background(), nil, func(string) error { return nil }, nil, "ls-remote", "https://u:s3cret@127.0.0.1:1/y.git")
+	_ = r.RunStream(context.Background(), nil, "checkout", "https://u:s3cret@x/y")
+	_ = r.StreamLines(context.Background(), nil, func(string) error { return nil }, nil, "checkout", "https://u:s3cret@x/z")
 	n := 0
 	for _, e := range cmdlog.Since(0).Entries {
-		if e.Dir == r.Dir && len(e.Args) > 0 && e.Args[0] == "ls-remote" {
+		if e.Dir == r.Dir && len(e.Args) > 0 && e.Args[0] == "checkout" {
 			n++
 			if e.ExitCode == 0 || e.Output == "" {
 				t.Errorf("entry = %+v", e)
@@ -104,7 +105,7 @@ func TestCommandLogRedactsStream(t *testing.T) {
 		}
 	}
 	if n != 2 {
-		t.Errorf("ls-remote entries = %d", n)
+		t.Errorf("checkout entries = %d", n)
 	}
 }
 

@@ -890,6 +890,33 @@ func TestRunRedactsStreamedLines(t *testing.T) {
 	}
 }
 
+func TestRunLogRedactsCredentials(t *testing.T) {
+	skipWindows(t)
+	isolate(t)
+	cmdlog.Clear()
+	c, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: "echo https://u:s3cret@h/x; exit 1"}, nil, "/r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(context.Background(), c, t.TempDir(), nil)
+	if err != nil || res.ExitCode != 1 {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	n := 0
+	for _, e := range cmdlog.Since(0).Entries {
+		if e.Kind != "script" {
+			continue
+		}
+		n++
+		if !strings.Contains(e.Output, "h/x") || strings.Contains(strings.Join(e.Args, " "), "s3cret") || strings.Contains(e.Output, "s3cret") {
+			t.Errorf("entry = %+v", e)
+		}
+	}
+	if n != 1 {
+		t.Errorf("script entries = %d", n)
+	}
+}
+
 func TestTail(t *testing.T) {
 	if Tail("abc", 5) != "abc" || Tail("abcdef", 3) != "def" || Tail("abc", 0) != "" {
 		t.Fatal("ascii")
