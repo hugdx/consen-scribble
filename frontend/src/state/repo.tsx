@@ -79,7 +79,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   }, [gate, notify, refresh])
 
   const openRepo = useCallback(async (path: string) => {
-    void flushSettings() // a pending write for the repository being left goes out before the switch
+    await flushSettings() // a pending write for the repository being left must land before the backend switches
     try {
       setRoot(await api.openRepository(path))
       refresh()
@@ -87,13 +87,12 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   }, [notify, refresh])
 
   const closeRepo = useCallback(async () => {
-    void flushSettings()
+    await flushSettings()
     await api.closeRepository().catch(e => notify(errorMessage(e), 'error'))
     setRoot(''); setStatus(null)
   }, [notify])
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { api.currentRepository().then(r => r && setRoot(r)).catch(e => notify(errorMessage(e), 'error')) }, [])
+  useEffect(() => { api.currentRepository().then(r => r && setRoot(r)).catch(e => notify(errorMessage(e), 'error')) }, [notify])
 
   useEffect(() => {
     if (!root) return
