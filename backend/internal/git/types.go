@@ -304,3 +304,11 @@ type FlaggedFile struct {
 	AssumeUnchanged bool   `json:"assumeUnchanged"`
 	SkipWorktree    bool   `json:"skipWorktree"`
 }
+
+// CleanOptions mirrors `git clean` (preview with -n, delete with -f).
+type CleanOptions struct {
+	Directories bool     `json:"directories"` // -d
+	IgnoredToo  bool     `json:"ignoredToo"`  // -x
+	OnlyIgnored bool     `json:"onlyIgnored"` // -X
+	Paths       []string `json:"paths"`       // preview: optional scope; Clean: required, exactly what to delete
+}

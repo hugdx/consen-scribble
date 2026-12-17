@@ -154,3 +154,21 @@ func (a *App) ListFlaggedFiles() ([]git.FlaggedFile, error) {
 	}
 	return r.ListFlaggedFiles(a.ctx)
 }
+
+// CleanPreview lists the untracked/ignored items `git clean` would delete.
+func (a *App) CleanPreview(opts git.CleanOptions) ([]string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.CleanPreview(a.ctx, opts)
+}
+
+// Clean deletes exactly the listed paths (those shown by CleanPreview).
+func (a *App) Clean(opts git.CleanOptions) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.Clean(a.ctx, opts)
+}

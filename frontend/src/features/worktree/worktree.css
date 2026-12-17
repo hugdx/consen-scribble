@@ -51,3 +51,5 @@
 .flagged-list { max-height: 50vh; overflow: auto; }
 .flagged-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .flagged-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clean-list { max-height: 40vh; overflow: auto; }
+.clean-confirm { color: var(--colorPaletteRedForeground1); }
