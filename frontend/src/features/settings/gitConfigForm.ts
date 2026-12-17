@@ -32,16 +32,28 @@ export function configFields(values: Record<string, string>): ConfigField[] {
   ]
 }
 
-/** The last value of every key (git uses the last one of a multi-valued key). */
+/**
+ * git lowercases the section and the variable name when it lists a configuration (`i18n.commitEncoding` comes
+ * back as `i18n.commitencoding`) and keeps the subsection (`mergetool.Meld.path`). Compare keys in that form.
+ */
+export function normalizeConfigKey(key: string): string {
+  const first = key.indexOf('.')
+  const last = key.lastIndexOf('.')
+  if (first < 0) return key.toLowerCase()
+  if (first === last) return key.toLowerCase()
+  return key.slice(0, first).toLowerCase() + key.slice(first, last) + key.slice(last).toLowerCase()
+}
+
+/** The last value of every key (normalised, see normalizeConfigKey) (git uses the last one of a multi-valued key). */
 export function lastValues(list: ConfigEntry[]): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const e of list) out[e.key] = e.value
+  for (const e of list) out[normalizeConfigKey(e.key)] = e.value
   return out
 }
 
 export function valueCounts(list: ConfigEntry[]): Record<string, number> {
   const out: Record<string, number> = {}
-  for (const e of list) out[e.key] = (out[e.key] ?? 0) + 1
+  for (const e of list) { const k = normalizeConfigKey(e.key); out[k] = (out[k] ?? 0) + 1 }
   return out
 }
 
@@ -52,7 +64,8 @@ export function inheritedValue(
   const wider: ConfigScope[] = scope === 'local' ? ['global', 'system'] : scope === 'global' ? ['system'] : []
   for (const s of wider) {
     const v = lastValues(lists[s])
-    if (key in v) return { value: v[key], scope: s }
+    const k = normalizeConfigKey(key)
+    if (k in v) return { value: v[k], scope: s }
   }
   return null
 }

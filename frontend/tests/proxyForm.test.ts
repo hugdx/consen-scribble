@@ -15,6 +15,8 @@ describe('buildProxyUrl', () => {
     const e = { error: 'Enter a host name or address, without a scheme or path' }
     for (const host of ['http://x', 'a/b', 'u@h', 'a b', '']) expect(buildProxyUrl({ ...base, host })).toEqual(e)
   })
+  it('explains a bare IPv6 address', () =>
+    expect(buildProxyUrl({ ...base, host: '::1' })).toEqual({ error: 'Put IPv6 addresses in brackets: [::1]' }))
   it('accepts a bracketed IPv6 host', () => expect(buildProxyUrl({ ...base, host: '[::1]' })).toEqual({ url: 'http://[::1]:3128' }))
 })
 
@@ -32,5 +34,11 @@ describe('parseProxyUrl', () => {
 
 describe('maskProxyPassword', () => {
   it('hides a password', () => expect(maskProxyPassword('fatal: http://u:secret@h:1 failed')).toBe('fatal: http://u:***@h:1 failed'))
+  it('masks without a scheme', () => expect(maskProxyPassword('u:secret@proxy:8080')).toBe('u:***@proxy:8080'))
+  it('masks a password with a slash', () => expect(maskProxyPassword('http://u:a/b@h:1')).toBe('http://u:***@h:1'))
+  it('masks a password with an @', () => expect(maskProxyPassword('http://u:p@ss@h:1')).toBe('http://u:***@h:1'))
+  it('leaves values without credentials alone', () => {
+    for (const v of ['h:8080', 'http://h:8080', 'socks5h://u@h:1080', 'fatal: bad value', '']) expect(maskProxyPassword(v)).toBe(v)
+  })
   it('leaves other text alone', () => expect(maskProxyPassword('http://u@h')).toBe('http://u@h'))
 })

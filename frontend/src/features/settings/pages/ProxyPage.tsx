@@ -21,16 +21,18 @@ export function ProxyPage() {
   const [tick, setTick] = useState(0)
   const [form, setForm] = useState<ProxyForm>(EMPTY_FORM)
   const [raw, setRaw] = useState<string | null>(null) // an existing value this page cannot edit
-  const [error, setError] = useState('')
+  const [error, setError] = useState('') // of the last Apply / Remove
+  const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState(false)
   useReportBusy(busy)
 
   useEffect(() => {
     let alive = true
+    setLoadError('')
     const none: ConfigValue = { value: '', set: false }
     Promise.all([api.gitConfigGet('global', KEY), root ? api.gitConfigGet('local', KEY) : Promise.resolve(none)])
       .then(([global, local]) => { if (alive) setData({ root, value: { global, local } }) })
-      .catch(e => { if (alive) setError(maskProxyPassword(errorMessage(e))) })
+      .catch(e => { if (alive) setLoadError(maskProxyPassword(errorMessage(e))) })
     return () => { alive = false }
   }, [root, tick])
 
@@ -68,7 +70,11 @@ export function ProxyPage() {
         <Tab value="global" disabled={busy}>Global</Tab>
         <Tab value="local" disabled={!root || busy}>This repository</Tab>
       </TabList>
-      {!values && !error && <Spinner size="tiny" label="Loading…" />}
+      {loadError && <>
+        <Text className="settings-error" block>{loadError}</Text>
+        <div><Button onClick={() => setTick(t => t + 1)}>Retry</Button></div>
+      </>}
+      {!values && !loadError && <Spinner size="tiny" label="Loading…" />}
       {values && <>
         <Text size={200} className="muted" block>
           {effective ? `In effect: ${maskProxyPassword(effective.value)}` : 'No proxy is configured.'}

@@ -239,7 +239,7 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
             actions={<Button appearance="primary" disabled={busy} onClick={onClose}>Close</Button>}>
       <SettingsBusyContext.Provider value={setBusy}>
       <div className="settings">
-        <TabList vertical size="small" selectedValue={def.id} onTabSelect={(_, d) => setPageId(d.value as SettingsPage)} className="settings-nav">
+        <TabList vertical size="small" disabled={busy} selectedValue={def.id} onTabSelect={(_, d) => setPageId(d.value as SettingsPage)} className="settings-nav">
           {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{p.label}</Tab>)}
         </TabList>
         <div className="settings-page">

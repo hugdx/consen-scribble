@@ -38,7 +38,6 @@ import { handleGlobalKey, runCommand, setHotkeyOverrides, useCommand } from './s
 import { IS_MAC, WindowControls, onDragAreaDoubleClick } from './components/WindowControls'
 import { SettingsDialog, type SettingsPage } from './features/settings/SettingsDialog'
 import { SetupBanner } from './features/settings/SetupBanner'
-import { bannerView } from './features/settings/setupBanner'
 import type { SetupIssue } from './api/types'
 
 type Tab = 'history' | 'commit'
