@@ -33,3 +33,30 @@ func oneCommit(t *testing.T) *Runner {
 	commitFile(t, r, "a.txt", "a\n", "c1")
 	return r
 }
+
+// identify gives a repository (a submodule checkout, a clone) the fixed test
+// identity and turns off signing and autocrlf, as newTestRepo does.
+func identify(t *testing.T, r *Runner) {
+	t.Helper()
+	mustGit(t, r, "config", "user.name", "Test User")
+	mustGit(t, r, "config", "user.email", "test@example.com")
+	mustGit(t, r, "config", "commit.gpgsign", "false")
+	mustGit(t, r, "config", "core.autocrlf", "false")
+}
+
+// superWithSub builds top -> "sub ố" (lib) -> "nest ố" (inner). It returns the
+// superproject and the runners on the source repositories lib and inner.
+func superWithSub(t *testing.T) (top, lib, inner *Runner) {
+	t.Helper()
+	inner = oneCommit(t)
+	lib = oneCommit(t)
+	mustGit(t, lib, "submodule", "add", "-q", "--", inner.Dir, "nest ố")
+	mustGit(t, lib, "commit", "-q", "-m", "nest")
+	top = oneCommit(t)
+	mustGit(t, top, "submodule", "add", "-q", "--", lib.Dir, "sub ố")
+	mustGit(t, top, "commit", "-q", "-m", "sub")
+	mustGit(t, top, "submodule", "update", "-q", "--init", "--recursive")
+	identify(t, &Runner{Dir: top.Dir + "/sub ố"})
+	identify(t, &Runner{Dir: top.Dir + "/sub ố/nest ố"})
+	return top, lib, inner
+}

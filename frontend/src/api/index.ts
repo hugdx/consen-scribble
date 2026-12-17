@@ -216,6 +216,10 @@ export const api = {
   lockWorktree: (path: string, reason: string) => call<void>('LockWorktree', path, reason),
   unlockWorktree: (path: string) => call<void>('UnlockWorktree', path),
   pruneWorktrees: (dryRun: boolean) => call<string[]>('PruneWorktrees', dryRun),
+  listSubmodules: () => call<T.Submodule[]>('ListSubmodules'),
+  initSubmodules: (paths: string[]) => call<void>('InitSubmodules', paths),
+  syncSubmodules: (paths: string[]) => call<void>('SyncSubmodules', paths),
+  removeSubmodule: (path: string, force: boolean) => call<void>('RemoveSubmodule', path, force),
   setBackgroundFetch: (minutes: number, prune: boolean) => call<void>('SetBackgroundFetch', minutes, prune),
 }
 

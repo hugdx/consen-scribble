@@ -7,22 +7,28 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 // Shared test helpers. Tests use the real git binary in temporary repositories.
 
-// TestMain forces core.autocrlf=false for every git call, clones included.
-// Windows runners default to autocrlf=true: a clone would check files out
-// with CRLF, and setting autocrlf=false afterwards makes them look modified.
+// TestMain forces core.autocrlf=false and protocol.file.allow=always for every
+// git call, clones included. Windows runners default to autocrlf=true: a clone
+// would check files out with CRLF, and setting autocrlf=false afterwards makes
+// them look modified. Since the October 2022 security releases (2.38.1 and the
+// 2.30.6+ backports) git refuses local-path submodule URLs unless
+// protocol.file.allow=always, and submodule child processes inherit the
+// environment. GIT_CONFIG_PARAMETERS is read by every git version;
+// GIT_CONFIG_COUNT/KEY/VALUE only by 2.31+, so it is not used. Existing
+// entries are kept.
 func TestMain(m *testing.M) {
 	if editor.IsHelperInvocation(os.Args[1:]) {
 		os.Exit(editor.RunHelper(os.Args[2:]))
 	}
 	HelperExe, _ = os.Executable()
-	os.Setenv("GIT_CONFIG_COUNT", "1")
-	os.Setenv("GIT_CONFIG_KEY_0", "core.autocrlf")
-	os.Setenv("GIT_CONFIG_VALUE_0", "false")
+	os.Setenv("GIT_CONFIG_PARAMETERS", strings.TrimSpace(
+		os.Getenv("GIT_CONFIG_PARAMETERS")+" 'core.autocrlf=false' 'protocol.file.allow=always'"))
 	os.Exit(m.Run())
 }
 

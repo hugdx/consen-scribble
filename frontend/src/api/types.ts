@@ -217,4 +217,9 @@ export interface Worktree {
   main: boolean; current: boolean; locked: boolean; lockReason: string
   prunable: boolean; prunableReason: string
 }
+export type SubmoduleStatus = 'uninitialized' | 'clean' | 'modified' | 'outofdate' | 'conflict'
+export interface Submodule {
+  name: string; path: string; fullPath: string; parent: string; url: string; branch: string
+  hash: string; status: SubmoduleStatus; dirty: boolean
+}
 export interface AddWorktreeOptions { path: string; branch: string; newBranch: boolean; startPoint: string; detach: boolean }
