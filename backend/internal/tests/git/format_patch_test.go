@@ -151,6 +151,11 @@ func TestFormatPatchOutDirWithSpaces(t *testing.T) {
 func TestFormatPatchValidation(t *testing.T) {
 	r, h := fiveCommits(t)
 	d, f := t.TempDir(), filepath.Join(t.TempDir(), "f.patch")
+	wantMsg := map[string]string{
+		"single with from": "choose either a single commit or a range",
+		"no output":        "choose either an output folder or an output file",
+		"both outputs":     "choose either an output folder or an output file",
+	}
 	for name, o := range map[string]FormatPatchOptions{
 		"empty To":         {To: ""},
 		"dash To":          {To: "-x", OutDir: d},
@@ -159,8 +164,11 @@ func TestFormatPatchValidation(t *testing.T) {
 		"both outputs":     {To: "HEAD", OutDir: d, OutFile: f},
 		"dash From":        {To: "HEAD", From: "-x", OutDir: d},
 	} {
-		if _, err := r.FormatPatch(bctx, o, nil); err == nil {
+		_, err := r.FormatPatch(bctx, o, nil)
+		if err == nil {
 			t.Errorf("%s: want an error", name)
+		} else if want := wantMsg[name]; want != "" && err.Error() != want {
+			t.Errorf("%s: err = %q, want %q", name, err, want)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -213,5 +221,41 @@ func TestArchivePrefix(t *testing.T) {
 	got = strings.Join(readTar(t, o2), ",")
 	if want := "p/,p/sub/,p/sub/x.txt"; got != want {
 		t.Errorf("entries = %s, want %s", got, want)
+	}
+}
+
+func TestFormatPatchFromMergeSkipsSideBranch(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "f.txt", "1\n", "base")
+	mustGit(t, r, "checkout", "-q", "-b", "side")
+	commitFile(t, r, "s.txt", "s\n", "s1")
+	mustGit(t, r, "checkout", "-q", "main")
+	commitFile(t, r, "m.txt", "m\n", "m1")
+	mustGit(t, r, "merge", "-q", "--no-ff", "-m", "merge", "side")
+	merge := mustGit(t, r, "rev-parse", "HEAD")
+	commitFile(t, r, "n.txt", "n\n", "n1")
+	files, err := r.FormatPatch(bctx, FormatPatchOptions{From: merge, To: "HEAD", OutDir: t.TempDir()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("files = %v, want only n1", files)
+	}
+	if got := subjectLines(t, files[0]); len(got) != 1 || got[0] != "Subject: [PATCH] n1" {
+		t.Errorf("subjects = %v", got)
+	}
+}
+
+func TestFormatPatchCustomSuffix(t *testing.T) {
+	r, h := fiveCommits(t)
+	mustGit(t, r, "config", "format.suffix", ".diff")
+	files, err := r.FormatPatch(bctx, FormatPatchOptions{From: h[3], To: h[4], OutDir: t.TempDir()}, nil)
+	if err != nil || len(files) != 2 {
+		t.Fatalf("files = %v, %v", files, err)
+	}
+	for _, f := range files {
+		if !strings.HasSuffix(f, ".diff") {
+			t.Errorf("file %q, want .diff", f)
+		}
 	}
 }

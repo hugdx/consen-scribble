@@ -205,7 +205,7 @@ func (r *Runner) FormatPatch(ctx context.Context, o FormatPatchOptions, onLine f
 		if len(strings.Fields(out)) < 2 { // From is a root commit
 			rng = []string{"--root", o.To}
 		} else {
-			rng = []string{o.From + "^.." + o.To}
+			rng = []string{o.To, "^" + o.From + "^@"}
 		}
 	}
 	args := []string{"format-patch", "--no-show-signature"}
@@ -233,7 +233,7 @@ func (r *Runner) FormatPatch(ctx context.Context, o FormatPatchOptions, onLine f
 
 	files := []string{}
 	err := r.RunStream(ctx, func(line string) {
-		if dir != "" && filepath.Dir(line) == filepath.Clean(dir) && strings.HasSuffix(line, ".patch") {
+		if dir != "" && filepath.Dir(filepath.Clean(line)) == filepath.Clean(dir) {
 			files = append(files, line)
 		}
 		if onLine != nil {
