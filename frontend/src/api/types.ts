@@ -274,3 +274,8 @@ export interface LfsPattern { pattern: string; source: string; lockable: boolean
 export interface LfsInfo { available: boolean; version: string; installed: boolean; patterns: LfsPattern[] }
 export interface LfsLock { id: string; path: string; owner: string; lockedAt: string }
 export interface SparseInfo { enabled: boolean; cone: boolean; patterns: string[] }
+
+export type ConfigScope = 'global' | 'local' | 'system'
+export interface ConfigEntry { key: string; value: string }
+export interface ConfigValue { value: string; set: boolean }
+export interface SetupIssue { id: string; severity: 'error' | 'warning' | 'info'; message: string; fix: 'install-git' | 'gitconfig' }
