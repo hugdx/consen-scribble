@@ -137,7 +137,11 @@ export interface OpResult { success: boolean; conflicts: string[]; output: strin
 export interface Remote { name: string; fetchUrl: string; pushUrl: string; pushUrlSet: boolean; fetchRefspecs: string[] }
 export interface RemoteHead { name: string; hash: string }
 export interface FetchOptions { remote: string; prune: boolean; tags: boolean; unshallow: boolean }
-export interface PullOptions { remote: string; branch: string; rebase: boolean }
+export interface PullOptions {
+  remote: string; url: string; branch: string
+  mode: '' | 'merge' | 'rebase' | 'ff-only' | 'fetch'
+  autostash: boolean; prune: boolean
+}
 export interface PushOptions { remote: string; branch: string; setUpstream: boolean; force: boolean; tags: boolean }
 export interface CloneOptions { url: string; directory: string; branch: string; depth: number; recursive: boolean; bare: boolean; sshKey: string }
 export interface RecentRepoInfo { path: string; branch: string; missing: boolean }

@@ -278,42 +278,66 @@ func (r *Runner) Fetch(ctx context.Context, opts FetchOptions, onLine func(strin
 	return cancelled(ctx, r.RunStream(ctx, onLine, args...))
 }
 
-func (r *Runner) conflictedFiles(ctx context.Context) []string {
-	out, err := r.Run(ctx, nil, "diff", "--name-only", "--diff-filter=U", "-z")
-	if err != nil {
-		return nil
-	}
-	var files []string
-	for _, f := range strings.Split(string(out), "\x00") {
-		if f != "" {
-			files = append(files, f)
-		}
-	}
-	return files
-}
-
-// Pull runs `git pull --progress`. Stopping with merge/rebase conflicts is not
-// an error: it returns Success=false with the conflicting paths.
+// Pull runs `git pull --progress` (or `git fetch` in "fetch" mode). Stopping
+// with merge/rebase conflicts is not an error: it returns Success=false with
+// the conflicting paths. Success with conflicts means re-applying the
+// autostash conflicted; the stash is kept.
 func (r *Runner) Pull(ctx context.Context, opts PullOptions, onLine func(string)) (OpResult, error) {
 	if err := ctx.Err(); err != nil {
 		return OpResult{Conflicts: []string{}}, ErrCancelled
 	}
-	args := []string{"pull", "--progress", "--no-edit"}
-	if opts.Rebase {
-		args = append(args, "--rebase")
-	} else if !r.PullRebaseConfigured(ctx) {
-		// Respect the user's pull.rebase / branch.<name>.rebase config; only
-		// default to merge when nothing is configured (avoids git's
-		// "divergent branches" refusal).
-		args = append(args, "--no-rebase")
+	if opts.Remote != "" && opts.URL != "" {
+		return OpResult{}, errors.New("choose either a remote or a URL")
 	}
-	if opts.Remote != "" {
-		args = append(args, opts.Remote)
+	var modeFlag string
+	switch opts.Mode {
+	case "":
+		if !r.PullRebaseConfigured(ctx) {
+			// Respect the user's pull.rebase / branch.<name>.rebase config; only
+			// default to merge when nothing is configured (avoids git's
+			// "divergent branches" refusal).
+			modeFlag = "--no-rebase"
+		}
+	case "merge":
+		modeFlag = "--no-rebase"
+	case "rebase":
+		modeFlag = "--rebase"
+	case "ff-only":
+		modeFlag = "--ff-only"
+	case "fetch":
+	default:
+		return OpResult{}, fmt.Errorf("unknown pull mode %q", opts.Mode)
+	}
+	source := opts.Remote
+	if opts.URL != "" {
+		if err := requireNonEmpty("URL", opts.URL); err != nil {
+			return OpResult{}, err
+		}
+		source = strings.TrimSpace(opts.URL)
+	} else if source == "" && opts.Branch != "" {
+		source = r.defaultRemote(ctx)
+	}
+	fetchOnly := opts.Mode == "fetch"
+	var args []string
+	if fetchOnly {
+		args = []string{"fetch", "--progress"}
+	} else {
+		args = []string{"pull", "--progress", "--no-edit"}
+		if modeFlag != "" {
+			args = append(args, modeFlag)
+		}
+		if opts.Autostash {
+			args = append(args, "--autostash")
+		}
+	}
+	if opts.Prune {
+		args = append(args, "--prune")
+	}
+	if source != "" {
+		args = append(args, "--", source)
 		if opts.Branch != "" {
 			args = append(args, opts.Branch)
 		}
-	} else if opts.Branch != "" {
-		args = append(args, r.defaultRemote(ctx), opts.Branch)
 	}
 	var sb strings.Builder
 	err := r.RunStream(ctx, func(l string) {
@@ -322,18 +346,36 @@ func (r *Runner) Pull(ctx context.Context, opts PullOptions, onLine func(string)
 			onLine(l)
 		}
 	}, args...)
-	res := OpResult{Success: err == nil, Conflicts: []string{}, Output: sb.String()}
+	res := OpResult{Conflicts: []string{}, Output: sb.String()}
 	if err != nil {
 		if ctx.Err() != nil {
 			return res, ErrCancelled
 		}
-		if files := r.conflictedFiles(ctx); len(files) > 0 {
-			res.Conflicts = files
-			return res, nil
+		var ge *Error
+		if !errors.As(err, &ge) {
+			return res, err
 		}
-		return res, err
 	}
-	return res, nil
+	if fetchOnly {
+		res.Success = err == nil
+		if err != nil {
+			return res, err
+		}
+		return res, nil
+	}
+	st, _ := r.RepoState(ctx)
+	res.InProgress = st != RepoClean
+	res.Conflicts = r.conflictPaths(ctx)
+	if err == nil {
+		// Success with unmerged paths: re-applying the autostash conflicted
+		// (the stash is kept), same shape as runOp.
+		res.Success = true
+		return res, nil
+	}
+	if len(res.Conflicts) > 0 || res.InProgress {
+		return res, nil
+	}
+	return res, err
 }
 
 func (r *Runner) currentBranch(ctx context.Context) (string, error) {

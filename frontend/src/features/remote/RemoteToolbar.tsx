@@ -61,7 +61,7 @@ function FetchOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: 
 
 function PullOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: PullOptions) => void }) {
   const remotes = useRemotes()
-  const [o, setO] = useState<PullOptions>({ remote: '', branch: '', rebase: false })
+  const [o, setO] = useState<PullOptions>({ remote: '', url: '', branch: '', mode: '', autostash: false, prune: false })
   return (
     <Dialog title="Pull" onClose={onClose} actions={<>
       <Button onClick={onClose}>Cancel</Button>
@@ -69,7 +69,7 @@ function PullOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: P
       <div className="remote-form">
         <Field label="Remote"><RemoteSelect remotes={remotes} emptyLabel="(upstream)" value={o.remote} onChange={remote => setO({ ...o, remote })} /></Field>
         <Field label="Remote branch"><Input placeholder="(upstream)" value={o.branch} onChange={(_, d) => setO({ ...o, branch: d.value })} /></Field>
-        <Check checked={o.rebase} onChange={rebase => setO({ ...o, rebase })}>Rebase instead of merge</Check>
+        <Check checked={o.mode === 'rebase'} onChange={rebase => setO({ ...o, mode: rebase ? 'rebase' : '' })}>Rebase instead of merge</Check>
       </div>
     </Dialog>
   )
@@ -136,7 +136,7 @@ export function RemoteToolbar() {
   const quickPush = () => push(status?.upstream
     ? { remote: '', branch: '', setUpstream: false, force: false, tags: false }
     : { remote: 'origin', branch: '', setUpstream: true, force: false, tags: false })
-  const quickPull = () => pull({ remote: '', branch: '', rebase: false })
+  const quickPull = () => pull({ remote: '', url: '', branch: '', mode: '', autostash: false, prune: false })
   const free = !job && !panel
   useCommand('pull', free ? () => setPanel('pull') : null)
   useCommand('push', free ? () => setPanel('push') : null)

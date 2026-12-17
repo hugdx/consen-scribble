@@ -194,7 +194,7 @@ func TestPullFastForwardAndConflict(t *testing.T) {
 	mustGit(t, b, "merge", "--abort")
 
 	// rebase conflict
-	res, err = b.Pull(ctx, PullOptions{Rebase: true}, nil)
+	res, err = b.Pull(ctx, PullOptions{Mode: "rebase"}, nil)
 	if err != nil || res.Success || len(res.Conflicts) != 1 {
 		t.Fatalf("rebase res=%+v err=%v", res, err)
 	}

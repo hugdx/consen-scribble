@@ -326,9 +326,12 @@ type FetchOptions struct {
 }
 
 type PullOptions struct {
-	Remote string `json:"remote"`
-	Branch string `json:"branch"`
-	Rebase bool   `json:"rebase"`
+	Remote    string `json:"remote"`    // remote name; "" = git's default
+	URL       string `json:"url"`       // pull from this URL instead of a remote
+	Branch    string `json:"branch"`    // remote branch; "" = upstream / git's default
+	Mode      string `json:"mode"`      // "" | "merge" | "rebase" | "ff-only" | "fetch"
+	Autostash bool   `json:"autostash"` // --autostash (not in fetch mode)
+	Prune     bool   `json:"prune"`     // --prune
 }
 
 type PushOptions struct {
