@@ -14,6 +14,8 @@ export interface Settings {
   highlightMaxLineLength: number
   /** Spaces per tab in code views. */
   tabSize: number
+  /** Vertical ruler in diffs at this column (0 = off). */
+  diffRulerColumn: number
   /** Maximum commit message line length (the hint and the guide use it). */
   commitLineLength: number
   /** Draw a vertical guide at the maximum line length in the message box. */
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   highlightMaxLines: 100_000,
   highlightMaxLineLength: 5_000,
   tabSize: 4,
+  diffRulerColumn: 0,
   commitLineLength: 72,
   commitShowGuide: true,
   commitWarnSecondLine: true,

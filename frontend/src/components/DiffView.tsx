@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ToggleButton, Tooltip } from '@fluentui/react-components'
 import { TextWrapRegular } from '@fluentui/react-icons'
-import type { DiffHunk, FileDiff } from '../api'
+import type { DiffHunk, DiffLine, FileDiff } from '../api'
 import { useHighlight, useHighlightLang } from './code/useHighlight'
 import { useSelectAll } from './code/useSelectAll'
 import { lineKey } from './lineSelection'
+import { useDiffPrefs } from './useDiffPrefs'
+import { useSettings } from '../state/settings'
+import { crFlags, pairLines, sideBySide, visibleWhitespace, wordDiff, type SbsRow, type Seg } from './diffText'
 import './code/code.css'
 
 // "Wrap long lines" preference, shared by every DiffView and persisted.
@@ -33,6 +36,14 @@ export function DiffWrapToggle() {
 }
 
 const STEP = 1000
+
+const signOf = (l: DiffLine) => l.prefix ?? (l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' ')
+
+/** Plain text, with whitespace markers (tab arrow, middle dot) in a muted span when `np` is set. */
+function plainText(text: string, np: boolean): React.ReactNode {
+  if (!np) return text
+  return visibleWhitespace(text).split(/([→·])/).map((p, k) => p === '→' || p === '·' ? <span key={k} className="np-ws">{p}</span> : p)
+}
 
 /** Old- and new-side texts of a diff (for highlighting) and where every diff line sits in them. */
 function sides(diff: FileDiff) {
@@ -66,11 +77,21 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   onLineClick?: (key: string, e: React.MouseEvent) => void
 }) {
   const [wrap] = useDiffWrap()
-  // Combined diffs (several parents) have no line selection.
-  const onLineClick = diff?.combined ? undefined : onLineClickProp
+  const [prefs] = useDiffPrefs()
+  const { diffRulerColumn } = useSettings()
+  // Combined diffs (several parents) have no side-by-side, word diff or line selection.
+  const combined = !!diff?.combined
+  const sbs = prefs.sideBySide && !combined
+  const words = prefs.wordDiff && !combined
+  const onLineClick = combined ? undefined : onLineClickProp
   const [limit, setLimit] = useState(STEP)
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => { setLimit(STEP) }, [diff?.path, diff?.raw])
+
+  const rows = useMemo<SbsRow[][]>(() => sbs && diff ? diff.hunks.map((h, i) => sideBySide(h, i)) : [], [sbs, diff])
+  const pairs = useMemo(() => words && diff ? diff.hunks.map((h, i) => pairLines(h, i)) : [], [words, diff])
+  const crs = useMemo(() => prefs.showNonPrinting && diff ? crFlags(diff) : [], [prefs.showNonPrinting, diff])
+  const segCache = useMemo(() => new Map<string, Seg[]>(), [diff, words])
 
   const sd = useMemo(() => diff ? sides(diff) : { oldL: [], newL: [], idx: [] }, [diff])
   const path = diff?.path ?? ''
@@ -80,11 +101,11 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const upTo = useMemo(() => {
     let n = 0, o = 0, nw = 0
     outer: for (const h of sd.idx) for (const x of h) {
-      if (n++ >= limit) break outer
+      if (n++ >= (sbs ? 2 * limit : limit)) break outer
       if (x.side === 'old') o = x.at + 1; else if (x.side === 'new') nw = x.at + 1
     }
     return { o, nw }
-  }, [sd, limit])
+  }, [sd, limit, sbs])
   const newHtml = useHighlight(sd.newL, newLang, [0, upTo.nw])
   const oldHtml = useHighlight(sd.oldL, oldLang, [0, upTo.o])
 
@@ -92,7 +113,7 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const sel = useSelectAll(() => (diff?.hunks ?? []).map(h => [h.header, ...h.lines.map(l =>
     (l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' ') + l.text)].join('\n')).join('\n') + '\n', diff)
 
-  const total = sd.idx.reduce((n, h) => n + h.length, 0)
+  const total = sbs ? rows.reduce((n, h) => n + h.length, 0) : sd.idx.reduce((n, h) => n + h.length, 0)
   useEffect(() => {
     const el = sentinel.current
     if (!el || limit >= total) return
@@ -104,13 +125,74 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   if (!diff) return <div className="diff-empty">Select a file to see its changes</div>
   if (diff.binary) return <div className="diff-empty">Binary file {diff.path}</div>
   if (diff.hunks.length === 0) return <div className="diff-empty">No textual changes</div>
+  /** Word-diff segments of a paired line (cached per diff). */
+  const segsOf = (i: number, j: number): Seg[] | null => {
+    const key = lineKey(i, j), partner = pairs[i]?.get(key)
+    if (!partner) return null
+    let segs = segCache.get(key)
+    if (!segs) {
+      const l = diff.hunks[i].lines[j], pj = Number(partner.split(':')[1]), p = diff.hunks[i].lines[pj]
+      const r = l.kind === 'delete' ? wordDiff(l.text, p.text) : wordDiff(p.text, l.text)
+      segCache.set(key, segs = l.kind === 'delete' ? r.old : r.new)
+    }
+    return segs
+  }
+
+  const codeCell = (i: number, j: number, l: DiffLine, dataK?: string, extra = '') => {
+    const np = prefs.showNonPrinting
+    const cr = np && crs[i]?.[j] ? <span className="np-ws">␍</span> : null
+    const segs = segsOf(i, j)
+    if (segs) {
+      const cls = l.kind === 'delete' ? 'wd-del' : 'wd-add'
+      return <td className={`code${np ? ' np' : ''}${extra}`} data-k={dataK}>
+        {segs.map((sg, k) => sg.changed ? <span key={k} className={cls}>{plainText(sg.text, np)}</span> : <span key={k}>{plainText(sg.text, np)}</span>)}{cr}
+      </td>
+    }
+    if (np) return <td className={`code np${extra}`} data-k={dataK}>{plainText(l.text, true)}{cr}</td>
+    const x = sd.idx[i][j]
+    const html = x.side === 'new' ? newHtml(x.at) : x.side === 'old' ? oldHtml(x.at) : null
+    return html !== null
+      ? <td className={`code hljs${extra}`} data-k={dataK} dangerouslySetInnerHTML={{ __html: html }} />
+      : <td className={`code${extra}`} data-k={dataK}>{l.text}</td>
+  }
+
+  const pickOf = (key: string, l: DiffLine) => onLineClick && (l.kind === 'add' || l.kind === 'delete')
+    ? (e: React.MouseEvent) => onLineClick(key, e) : undefined
+
+  const unifiedRow = (i: number, j: number, l: DiffLine) => {
+    const key = lineKey(i, j), pick = pickOf(key, l), pickCls = pick ? ' diff-pick' : ''
+    return (
+      <tr key={j} data-k={key} className={`diff-line diff-${l.kind}${selectedLines?.has(key) ? ' diff-line-selected' : ''}`}>
+        <td className={`ln${pickCls}`} onClick={pick}>{l.oldLine || ''}</td>
+        <td className={`ln${pickCls}`} onClick={pick}>{l.newLine || ''}</td>
+        <td className={`sign${pickCls}`} onClick={pick}>{signOf(l)}</td>
+        {codeCell(i, j, l)}
+      </tr>
+    )
+  }
+
+  /** One half (ln | sign | code) of a side-by-side row; `null` is the empty side of an unpaired line. */
+  const sbsHalf = (i: number, side: 'old' | 'new', c: SbsRow['left']) => {
+    if (!c) return [<td key="ln" className="ln diff-blank" />, <td key="sign" className="sign diff-blank" />, <td key="code" className="code diff-blank" />]
+    const l = c.line, pick = pickOf(c.key, l), pickCls = pick ? ' diff-pick' : ''
+    const cls = `diff-${l.kind}${selectedLines?.has(c.key) ? ' diff-line-selected' : ''}`
+    const j = Number(c.key.split(':')[1])
+        return [
+      <td key="ln" className={`ln ${cls}${pickCls}`} onClick={pick}>{(side === 'old' ? l.oldLine : l.newLine) || ''}</td>,
+      <td key="sign" className={`sign ${cls}${pickCls}`} onClick={pick}>{signOf(l)}</td>,
+      <Fragment key="code">{codeCell(i, j, l, c.key, ` ${cls}`)}</Fragment>,
+    ]
+  }
+
   let budget = limit
   return (
-    <div className={`${wrap ? 'diff diff-wrap' : 'diff'}${sel.className}`} {...sel.props}>
+    <div className={`${wrap ? 'diff diff-wrap' : 'diff'}${diffRulerColumn > 0 ? ' diff-ruler' : ''}${sbs ? ' diff-sbs' : ''}${sel.className}`}
+         style={diffRulerColumn > 0 ? { '--diff-ruler': `${diffRulerColumn}ch` } as React.CSSProperties : undefined} {...sel.props}>
       {diff.hunks.map((h, i) => {
         if (budget <= 0) return null
-        const lines = h.lines.slice(0, budget)
-        budget -= lines.length
+        const n = sbs ? rows[i].length : h.lines.length
+        const take = Math.min(n, budget)
+        budget -= take
         return (
           <div className="diff-hunk" key={i}>
             <div className="diff-hunk-header">
@@ -118,24 +200,14 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
               {renderHunkActions?.(h, i)}
             </div>
             <table className="diff-table"><tbody>
-              {lines.map((l, j) => {
-                const x = sd.idx[i][j]
-                const key = lineKey(i, j)
-                const pick = onLineClick && (l.kind === 'add' || l.kind === 'delete')
-                  ? (e: React.MouseEvent) => onLineClick(key, e) : undefined
-                const pickCls = pick ? ' diff-pick' : ''
-                const html = x.side === 'new' ? newHtml(x.at) : x.side === 'old' ? oldHtml(x.at) : null
-                return (
-                  <tr key={j} className={`diff-line diff-${l.kind}${selectedLines?.has(key) ? ' diff-line-selected' : ''}`}>
-                    <td className={`ln${pickCls}`} onClick={pick}>{l.oldLine || ''}</td>
-                    <td className={`ln${pickCls}`} onClick={pick}>{l.newLine || ''}</td>
-                    <td className={`sign${pickCls}`} onClick={pick}>{l.prefix ?? (l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' ')}</td>
-                    {html !== null
-                      ? <td className="code hljs" dangerouslySetInnerHTML={{ __html: html }} />
-                      : <td className="code">{l.text}</td>}
-                  </tr>
-                )
-              })}
+              {sbs
+                ? rows[i].slice(0, take).map((r, k) => (
+                    <tr key={k} className="diff-line">
+                      {sbsHalf(i, 'old', r.left)}
+                      {sbsHalf(i, 'new', r.right)}
+                    </tr>
+                  ))
+                : h.lines.slice(0, take).map((l, j) => unifiedRow(i, j, l))}
             </tbody></table>
           </div>
         )

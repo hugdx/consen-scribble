@@ -68,6 +68,10 @@ export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () 
                 <SpinButton value={s.tabSize} min={1} max={16}
                             onChange={(_, d) => setSettings({ tabSize: num(d.value ?? Number(d.displayValue), 1, 16, s.tabSize) })} />
               </Field>
+              <Field label="Vertical ruler at column (0 = off)" hint="Drawn in diffs.">
+                <SpinButton value={s.diffRulerColumn} min={0} max={300}
+                            onChange={(_, d) => setSettings({ diffRulerColumn: num(d.value ?? Number(d.displayValue), 0, 300, s.diffRulerColumn) })} />
+              </Field>
             </div>
             <Switch label="Wrap long lines (file views, blame, diffs, conflicts)" checked={wrap} onChange={(_, d) => setWrap(d.checked)} />
 
