@@ -235,6 +235,8 @@ export function WorktreeView() {
   }, [status, unstaged, staged, conflicts])
 
   const diffKey = useRef('')
+  // Whitespace mode the displayed diff was fetched with (it can lag behind the prefs).
+  const [diffWs, setDiffWs] = useState('')
   // Load the diff of the focused file whenever focus or revision changes.
   const [diffPrefs] = useDiffPrefs()
   const diffOptsKey = JSON.stringify(toDiffOptions(diffPrefs, 0))
@@ -247,7 +249,8 @@ export function WorktreeView() {
     const key = `${focus.area}\0${focus.path}`
     if (diffKey.current !== key) { diffKey.current = key; setDiff(null) }
     if (focus.path.endsWith('/') && focus.area === 'unstaged' && ignored.some(f => f.path === focus.path)) { setDiff(null); return }
-    api.getWorkingDiff(focus.path, focus.area === 'staged', toDiffOptions(diffPrefs, 0)).then(d => { if (!cancelled) setDiff(d) })
+    const opts = toDiffOptions(diffPrefs, 0)
+    api.getWorkingDiff(focus.path, focus.area === 'staged', opts).then(d => { if (!cancelled) { setDiff(d); setDiffWs(opts.ignoreWhitespace) } })
       .catch(() => { if (!cancelled) setDiff(null) })
     return () => { cancelled = true }
   }, [focus, revision, diffOptsKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -396,7 +399,7 @@ export function WorktreeView() {
   useEffect(() => { setLineSel(new Set()); setLineAnchor(null) }, [diff?.raw, focus])
 
   // Patches built from a whitespace-ignored diff do not apply, so staging needs the exact diff.
-  const exactDiff = diffPrefs.ignoreWhitespace === ''
+  const exactDiff = diffPrefs.ignoreWhitespace === '' && diffWs === ''
   const canLines = exactDiff && !!diff && !!focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'renamed' && diff.state !== 'copied'
   const onLineClick = (key: string, e: React.MouseEvent) => {
     if (!diff) return

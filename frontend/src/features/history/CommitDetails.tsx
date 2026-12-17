@@ -135,9 +135,8 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
   const isMerge = parents.length > 1
   const [prefs] = useDiffPrefs()
   // Which parent a merge is diffed against (DiffOptions.parent); resets when the commit changes.
-  const [parentSel, setParentSel] = useState(0)
-  useEffect(() => { setParentSel(0) }, [hash])
-  const parent = isMerge ? parentSel : 0
+  const [parentSel, setParentSel] = useState({ hash, parent: 0 })
+  const parent = isMerge && parentSel.hash === hash ? parentSel.parent : 0
   const [parentFiles, setParentFiles] = useState<{ key: string; files: FileChange[] } | null>(null)
   const needParentFiles = source.kind === 'commit' && isMerge && parent !== 0
   const filesKey = `${hash}\0${parent}`
@@ -227,7 +226,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
   const parentPicker = isMerge && (
     <Dropdown size="small" className="history-parent-select" aria-label="Diff against parent"
               value={parentLabels.find(o => o.value === parent)?.text ?? ''} selectedOptions={[String(parent)]}
-              onOptionSelect={(_, d) => setParentSel(Number(d.optionValue))}>
+              onOptionSelect={(_, d) => setParentSel({ hash, parent: Number(d.optionValue) })}>
       {parentLabels.map(o => <Option key={o.value} value={String(o.value)}>{o.text}</Option>)}
     </Dropdown>
   )
@@ -245,7 +244,9 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
               <span className="history-file-path">{r.label}</span>
             </div>
           )) : files.map(f => fileRow(f))}
-          {files.length === 0 && <div className="history-details-empty">No file changes</div>}
+          {files.length === 0 && (needParentFiles && parentFiles?.key !== filesKey && !err
+            ? <div className="history-details-empty"><Spinner size="tiny" label="Loading…" /></div>
+            : <div className="history-details-empty">No file changes</div>)}
         </div>
       </div>
       <Splitter dir="col" size={listW} onChange={setListW} initial={listInit} min={180} minRest={240} />
