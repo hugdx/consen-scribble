@@ -438,3 +438,15 @@ func TestRebaseTodoRefNamedLikeHash(t *testing.T) {
 		t.Fatal("unknown prefix should fail")
 	}
 }
+
+func TestSupportsAbbrevNo(t *testing.T) {
+	for v, want := range map[string]bool{
+		"git version 2.30.2": false, "git version 2.31.0": true, "git version 2.53.0": true,
+		"git version 3.0.0": true, "git version 1.9.1": false, "garbage": false,
+		"git version 2.39.2.windows.1": true,
+	} {
+		if got := SupportsAbbrevNo(v); got != want {
+			t.Errorf("SupportsAbbrevNo(%q) = %v, want %v", v, got, want)
+		}
+	}
+}

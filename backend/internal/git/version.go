@@ -53,3 +53,7 @@ func (r *Runner) Features(ctx context.Context) Features {
 		FixupAmend: versionAtLeast(out, 2, 32),
 	}
 }
+
+// SupportsAbbrevNo reports whether the given `git --version` output is new
+// enough (2.31) to accept core.abbrev=no.
+func SupportsAbbrevNo(versionOut string) bool { return versionAtLeast(versionOut, 2, 31) }

@@ -253,8 +253,13 @@ func (r *Runner) RebaseTodo(ctx context.Context, o RebaseOptions) ([]TodoItem, e
 	ctx = withEnv(ctx,
 		"GIT_SEQUENCE_EDITOR="+editor.EditorCommand(HelperExe),
 		editor.EnvSeqCapture+"="+capture)
-	args := []string{"-c", "rebase.instructionFormat=%s", "-c", "rebase.abbreviateCommands=false", "-c", "core.abbrev=no",
-		"rebase", "-i", "--no-verify"}
+	args := []string{"-c", "rebase.instructionFormat=%s", "-c", "rebase.abbreviateCommands=false"}
+	// core.abbrev=no (full hashes in the todo) needs git 2.31; older git writes
+	// short hashes, which ExpandTodoHashes resolves by object prefix.
+	if v, err := r.Version(ctx); err == nil && SupportsAbbrevNo(v) {
+		args = append(args, "-c", "core.abbrev=no")
+	}
+	args = append(args, "rebase", "-i", "--no-verify")
 	if o.Autosquash {
 		args = append(args, "--autosquash")
 	}
