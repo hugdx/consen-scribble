@@ -54,6 +54,13 @@ export const api = {
   pickFile: (title: string, dir: string) => call<string>('PickFile', title, dir),
   homeDir: () => call<string>('HomeDir'),
 
+  // settings (app_settings.go)
+  loadSettings: () => call<T.SettingsSnapshot>('LoadSettings'),
+  saveSettings: (values: Record<string, unknown>) => call<void>('SaveSettings', values),
+  loadRepoSettings: () => call<T.RepoSettingsSnapshot>('LoadRepoSettings'),
+  saveRepoSettings: (root: string, values: Record<string, unknown>) => call<void>('SaveRepoSettings', root, values),
+  setWindowBackground: (dark: boolean) => call<void>('SetWindowBackground', dark),
+
   // history (app_history.go)
   getLog: (opts: T.LogOptions) => call<T.LogPage>('GetLog', opts),
   getUserEmail: () => call<string>('GetUserEmail'),

@@ -15,6 +15,7 @@ import (
 	"consen-scribble/internal/editor"
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/recent"
+	"consen-scribble/internal/settings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -34,11 +35,13 @@ type App struct {
 
 	bg      *bgfetch.Scheduler // background fetch; nil before startup
 	bgPrune atomic.Bool        // --prune for background fetches
+
+	settings *settings.Store // user settings file; never nil
 }
 
 var errNoRepo = errors.New("no repository is open")
 
-func NewApp() *App { return &App{} }
+func NewApp() *App { return &App{settings: settings.NewStore(settings.DefaultPath())} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx

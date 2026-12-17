@@ -171,6 +171,9 @@ export interface PushOptions {
 export interface CloneOptions { url: string; directory: string; branch: string; depth: number; recursive: boolean; bare: boolean; sshKey: string }
 export interface RecentRepoInfo { path: string; branch: string; missing: boolean }
 
+export interface SettingsSnapshot { values: Record<string, unknown>; exists: boolean; readOnly: boolean; warning: string; path: string }
+export interface RepoSettingsSnapshot { root: string; path: string; values: Record<string, unknown>; readOnly: boolean; warning: string }
+
 /** Emitted as "repo:refreshed" after a background fetch. */
 export interface BackgroundFetchEvent { root: string; changed: boolean; error: string; at: number }
 

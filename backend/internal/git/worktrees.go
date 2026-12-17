@@ -58,6 +58,9 @@ func pathEq(a, b string) bool { return foldPath(a) == foldPath(b) }
 // resolved, cleaned, case-insensitive on Windows and macOS.
 func samePathOS(a, b string) bool { return pathEq(normPath(a), normPath(b)) }
 
+// SamePath is samePathOS for callers outside the package.
+func SamePath(a, b string) bool { return samePathOS(a, b) }
+
 // insidePath reports whether child is parent or lies below it.
 func insidePath(child, parent string) bool {
 	c, p := normPath(child), normPath(parent)

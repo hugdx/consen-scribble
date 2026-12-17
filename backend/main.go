@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"encoding/json"
 	"os"
 	"runtime"
 
@@ -37,6 +38,16 @@ func main() {
 	// Create an instance of the app structure
 	app := NewApp()
 
+	// The window colour must match the theme before the first paint. Peek
+	// never renames a damaged file, so the frontend's LoadSettings still sees it.
+	bg := &options.RGBA{R: 30, G: 31, B: 34, A: 1}
+	if f, err := app.settings.Peek(); err == nil {
+		var theme string
+		if json.Unmarshal(f.Values["theme"], &theme) == nil && theme == "light" {
+			bg = &options.RGBA{R: 255, G: 255, B: 255, A: 1}
+		}
+	}
+
 	// Create application with options
 	err := wails.Run(&options.App{
 		Title:  appName,
@@ -45,7 +56,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 30, G: 31, B: 34, A: 1},
+		BackgroundColour: bg,
 		// No system title bar: the app's toolbar is the title bar (drag area,
 		// minimise / maximise / close buttons; frameless windows stay
 		// resizable from their edges). macOS keeps its traffic lights over
