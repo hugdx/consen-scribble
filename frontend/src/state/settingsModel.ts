@@ -1,10 +1,10 @@
 import type { LogOrder } from '../api/types'
 import type { ViewPrefs } from '../features/history/logFilter'
 import { isConfirmKey } from './confirmations'
+import { GRAPH_COLORS, isHexColor, type GraphColorOverrides } from './themePalette'
 
 export type ThemeMode = 'dark' | 'light' | 'system'
-/** Task 6 narrows the colour keys. */
-export type GraphColorOverrides = Partial<Record<'dark' | 'light', Partial<Record<string, string>>>>
+export type { GraphColorOverrides }
 
 /** User preferences (Settings dialog), persisted in the settings file (and, for REPO_KEYS, per repository). */
 export interface Settings {
@@ -148,9 +148,9 @@ const recordOf = <T>(item: (v: unknown) => T | undefined): Norm<Record<string, T
   for (const [k, x] of Object.entries(v)) { const n = item(x); if (n !== undefined) out[k] = n }
   return out
 }
-const HEX = /^#[0-9a-fA-F]{6}$/
 const hotkeyNorm = recordOf(v => (typeof v === 'string' ? v : undefined))
-const colorMap = recordOf(v => (typeof v === 'string' && HEX.test(v) ? v : undefined))
+const colorMap = recordOf(v => (typeof v === 'string' && isHexColor(v) ? v : undefined))
+const isGraphKey = (k: string) => k in GRAPH_COLORS.dark
 
 const NORMALIZERS: { [K in keyof Settings]: Norm<Settings[K]> } = {
   highlight: bool, highlightDiff: bool,
@@ -174,7 +174,7 @@ const NORMALIZERS: { [K in keyof Settings]: Norm<Settings[K]> } = {
     const out: GraphColorOverrides = {}
     for (const mode of ['dark', 'light'] as const) {
       const m = colorMap(v[mode])
-      if (m) out[mode] = m
+      if (m) out[mode] = Object.fromEntries(Object.entries(m).filter(([k]) => isGraphKey(k)))
     }
     return out
   },

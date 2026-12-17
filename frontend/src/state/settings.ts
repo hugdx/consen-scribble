@@ -5,6 +5,8 @@ import {
   pendingRepoWrite, splitPatch, type PendingRepoWrite, type Settings,
 } from './settingsModel'
 
+import { SURFACE, graphColors, resolveTheme, type GraphColorKey, type ResolvedTheme } from './themePalette'
+
 export { BG_FETCH_MINUTES, DEFAULT_SETTINGS, REPO_KEYS, viewPrefs } from './settingsModel'
 export type { Settings, ThemeMode } from './settingsModel'
 
@@ -39,8 +41,61 @@ function publish(next: Snapshot) {
   listeners.forEach(l => l())
 }
 
+const CSS_COLOR_VARS: Record<GraphColorKey, string> = {
+  lane0: '--lane-0', lane1: '--lane-1', lane2: '--lane-2', lane3: '--lane-3',
+  lane4: '--lane-4', lane5: '--lane-5', lane6: '--lane-6', lane7: '--lane-7',
+  branch: '--ref-branch', remote: '--ref-remote', tag: '--ref-tag', other: '--ref-other',
+}
+const MONO_FALLBACK = '"Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace'
+
+let lastWindowDark: boolean | null = null
+
+/**
+ * Applies theme, graph colours and code font to the document and returns the resolved theme.
+ * Runs on load and on every settings change; the OS preference is re-read through a media query listener.
+ */
+export function applyAppearance(s: Settings, prefersDark: boolean): ResolvedTheme {
+  const resolved = resolveTheme(s.theme, prefersDark)
+  const root = document.documentElement
+  root.dataset.theme = resolved
+  root.style.colorScheme = resolved
+  const colors = graphColors(resolved, s.graphColors)
+  for (const k of Object.keys(CSS_COLOR_VARS) as GraphColorKey[]) root.style.setProperty(CSS_COLOR_VARS[k], colors[k])
+  const family = s.codeFontFamily.trim()
+  if (family !== '') root.style.setProperty('--user-mono', `${family}, ${MONO_FALLBACK}`)
+  else root.style.removeProperty('--user-mono')
+  root.style.setProperty('--user-code-size', `${s.codeFontSize}px`)
+  document.body.style.background = SURFACE[resolved]
+  const dark = resolved === 'dark'
+  if (lastWindowDark !== dark) {
+    lastWindowDark = dark
+    api.setWindowBackground(dark).catch(e => errorSink(`The window colour could not be set: ${errorMessage(e)}`))
+  }
+  return resolved
+}
+
+const darkQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+let prefersDark = darkQuery?.matches ?? false
+let watching = false
+
+function onSystemThemeChange(e: MediaQueryListEvent) {
+  prefersDark = e.matches
+  applyAppearance(snap.effective, prefersDark)
+  listeners.forEach(l => l())
+}
+
+/** The media query listener is attached only while the theme follows the system. */
+function watchSystemTheme(follow: boolean) {
+  if (!darkQuery || follow === watching) return
+  watching = follow
+  if (follow) { prefersDark = darkQuery.matches; darkQuery.addEventListener('change', onSystemThemeChange) }
+  else darkQuery.removeEventListener('change', onSystemThemeChange)
+}
+
 function applyCss(s: Settings) {
   document.documentElement.style.setProperty('--code-tab-size', String(s.tabSize))
+  watchSystemTheme(s.theme === 'system')
+  applyAppearance(s, prefersDark)
 }
 
 applyCss(snap.effective)
@@ -153,6 +208,11 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 /** The effective settings (global with the open repository's overrides). */
 export function useSettings(): Settings {
   return useSyncExternalStore(subscribe, () => snap.effective)
+}
+
+/** The theme in effect: the setting, or the OS preference when it is 'system'. */
+export function useResolvedTheme(): ResolvedTheme {
+  return useSyncExternalStore(subscribe, () => resolveTheme(snap.effective.theme, prefersDark))
 }
 
 /** Both layers, for the Settings dialog. */

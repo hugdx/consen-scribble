@@ -9,11 +9,11 @@
   --accent: var(--colorBrandForeground1); --danger: var(--colorPaletteRedForeground1); --ok: var(--colorPaletteGreenForeground1);
   --warn: var(--colorPaletteMarigoldForeground1); --selected: var(--colorNeutralBackground1Selected); --hover: var(--colorNeutralBackground1Hover);
   --add-bg: rgba(84,176,84,.16); --del-bg: rgba(220,80,80,.16);
-  --mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+  /* --user-mono (Settings > Appearance) already ends with the built-in stack, so one missing font never drops to a proportional face. */
+  --mono: var(--user-mono, "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace);
+  --code-size: var(--user-code-size, var(--fontSizeBase300));
   --sans: var(--fontFamilyBase);
-  /* graph lane palette; GraphRow.color indexes this modulo 8 */
-  --lane-0: #479ef5; --lane-1: #e37d80; --lane-2: #54b054; --lane-3: #f2c661;
-  --lane-4: #c79ee9; --lane-5: #58d3db; --lane-6: #f4a266; --lane-7: #ee8fc6;
+  /* Graph lane (--lane-0..7) and ref (--ref-*) colours are set on <html> by applyAppearance (state/settings.ts). */
 }
 .app-root {
   height: 100%; display: flex; flex-direction: column;
@@ -76,7 +76,7 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .main-tabs { flex: none; }
 .tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
-.diff { font: var(--fontSizeBase300)/1.45 var(--mono); overflow: auto; user-select: text; }
+.diff { font: var(--code-size)/1.45 var(--mono); overflow: auto; user-select: text; }
 .diff-empty { padding: 16px; color: var(--muted); }
 .diff-hunk-header > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff-wrap .diff-hunk-header > span:first-child { white-space: pre-wrap; overflow-wrap: anywhere; }

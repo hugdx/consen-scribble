@@ -68,15 +68,15 @@
 .tag-form .tag-kind { min-width: 0; width: 15em; }
 .tag-form .tag-key { width: 12em; }
 .tag-form .tag-msg-label { align-self: start; padding-top: 6px; }
-/* Ref labels (Git Extensions dark theme colours: AppColor Tag / Branch / RemoteBranch / OtherTag). */
-.ref-label { --ref: #cfb3b3; --ref-fill: transparent; flex: none; display: inline-flex; padding: 1px; border-radius: 5px;
+/* Ref labels; colours come from --ref-* (Settings > Revision graph; defaults are the Git Extensions AppColor Tag / Branch / RemoteBranch / OtherTag). */
+.ref-label { --ref: var(--ref-other); --ref-fill: transparent; flex: none; display: inline-flex; padding: 1px; border-radius: 5px;
   background: color-mix(in srgb, var(--ref) 50%, var(--bg)); line-height: 14px; }
 .ref-label-in { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; border-radius: 4px;
   background: var(--row-bg, var(--bg)); color: color-mix(in srgb, var(--ref) 75%, black); white-space: nowrap; }
-.ref-tag { --ref: #40baf7; border-radius: 0 5px 5px 0; clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); }
+.ref-tag { --ref: var(--ref-tag); border-radius: 0 5px 5px 0; clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); }
 .ref-tag .ref-label-in { border-radius: 0 4px 4px 0; clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%); padding-left: 9px; }
-.ref-branch { --ref: #7fe28a; }
-.ref-remote { --ref: #fd9797; }
+.ref-branch { --ref: var(--ref-branch); }
+.ref-remote { --ref: var(--ref-remote); }
 .ref-current .ref-label-in { font-weight: var(--fontWeightBold); }
 .ref-arrow { width: 6px; height: 8px; fill: var(--ref); flex: none; }
 /* The interior shows the row background; on the selected row it is the window colour. */
@@ -90,7 +90,7 @@
 .history-pathfilter-text { font-family: var(--mono); font-size: var(--fontSizeBase200); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Blame (File tree tab and File history) */
-.blame { --blame-gutter: 360px; height: 100%; overflow: auto; position: relative; font: var(--fontSizeBase300)/18px var(--mono); }
+.blame { --blame-gutter: 360px; height: 100%; overflow: auto; position: relative; font: var(--code-size)/18px var(--mono); }
 .blame-row { position: absolute; left: 0; right: 0; display: flex; white-space: pre; tab-size: var(--code-tab-size, 4); }
 .blame-row.odd { background: var(--bg-2); }
 .blame-row.start { box-shadow: inset 0 1px 0 var(--border); }

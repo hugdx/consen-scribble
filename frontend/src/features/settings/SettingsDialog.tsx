@@ -1,6 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, CheckmarkCircleRegular, CodeRegular, EditRegular, CloudRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -10,6 +10,8 @@ import {
 import { useSettingField, type Scope } from './useSettingField'
 import { ShortcutsList } from './ShortcutsList'
 import { ConfirmationsPage } from './pages/ConfirmationsPage'
+import { AppearancePage } from './pages/AppearancePage'
+import { GraphPage } from './pages/GraphPage'
 import { AboutPanel } from '../about/AboutDialog'
 import { SavedPassphrasesPanel } from '../askpass/SavedPassphrases'
 import './settings.css'
@@ -188,6 +190,8 @@ function RemotePage({ scope }: { scope: Scope }) {
 
 /** The pages, in nav order. Later milestones append theirs. */
 const PAGES: PageDef[] = [
+  { id: 'appearance', label: 'Appearance', icon: <PaintBrushRegular />, render: () => <AppearancePage /> },
+  { id: 'graph', label: 'Revision graph', icon: <BranchForkRegular />, render: () => <GraphPage /> },
   { id: 'code', label: 'Code & diff', icon: <CodeRegular />, scoped: true, render: scope => <CodePage scope={scope} /> },
   { id: 'commit', label: 'Commit dialog', icon: <EditRegular />, scoped: true, render: scope => <CommitPage scope={scope} /> },
   { id: 'remote', label: 'Remote', icon: <CloudRegular />, scoped: true, render: scope => <RemotePage scope={scope} /> },
@@ -215,7 +219,7 @@ function ScopePicker({ scope, onChange, root }: { scope: Scope; onChange: (s: Sc
 }
 
 /** Settings (Ctrl+,): code display, commit and remote options with a per-repository scope, keyboard shortcuts (F1), remembered SSH passphrases and About. */
-export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () => void; initialPage?: SettingsPage }) {
+export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClose: () => void; initialPage?: SettingsPage }) {
   const { root } = useSettingsLayers()
   const [pageId, setPageId] = useState<SettingsPage>(initialPage)
   const [pickedScope, setScope] = useState<Scope>('global')

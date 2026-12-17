@@ -24,7 +24,7 @@
 .rc-mark { display: flex; align-items: center; gap: 8px; font-size: var(--fontSizeBase200); }
 .rc-preview { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .rc-preview-bar { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 8px; background: var(--bg-2); border-bottom: 1px solid var(--border); flex: none; }
-.rc-code { flex: 1; overflow: auto; font: var(--fontSizeBase300)/1.45 var(--mono); position: relative; }
+.rc-code { flex: 1; overflow: auto; font: var(--code-size)/1.45 var(--mono); position: relative; }
 .rc-line { display: flex; white-space: pre; tab-size: var(--code-tab-size, 4); min-width: max-content; }
 .rc-code.wrap .rc-line { white-space: pre-wrap; word-break: break-all; min-width: 0; }
 .rc-code.wrap .rc-t { flex: 1; min-width: 0; }

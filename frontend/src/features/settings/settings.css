@@ -18,3 +18,7 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .shortcuts-capture { color: var(--colorBrandForeground1); outline: none; }
 .shortcuts-none { color: var(--colorNeutralForeground3); }
 .shortcuts-error { color: var(--colorPaletteRedForeground1); font-size: var(--fontSizeBase200); }
+.graph-colors { display: grid; grid-template-columns: repeat(2, minmax(260px, 1fr)); gap: 6px 24px; }
+.graph-color-row { display: flex; align-items: center; gap: 8px; }
+.graph-color-row > .fui-Text:first-of-type { min-width: 96px; }
+.graph-color-row input[type="color"] { width: 32px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }

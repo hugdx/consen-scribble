@@ -200,7 +200,7 @@ function Shell() {
     if (w) notify(w, 'error')
   }, [notify])
   useEffect(() => { setHotkeyOverrides(s.hotkeys) }, [s.hotkeys])
-  useCommand('settings', () => setSettingsOpen('code'))
+  useCommand('settings', () => setSettingsOpen('appearance'))
   useEffect(() => {
     window.addEventListener('keydown', handleGlobalKey)
     return () => window.removeEventListener('keydown', handleGlobalKey)

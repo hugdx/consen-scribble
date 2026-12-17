@@ -6,6 +6,7 @@ import { CodeLine } from '../../components/code/CodeView'
 import { useLineLayout } from '../../components/code/lineLayout'
 import { DiffWrapToggle, useDiffWrap } from '../../components/DiffView'
 import { setSettings, useSettings } from '../../state/settings'
+import { codeRowHeight } from '../../state/themePalette'
 import { ContextMenu } from '../../components/ContextMenu'
 import { useRepo } from '../../state/repo'
 import { useSelectAll } from '../../components/code/useSelectAll'
@@ -67,9 +68,10 @@ export function BlameView({ rev: baseRev, path: basePath, onSelectCommit }: { re
 
   const texts = useMemo(() => (blame?.lines ?? []).map(l => l.text), [blame])
   const lang = useHighlightLang(path, texts)
-  const { tabSize } = useSettings()
+  const { tabSize, codeFontSize } = useSettings()
+  const rowH = codeRowHeight(codeFontSize, ROW_H)
   const [wrap] = useDiffWrap()
-  const layout = useLineLayout(texts, { wrap, rowH: ROW_H, tabSize, scroller })
+  const layout = useLineLayout(texts, { wrap, rowH, tabSize, scroller })
   const [first, last] = layout.range(scrollTop, viewH, OVERSCAN)
   const html = useHighlight(texts, lang, [first, last])
   const sel = useSelectAll(() => texts.join('\n') + '\n', texts)
@@ -112,7 +114,7 @@ export function BlameView({ rev: baseRev, path: basePath, onSelectCommit }: { re
   return (
     <div className="code-host">
     {bar}
-    <div className={`blame${wrap ? ' wrap' : ''}${sel.className}`} {...sel.props} ref={scroller} onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
+    <div className={`blame${wrap ? ' wrap' : ''}${sel.className}`} {...sel.props} style={{ lineHeight: `${rowH}px` }} ref={scroller} onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
       <div style={{ height: layout.total, position: 'relative', minWidth: wrap ? undefined : `calc(${maxLen + digits + 4}ch + var(--blame-gutter))` }}>
         {lines.slice(first, last).map((l, k) => {
           const i = first + k

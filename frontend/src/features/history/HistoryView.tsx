@@ -37,6 +37,7 @@ import { CherryPickDialog, RevertDialog } from './PickDialogs'
 import { rangeHashes } from './selection'
 import { keyName, useCommand } from '../../state/hotkeys'
 import { useSettings, viewPrefs } from '../../state/settings'
+import { relativeDate } from './dateText'
 import { ComparePanel } from './ComparePanel'
 import { FormatPatchDialog } from '../patch/FormatPatchDialog'
 import { pickedRange } from '../patch/patchForm'
@@ -79,15 +80,6 @@ type Dlg =
   | { kind: 'archive'; rev: string }
   | { kind: 'bisectStart'; bad: string; good: string } | { kind: 'bisectRun' } | { kind: 'bisectReset' }
   | null
-
-function relDate(sec: number): string {
-  const d = Date.now() / 1000 - sec
-  if (d < 60) return 'just now'
-  if (d < 3600) return `${Math.floor(d / 60)} min ago`
-  if (d < 86400) return `${Math.floor(d / 3600)} h ago`
-  if (d < 86400 * 30) return `${Math.floor(d / 86400)} d ago`
-  return new Date(sec * 1000).toLocaleDateString()
-}
 
 export function HistoryView() {
   const { root, revision, run, notify, status } = useRepo()
@@ -653,6 +645,7 @@ export function HistoryView() {
           <div style={{ height: total, position: 'relative' }}>
             {rows.slice(first, last).map((r, k) => {
               const i = first + k, c = r.commit
+              const date = new Date(c.authorDate * 1000).toLocaleString()
               return (
                 <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}${multiSet.has(c.hash) ? ' multi' : ''}${compare && c.hash === compare.target ? ' compare' : ''}${own(r) ? ' own' : ''}${relatives && !relatives.has(c.hash) ? ' nonrel' : ''}${c.unreachable ? ' unreachable' : ''}`}
                      style={{ top: i * ROW_H, height: ROW_H }}
@@ -682,7 +675,7 @@ export function HistoryView() {
                     {c.notes && <span className="history-note" title={c.notes}><NoteRegular /></span>}
                   </div>
                   <div className="history-c-author">{c.authorName}</div>
-                  <div className="history-c-date" title={new Date(c.authorDate * 1000).toLocaleString()}>{relDate(c.authorDate)}</div>
+                  <div className="history-c-date" title={date}>{settings.relativeDates ? relativeDate(c.authorDate, Date.now()) : date}</div>
                   <div className="history-c-hash">{c.shortHash}</div>
                 </div>
               )

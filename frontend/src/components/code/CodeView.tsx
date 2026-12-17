@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSettings } from '../../state/settings'
+import { codeRowHeight } from '../../state/themePalette'
 import { useHighlight, useHighlightLang } from './useHighlight'
 import { useLineLayout } from './lineLayout'
 import { useSelectAll } from './useSelectAll'
@@ -28,14 +29,15 @@ export function CodeLine({ html, text }: { html: string | null; text: string }) 
  * line wrapping follow the Settings (language from `path`).
  */
 export function CodeView({ text, path = '' }: { text: string; path?: string }) {
-  const { tabSize } = useSettings()
+  const { tabSize, codeFontSize } = useSettings()
+  const rowH = codeRowHeight(codeFontSize, CODE_ROW_H)
   const [wrap] = useDiffWrap()
   const lines = useMemo(() => splitLines(text), [text])
   const lang = useHighlightLang(path, lines)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewH, setViewH] = useState(400)
   const scroller = useRef<HTMLDivElement>(null)
-  const layout = useLineLayout(lines, { wrap, rowH: CODE_ROW_H, tabSize, scroller })
+  const layout = useLineLayout(lines, { wrap, rowH, tabSize, scroller })
 
   useEffect(() => {
     const el = scroller.current
@@ -59,7 +61,7 @@ export function CodeView({ text, path = '' }: { text: string; path?: string }) {
         <span className="code-bar-title" title={path}>{path}</span>
         <DiffWrapToggle />
       </div>
-      <div className={`code-view${wrap ? ' wrap' : ''}${sel.className}`} {...sel.props} ref={scroller} onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
+      <div className={`code-view${wrap ? ' wrap' : ''}${sel.className}`} {...sel.props} style={{ lineHeight: `${rowH}px` }} ref={scroller} onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
         <div className="code-sizer" style={{ height: layout.total, minWidth: wrap ? undefined : `calc(${layout.maxWidth + digits + 3}ch + 24px)` }}>
           {lines.slice(first, last).map((l, k) => {
             const i = first + k

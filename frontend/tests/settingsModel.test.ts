@@ -36,6 +36,13 @@ describe('normalizeSettings', () => {
   })
 })
 
+describe('graph colour keys', () => {
+  it('keeps only known keys with #rrggbb values', () => {
+    expect(normalizeSettings({ graphColors: { light: { lane0: '#000000', bogus: '#111111', lane1: 'red' } } }).graphColors)
+      .toEqual({ light: { lane0: '#000000' } })
+  })
+})
+
 describe('repository layer', () => {
   it('repo overrides global', () => {
     const e = effectiveSettings({ ...DEFAULT_SETTINGS, tabSize: 4, theme: 'light' }, { tabSize: 8 })
