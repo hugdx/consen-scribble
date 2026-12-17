@@ -327,6 +327,7 @@ export interface PullRequestDetail { info: PullRequestInfo; files: FileDiff[]; d
 export interface ForkResult { repo: RepoInfo; remoteName: string; remoteUrl: string; remoteError: string }
 export interface UpstreamPlan { name: string; url: string; parent: string; exists: boolean }
 
+export interface AvatarCacheInfo { dir: string; files: number; bytes: number }
 export interface AvatarPrefs { provider: 'off' | 'initials' | 'gravatar' | 'custom'; customUrl: string }
 export interface HostServer { kind: 'github' | 'gitlab' | 'gitea'; hosts: string[]; webUrl: string; apiUrl: string }
 export interface HostAccount { kind: string; origin: string; user: string; login: string }

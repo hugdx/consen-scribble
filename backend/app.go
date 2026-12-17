@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"consen-scribble/internal/askpass"
+	"consen-scribble/internal/avatar"
 	"consen-scribble/internal/bgfetch"
 	"consen-scribble/internal/editor"
 	"consen-scribble/internal/git"
@@ -43,6 +44,9 @@ type App struct {
 
 	tokens *tokens.Store // hosting tokens: OS keyring, else memory (app_tokens.go); never nil
 
+	avatars     atomic.Pointer[settings.Avatars] // provider choice read by the avatar handler (app_avatar.go)
+	avatarCache *avatar.Cache                    // never nil; no folder means it answers nothing
+
 	// scriptsCtx bounds background and after-event scripts; shutdown cancels it.
 	scriptsCtx    context.Context
 	scriptsCancel context.CancelFunc
@@ -52,7 +56,9 @@ var errNoRepo = errors.New("no repository is open")
 
 func NewApp() *App {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &App{settings: settings.NewStore(settings.DefaultPath()), tokens: tokens.NewStore(tokens.Keyring()), scriptsCtx: ctx, scriptsCancel: cancel}
+	a := &App{settings: settings.NewStore(settings.DefaultPath()), tokens: tokens.NewStore(tokens.Keyring()), scriptsCtx: ctx, scriptsCancel: cancel}
+	a.avatarCache = avatar.NewCache(avatar.DefaultDir(), a.fetchAvatar)
+	return a
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -62,6 +68,7 @@ func (a *App) startup(ctx context.Context) {
 	a.bg = bgfetch.New(bgfetch.Config{Fetch: a.backgroundFetch, Busy: a.bgBusy})
 	a.startAskpass()
 	a.startEditor()
+	a.refreshAvatarPrefs()
 }
 
 // repo returns a Runner bound to the open repository.

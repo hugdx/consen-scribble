@@ -71,6 +71,8 @@ export const api = {
   // integrations (app_integrations.go)
   getIntegrations: () => call<T.Integrations>('GetIntegrations'),
   saveIntegrations: (i: T.Integrations) => call<void>('SaveIntegrations', i),
+  avatarCacheInfo: () => call<T.AvatarCacheInfo>('AvatarCacheInfo'),
+  clearAvatarCache: () => call<void>('ClearAvatarCache'),
   getRepoIntegrations: () => call<T.RepoIntegrationsSnapshot>('GetRepoIntegrations'),
   saveRepoIntegrations: (root: string, ri: T.RepoIntegrations) => call<void>('SaveRepoIntegrations', root, ri),
 

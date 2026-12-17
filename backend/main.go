@@ -7,6 +7,7 @@ import (
 	"runtime"
 
 	"consen-scribble/internal/askpass"
+	"consen-scribble/internal/avatar"
 	"consen-scribble/internal/editor"
 
 	"github.com/wailsapp/wails/v2"
@@ -54,7 +55,8 @@ func main() {
 		Width:  1280,
 		Height: 800,
 		AssetServer: &assetserver.Options{
-			Assets: assets,
+			Assets:     assets,
+			Middleware: avatar.Middleware(app.avatarHandler()),
 		},
 		BackgroundColour: bg,
 		// No system title bar: the app's toolbar is the title bar (drag area,
