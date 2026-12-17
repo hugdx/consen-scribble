@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 )
+
+// repoMu serializes repository file access (moveAside must not race).
+var repoMu sync.Mutex
 
 // RepoFileName is the per-repository settings file in the common git dir.
 const RepoFileName = "consen.json"
@@ -32,6 +36,22 @@ func readRepo(path string) (f repoFile, exists, corrupt bool, err error) {
 	if err != nil {
 		return f, false, false, err
 	}
+	var head struct {
+		Version int `json:"version"`
+	}
+	if json.Unmarshal(data, &head) != nil {
+		return repoFile{Version: Version, Values: map[string]json.RawMessage{}}, true, true, nil
+	}
+	if head.Version > Version {
+		f = repoFile{Version: head.Version, Values: map[string]json.RawMessage{}}
+		var body struct {
+			Values map[string]json.RawMessage `json:"values"`
+		}
+		if json.Unmarshal(data, &body) == nil && body.Values != nil {
+			f.Values = body.Values
+		}
+		return f, true, false, nil
+	}
 	if json.Unmarshal(data, &f) != nil {
 		return repoFile{Version: Version, Values: map[string]json.RawMessage{}}, true, true, nil
 	}
@@ -47,6 +67,8 @@ func readRepo(path string) (f repoFile, exists, corrupt bool, err error) {
 // LoadRepo reads <commonDir>/consen.json. A damaged file is moved aside with
 // a warning; a newer one is read-only.
 func LoadRepo(commonDir string) (RepoLoad, error) {
+	repoMu.Lock()
+	defer repoMu.Unlock()
 	path := filepath.Join(commonDir, RepoFileName)
 	f, _, corrupt, err := readRepo(path)
 	if err != nil {
@@ -59,11 +81,17 @@ func LoadRepo(commonDir string) (RepoLoad, error) {
 		}
 		return RepoLoad{Values: map[string]json.RawMessage{}, Warning: "The repository settings file could not be read and was moved to " + dest + "; defaults are used."}, nil
 	}
-	return RepoLoad{Values: f.Values, ReadOnly: f.Version > Version}, nil
+	res := RepoLoad{Values: f.Values, ReadOnly: f.Version > Version}
+	if res.ReadOnly {
+		res.Warning = ErrNewerVersion.Error()
+	}
+	return res, nil
 }
 
 // SaveRepo writes the overrides; an empty map removes the file.
 func SaveRepo(commonDir string, v map[string]json.RawMessage) error {
+	repoMu.Lock()
+	defer repoMu.Unlock()
 	path := filepath.Join(commonDir, RepoFileName)
 	f, _, corrupt, err := readRepo(path)
 	if err != nil {

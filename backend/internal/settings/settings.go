@@ -122,6 +122,24 @@ func (s *Store) read() (File, readState, error) {
 	if err != nil {
 		return defaults(), stateMissing, err
 	}
+	var head struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(data, &head); err != nil {
+		return defaults(), stateCorrupt, err
+	}
+	if head.Version > Version {
+		// Written by a newer version: never damaged, never rewritten.
+		f := defaults()
+		f.Version = head.Version
+		var body struct {
+			Values map[string]json.RawMessage `json:"values"`
+		}
+		if json.Unmarshal(data, &body) == nil && body.Values != nil {
+			f.Values = body.Values
+		}
+		return f, stateOK, nil
+	}
 	var f File
 	if err := json.Unmarshal(data, &f); err != nil {
 		return defaults(), stateCorrupt, err
@@ -170,7 +188,11 @@ func (s *Store) Load() (LoadResult, error) {
 	case st == stateMissing:
 		return LoadResult{File: f}, nil
 	}
-	return LoadResult{File: f, Exists: true, ReadOnly: f.Version > Version}, nil
+	res := LoadResult{File: f, Exists: true, ReadOnly: f.Version > Version}
+	if res.ReadOnly {
+		res.Warning = ErrNewerVersion.Error()
+	}
+	return res, nil
 }
 
 // update re-reads the file under the lock, lets fn change one section, and

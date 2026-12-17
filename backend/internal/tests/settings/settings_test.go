@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"consen-scribble/internal/git"
@@ -27,6 +28,13 @@ func isolateConfigDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func mustWrite(t *testing.T, path string, data []byte, perm os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, data, perm); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func raw(s string) json.RawMessage { return json.RawMessage(s) }
@@ -115,7 +123,7 @@ func TestSectionsDoNotClobber(t *testing.T) {
 
 func TestLoadCorruptMovesAside(t *testing.T) {
 	s, p := newStore(t)
-	os.WriteFile(p, []byte("{not json"), 0o600)
+	mustWrite(t, p, []byte("{not json"), 0o600)
 	res, err := s.Load()
 	if err != nil || res.Exists {
 		t.Fatalf("Load = %+v, %v", res, err)
@@ -139,7 +147,7 @@ func TestLoadCorruptMovesAside(t *testing.T) {
 func TestCorruptBackupsAreUnique(t *testing.T) {
 	s, p := newStore(t)
 	for i := 0; i < 3; i++ {
-		os.WriteFile(p, []byte("{bad"+string(rune('a'+i))), 0o600)
+		mustWrite(t, p, []byte("{bad"+string(rune('a'+i))), 0o600)
 		if _, err := s.Load(); err != nil {
 			t.Fatal(err)
 		}
@@ -152,7 +160,7 @@ func TestCorruptBackupsAreUnique(t *testing.T) {
 
 func TestPeekDoesNotMoveCorrupt(t *testing.T) {
 	s, p := newStore(t)
-	os.WriteFile(p, []byte("{not json"), 0o600)
+	mustWrite(t, p, []byte("{not json"), 0o600)
 	f, err := s.Peek()
 	if err == nil {
 		t.Fatal("Peek of a corrupt file must return an error")
@@ -182,7 +190,7 @@ func TestPeekMissingAndNoPath(t *testing.T) {
 
 func TestSaveOverCorruptKeepsBackup(t *testing.T) {
 	s, p := newStore(t)
-	os.WriteFile(p, []byte("{not json"), 0o600)
+	mustWrite(t, p, []byte("{not json"), 0o600)
 	if err := s.SaveValues(map[string]json.RawMessage{"a": raw("1")}); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +207,7 @@ func TestSaveOverCorruptKeepsBackup(t *testing.T) {
 func TestNewerVersionIsReadOnly(t *testing.T) {
 	s, p := newStore(t)
 	orig := `{"version": 2, "values": {"a": 1}}`
-	os.WriteFile(p, []byte(orig), 0o600)
+	mustWrite(t, p, []byte(orig), 0o600)
 	res, err := s.Load()
 	if err != nil || !res.ReadOnly || string(res.File.Values["a"]) != "1" {
 		t.Fatalf("Load = %+v, %v", res, err)
@@ -224,7 +232,7 @@ func TestNewerVersionIsReadOnly(t *testing.T) {
 
 func TestVersionZeroIsOne(t *testing.T) {
 	s, p := newStore(t)
-	os.WriteFile(p, []byte(`{"values": {"a": true}}`), 0o600)
+	mustWrite(t, p, []byte(`{"values": {"a": true}}`), 0o600)
 	res, err := s.Load()
 	if err != nil || res.ReadOnly || res.File.Version != 1 {
 		t.Fatalf("Load = %+v, %v", res, err)
@@ -318,6 +326,9 @@ func TestRepoSettingsRoundTrip(t *testing.T) {
 	if err := SaveRepo(dir, nil); err != nil {
 		t.Fatalf("removing a missing file: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "consen.json")); !os.IsNotExist(err) {
+		t.Fatal("SaveRepo(nil) created the file")
+	}
 	r, err = LoadRepo(dir)
 	if err != nil || r.Values == nil || len(r.Values) != 0 {
 		t.Fatalf("missing = %+v, %v", r, err)
@@ -326,7 +337,7 @@ func TestRepoSettingsRoundTrip(t *testing.T) {
 
 func TestRepoSettingsCorrupt(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "consen.json"), []byte("{bad"), 0o644)
+	mustWrite(t, filepath.Join(dir, "consen.json"), []byte("{bad"), 0o644)
 	r, err := LoadRepo(dir)
 	if err != nil || r.Values == nil || len(r.Values) != 0 {
 		t.Fatalf("LoadRepo = %+v, %v", r, err)
@@ -334,12 +345,111 @@ func TestRepoSettingsCorrupt(t *testing.T) {
 	if !strings.Contains(r.Warning, "consen.json.corrupt-") {
 		t.Fatalf("warning = %q", r.Warning)
 	}
+	assertRepoBackup(t, dir)
+}
+
+func assertRepoBackup(t *testing.T, dir string) {
+	t.Helper()
+	m, _ := filepath.Glob(filepath.Join(dir, "consen.json.corrupt-*"))
+	if len(m) != 1 {
+		t.Fatalf("backups = %v", m)
+	}
+	if b, _ := os.ReadFile(m[0]); string(b) != "{bad" {
+		t.Fatalf("backup bytes = %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "consen.json")); !os.IsNotExist(err) {
+		t.Fatal("consen.json still exists")
+	}
+}
+
+func TestSaveRepoOverCorrupt(t *testing.T) {
+	dir := t.TempDir()
+	mustWrite(t, filepath.Join(dir, "consen.json"), []byte("{bad"), 0o644)
+	if err := SaveRepo(dir, map[string]json.RawMessage{"tabSize": raw("4")}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := filepath.Glob(filepath.Join(dir, "consen.json.corrupt-*"))
+	if len(m) != 1 {
+		t.Fatalf("backups = %v", m)
+	}
+	if b, _ := os.ReadFile(m[0]); string(b) != "{bad" {
+		t.Fatalf("backup bytes = %q", b)
+	}
+	r, err := LoadRepo(dir)
+	if err != nil || string(r.Values["tabSize"]) != "4" {
+		t.Fatalf("LoadRepo = %+v, %v", r, err)
+	}
+}
+
+func TestNewerVersionWithUnknownShapeIsNotCorrupt(t *testing.T) {
+	s, p := newStore(t)
+	orig := `{"version":2,"dashboard":{"pinned":[{"path":"/r"}]}}`
+	mustWrite(t, p, []byte(orig), 0o600)
+	res, err := s.Load()
+	if err != nil || !res.ReadOnly || res.Warning == "" {
+		t.Fatalf("Load = %+v, %v", res, err)
+	}
+	if _, err := s.Peek(); err != nil {
+		t.Fatalf("Peek: %v", err)
+	}
+	for _, e := range []error{s.SaveValues(nil), s.SaveScripts(nil), s.SaveDashboard(Dashboard{})} {
+		if !errors.Is(e, ErrNewerVersion) {
+			t.Fatalf("err = %v", e)
+		}
+	}
+	if m, _ := filepath.Glob(p + ".corrupt-*"); len(m) != 0 {
+		t.Fatalf("backups = %v", m)
+	}
+	if b, _ := os.ReadFile(p); string(b) != orig {
+		t.Fatalf("file changed: %s", b)
+	}
+
+	dir := t.TempDir()
+	rp := filepath.Join(dir, "consen.json")
+	rorig := `{"version":2,"values":[1]}`
+	mustWrite(t, rp, []byte(rorig), 0o644)
+	r, err := LoadRepo(dir)
+	if err != nil || !r.ReadOnly || r.Values == nil {
+		t.Fatalf("LoadRepo = %+v, %v", r, err)
+	}
+	if err := SaveRepo(dir, map[string]json.RawMessage{"a": raw("1")}); !errors.Is(err, ErrNewerVersion) {
+		t.Fatalf("err = %v", err)
+	}
+	if m, _ := filepath.Glob(rp + ".corrupt-*"); len(m) != 0 {
+		t.Fatalf("backups = %v", m)
+	}
+	if b, _ := os.ReadFile(rp); string(b) != rorig {
+		t.Fatalf("file changed: %s", b)
+	}
+}
+
+func TestConcurrentLoadRepoCorrupt(t *testing.T) {
+	dir := t.TempDir()
+	mustWrite(t, filepath.Join(dir, "consen.json"), []byte("{bad"), 0o644)
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := LoadRepo(dir)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertRepoBackup(t, dir)
 }
 
 func TestRepoSettingsNewerVersion(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "consen.json")
-	os.WriteFile(p, []byte(`{"version": 3, "values": {"tabSize": 2}}`), 0o644)
+	mustWrite(t, p, []byte(`{"version": 3, "values": {"tabSize": 2}}`), 0o644)
 	r, err := LoadRepo(dir)
 	if err != nil || !r.ReadOnly || string(r.Values["tabSize"]) != "2" {
 		t.Fatalf("LoadRepo = %+v, %v", r, err)
@@ -364,8 +474,7 @@ func TestWriteAtomicReplaces(t *testing.T) {
 
 func gitEnv(t *testing.T) {
 	t.Helper()
-	home := isolateConfigDir(t)
-	_ = home
+	isolateConfigDir(t)
 	h := os.Getenv("HOME")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(h, ".gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -384,7 +493,7 @@ func run(t *testing.T, dir string, args ...string) {
 	}
 }
 
-func real(t *testing.T, p string) string {
+func resolved(t *testing.T, p string) string {
 	t.Helper()
 	r, err := filepath.EvalSymlinks(p)
 	if err != nil {
@@ -399,7 +508,9 @@ func TestRepoSettingsLinkedWorktreeAndSubmodule(t *testing.T) {
 	main := filepath.Join(root, "main")
 	lib := filepath.Join(root, "libsrc")
 	for _, d := range []string{main, lib} {
-		os.MkdirAll(d, 0o755)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 		run(t, d, "init", "-q")
 		run(t, d, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "c")
 	}
@@ -414,7 +525,7 @@ func TestRepoSettingsLinkedWorktreeAndSubmodule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if real(t, locW.CommonDir) != real(t, locM.CommonDir) {
+	if resolved(t, locW.CommonDir) != resolved(t, locM.CommonDir) {
 		t.Fatalf("common dirs differ: %q vs %q", locW.CommonDir, locM.CommonDir)
 	}
 	if err := SaveRepo(locW.CommonDir, map[string]json.RawMessage{"tabSize": raw("2")}); err != nil {
@@ -432,7 +543,7 @@ func TestRepoSettingsLinkedWorktreeAndSubmodule(t *testing.T) {
 	if !strings.HasSuffix(locS.CommonDir, filepath.Join("modules", "lib")) {
 		t.Fatalf("submodule CommonDir = %q", locS.CommonDir)
 	}
-	if real(t, locS.CommonDir) == real(t, locM.CommonDir) {
+	if resolved(t, locS.CommonDir) == resolved(t, locM.CommonDir) {
 		t.Fatal("submodule shares the main common dir")
 	}
 }

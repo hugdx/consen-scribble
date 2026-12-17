@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 )
 
@@ -54,8 +53,12 @@ func moveAside(path string) (string, error) {
 	base := fmt.Sprintf("%s.corrupt-%d", path, time.Now().Unix())
 	dest := base
 	for n := 1; ; n++ {
-		if _, err := os.Lstat(dest); os.IsNotExist(err) {
+		_, err := os.Lstat(dest)
+		if os.IsNotExist(err) {
 			break
+		}
+		if err != nil {
+			return "", err
 		}
 		dest = fmt.Sprintf("%s-%d", base, n)
 		if n > 10000 {
@@ -69,5 +72,5 @@ func moveAside(path string) (string, error) {
 }
 
 func damagedWarning(newPath string) string {
-	return "The settings file could not be read and was moved to " + strings.TrimSpace(newPath) + "; defaults are used."
+	return "The settings file could not be read and was moved to " + newPath + "; defaults are used."
 }
