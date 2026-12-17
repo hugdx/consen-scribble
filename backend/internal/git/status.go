@@ -94,7 +94,9 @@ func parseBranchHeader(rec string, st *Status) {
 		}
 	case "branch.upstream":
 		st.Upstream = val
+		st.UpstreamGone = true // branch.ab follows when the upstream still exists
 	case "branch.ab":
+		st.UpstreamGone = false
 		for _, p := range strings.Fields(val) {
 			n, _ := strconv.Atoi(p[1:])
 			if p[0] == '+' {

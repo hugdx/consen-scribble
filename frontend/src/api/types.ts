@@ -42,6 +42,8 @@ export type RepoState = 'normal' | 'merging' | 'rebasing' | 'cherry-picking' | '
 
 export interface Status {
   branch: string; upstream: string; ahead: number; behind: number
+  /** upstream is configured but its remote-tracking ref no longer exists */
+  upstreamGone: boolean
   detached: boolean; headHash: string
   staged: FileChange[]; unstaged: FileChange[]; conflicts: FileChange[]
   state: RepoState
@@ -109,8 +111,12 @@ export interface CommitOptions {
 export interface Branch {
   name: string; fullName: string; isRemote: boolean; isCurrent: boolean
   hash: string; upstream: string; ahead: number; behind: number
+  upstreamGone: boolean
   subject: string; commitDate: number
 }
+export interface BranchDeleteFailure { name: string; error: string; unmerged: boolean }
+export interface DeleteBranchesResult { deleted: string[]; failed: BranchDeleteFailure[] }
+export interface TagVerification { valid: boolean; output: string }
 export interface Tag { name: string; hash: string; subject: string }
 export type TagKind = 'lightweight' | 'annotated' | 'signed' | 'signedKey'
 /** message is required unless kind is lightweight; keyId only for signedKey. ref "" = HEAD. */

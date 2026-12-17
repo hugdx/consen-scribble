@@ -133,16 +133,17 @@ type FileChange struct {
 }
 
 type Status struct {
-	Branch    string       `json:"branch"`   // "" when detached
-	Upstream  string       `json:"upstream"` // e.g. "origin/main"
-	Ahead     int          `json:"ahead"`
-	Behind    int          `json:"behind"`
-	Detached  bool         `json:"detached"`
-	HeadHash  string       `json:"headHash"`
-	Staged    []FileChange `json:"staged"`
-	Unstaged  []FileChange `json:"unstaged"` // includes untracked
-	Conflicts []FileChange `json:"conflicts"`
-	State     RepoState    `json:"state"`
+	Branch       string       `json:"branch"`   // "" when detached
+	Upstream     string       `json:"upstream"` // e.g. "origin/main"
+	Ahead        int          `json:"ahead"`
+	Behind       int          `json:"behind"`
+	UpstreamGone bool         `json:"upstreamGone"` // upstream configured but its ref no longer exists
+	Detached     bool         `json:"detached"`
+	HeadHash     string       `json:"headHash"`
+	Staged       []FileChange `json:"staged"`
+	Unstaged     []FileChange `json:"unstaged"` // includes untracked
+	Conflicts    []FileChange `json:"conflicts"`
+	State        RepoState    `json:"state"`
 	// Operation details the operation in progress (set when State != RepoClean).
 	Operation OperationInfo `json:"operation"`
 }
@@ -212,16 +213,17 @@ type CommitOptions struct {
 // ---------- Branches / merge / rebase / stash ----------
 
 type Branch struct {
-	Name       string `json:"name"` // short name
-	FullName   string `json:"fullName"`
-	IsRemote   bool   `json:"isRemote"`
-	IsCurrent  bool   `json:"isCurrent"`
-	Hash       string `json:"hash"`
-	Upstream   string `json:"upstream"`
-	Ahead      int    `json:"ahead"`
-	Behind     int    `json:"behind"`
-	Subject    string `json:"subject"`
-	CommitDate int64  `json:"commitDate"`
+	Name         string `json:"name"` // short name
+	FullName     string `json:"fullName"`
+	IsRemote     bool   `json:"isRemote"`
+	IsCurrent    bool   `json:"isCurrent"`
+	Hash         string `json:"hash"`
+	Upstream     string `json:"upstream"`
+	Ahead        int    `json:"ahead"`
+	Behind       int    `json:"behind"`
+	UpstreamGone bool   `json:"upstreamGone"` // %(upstream:track) == "[gone]"
+	Subject      string `json:"subject"`
+	CommitDate   int64  `json:"commitDate"`
 }
 
 type Tag struct {
@@ -518,4 +520,21 @@ type TodoItem struct {
 	Hash    string `json:"hash"`    // commit actions only
 	Subject string `json:"subject"` // display only, never written
 	Arg     string `json:"arg"`     // fixup: "" | "-C" | "-c"; exec: command; update-ref: ref
+}
+
+// BranchDeleteFailure is one branch DeleteBranches could not delete.
+type BranchDeleteFailure struct {
+	Name     string `json:"name"`
+	Error    string `json:"error"`
+	Unmerged bool   `json:"unmerged"` // git said "not fully merged"; force delete would work
+}
+
+type DeleteBranchesResult struct {
+	Deleted []string              `json:"deleted"` // never nil
+	Failed  []BranchDeleteFailure `json:"failed"`  // never nil
+}
+
+type TagVerification struct {
+	Valid  bool   `json:"valid"`
+	Output string `json:"output"` // stdout + stderr, trimmed
 }

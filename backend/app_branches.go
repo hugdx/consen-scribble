@@ -201,3 +201,45 @@ func (a *App) CheckoutRemoteBranch(ref, local, mode string) error {
 	}
 	return r.CheckoutRemoteBranch(a.ctx, ref, local, mode)
 }
+
+func (a *App) SetUpstream(branch, upstream string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.SetUpstream(a.ctx, branch, upstream)
+}
+
+func (a *App) UnsetUpstream(branch string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.UnsetUpstream(a.ctx, branch)
+}
+
+// DeleteBranches deletes several local branches and reports each failure.
+func (a *App) DeleteBranches(names []string, force bool) (git.DeleteBranchesResult, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.DeleteBranchesResult{Deleted: []string{}, Failed: []git.BranchDeleteFailure{}}, err
+	}
+	return r.DeleteBranches(a.ctx, names, force)
+}
+
+// MergedBranches lists local branches merged into `into` ("" = HEAD).
+func (a *App) MergedBranches(into string) ([]string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return []string{}, err
+	}
+	return r.MergedBranches(a.ctx, into)
+}
+
+func (a *App) VerifyTag(name string) (git.TagVerification, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.TagVerification{}, err
+	}
+	return r.VerifyTag(a.ctx, name)
+}

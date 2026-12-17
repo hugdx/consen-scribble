@@ -12,7 +12,8 @@ import (
 var trackRe = regexp.MustCompile(`(ahead|behind) (\d+)`)
 
 // parseTrack parses `%(upstream:track)` output: "[ahead 1, behind 2]", "[gone]".
-func parseTrack(s string) (ahead, behind int) {
+func parseTrack(s string) (ahead, behind int, gone bool) {
+	gone = strings.TrimSpace(s) == "[gone]"
 	for _, m := range trackRe.FindAllStringSubmatch(s, -1) {
 		n, _ := strconv.Atoi(m[2])
 		if m[1] == "ahead" {
@@ -45,7 +46,7 @@ func (r *Runner) ListBranches(ctx context.Context) ([]Branch, error) {
 		if isRemote && strings.HasSuffix(full, "/HEAD") {
 			continue
 		}
-		ahead, behind := parseTrack(f[4])
+		ahead, behind, gone := parseTrack(f[4])
 		date, _ := strconv.ParseInt(f[7], 10, 64)
 		name := f[1]
 		if isRemote {
@@ -56,7 +57,7 @@ func (r *Runner) ListBranches(ctx context.Context) ([]Branch, error) {
 		res = append(res, Branch{
 			Name: name, FullName: full, IsRemote: isRemote,
 			IsCurrent: f[5] == "*", Hash: f[2], Upstream: f[3],
-			Ahead: ahead, Behind: behind, Subject: f[6], CommitDate: date,
+			Ahead: ahead, Behind: behind, UpstreamGone: gone, Subject: f[6], CommitDate: date,
 		})
 	}
 	return res, nil
@@ -179,4 +180,64 @@ func (r *Runner) CheckoutRemoteBranch(ctx context.Context, ref, local, mode stri
 		return err
 	}
 	return fmt.Errorf("invalid checkout mode %q", mode)
+}
+
+// SetUpstream makes branch track upstream (e.g. "origin/topic").
+func (r *Runner) SetUpstream(ctx context.Context, branch, upstream string) error {
+	if err := requireNonEmpty("branch", branch); err != nil {
+		return err
+	}
+	if err := requireNonEmpty("upstream", upstream); err != nil {
+		return err
+	}
+	_, err := r.Run(ctx, nil, "branch", "--set-upstream-to="+upstream, "--", branch)
+	return err
+}
+
+// UnsetUpstream removes the upstream of branch.
+func (r *Runner) UnsetUpstream(ctx context.Context, branch string) error {
+	if err := requireNonEmpty("branch", branch); err != nil {
+		return err
+	}
+	_, err := r.Run(ctx, nil, "branch", "--unset-upstream", "--", branch)
+	return err
+}
+
+// DeleteBranches deletes each named local branch via DeleteBranch and
+// collects the outcome per branch; an error is returned only for an empty list.
+func (r *Runner) DeleteBranches(ctx context.Context, names []string, force bool) (DeleteBranchesResult, error) {
+	res := DeleteBranchesResult{Deleted: []string{}, Failed: []BranchDeleteFailure{}}
+	if len(names) == 0 {
+		return res, errors.New("no branch selected")
+	}
+	for _, n := range names {
+		if err := r.DeleteBranch(ctx, n, force); err != nil {
+			res.Failed = append(res.Failed, BranchDeleteFailure{
+				Name: n, Error: err.Error(), Unmerged: strings.Contains(err.Error(), "not fully merged"),
+			})
+			continue
+		}
+		res.Deleted = append(res.Deleted, n)
+	}
+	return res, nil
+}
+
+// MergedBranches lists local branches merged into `into` ("" = HEAD).
+func (r *Runner) MergedBranches(ctx context.Context, into string) ([]string, error) {
+	if into == "" {
+		into = "HEAD"
+	} else if err := checkRev(into); err != nil {
+		return nil, err
+	}
+	out, err := r.RunString(ctx, "for-each-ref", "--merged="+into, "--format=%(refname:short)", "refs/heads")
+	if err != nil {
+		return nil, err
+	}
+	res := []string{}
+	for _, l := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		if l != "" {
+			res = append(res, l)
+		}
+	}
+	return res, nil
 }

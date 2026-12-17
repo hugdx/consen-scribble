@@ -1,9 +1,11 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 )
 
@@ -117,4 +119,33 @@ func (r *Runner) DeleteTag(ctx context.Context, name string) error {
 	}
 	_, err := r.Run(ctx, nil, "tag", "-d", "--", name)
 	return err
+}
+
+// VerifyTag runs `git tag -v`. Exit code 1 (unsigned, bad or unknown tag) is a
+// result, not an error: Valid=false with git's output.
+func (r *Runner) VerifyTag(ctx context.Context, name string) (TagVerification, error) {
+	if strings.TrimSpace(name) == "" {
+		return TagVerification{}, errors.New("tag name is empty")
+	}
+	cmd, release, err := r.command(ctx, []string{"tag", "-v", "--", name})
+	if err != nil {
+		return TagVerification{}, err
+	}
+	defer release()
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err = cmd.Run()
+	text := strings.TrimSpace(out.String())
+	if err == nil {
+		return TagVerification{Valid: true, Output: text}, nil
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() == 1 {
+		return TagVerification{Valid: false, Output: text}, nil
+	}
+	if text != "" {
+		return TagVerification{}, fmt.Errorf("git tag -v: %s", text)
+	}
+	return TagVerification{}, err
 }
