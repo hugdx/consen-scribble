@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -60,6 +61,8 @@ func (r *Runner) runOp(ctx context.Context, args ...string) (OpResult, error) {
 	return OpResult{}, err
 }
 
+var strategyOptionRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*(=\S+)?$`)
+
 // Merge merges opts.Branch into the current branch.
 func (r *Runner) Merge(ctx context.Context, opts MergeOptions) (OpResult, error) {
 	if opts.Branch == "" {
@@ -67,6 +70,12 @@ func (r *Runner) Merge(ctx context.Context, opts MergeOptions) (OpResult, error)
 	}
 	if strings.HasPrefix(opts.Branch, "-") {
 		return OpResult{}, fmt.Errorf("invalid branch %q", opts.Branch)
+	}
+	if err := r.requireNoOperation(ctx, "merge"); err != nil {
+		return OpResult{}, err
+	}
+	if opts.StrategyOption != "" && !strategyOptionRe.MatchString(opts.StrategyOption) {
+		return OpResult{}, fmt.Errorf("invalid strategy option %q", opts.StrategyOption)
 	}
 	args := []string{"merge"}
 	if opts.NoFF {
@@ -78,6 +87,9 @@ func (r *Runner) Merge(ctx context.Context, opts MergeOptions) (OpResult, error)
 		args = append(args, "--strategy="+opts.Strategy)
 	default:
 		return OpResult{}, fmt.Errorf("unknown merge strategy %q", opts.Strategy)
+	}
+	if opts.StrategyOption != "" {
+		args = append(args, "--strategy-option="+opts.StrategyOption)
 	}
 	if opts.Squash {
 		args = append(args, "--squash")
@@ -107,18 +119,88 @@ func (r *Runner) Rebase(ctx context.Context, onto string) (OpResult, error) {
 	return r.runOp(ctx, "rebase", onto)
 }
 
-func (r *Runner) CherryPick(ctx context.Context, hash string) (OpResult, error) {
-	if hash == "" {
-		return OpResult{}, errors.New("commit is empty")
+// requireNoOperation errors when a merge, rebase, cherry-pick or revert is in progress.
+func (r *Runner) requireNoOperation(ctx context.Context, what string) error {
+	st, err := r.RepoState(ctx)
+	if err != nil {
+		return err
 	}
-	return r.runOp(ctx, "cherry-pick", hash)
+	var in string
+	switch st {
+	case RepoMerging:
+		in = "a merge"
+	case RepoRebasing:
+		in = "a rebase"
+	case RepoCherryPick:
+		in = "a cherry-pick"
+	case RepoReverting:
+		in = "a revert"
+	default:
+		return nil
+	}
+	return fmt.Errorf("cannot %s while %s is in progress", what, in)
+}
+
+func checkPickInput(commits []string, mainline int) error {
+	if len(commits) == 0 {
+		return errors.New("no commits selected")
+	}
+	for _, c := range commits {
+		if err := checkRev(c); err != nil {
+			return err
+		}
+	}
+	if mainline < 0 {
+		return fmt.Errorf("invalid mainline parent %d", mainline)
+	}
+	return nil
+}
+
+// CherryPickWith applies o.Commits in order.
+func (r *Runner) CherryPickWith(ctx context.Context, o CherryPickOptions) (OpResult, error) {
+	if err := checkPickInput(o.Commits, o.Mainline); err != nil {
+		return OpResult{}, err
+	}
+	if err := r.requireNoOperation(ctx, "cherry-pick"); err != nil {
+		return OpResult{}, err
+	}
+	args := []string{"cherry-pick"}
+	if o.RecordOrigin {
+		args = append(args, "-x")
+	}
+	if o.NoCommit {
+		args = append(args, "-n")
+	}
+	if o.Mainline > 0 {
+		args = append(args, fmt.Sprintf("--mainline=%d", o.Mainline))
+	}
+	return r.runOp(ctx, append(args, o.Commits...)...)
+}
+
+// RevertWith reverts o.Commits in order.
+func (r *Runner) RevertWith(ctx context.Context, o RevertOptions) (OpResult, error) {
+	if err := checkPickInput(o.Commits, o.Mainline); err != nil {
+		return OpResult{}, err
+	}
+	if err := r.requireNoOperation(ctx, "revert"); err != nil {
+		return OpResult{}, err
+	}
+	args := []string{"revert", "--no-edit"}
+	if o.NoCommit {
+		args = append(args, "-n")
+	}
+	if o.Mainline > 0 {
+		args = append(args, fmt.Sprintf("--mainline=%d", o.Mainline))
+	}
+	return r.runOp(ctx, append(args, o.Commits...)...)
+}
+
+func (r *Runner) CherryPick(ctx context.Context, hash string) (OpResult, error) {
+	return r.CherryPickWith(ctx, CherryPickOptions{Commits: []string{hash}})
 }
 
 func (r *Runner) Revert(ctx context.Context, hash string) (OpResult, error) {
-	if hash == "" {
-		return OpResult{}, errors.New("commit is empty")
-	}
-	return r.runOp(ctx, "revert", "--no-edit", hash)
+	return r.RevertWith(ctx, RevertOptions{Commits: []string{hash}})
 }
 
 func opCommand(state RepoState) (string, error) {
@@ -184,15 +266,15 @@ func (r *Runner) SkipOperation(ctx context.Context) (OpResult, error) {
 	return r.runOp(ctx, cmd, "--skip")
 }
 
-// ResetTo resets HEAD to hash; mode is soft, mixed or hard.
+// ResetTo resets HEAD to hash; mode is soft, mixed, hard, merge or keep.
 func (r *Runner) ResetTo(ctx context.Context, hash, mode string) error {
 	switch mode {
-	case "soft", "mixed", "hard":
+	case "soft", "mixed", "hard", "merge", "keep":
 	default:
 		return fmt.Errorf("invalid reset mode %q", mode)
 	}
-	if hash == "" {
-		return errors.New("commit is empty")
+	if err := checkRev(hash); err != nil {
+		return err
 	}
 	_, err := r.Run(ctx, nil, "reset", "--"+mode, hash, "--")
 	return err

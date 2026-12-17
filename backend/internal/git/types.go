@@ -254,9 +254,25 @@ type MergeOptions struct {
 	Squash         bool   `json:"squash"`         // --squash
 	NoCommit       bool   `json:"noCommit"`       // --no-commit: stop before committing
 	Strategy       string `json:"strategy"`       // --strategy=<s> ("" = git's default)
+	StrategyOption string `json:"strategyOption"` // --strategy-option=<v>, e.g. "theirs"
 	AllowUnrelated bool   `json:"allowUnrelated"` // --allow-unrelated-histories
 	Log            int    `json:"log"`            // --log=<n> (0 = off)
 	Message        string `json:"message"`        // "" = git's default message
+}
+
+// CherryPickOptions configures a cherry-pick of one or more commits.
+type CherryPickOptions struct {
+	Commits      []string `json:"commits"`      // applied in this order
+	RecordOrigin bool     `json:"recordOrigin"` // -x
+	NoCommit     bool     `json:"noCommit"`     // -n
+	Mainline     int      `json:"mainline"`     // 0 = none, n >= 1 -> --mainline=<n>
+}
+
+// RevertOptions configures a revert of one or more commits.
+type RevertOptions struct {
+	Commits  []string `json:"commits"`
+	NoCommit bool     `json:"noCommit"`
+	Mainline int      `json:"mainline"`
 }
 
 // OpResult is returned by operations that may stop with conflicts.

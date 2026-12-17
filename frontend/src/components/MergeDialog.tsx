@@ -76,7 +76,7 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
     localStorage.setItem(PREFS_KEY, JSON.stringify({ noFF, noCommit, advanced, addLog, logCount } satisfies Prefs))
     onSubmit({
       branch: what, noFF, squash: !noFF && squash, noCommit,
-      strategy: useStrategy ? strategy : '', allowUnrelated: unrelated,
+      strategy: useStrategy ? strategy : '', strategyOption: '', allowUnrelated: unrelated,
       log: addLog ? Math.max(1, logCount) : 0,
       message: addMessage ? message : '',
     })

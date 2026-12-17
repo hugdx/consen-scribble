@@ -68,20 +68,20 @@ func (a *App) Rebase(onto string) (git.OpResult, error) {
 	return r.Rebase(a.ctx, onto)
 }
 
-func (a *App) CherryPick(hash string) (git.OpResult, error) {
+func (a *App) CherryPick(opts git.CherryPickOptions) (git.OpResult, error) {
 	r, err := a.repo()
 	if err != nil {
 		return git.OpResult{}, err
 	}
-	return r.CherryPick(a.ctx, hash)
+	return r.CherryPickWith(a.ctx, opts)
 }
 
-func (a *App) Revert(hash string) (git.OpResult, error) {
+func (a *App) Revert(opts git.RevertOptions) (git.OpResult, error) {
 	r, err := a.repo()
 	if err != nil {
 		return git.OpResult{}, err
 	}
-	return r.Revert(a.ctx, hash)
+	return r.RevertWith(a.ctx, opts)
 }
 
 // ContinueOperation / AbortOperation / SkipOperation act on whatever
@@ -110,7 +110,7 @@ func (a *App) SkipOperation() (git.OpResult, error) {
 	return r.SkipOperation(a.ctx)
 }
 
-// ResetTo resets the current branch; mode is "soft", "mixed" or "hard".
+// ResetTo resets the current branch; mode is "soft", "mixed", "hard", "merge" or "keep".
 func (a *App) ResetTo(hash, mode string) error {
 	r, err := a.repo()
 	if err != nil {

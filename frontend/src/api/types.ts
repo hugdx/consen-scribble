@@ -105,11 +105,16 @@ export interface MergeOptions {
   branch: string; noFF: boolean; squash: boolean; noCommit: boolean
   /** '' = git's default strategy */
   strategy: '' | 'resolve' | 'recursive' | 'octopus' | 'ours' | 'subtree'
+  /** --strategy-option=<v>, e.g. 'theirs'; '' = none */
+  strategyOption: string
   allowUnrelated: boolean
   /** --log=<n>; 0 = off */
   log: number
   message: string
 }
+export interface CherryPickOptions { commits: string[]; recordOrigin: boolean; noCommit: boolean; mainline: number }
+export interface RevertOptions { commits: string[]; noCommit: boolean; mainline: number }
+export type ResetMode = 'soft' | 'mixed' | 'hard' | 'merge' | 'keep'
 export interface OpResult { success: boolean; conflicts: string[]; output: string; inProgress: boolean }
 
 export interface Remote { name: string; fetchUrl: string; pushUrl: string }
