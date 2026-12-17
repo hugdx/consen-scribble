@@ -110,6 +110,7 @@ func run(ctx context.Context, c Command, dir string, onLine func(string)) (res R
 	cmd := exec.CommandContext(ctx, path, c.Args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+git.EnrichedPath(os.Getenv("PATH")), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(cmd.Env, c.Env...)
 	git.PrepareChild(cmd)
 	// A grandchild that keeps the pipe open must not block Wait after a cancel.
 	cmd.WaitDelay = 3 * time.Second
@@ -208,12 +209,16 @@ type Done struct {
 	Err         error
 }
 
-// StartAfter starts every enabled script of event in the background, each in
-// its own goroutine, and calls onDone (which may be nil) when it ends. It
-// returns at once; vars is only read.
+// StartAfter runs every enabled script of event in the background, one at a
+// time in list order (like RunBefore), and calls onDone (which may be nil)
+// after each. It returns at once; vars is only read. Cancelling ctx stops it.
 func StartAfter(ctx context.Context, list []settings.Script, event, root string, vars map[string][]string, onDone func(Done)) {
-	for _, s := range ForEvent(list, event) {
-		go func() {
+	scripts := ForEvent(list, event)
+	if len(scripts) == 0 {
+		return
+	}
+	go func() {
+		for _, s := range scripts {
 			d := Done{Name: s.Name, Event: event}
 			if c, err := BuildCommand(runtime.GOOS, s, vars, root); err != nil {
 				d.Err = err
@@ -225,6 +230,9 @@ func StartAfter(ctx context.Context, list []settings.Script, event, root string,
 			if onDone != nil {
 				onDone(d)
 			}
-		}()
-	}
+			if ctx.Err() != nil {
+				return
+			}
+		}
+	}()
 }

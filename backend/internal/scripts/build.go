@@ -3,6 +3,7 @@ package scripts
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"unicode/utf16"
@@ -17,10 +18,14 @@ var VarNames = []string{"WorkingDir", "RepoName", "cHash", "cBranch", "cMessage"
 
 // Command is a program to start: Name and Args go to exec as they are. Display
 // is the text shown in the command log.
+//
+// Env holds extra environment entries ("NAME=value") for the child: shell mode
+// passes variable values there, never inside the script text.
 type Command struct {
 	Name    string
 	Args    []string
 	Display string
+	Env     []string
 }
 
 var errBatNeedsShell = errors.New(`run .bat and .cmd files with "Run through shell" enabled`)
@@ -38,12 +43,24 @@ func isBatch(name string) bool {
 //
 // Without a shell, command and arguments are expanded and passed to the
 // program as argv; values are never parsed. With a shell the command is the
-// script text and each value is quoted (sh -c on Unix; powershell
-// -EncodedCommand on Windows, so no command line parsing touches the text).
+// script text (sh -c on Unix; powershell -EncodedCommand on Windows) in which
+// each placeholder is rewritten to an environment variable reference (see
+// shell.go), so a value is data in every quoting context.
 func BuildCommand(goos string, s settings.Script, vars map[string][]string, root string) (Command, error) {
 	if s.Shell {
+		text, used, err := RewriteShell(goos, s.Command)
+		if err != nil {
+			return Command{}, fmt.Errorf("script \"%s\": %w", s.Name, err)
+		}
+		var env []string
+		for _, n := range used {
+			v := strings.Join(vars[n], " ")
+			if strings.ContainsRune(v, 0) {
+				return Command{}, errNUL(s.Name)
+			}
+			env = append(env, envName(n)+"="+v)
+		}
 		if goos == "windows" {
-			text := ExpandText(s.Command, vars, QuotePowerShell)
 			u := utf16.Encode([]rune(text))
 			raw := make([]byte, 0, 2*len(u))
 			for _, c := range u {
@@ -54,10 +71,10 @@ func BuildCommand(goos string, s settings.Script, vars map[string][]string, root
 				Args: []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
 					"-EncodedCommand", base64.StdEncoding.EncodeToString(raw)},
 				Display: "powershell " + text,
+				Env:     env,
 			}, nil
 		}
-		text := ExpandText(s.Command, vars, QuotePOSIX)
-		return Command{Name: "/bin/sh", Args: []string{"-c", text}, Display: "sh -c " + text}, nil
+		return Command{Name: "/bin/sh", Args: []string{"-c", text}, Display: "sh -c " + text, Env: env}, nil
 	}
 	name := ExpandText(s.Command, vars, nil)
 	if strings.TrimSpace(name) == "" {
@@ -67,11 +84,26 @@ func BuildCommand(goos string, s settings.Script, vars map[string][]string, root
 	if err != nil {
 		return Command{}, err
 	}
+	for _, w := range append([]string{name}, args...) {
+		if strings.ContainsRune(w, 0) {
+			return Command{}, errNUL(s.Name)
+		}
+	}
+	// Bare name or path is decided by the template: a value must not turn a
+	// program name into a path (deploy-{cBranch} with branch x/evil).
+	isPath := strings.ContainsAny(s.Command, `/\`)
+	if !isPath && strings.ContainsAny(name, `/\`) {
+		return Command{}, fmt.Errorf("script \"%s\": a variable value in the command contains a path separator", s.Name)
+	}
 	if goos == "windows" && isBatch(name) {
 		return Command{}, errBatNeedsShell
 	}
-	if strings.ContainsAny(name, `/\`) && !filepath.IsAbs(name) && !strings.HasPrefix(name, "/") && !strings.HasPrefix(name, `\`) {
+	if isPath && !filepath.IsAbs(name) && !strings.HasPrefix(name, "/") && !strings.HasPrefix(name, `\`) {
 		name = filepath.Join(root, name)
 	}
 	return Command{Name: name, Args: args, Display: strings.Join(append([]string{name}, args...), " ")}, nil
+}
+
+func errNUL(name string) error {
+	return fmt.Errorf("script \"%s\": a variable value contains a NUL byte", name)
 }

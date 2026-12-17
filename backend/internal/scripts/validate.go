@@ -2,6 +2,7 @@ package scripts
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -42,7 +43,11 @@ func Validate(list []settings.Script) error {
 		if s.Event != "" && (strings.Contains(s.Command, "{UserInput}") || strings.Contains(s.Arguments, "{UserInput}")) {
 			return fmt.Errorf("script %q: scripts run on an event cannot use {UserInput}", s.Name)
 		}
-		if !s.Shell {
+		if s.Shell {
+			if err := CheckShellTemplate(runtime.GOOS, s.Command); err != nil {
+				return fmt.Errorf("script %q: %w", s.Name, err)
+			}
+		} else {
 			if _, err := SplitArgs(s.Arguments); err != nil {
 				return fmt.Errorf("script %q: %w", s.Name, err)
 			}

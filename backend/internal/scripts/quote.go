@@ -3,6 +3,8 @@ package scripts
 import "strings"
 
 // QuotePOSIX quotes v for /bin/sh: single quotes, each ' written as '\”.
+// Shell-mode scripts no longer use it (values travel in the environment); it
+// is kept for callers that build an sh command line by hand.
 func QuotePOSIX(v string) string {
 	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
 }

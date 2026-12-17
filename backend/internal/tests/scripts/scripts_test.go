@@ -156,9 +156,9 @@ func TestShellQuotingRoundTrip(t *testing.T) {
 			dir := t.TempDir()
 			run := func(script string, vars map[string][]string) string {
 				t.Helper()
-				c, err := BuildCommand("linux", settings.Script{Shell: true, Command: script}, vars, dir)
+				c, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: script}, vars, dir)
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("%q: %v", script, err)
 				}
 				c.Name = path // same -c text under dash and bash
 				res, err := Run(context.Background(), c, dir, nil)
@@ -167,25 +167,143 @@ func TestShellQuotingRoundTrip(t *testing.T) {
 				}
 				return res.Output
 			}
-			for _, v := range nasty {
-				if got := run("printf '%s' {sMessage}", map[string][]string{"sMessage": {v}}); got != v {
-					t.Errorf("value %q arrived as %q", v, got)
-				}
-				// Also as one argument among others, and inside a larger word.
-				if got := run("printf '<%s>' a {sMessage} b", map[string][]string{"sMessage": {v}}); got != "<a><"+v+"><b>" {
-					t.Errorf("value %q among args arrived as %q", v, got)
+			// Each template puts the placeholder in another quoting context.
+			templates := []struct {
+				tpl  string
+				want func(v string) string
+			}{
+				{`printf '%s' "{sMessage}"`, func(v string) string { return v }},
+				{`printf '%s' "fix: {sMessage}"`, func(v string) string { return "fix: " + v }},
+				{`printf '%s' fix: "{sMessage}"`, func(v string) string { return "fix:" + v }},
+				{`printf '%s' {sMessage}`, func(v string) string { return v }},
+				{`printf '<%s>' a {sMessage} b`, func(v string) string { return "<a><" + v + "><b>" }},
+				{"cat <<EOF\n{sMessage}\nEOF", func(v string) string { return v + "\n" }},
+				{"cat <<-EOF\n\t{sMessage}\n\tEOF", func(v string) string { return v + "\n" }}, // <<- strips the tab
+				{"printf '%s' \"`printf '%s' {sMessage}`\"", func(v string) string { return strings.TrimRight(v, "\n") }},
+				{`printf '%s' "$(printf '%s' "{sMessage}")"`, func(v string) string { return strings.TrimRight(v, "\n") }},
+				{`printf '%s' 'it'"'"'s' "{sMessage}"`, func(v string) string { return "it's" + v }},
+				{`printf '%s' "it's {sMessage}"`, func(v string) string { return "it's " + v }},
+				{`printf '%s' \\{sMessage}`, func(v string) string { return "\\" + v }},
+				{"# it's a comment\nprintf '%s' {sMessage}", func(v string) string { return v }},
+			}
+			for _, tc := range templates {
+				for _, v := range nasty {
+					if got := run(tc.tpl, map[string][]string{"sMessage": {v}}); got != tc.want(v) {
+						t.Errorf("template %q, value %q: got %q, want %q", tc.tpl, v, got, tc.want(v))
+					}
 				}
 			}
-			if got := run("printf '<%s>' {sHashes}", map[string][]string{"sHashes": {"a", "b"}}); got != "<a><b>" {
+			if got := run(`printf '<%s>' "{sHashes}"`, map[string][]string{"sHashes": {"a", "b"}}); got != "<a b>" {
 				t.Errorf("two values = %q", got)
 			}
-			if got := run("printf '<%s>' {sTag}", map[string][]string{}); got != "<>" {
+			if got := run(`printf '<%s>' "{sTag}"`, map[string][]string{}); got != "<>" {
 				t.Errorf("zero values = %q", got)
+			}
+			// A value that looks like a placeholder stays literal (R18).
+			if got := run(`printf '%s|%s' "{sMessage}" "{cBranch}"`, map[string][]string{"sMessage": {"{cBranch}"}, "cBranch": {"main"}}); got != "{cBranch}|main" {
+				t.Errorf("placeholder-looking value = %q", got)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "pwned")); err == nil {
 				t.Fatal("a value was executed: pwned exists")
 			}
 		})
+	}
+}
+
+func TestShellRefusesUnsafeContexts(t *testing.T) {
+	const tail = " is not substituted; write it outside quotes or inside double quotes"
+	cases := []struct{ goos, tpl, want string }{
+		{"linux", `echo '{sMessage}'`, `script "T": {sMessage} inside single quotes` + tail},
+		{"linux", `echo "a" 'x {sTag}'`, `script "T": {sTag} inside single quotes` + tail},
+		{"linux", `echo $'{sMessage}'`, `script "T": {sMessage} inside single quotes` + tail},
+		{"linux", "cat <<'EOF'\n{sMessage}\nEOF", `script "T": {sMessage} inside single quotes` + tail},
+		{"linux", "cat <<\"EOF\"\n{sMessage}\nEOF", `script "T": {sMessage} inside single quotes` + tail},
+		{"linux", "cat <<\\EOF\n{sMessage}\nEOF", `script "T": {sMessage} inside single quotes` + tail},
+		{"linux", `echo \{sMessage}`, `script "T": {sMessage} directly after a backslash` + tail},
+		{"linux", `echo "\{sMessage}"`, `script "T": {sMessage} directly after a backslash` + tail},
+		{"linux", "cat <<EOF\n\\{sMessage}\nEOF", `script "T": {sMessage} directly after a backslash` + tail},
+		{"windows", `Write-Output '{sMessage}'`, `script "T": {sMessage} inside single quotes` + tail},
+		{"windows", `Write-Output ‘{sMessage}’`, `script "T": {sMessage} inside single quotes` + tail},
+		{"windows", `Write-Output ‚{sMessage}‛`, `script "T": {sMessage} inside single quotes` + tail},
+		{"windows", "Write-Output @'\n{sMessage}\n'@", `script "T": {sMessage} inside single quotes` + tail},
+		{"windows", "Write-Output `{sMessage}", `script "T": {sMessage} directly after a backtick` + tail},
+		{"windows", "Write-Output \"a`{sMessage}\"", `script "T": {sMessage} directly after a backtick` + tail},
+	}
+	for _, c := range cases {
+		_, err := BuildCommand(c.goos, settings.Script{Name: "T", Shell: true, Command: c.tpl}, nil, "/r")
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%s %q: err = %v, want %q", c.goos, c.tpl, err, c.want)
+		}
+	}
+	// Validate reports the same refusal (for the OS it runs on).
+	if runtime.GOOS != "windows" {
+		err := Validate([]settings.Script{{ID: "1", Name: "T", Mode: "progress", Shell: true, Command: `echo '{sMessage}'`}})
+		if err == nil || err.Error() != cases[0].want {
+			t.Errorf("Validate: %v", err)
+		}
+	}
+	// These are fine: an unknown {…}, an apostrophe inside double quotes, a
+	// double-quoted placeholder next to a single-quoted word, an escaped backslash.
+	for _, tpl := range []string{`echo '{nope}'`, `echo "it's" {sMessage}`, `echo 'a'"{sMessage}"`, `echo \\{sMessage}`, `echo '{' "{sMessage}"`, "echo $(echo '{nope}' \"{sMessage}\")"} {
+		if _, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: tpl}, nil, "/r"); err != nil {
+			t.Errorf("%q refused: %v", tpl, err)
+		}
+	}
+	for _, tpl := range []string{`Write-Output "it's {sMessage}"`, `Write-Output “{sMessage}”`, "Write-Output @\"\n{sMessage}\n\"@", `Write-Output "$(Get-Date) {sMessage}"`, "# '{sMessage}\nWrite-Output {sMessage}", `Write-Output '{nope}'`} {
+		if _, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: tpl}, nil, "/r"); err != nil {
+			t.Errorf("%q refused: %v", tpl, err)
+		}
+	}
+}
+
+func TestShellEnvCarriesValues(t *testing.T) {
+	hostile := "$(touch pwned)'\"`\n{cHash}"
+	vars := map[string][]string{"sMessage": {hostile}, "sHashes": {"a", "b"}, "WorkingDir": {"/w"}}
+	c, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: `echo "{sMessage}" {sHashes} {WorkingDir} {sMessage}`}, vars, "/r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Args[1] != `echo "${CONSEN_SMESSAGE}" "${CONSEN_SHASHES}" "${CONSEN_WORKINGDIR}" "${CONSEN_SMESSAGE}"` {
+		t.Errorf("text = %q", c.Args[1])
+	}
+	if strings.Contains(c.Display, "touch") {
+		t.Errorf("Display contains the value: %q", c.Display)
+	}
+	want := []string{"CONSEN_SMESSAGE=" + hostile, "CONSEN_SHASHES=a b", "CONSEN_WORKINGDIR=/w"}
+	if !reflect.DeepEqual(c.Env, want) {
+		t.Errorf("Env = %q", c.Env)
+	}
+}
+
+func TestNULValueRefused(t *testing.T) {
+	vars := map[string][]string{"sMessage": {"a\x00b"}}
+	for _, s := range []settings.Script{
+		{Name: "T", Shell: true, Command: `echo "{sMessage}"`},
+		{Name: "T", Command: "echo", Arguments: "{sMessage}"},
+		{Name: "T", Command: "ec{sMessage}ho"},
+	} {
+		_, err := BuildCommand("linux", s, vars, "/r")
+		if err == nil || err.Error() != `script "T": a variable value contains a NUL byte` {
+			t.Errorf("%+v: err = %v", s, err)
+		}
+	}
+	// A variable that is not used does not matter.
+	if _, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: `echo hi`}, vars, "/r"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestValueCannotTurnNameIntoPath(t *testing.T) {
+	vars := map[string][]string{"cBranch": {"x/evil"}}
+	_, err := BuildCommand("linux", settings.Script{Name: "T", Command: "deploy-{cBranch}"}, vars, "/r")
+	if err == nil || err.Error() != `script "T": a variable value in the command contains a path separator` {
+		t.Errorf("err = %v", err)
+	}
+	if c, err := BuildCommand("linux", settings.Script{Name: "T", Command: "deploy-{cBranch}"}, map[string][]string{"cBranch": {"x"}}, "/r"); err != nil || c.Name != "deploy-x" {
+		t.Errorf("plain value: %+v, %v", c, err)
+	}
+	if c, err := BuildCommand("linux", settings.Script{Name: "T", Command: "tools/{cBranch}"}, vars, "/r"); err != nil || c.Name != filepath.Join("/r", "tools/x/evil") {
+		t.Errorf("path template: %+v, %v", c, err)
 	}
 }
 
@@ -231,7 +349,7 @@ func decodeUTF16LE(t *testing.T, b []byte) string {
 }
 
 func TestBuildCommandWindowsEncoded(t *testing.T) {
-	c, err := BuildCommand("windows", settings.Script{Shell: true, Command: "Write-Output {sMessage}"},
+	c, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: "Write-Output {sMessage}"},
 		map[string][]string{"sMessage": {"a'b"}}, `C:\r`)
 	if err != nil {
 		t.Fatal(err)
@@ -246,11 +364,15 @@ func TestBuildCommandWindowsEncoded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := decodeUTF16LE(t, raw); got != "Write-Output 'a''b'" {
+	// The value is not in the text: it travels in the environment.
+	if got := decodeUTF16LE(t, raw); got != "Write-Output ${env:CONSEN_SMESSAGE}" {
 		t.Errorf("decoded = %q", got)
 	}
-	if c.Display != "powershell Write-Output 'a''b'" {
+	if c.Display != "powershell Write-Output ${env:CONSEN_SMESSAGE}" {
 		t.Errorf("Display = %q", c.Display)
+	}
+	if !reflect.DeepEqual(c.Env, []string{"CONSEN_SMESSAGE=a'b"}) {
+		t.Errorf("Env = %q", c.Env)
 	}
 }
 
@@ -331,7 +453,7 @@ func TestBuildCommandPaths(t *testing.T) {
 		t.Errorf("Display = %q", c.Display)
 	}
 	if c, _ = BuildCommand("linux", settings.Script{Command: "echo {sTag}", Shell: true}, map[string][]string{"sTag": {"v 1"}}, "/r"); c.Name != "/bin/sh" ||
-		!reflect.DeepEqual(c.Args, []string{"-c", "echo 'v 1'"}) || c.Display != "sh -c echo 'v 1'" {
+		!reflect.DeepEqual(c.Args, []string{"-c", `echo "${CONSEN_STAG}"`}) || c.Display != `sh -c echo "${CONSEN_STAG}"` {
 		t.Errorf("shell command = %+v", c)
 	}
 	if _, err := BuildCommand("linux", settings.Script{Command: "x", Arguments: `"a`}, nil, "/r"); err == nil {
@@ -588,5 +710,30 @@ func TestRunBeforeAndAfter(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("onDone not called for broken script")
+	}
+}
+
+func TestStartAfterRunsInOrder(t *testing.T) {
+	skipWindows(t)
+	isolate(t)
+	root := t.TempDir()
+	mk := func(id, cmd string) settings.Script {
+		return settings.Script{ID: id, Name: "S" + id, Event: "afterCommit", Command: cmd, Shell: true, Mode: "background", Enabled: true}
+	}
+	list := []settings.Script{mk("1", "sleep 0.3; echo 1 >> out"), mk("2", "echo 2 >> out")}
+	done := make(chan Done, 2)
+	StartAfter(context.Background(), list, "afterCommit", root, nil, func(d Done) { done <- d })
+	for _, want := range []string{"S1", "S2"} {
+		select {
+		case d := <-done:
+			if d.Name != want || d.Err != nil {
+				t.Fatalf("done = %+v, want %s", d, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("onDone not called")
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "out")); string(b) != "1\n2\n" {
+		t.Errorf("out = %q", b)
 	}
 }
