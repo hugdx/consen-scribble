@@ -7,7 +7,7 @@
 .history-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; }
 .history-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding-left: 4px; white-space: nowrap; cursor: default; user-select: none; }
 .history-row:hover { background: var(--hover); }
-.history-row.multi { background: color-mix(in srgb, var(--selected) 60%, transparent); }
+.history-row.multi { background: var(--selected); background: color-mix(in srgb, var(--selected) 60%, transparent); }
 .history-row.selected { background: var(--selected); box-shadow: inset 2px 0 0 var(--colorBrandStroke1); }
 .history-c-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
 .history-subject { overflow: hidden; text-overflow: ellipsis; }

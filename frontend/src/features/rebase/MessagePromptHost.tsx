@@ -48,7 +48,7 @@ function PromptDialog({ prompt, waiting, onDone }: { prompt: MessagePrompt; wait
   </>
 
   return (
-    <Dialog wide ignoreBackdropClick title={promptTitle(prompt)} onClose={cancel} actions={actions}>
+    <Dialog wide ignoreBackdropClick title={promptTitle(prompt)} onClose={() => { /* Esc must not stop the rebase; only "Stop rebase here" does */ }} actions={actions}>
       <div className="rebase-prompt-body">
         <Textarea className="rebase-msg" rows={12} autoFocus value={text} readOnly={busy}
           onChange={(_, d) => setText(d.value)}

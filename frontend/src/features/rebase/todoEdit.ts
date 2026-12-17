@@ -74,7 +74,7 @@ export function validateRows(rows: TodoRow[]): string | null {
       if (r.arg.trim() === '') return 'Exec command is empty'
       if (/[\r\n]/.test(r.arg)) return 'Exec command must be a single line'
     } else if (r.hash !== '' || (r.action !== 'break' && r.action !== 'update-ref')) {
-      if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/i.test(r.hash)) return 'A commit line needs a full commit hash'
+      if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(r.hash)) return 'A commit line needs a full commit hash'
       if (!seenCommit && r.action !== 'drop') {
         if (r.action === 'squash' || r.action === 'fixup') return 'The first commit cannot be squashed or fixed up'
         seenCommit = true

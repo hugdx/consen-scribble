@@ -71,7 +71,7 @@ export interface TodoItem {
 /** A commit message git asks the user to edit during a rebase. */
 export interface MessagePrompt { id: string; action: string; hash: string; message: string; comments: string }
 
-export interface GitFeatures { updateRefs: boolean; fixupAmend: boolean }
+export interface GitFeatures { updateRefs: boolean; fixupAmend: boolean; ort: boolean }
 
 export interface DiffLine { kind: 'context' | 'add' | 'delete' | 'noeol'; oldLine: number; newLine: number; text: string; prefix?: string }
 export interface DiffHunk {

@@ -9,7 +9,7 @@ import { useRepo } from '../../state/repo'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { useOp } from './useOp'
 import { opOutcome } from './opOutcome'
-import { abortNote, operationDetail, operationTitle } from './operationText'
+import { FIXUP_KEPT_NOTE, abortNote, operationDetail, operationTitle } from './operationText'
 import { runCommand } from '../../state/hotkeys'
 import './branches.css'
 
@@ -47,9 +47,9 @@ export function OperationBanner() {
     try {
       const res = await op(fn, opName, r => {
         const o = opOutcome(r, opName)
-        return o.kind === 'conflicts' ? { ...o, text: `${o.text}: resolve them, stage, then Continue` } : o
+        return o.kind === 'conflicts' && r.inProgress ? { ...o, text: `${o.text}: resolve them, stage, then Continue` } : o
       })
-      if (res) setLastConflicts(res.success ? null : res.conflicts)
+      if (res) setLastConflicts(res.conflicts.length === 0 && res.success ? null : res.conflicts)
     } finally { setBusy(false) }
   }
 
@@ -104,7 +104,7 @@ export function OperationBanner() {
           </>}>
           <div>
             {operationTitle(status.operation)}. Aborting discards the work done so far by this operation. Continue?
-            {state === 'rebasing' && ' If this was an amend of an older commit, your changes stay in a "fixup! ..." commit at HEAD (undo with Reset soft to HEAD~1).'}
+            {state === 'rebasing' && ` ${FIXUP_KEPT_NOTE}`}
           </div>
         </Dialog>
       )}

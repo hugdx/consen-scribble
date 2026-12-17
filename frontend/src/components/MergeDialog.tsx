@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Button, Checkbox, Combobox, Dropdown, Field, Link, Option, OptionGroup, Radio, RadioGroup, SpinButton, Text, Textarea,
 } from '@fluentui/react-components'
-import { api, type Branch, type MergeOptions, type Tag } from '../api'
+import { api, type Branch, type GitFeatures, type MergeOptions, type Tag } from '../api'
 import { Dialog } from './Dialog'
 
 const STRATEGIES = ['ort', 'resolve', 'recursive', 'octopus', 'ours', 'subtree'] as const
@@ -53,6 +53,15 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
   const [logCount, setLogCount] = useState(prefs.logCount)
   const [addMessage, setAddMessage] = useState(false)
   const [message, setMessage] = useState('')
+  const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false, ort: false })
+
+  // 'ort' needs git 2.33; until the features are known it is not offered.
+  useEffect(() => {
+    let live = true
+    api.gitFeatures().then(f => { if (live) setFeatures(f) }).catch(() => {})
+    return () => { live = false }
+  }, [])
+  const strategies = STRATEGIES.filter(s => s !== 'ort' || features.ort)
 
   useEffect(() => {
     Promise.all([api.listBranches(), api.listTags()]).then(([b, t]) => {
@@ -131,7 +140,7 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
             {useStrategy && <>
               <Dropdown size="small" placeholder="Strategy" value={strategy} selectedOptions={strategy ? [strategy] : []}
                         onOptionSelect={(_, d) => setStrategy((d.optionValue ?? '') as MergeOptions['strategy'])}>
-                {STRATEGIES.map(s => <Option key={s} value={s}>{s}</Option>)}
+                {strategies.map(s => <Option key={s} value={s}>{s}</Option>)}
               </Dropdown>
               <Link href="https://git-scm.com/docs/git-merge#_merge_strategies" target="_blank">Help</Link>
             </>}

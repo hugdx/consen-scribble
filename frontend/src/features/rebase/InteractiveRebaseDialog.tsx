@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Caption1, Dropdown, Input, MessageBar, MessageBarBody, Option } from '@fluentui/react-components'
 import { ReOrderDotsVerticalRegular } from '@fluentui/react-icons'
 import { api } from '../../api'
@@ -31,15 +31,16 @@ interface RowProps {
   onDrop: (e: React.DragEvent) => void
   onDragEnd: () => void
   index: number
+  fixupAmend: boolean
 }
 
 // Memoised: a click or key press re-renders only the rows whose own props changed.
-const Row = memo(function Row({ row, selected, lineTop, lineBottom, onSelect, onChoice, onExec, onDragStart, onDragOver, onDrop, onDragEnd, index }: RowProps) {
+const Row = memo(function Row({ row, selected, lineTop, lineBottom, onSelect, onChoice, onExec, onDragStart, onDragOver, onDrop, onDragEnd, index, fixupAmend }: RowProps) {
   const commit = row.hash !== ''
   const cls = ['rebase-row', selected ? 'sel' : '', lineTop ? 'line-top' : '', lineBottom ? 'line-bottom' : '',
     row.action === 'drop' ? 'dropped' : '', row.action === 'squash' || row.action === 'fixup' ? 'squashed' : ''].filter(Boolean).join(' ')
   return (
-    <tr className={cls} onMouseDown={e => onSelect(row.key, e)} onDragOver={e => onDragOver(index, e)} onDrop={onDrop}>
+    <tr className={cls} data-key={row.key} onMouseDown={e => onSelect(row.key, e)} onDragOver={e => onDragOver(index, e)} onDrop={onDrop}>
       <td className="rebase-handle" draggable onDragStart={e => onDragStart(row.key, e)} onDragEnd={onDragEnd}>
         <ReOrderDotsVerticalRegular />
       </td>
@@ -47,7 +48,7 @@ const Row = memo(function Row({ row, selected, lineTop, lineBottom, onSelect, on
         {commit ? (
           <Dropdown size="small" aria-label="Action" value={choiceLabel(choiceOf(row))} selectedOptions={[choiceOf(row)]}
                     onOptionSelect={(_, d) => d.optionValue && onChoice(row.key, d.optionValue)}>
-            {COMMIT_ACTIONS.flatMap(a => a === 'fixup' ? [a, FIXUP_C] : [a]).map(a => (
+            {COMMIT_ACTIONS.flatMap(a => a === 'fixup' && (fixupAmend || row.arg === '-C') ? [a, FIXUP_C] : [a]).map(a => (
               <Option key={a} value={a} text={choiceLabel(a)}>{choiceLabel(a)}</Option>
             ))}
           </Dropdown>
@@ -64,8 +65,8 @@ const Row = memo(function Row({ row, selected, lineTop, lineBottom, onSelect, on
   )
 })
 
-export function InteractiveRebaseDialog({ opts, todo, title, onClose }: {
-  opts: RebaseOptions; todo: TodoItem[]; title: string; onClose: () => void
+export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose }: {
+  opts: RebaseOptions; todo: TodoItem[]; title: string; fixupAmend: boolean; onClose: () => void
 }) {
   const op = useOp()
   const [rows, setRows] = useState<TodoRow[]>(() => toRows(todo))
@@ -77,6 +78,22 @@ export function InteractiveRebaseDialog({ opts, todo, title, onClose }: {
   const anchor = useRef<string | null>(null)
   const dragKey = useRef<string | null>(null)
   const dropRef = useRef<number | null>(null)
+  const tableRef = useRef<HTMLTableElement>(null)
+  const scrollKey = useRef<string | null>(null)
+
+  // Toolbar buttons take focus; give it back so the row keys keep working, and
+  // keep the row that was moved / added in view.
+  const refocus = (key?: string) => {
+    tableRef.current?.focus({ preventScroll: true })
+    if (key) scrollKey.current = key
+  }
+  useEffect(() => {
+    const k = scrollKey.current
+    if (!k) return
+    scrollKey.current = null
+    const tr = [...(tableRef.current?.querySelectorAll('tr[data-key]') ?? [])].find(el => el.getAttribute('data-key') === k)
+    tr?.scrollIntoView({ block: 'nearest' })
+  }, [rows])
 
   const error = useMemo(() => validateRows(rows), [rows])
   const summary = useMemo(() => todoSummary(rows), [rows])
@@ -124,6 +141,14 @@ export function InteractiveRebaseDialog({ opts, todo, title, onClose }: {
     const at = e.clientY < box.top + box.height / 2 ? index : index + 1
     if (dropRef.current !== at) { dropRef.current = at; setDropAt(at) }
   }, [])
+  // relatedTarget is null in WebKit, so compare the pointer with the tbody bounds instead.
+  const onTbodyDragLeave = (e: React.DragEvent<HTMLTableSectionElement>) => {
+    const b = e.currentTarget.getBoundingClientRect()
+    if (e.clientX < b.left || e.clientX >= b.right || e.clientY < b.top || e.clientY >= b.bottom) {
+      dropRef.current = null
+      setDropAt(null)
+    }
+  }
   const endDrag = useCallback(() => { dragKey.current = null; dropRef.current = null; setDropAt(null) }, [])
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -135,7 +160,12 @@ export function InteractiveRebaseDialog({ opts, todo, title, onClose }: {
     setRows(rs => moveTo(rs, from, at > f ? at - 1 : at))
   }, [endDrag])
 
-  const move = (delta: -1 | 1) => setRows(rs => moveRows(rs, selRef.current, delta))
+  const move = (delta: -1 | 1) => {
+    const cur = rowsRef.current
+    const picked = cur.filter(r => selRef.current.has(r.key))
+    setRows(moveRows(cur, selRef.current, delta))
+    refocus(picked.length ? picked[delta < 0 ? 0 : picked.length - 1].key : undefined)
+  }
   const remove = () => {
     const next = removeRows(rowsRef.current, selRef.current)
     const keep = new Set(next.map(r => r.key))
@@ -148,7 +178,10 @@ export function InteractiveRebaseDialog({ opts, todo, title, onClose }: {
     for (let i = cur.length - 1; i >= 0; i--) if (selRef.current.has(cur[i].key)) { after = cur[i].key; break }
     const next = insertRow(cur, after, row)
     setRows(next)
-    setSel(new Set([next[after === null ? 0 : next.findIndex(r => r.key === after) + 1].key]))
+    const added = next[after === null ? 0 : next.findIndex(r => r.key === after) + 1].key
+    setSel(new Set([added]))
+    // A new exec row then autofocuses its own input on mount; a break row keeps the table focused.
+    refocus(added)
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -182,18 +215,18 @@ export function InteractiveRebaseDialog({ opts, todo, title, onClose }: {
             <Button size="small" disabled={sel.size === 0} onClick={() => move(1)}>Move down</Button>
             <Button size="small" onClick={() => insertAfterSelection({ action: 'exec', hash: '', subject: '', arg: '' })}>Add exec…</Button>
             <Button size="small" onClick={() => insertAfterSelection({ action: 'break', hash: '', subject: '', arg: '' })}>Insert break</Button>
-            <Button size="small" onClick={() => { setRows(toRows(todo)); setSel(new Set()); anchor.current = null }}>Reset</Button>
+            <Button size="small" onClick={() => { setRows(toRows(todo)); setSel(new Set()); anchor.current = null; refocus() }}>Reset</Button>
           </div>
           {error && <MessageBar intent="error"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
           <div className="rebase-todo-scroll">
-            <table className="rebase-todo" tabIndex={0} onKeyDown={onKeyDown} aria-label="Rebase todo">
+            <table ref={tableRef} className="rebase-todo" tabIndex={0} onKeyDown={onKeyDown} aria-label="Rebase todo">
               <thead><tr><th /><th>Action</th><th>Commit</th><th>Subject</th></tr></thead>
-              <tbody onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { dropRef.current = null; setDropAt(null) } }}>
+              <tbody onDragLeave={onTbodyDragLeave}>
                 {rows.map((r, i) => (
                   <Row key={r.key} row={r} index={i} selected={sel.has(r.key)}
                        lineTop={dragging && dropAt === i} lineBottom={dragging && dropAt === rows.length && i === rows.length - 1}
                        onSelect={select} onChoice={onChoice} onExec={onExec}
-                       onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={endDrag} />
+                       onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={endDrag} fixupAmend={fixupAmend} />
                 ))}
               </tbody>
             </table>

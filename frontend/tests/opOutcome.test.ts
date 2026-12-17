@@ -20,6 +20,11 @@ describe('opOutcome', () => {
   it('stopped without output has no trailing text', () =>
     expect(opOutcome(res({ success: true, inProgress: true }), 'Rebase').text)
       .toBe('Rebase stopped; continue or abort from the banner'))
+  it('finished but re-applying autostashed changes conflicted is not "completed"', () => {
+    const o = opOutcome(res({ success: true, conflicts: ['a.txt'] }), 'Rebase')
+    expect(o.kind).toBe('conflicts')
+    expect(o.text).toBe('Rebase completed, but re-applying your local changes conflicted: resolve the files; your changes are also kept in the stash')
+  })
   it('failed', () =>
     expect(opOutcome(res({ output: 'x' }), 'Rebase')).toEqual({ kind: 'failed', text: 'Rebase failed:\nx' }))
 })

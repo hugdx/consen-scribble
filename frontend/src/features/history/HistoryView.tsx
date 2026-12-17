@@ -102,7 +102,7 @@ export function HistoryView() {
   const cmpReq = useRef(0)
   const setCmp = (c: { base: string; target: string } | null) => { cmpReq.current++; setCompare(c) }
   const [dlg, setDlg] = useState<Dlg>(null)
-  const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false })
+  const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false, ort: false })
   // Quick search: typed text in the focused grid selects the next matching loaded row.
   const [qs, setQs] = useState('')
   const [qsMiss, setQsMiss] = useState(false)
@@ -195,9 +195,11 @@ export function HistoryView() {
       optKey = JSON.stringify(rest)
     } catch (e) { optKey = String(e) }
     const key = `${root}\0${optKey}`
-    const keep = filterKey.current === key ? rowsRef.current.length : 0
+    const same = filterKey.current === key
+    const keep = same ? rowsRef.current.length : 0
     filterKey.current = key
-    setMulti([]) // a reload or a filter / scope change invalidates the range
+    // A window-focus refresh must keep the range; a filter / scope / repo change invalidates it.
+    if (!same) setMulti([])
     fetchPage(true, keep)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, revision, fetchPage])
@@ -402,10 +404,11 @@ export function HistoryView() {
       { label: 'Drop stash…', icon: <DeleteRegular />, danger: true, onClick: () => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }) },
       sep,
     ] : []
+    const normal = status?.state === 'normal'
     const picked = multi.length > 1 && multiSet.has(h) ? rows.filter(r => multiSet.has(r.commit.hash) && !r.commit.unreachable && !r.commit.refs?.some(x => x.kind === 'stash')).map(r => r.commit) : []
     const multiItems: MenuItem[] = picked.length > 1 ? [
-      { label: `Cherry-pick ${picked.length} commits…`, icon: <ArrowRedoRegular />, onClick: () => setDlg({ kind: 'cherryPick', commits: picked }) },
-      { label: `Revert ${picked.length} commits…`, icon: <ArrowUndoRegular />, onClick: () => setDlg({ kind: 'revert', commits: picked }) },
+      { label: `Cherry-pick ${picked.length} commits…`, icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: picked }) },
+      { label: `Revert ${picked.length} commits…`, icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: picked }) },
       sep,
     ] : []
     return [
@@ -416,16 +419,16 @@ export function HistoryView() {
       ...checkoutBranchItem(row),
       sep,
       mergeItem(row),
-      { label: 'Rebase current branch onto this…', icon: <ArrowSortUpLinesRegular />, onClick: () => setDlg({ kind: 'rebase', upstream: h }) },
-      { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, onClick: () => setDlg({ kind: 'reset', hash: h }) },
+      { label: 'Rebase current branch onto this…', icon: <ArrowSortUpLinesRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'rebase', upstream: h }) },
+      { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, disabled: !normal, onClick: () => setDlg({ kind: 'reset', hash: h }) },
       advancedItem(row, sep),
       sep,
       { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
       { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
       sep,
       { label: `Checkout this commit (${s})…`, icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => setDlg({ kind: 'checkoutCommit', hash: h }) },
-      { label: 'Revert this commit…', icon: <ArrowUndoRegular />, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
-      { label: 'Cherry-pick this commit…', icon: <ArrowRedoRegular />, onClick: () => setDlg({ kind: 'cherryPick', commits: [row.commit] }) },
+      { label: 'Revert this commit…', icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
+      { label: 'Cherry-pick this commit…', icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: [row.commit] }) },
       sep,
       ...deleteItem(row),
       ...deleteTagItem(row),
@@ -617,7 +620,7 @@ export function HistoryView() {
       {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.upstream} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'interactive' && <InteractiveRebaseDialog opts={dlg.opts} todo={dlg.todo} title={dlg.title} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'interactive' && <InteractiveRebaseDialog opts={dlg.opts} todo={dlg.todo} title={dlg.title} fixupAmend={features.fixupAmend} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'reword' && <RewordDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'fixupMsg' && <FixupMessageDialog hash={dlg.hash} kind={dlg.fixup} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'checkoutRemote' && <CheckoutRemoteDialog remoteRef={dlg.ref} onClose={() => setDlg(null)} />}

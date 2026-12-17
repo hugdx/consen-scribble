@@ -19,7 +19,7 @@ function loadPrefs(): Prefs {
   } catch { return DEFAULT_PREFS }
 }
 
-const NO_FEATURES: GitFeatures = { updateRefs: false, fixupAmend: false }
+const NO_FEATURES: GitFeatures = { updateRefs: false, fixupAmend: false, ort: false }
 const shortRev = (s: string) => (/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(s) ? s.slice(0, 10) : s)
 
 /**
@@ -84,7 +84,7 @@ export function RebaseDialog({ initialTarget, onClose }: { initialTarget: string
     if (todo) setEditor({ opts, todo, title: `Interactive rebase onto ${shortRev(opts.onto || opts.upstream)}` })
   }
 
-  if (editor) return <InteractiveRebaseDialog opts={editor.opts} todo={editor.todo} title={editor.title} onClose={onClose} />
+  if (editor) return <InteractiveRebaseDialog opts={editor.opts} todo={editor.todo} title={editor.title} fixupAmend={features.fixupAmend} onClose={onClose} />
 
   return (
     <Dialog wide title="Rebase" ignoreBackdropClick={busy} onClose={() => { if (!busy) onClose() }} actions={<>

@@ -88,6 +88,8 @@ describe('keyAction', () => {
 describe('validateRows', () => {
   const r = (items: TodoItem[]) => validateRows(toRows(items))
   const FIRST = 'The first commit cannot be squashed or fixed up'
+  it('uppercase hash is rejected (the backend accepts lowercase only)', () =>
+    expect(r([{ ...pick('a'), hash: 'A'.repeat(40) }])).toBe('A commit line needs a full commit hash'))
   it('empty', () => expect(r([])).toBe('The todo list is empty'))
   it('first squash', () => expect(r([{ ...pick('a'), action: 'squash' }, pick('b')])).toBe(FIRST))
   it('only drops before a fixup', () => expect(r([{ ...pick('a'), action: 'drop' }, { ...pick('b'), action: 'fixup' }])).toBe(FIRST))

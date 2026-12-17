@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abortNote, isFixupSubject, operationDetail, operationTitle } from '../src/features/branches/operationText'
+import { FIXUP_KEPT_NOTE, abortNote, isFixupSubject, operationDetail, operationTitle } from '../src/features/branches/operationText'
 import type { OperationInfo } from '../src/api/types'
 
 const op = (o: Partial<OperationInfo>): OperationInfo => ({
@@ -30,7 +30,10 @@ describe('abort note', () => {
     expect(isFixupSubject('add x')).toBe(false)
   })
   it('note only for rebase abort with fixup at HEAD', () => {
-    expect(abortNote('rebasing', 'fixup! a')).toContain('Reset soft to HEAD~1')
+    const note = abortNote('rebasing', 'fixup! a')
+    expect(note).toBe(FIXUP_KEPT_NOTE)
+    expect(note).toContain('Reset current branch to here')
+    expect(note).not.toContain('Reset soft')
     expect(abortNote('rebasing', 'a')).toBe('')
     expect(abortNote('merging', 'fixup! a')).toBe('')
   })

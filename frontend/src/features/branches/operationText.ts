@@ -25,8 +25,12 @@ export function operationDetail(op: OperationInfo, conflicts: number): string {
 
 export const isFixupSubject = (subject: string) => subject.startsWith('fixup! ')
 
-/** Info shown after aborting a rebase that leaves a "fixup! ..." commit at HEAD (aborted "amend an older commit"). */
+/** Shown after (and, as a hint, before) aborting a rebase that leaves a "fixup! ..." commit at HEAD (aborted "amend an older commit"). */
+export const FIXUP_KEPT_NOTE =
+  'If you started this rebase to amend an older commit, your staged changes are kept in the "fixup! …" commit at the top of the branch. ' +
+  'To get them back as staged changes, right-click the commit below it → Reset current branch to here… → soft.'
+
 export function abortNote(kind: RepoState, headSubject: string): string {
   if (kind !== 'rebasing' || !isFixupSubject(headSubject)) return ''
-  return 'Rebase aborted. Your changes are kept in the fixup! commit at HEAD; undo it with Reset soft to HEAD~1.'
+  return FIXUP_KEPT_NOTE
 }

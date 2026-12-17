@@ -24,8 +24,8 @@
 .rebase-todo td { padding: 2px 8px; user-select: none; }
 .rebase-todo td .fui-Dropdown, .rebase-todo td .fui-Input { width: 100%; min-width: 0; }
 .rebase-row.sel { background: var(--colorBrandBackground2); }
-.rebase-row.line-top { box-shadow: inset 0 2px 0 var(--colorBrandForeground1); }
-.rebase-row.line-bottom { box-shadow: inset 0 -2px 0 var(--colorBrandForeground1); }
+.rebase-row.line-top > td { box-shadow: inset 0 2px 0 var(--colorBrandForeground1); }
+.rebase-row.line-bottom > td { box-shadow: inset 0 -2px 0 var(--colorBrandForeground1); }
 .rebase-handle { cursor: grab; color: var(--colorNeutralForeground3); }
 .rebase-hash code, .rebase-todo .rebase-word { font-family: var(--mono); }
 .rebase-word { color: var(--colorNeutralForeground3); }

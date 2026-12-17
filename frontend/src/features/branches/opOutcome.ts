@@ -7,8 +7,12 @@ export interface OpOutcome { kind: 'ok' | 'stopped' | 'conflicts' | 'failed'; te
  * "stopped" is an operation paused on purpose (edit, break, failed exec): not an error.
  */
 export function opOutcome(res: OpResult, what: string): OpOutcome {
-  if (res.success && !res.inProgress) return { kind: 'ok', text: `${what} completed` }
   const n = res.conflicts?.length ?? 0
+  if (res.success && !res.inProgress) {
+    if (n === 0) return { kind: 'ok', text: `${what} completed` }
+    // Finished, but re-applying autostashed changes conflicted (the stash is kept).
+    return { kind: 'conflicts', text: `${what} completed, but re-applying your local changes conflicted: resolve the files; your changes are also kept in the stash` }
+  }
   if (n > 0) return { kind: 'conflicts', text: `${what} stopped with conflicts in ${n} file(s)` }
   if (res.inProgress) {
     const base = `${what} stopped; continue or abort from the banner`
