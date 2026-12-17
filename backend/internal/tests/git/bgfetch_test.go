@@ -223,3 +223,17 @@ func TestBackgroundFetchPartialFailureReportsChange(t *testing.T) {
 		t.Fatal("changed = false although origin/main moved")
 	}
 }
+
+func TestBackgroundFetchRunsDuringBisect(t *testing.T) {
+	bare := newBare(t)
+	a := cloneOf(t, bare)
+	commitFile(t, a, "f.txt", "1\n", "one")
+	commitFile(t, a, "f.txt", "2\n", "two")
+	mustGit(t, a, "push", "-q", "origin", "main")
+	if _, err := a.BisectStart(context.Background(), BisectStartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.BackgroundFetch(context.Background(), false); err != nil {
+		t.Fatalf("BackgroundFetch during bisect = %v", err)
+	}
+}

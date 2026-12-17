@@ -146,6 +146,7 @@ type Status struct {
 	State        RepoState    `json:"state"`
 	// Operation details the operation in progress (set when State != RepoClean).
 	Operation OperationInfo `json:"operation"`
+	Bisecting bool          `json:"bisecting"` // BISECT_START exists (this worktree); not a RepoState
 }
 
 type RepoState string
@@ -580,4 +581,30 @@ type DeleteBranchesResult struct {
 type TagVerification struct {
 	Valid  bool   `json:"valid"`
 	Output string `json:"output"` // stdout + stderr, trimmed
+}
+
+type BisectStartOptions struct {
+	Bad         string   `json:"bad"`         // "" = mark later
+	Good        []string `json:"good"`        // needs Bad
+	FirstParent bool     `json:"firstParent"` // --first-parent
+	TermBad     string   `json:"termBad"`     // "" = bad
+	TermGood    string   `json:"termGood"`    // "" = good
+}
+
+// BisectInfo is the state of a bisect session in this worktree.
+type BisectInfo struct {
+	Active      bool     `json:"active"`
+	TermBad     string   `json:"termBad"`     // BISECT_TERMS line 1, default "bad"
+	TermGood    string   `json:"termGood"`    // line 2, default "good"
+	FirstParent bool     `json:"firstParent"` // BISECT_FIRST_PARENT exists
+	Start       string   `json:"start"`       // BISECT_START: where reset returns
+	Bad         string   `json:"bad"`         // full hash of refs/bisect/<termBad>; ""
+	Good        []string `json:"good"`        // refs/bisect/<termGood>-*; never nil
+	Skipped     []string `json:"skipped"`     // refs/bisect/skip-*; never nil
+	Current     string   `json:"current"`     // HEAD full hash
+	Remaining   int      `json:"remaining"`   // bisect_nr; -1 unknown
+	Steps       int      `json:"steps"`       // bisect_steps; -1 unknown
+	FirstBad    string   `json:"firstBad"`
+	Candidates  []string `json:"candidates"` // only skipped commits left; never nil
+	Log         string   `json:"log"`        // BISECT_LOG
 }

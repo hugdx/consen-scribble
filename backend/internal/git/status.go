@@ -24,6 +24,7 @@ func (r *Runner) Status(ctx context.Context) (Status, error) {
 	}
 	if state, p, err := r.stateAndPaths(ctx); err == nil {
 		st.State = state
+		st.Bisecting = p != nil && pathExists(p[6])
 		if state != RepoClean {
 			conflicts := make([]string, 0, len(st.Conflicts))
 			for _, c := range st.Conflicts {

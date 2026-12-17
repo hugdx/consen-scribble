@@ -96,6 +96,12 @@ export const api = {
   pickFiles: (title: string, filterName: string, pattern: string) =>
     call<string[]>('PickFiles', title, filterName, pattern),
 
+  // bisect (app_bisect.go)
+  bisectStart: (opts: T.BisectStartOptions) => call<string>('BisectStart', opts),
+  bisectMark: (rev: string, verdict: T.BisectVerdict) => call<string>('BisectMark', rev, verdict),
+  bisectReset: () => call<void>('BisectReset'),
+  bisectState: () => call<T.BisectInfo>('BisectState'),
+
   // merge conflicts (app_conflicts.go)
   listConflicts: () => call<T.Conflict[]>('ListConflicts'),
   resolveCommit: (rev: string) => call<string>('ResolveCommit', rev),

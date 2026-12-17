@@ -46,7 +46,7 @@ func (r *Runner) RepoState(ctx context.Context) (RepoState, error) {
 
 // opPaths are the state files inspected, in the order stateAndPaths returns them.
 var opPaths = []string{"rebase-merge", "rebase-apply", "MERGE_HEAD",
-	"CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer/todo"}
+	"CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer/todo", "BISECT_START"}
 
 // stateAndPaths returns the repo state together with the resolved opPaths.
 func (r *Runner) stateAndPaths(ctx context.Context) (RepoState, []string, error) {

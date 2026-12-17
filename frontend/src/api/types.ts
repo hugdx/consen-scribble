@@ -48,6 +48,7 @@ export interface Status {
   staged: FileChange[]; unstaged: FileChange[]; conflicts: FileChange[]
   state: RepoState
   operation: OperationInfo
+  bisecting: boolean // BISECT_START exists in this worktree
 }
 
 export interface OperationInfo {
@@ -189,6 +190,14 @@ export interface Blame {
 
 export interface PatchCommit { hash: string; author: string; email: string; date: string; subject: string; message: string; files: FileDiff[] }
 export interface ApplyPatchOptions { am: boolean; signOff: boolean; threeWay: boolean; ignoreWhitespace: boolean }
+export interface BisectStartOptions { bad: string; good: string[]; firstParent: boolean; termBad: string; termGood: string }
+export type BisectVerdict = 'good' | 'bad' | 'skip'
+export interface BisectInfo {
+  active: boolean; termBad: string; termGood: string; firstParent: boolean; start: string
+  bad: string; good: string[]; skipped: string[]; current: string
+  remaining: number; steps: number // -1 unknown
+  firstBad: string; candidates: string[]; log: string
+}
 export interface ArchiveOptions { revision: string; path: string; format: 'zip' | 'tar' | 'tar.gz'; output: string; prefix: string }
 export interface FormatPatchOptions { from: string; to: string; single: boolean; outDir: string; outFile: string; coverLetter: boolean; signOff: boolean }
 
