@@ -6,7 +6,7 @@ import { copyText } from '../../components/code/useSelectAll'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import {
-  durationText, entryCommand, entryDetails, entryStatus, filterLog, folderName, mergeLog, statusLabel, type EntryStatus,
+  durationText, entryCommand, entryDetails, entryStatus, filterLog, folderName, statusLabel, applyPage, type EntryStatus, type LogState,
 } from './outputText'
 import './output.css'
 
@@ -24,8 +24,9 @@ export function OutputHistoryDialog({ onClose }: { onClose: () => void }) {
   const [failedOnly, setFailedOnly] = useState(false)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
-  const seqRef = useRef(0)
-  // Bumped by Clear: a poll that started before it must not bring the old entries back.
+  // The merged log lives in a ref so a poll can compare against the latest state; `list` mirrors it for rendering.
+  const logRef = useRef<LogState>({ list: [], seq: 0 })
+  // Bumped by Clear (before and after the call): a poll that started before it must not bring the old entries back.
   const epochRef = useRef(0)
   const errored = useRef(false)
 
@@ -35,18 +36,19 @@ export function OutputHistoryDialog({ onClose }: { onClose: () => void }) {
     const poll = async () => {
       const epoch = epochRef.current
       try {
-        const page = await api.commandLog(seqRef.current)
-        if (!alive || epoch !== epochRef.current) return
-        // A seq that went backwards means the log was cleared elsewhere: start again from what the page holds.
-        const reset = page.seq < seqRef.current
-        seqRef.current = page.seq
-        setList(prev => mergeLog(reset ? [] : prev, page))
-        errored.current = false
+        const page = await api.commandLog(logRef.current.seq)
+        if (alive) {
+          const next = applyPage(logRef.current, page, epoch, epochRef.current)
+          if (next.list !== logRef.current.list) setList(next.list)
+          logRef.current = next
+          errored.current = false
+        }
       } catch (e) {
         // One toast per failure streak, not one per second.
         if (alive && !errored.current) { errored.current = true; notify(errorMessage(e), 'error') }
+      } finally {
+        if (alive) timer = setTimeout(() => { void poll() }, POLL_MS)
       }
-      if (alive) timer = setTimeout(() => { void poll() }, POLL_MS)
     }
     void poll()
     return () => { alive = false; if (timer) clearTimeout(timer) }
@@ -61,7 +63,9 @@ export function OutputHistoryDialog({ onClose }: { onClose: () => void }) {
     setBusy(true)
     epochRef.current++
     try {
-      seqRef.current = await api.clearCommandLog()
+      const seq = await api.clearCommandLog()
+      epochRef.current++
+      logRef.current = { list: [], seq }
       setList([]); setSelectedId(null)
     } catch (e) { notify(errorMessage(e), 'error') }
     finally { setBusy(false) }

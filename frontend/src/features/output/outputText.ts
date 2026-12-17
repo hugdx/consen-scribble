@@ -16,6 +16,20 @@ export function mergeLog(prev: CommandEntry[], page: CommandLogPage, cap: number
   return all.length > cap ? all.slice(all.length - cap) : all
 }
 
+/** What the dialog has merged so far: the entries and the seq to ask Since with. */
+export interface LogState { list: CommandEntry[]; seq: number }
+
+/**
+ * Applies a polled page. A page fetched before a Clear (older epoch) or older than the state's seq
+ * (seq only grows, Clear included) is stale and dropped. An empty page keeps the list (same array,
+ * and the same state when seq did not move), so nothing re-renders.
+ */
+export function applyPage(state: LogState, page: CommandLogPage, pageEpoch: number, epoch: number, cap: number = LOG_CAP): LogState {
+  if (pageEpoch !== epoch || page.seq < state.seq) return state
+  if (page.entries.length === 0) return page.seq === state.seq ? state : { list: state.list, seq: page.seq }
+  return { list: mergeLog(state.list, page, cap), seq: page.seq }
+}
+
 /** The command as one line: `git <args>` for git, the display text for a script. */
 export function entryCommand(e: CommandEntry): string {
   if (e.kind === 'script') return e.args[0] ?? ''
@@ -54,7 +68,8 @@ export function statusLabel(e: CommandEntry): string {
 export function durationText(ms: number): string {
   if (ms < 0) return '…'
   if (ms < 1000) return `${Math.round(ms)} ms`
-  if (ms < 60000) return `${Math.round(ms / 100) / 10} s`
+  const tenths = Math.round(ms / 100) / 10
+  if (tenths < 60) return `${tenths} s`
   const total = Math.round(ms / 1000)
   const min = Math.floor(total / 60), sec = total % 60
   return sec === 0 ? `${min} min` : `${min} min ${sec} s`
@@ -86,6 +101,7 @@ export function entryDetails(e: CommandEntry): string {
     `Status: ${statusLabel(e)}`,
   ]
   if (e.opId) lines.push(`Operation: ${e.opId}`)
+  if (e.duration >= 0) lines.push(`Exit code: ${e.exitCode}`)
   lines.push('', 'Output:', e.output === '' ? '(none)' : e.output)
   return lines.join('\n')
 }

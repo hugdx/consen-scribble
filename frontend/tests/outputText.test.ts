@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CommandEntry } from '../src/api/types'
-import { durationText, entryCommand, entryDetails, entryStatus, filterLog, folderName, mergeLog, statusLabel } from '../src/features/output/outputText'
+import { applyPage, durationText, entryCommand, entryDetails, entryStatus, filterLog, folderName, mergeLog, statusLabel } from '../src/features/output/outputText'
 
 const e = (id: number, o: Partial<CommandEntry> = {}): CommandEntry => ({
   id, seq: id, kind: 'git', dir: '/r', args: ['status'], opId: '', started: 1, duration: 5, exitCode: 0, cancelled: false, output: '', ...o,
@@ -66,6 +66,8 @@ describe('durationText', () => {
     expect(durationText(950)).toBe('950 ms')
     expect(durationText(1500)).toBe('1.5 s')
     expect(durationText(1000)).toBe('1 s')
+    expect(durationText(59950)).toBe('1 min')
+    expect(durationText(59940)).toBe('59.9 s')
     expect(durationText(65000)).toBe('1 min 5 s')
     expect(durationText(120000)).toBe('2 min')
   })
@@ -102,5 +104,29 @@ describe('entryDetails', () => {
     expect(t).toContain('Output:\nrejected')
     expect(entryDetails(e(1))).not.toContain('Operation:')
     expect(entryDetails(e(1))).toContain('(none)')
+  })
+})
+
+describe('applyPage', () => {
+  const st = { list: [e(1)], seq: 5 }
+  it('merges a normal page and moves seq', () => {
+    const n = applyPage(st, { seq: 7, entries: [e(2)] }, 0, 0)
+    expect(n.seq).toBe(7)
+    expect(n.list.map(x => x.id)).toEqual([1, 2])
+  })
+  it('drops a page of an older epoch', () => expect(applyPage(st, { seq: 9, entries: [e(2)] }, 0, 1)).toBe(st))
+  it('drops a page with an older seq', () => expect(applyPage(st, { seq: 3, entries: [e(2)] }, 0, 0)).toBe(st))
+  it('an empty page with the same seq returns the same state', () => expect(applyPage(st, { seq: 5, entries: [] }, 0, 0)).toBe(st))
+  it('an empty page with a newer seq keeps the same list array', () => {
+    const n = applyPage(st, { seq: 6, entries: [] }, 0, 0)
+    expect(n.seq).toBe(6)
+    expect(n.list).toBe(st.list)
+  })
+})
+
+describe('entryDetails exit code', () => {
+  it('shows the exit code once finished, not while running', () => {
+    expect(entryDetails(e(1, { exitCode: 128, output: 'x' }))).toContain('Exit code: 128')
+    expect(entryDetails(e(1, { duration: -1, exitCode: -1 }))).not.toContain('Exit code')
   })
 })
