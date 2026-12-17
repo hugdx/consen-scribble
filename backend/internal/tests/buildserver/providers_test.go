@@ -2,6 +2,7 @@ package buildservertests
 
 import (
 	. "consen-scribble/internal/buildserver"
+	"consen-scribble/internal/hosting"
 	"consen-scribble/internal/netclient"
 	"consen-scribble/internal/settings"
 
@@ -345,24 +346,24 @@ func (c countingProvider) ForCommit(context.Context, string) ([]Build, error) { 
 
 func TestRerunSupersedesGitLab(t *testing.T) {
 	f := newProvFake(t, "/api/v4/projects/g%2Fp/pipelines", `[
-	 {"id":9,"sha":"abcdef1","ref":"main","source":"push","status":"success","created_at":"2026-01-02T04:00:00Z"},
-	 {"id":8,"sha":"abcdef1","ref":"main","source":"push","status":"failed","created_at":"2026-01-02T03:00:00Z"},
-	 {"id":7,"sha":"abcdef1","ref":"main","source":"schedule","status":"failed","created_at":"2026-01-02T02:00:00Z"}]`)
+	 {"id":10,"sha":"abcdef1","ref":"main","source":"parent_pipeline","status":"failed","created_at":"2026-01-02T04:30:00Z"},
+	 {"id":9,"sha":"abcdef1","ref":"main","source":"web","status":"success","created_at":"2026-01-02T04:00:00Z"},
+	 {"id":8,"sha":"abcdef1","ref":"main","source":"push","status":"failed","created_at":"2026-01-02T03:00:00Z"}]`)
 	bs, err := NewGitLab(testClient(t), f.srv.URL+"/api/v4", "g/p", netclient.Auth{}).Recent(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := StatusesFrom(bs, []string{"abcdef1"})["abcdef1"]
-	// push: the rerun passed; schedule is another pipeline and still failed.
+	if bs[1].Name != "Pipeline #9 (main)" {
+		t.Fatalf("display name changed: %q", bs[1].Name)
+	}
+	// a failed push pipeline followed by a newer passing web re-run: success
+	if st := Aggregate(bs[1:]); st.State != Success || st.Count != 1 {
+		t.Fatalf("rerun must supersede: %+v", st)
+	}
+	// a child pipeline is its own pipeline
+	st := Aggregate(bs)
 	if st.State != Failure || st.Count != 2 || st.Summary != "1 succeeded, 1 failed" {
-		t.Fatalf("got %+v", st)
-	}
-	if bs[0].Name != "Pipeline #9 (main)" {
-		t.Fatalf("display name changed: %q", bs[0].Name)
-	}
-	st = Aggregate(bs[:2])
-	if st.State != Success || st.Count != 1 {
-		t.Fatalf("failed run then newer pass must be success: %+v", st)
+		t.Fatalf("child pipeline must stay separate: %+v", st)
 	}
 }
 
@@ -470,5 +471,57 @@ func TestJenkinsBuildingFlag(t *testing.T) {
 	}
 	if tree := f.last(t).query.Get("tree"); !strings.Contains(tree, "inProgress,building,") {
 		t.Fatalf("tree %q", tree)
+	}
+}
+
+func TestAzureGroupFallsBackToName(t *testing.T) {
+	f := newProvFake(t, "/org/p/_apis/build/builds", `{"value":[
+	 {"id":1,"buildNumber":"1","status":"completed","result":"failed","sourceVersion":"abcdef1","definition":{"name":"CI"}},
+	 {"id":2,"buildNumber":"2","status":"completed","result":"failed","sourceVersion":"abcdef1","definition":{"id":0,"name":"Other"}}]}`)
+	bs, err := NewAzure(testClient(t), f.srv.URL+"/org", "p", nil, netclient.Auth{}).Recent(context.Background())
+	if err != nil || len(bs) != 2 {
+		t.Fatalf("%+v %v", bs, err)
+	}
+	if bs[0].Group != "" || bs[1].Group != "" {
+		t.Fatalf("groups %q %q", bs[0].Group, bs[1].Group)
+	}
+}
+
+func TestStaleRemoteOnlyMattersWhereNeeded(t *testing.T) {
+	list := []hosting.HostedRemote{{Remote: "origin", Repo: hosting.Repo{Kind: hosting.GitHub, Owner: "o", Name: "r"}}}
+	remote, rerr := PickBuildRemote(list, "x", "origin")
+	if remote != nil || rerr == nil {
+		t.Fatalf("setup: %v %v", remote, rerr)
+	}
+	for name, cfg := range map[string]settings.BuildServerConfig{
+		"jenkins": {Type: "jenkins", URL: "https://ci.example", Job: "j", Remote: "x"},
+		"gitlab":  {Type: "gitlab", URL: "https://gl.example", Project: "g/p", Remote: "x"},
+		"azure":   {Type: "azure", URL: "https://dev.azure.com/org", Project: "p", Remote: "x"},
+		"none":    {Type: "none", Remote: "x"},
+	} {
+		if s, err := ResolveRemote(cfg, remote, rerr); err != nil || (name != "none" && s.Type != name) {
+			t.Errorf("%s: %+v %v", name, s, err)
+		}
+	}
+	for name, cfg := range map[string]settings.BuildServerConfig{
+		"auto":           {Remote: "x"},
+		"github-actions": {Type: "github-actions", Remote: "x"},
+		"gitlab":         {Type: "gitlab", Remote: "x"},
+		"azure":          {Type: "azure", URL: "https://dev.azure.com/org", Remote: "x"},
+	} {
+		_, err := ResolveRemote(cfg, remote, rerr)
+		if err == nil || err.Error() != `the remote "x" is not on a known host` {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestDecoratedURLOnlyMattersForItsType(t *testing.T) {
+	gh := &hosting.Repo{Kind: hosting.GitHub, Owner: "o", Name: "r", APIURL: "https://api.github.com"}
+	for _, typ := range []string{"github-actions", "none"} {
+		cfg := settings.BuildServerConfig{Type: typ, URL: "https://user:pw@ci.example/?x=1#f"}
+		if _, err := Resolve(cfg, gh); err != nil {
+			t.Errorf("%s: %v", typ, err)
+		}
 	}
 }

@@ -29,7 +29,7 @@ func (a *App) buildEnabled() bool {
 
 // buildSpec resolves the repository's setting and its hosted remote. It only
 // reads: a damaged consen.json is never moved aside (PeekRepoIntegrations).
-// A configured remote that is not hosted turns build status off with that reason.
+// A configured remote that is not hosted matters only to settings that need a remote.
 func (a *App) buildSpec(r *git.Runner) (buildserver.Spec, error) {
 	loc, err := r.Location(a.ctx)
 	if err != nil {
@@ -40,11 +40,8 @@ func (a *App) buildSpec(r *git.Runner) (buildserver.Spec, error) {
 	if err != nil {
 		return buildserver.Spec{}, err
 	}
-	remote, err := buildserver.PickBuildRemote(hosting.DescribeRemotes(remotes, a.hostServers()), cfg.Remote, r.DefaultRemote(a.ctx))
-	if err != nil {
-		return buildserver.Spec{}, err
-	}
-	return buildserver.Resolve(cfg, remote)
+	remote, remoteErr := buildserver.PickBuildRemote(hosting.DescribeRemotes(remotes, a.hostServers()), cfg.Remote, r.DefaultRemote(a.ctx))
+	return buildserver.ResolveRemote(cfg, remote, remoteErr)
 }
 
 func (a *App) buildProvider(spec buildserver.Spec) (buildserver.Provider, error) {

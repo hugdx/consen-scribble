@@ -84,7 +84,7 @@ func (a *azurePipelines) Recent(ctx context.Context) ([]Build, error) {
 		}
 		out = append(out, Build{
 			ID: "build-" + strconv.FormatInt(b.ID, 10), Name: b.Definition.Name + " " + b.BuildNumber,
-			Hash: hash, Group: "definition-" + strconv.FormatInt(b.Definition.ID, 10), State: st, Description: desc, URL: safeURL(b.Links.Web.Href),
+			Hash: hash, Group: azGroup(b.Definition.ID), State: st, Description: desc, URL: safeURL(b.Links.Web.Href),
 			Started: started, Finished: finished,
 		})
 	}
@@ -120,4 +120,12 @@ func azureState(status, result string) State {
 		}
 	}
 	return Unknown
+}
+
+// azGroup is the definition id; without one the Name is used instead.
+func azGroup(id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	return "definition-" + strconv.FormatInt(id, 10)
 }

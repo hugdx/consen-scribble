@@ -59,7 +59,7 @@ func (g *gitlabCI) pipelines(ctx context.Context, sha string) ([]Build, error) {
 		}
 		out = append(out, Build{
 			ID: "pipeline-" + strconv.FormatInt(p.ID, 10), Name: fmt.Sprintf("Pipeline #%d (%s)", p.ID, p.Ref),
-			Hash: hash, Group: p.Ref + "\x00" + p.Source, State: st, Description: p.Status, URL: safeURL(p.WebURL),
+			Hash: hash, Group: glGroup(p), State: st, Description: p.Status, URL: safeURL(p.WebURL),
 			Started: unix(p.CreatedAt), Finished: finished,
 		})
 	}
@@ -91,4 +91,14 @@ func gitlabState(s string) State {
 		return Skipped
 	}
 	return Unknown
+}
+
+// glGroup names the pipeline a run belongs to. A re-run ("Run pipeline" makes
+// a web pipeline) supersedes the earlier run on the same ref, so the ref alone
+// is the group; child and downstream pipelines are separate pipelines.
+func glGroup(p glPipeline) string {
+	if p.Source == "parent_pipeline" || p.Source == "pipeline" {
+		return p.Ref + "\x00" + p.Source
+	}
+	return p.Ref
 }

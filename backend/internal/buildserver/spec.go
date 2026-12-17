@@ -41,11 +41,17 @@ var none = Spec{Type: "none"}
 // uses the setting's values and falls back to the remote's where the kinds
 // agree. Type "none" means nothing applies.
 func Resolve(cfg settings.BuildServerConfig, remote *hosting.Repo) (Spec, error) {
+	return ResolveRemote(cfg, remote, nil)
+}
+
+// ResolveRemote is Resolve with the outcome of PickBuildRemote: remoteErr is
+// reported only where the setting needs a remote.
+func ResolveRemote(cfg settings.BuildServerConfig, remote *hosting.Repo, remoteErr error) (Spec, error) {
 	t := cfg.Type
 	if t == "" {
 		switch {
 		case remote == nil:
-			return none, nil
+			return none, remoteErr
 		case remote.Kind == hosting.GitHub:
 			t = "github-actions"
 		case remote.Kind == hosting.GitLab:
@@ -56,9 +62,6 @@ func Resolve(cfg settings.BuildServerConfig, remote *hosting.Repo) (Spec, error)
 			return none, nil
 		}
 	}
-	if err := checkBaseURL(cfg.URL); err != nil {
-		return none, err
-	}
 	defs, err := parseDefinitions(cfg.Definitions)
 	if err != nil {
 		return none, err
@@ -68,12 +71,18 @@ func Resolve(cfg settings.BuildServerConfig, remote *hosting.Repo) (Spec, error)
 	case "none":
 		return none, nil
 	case "github-actions":
+		if remote == nil && remoteErr != nil {
+			return none, remoteErr
+		}
 		if remote == nil || remote.Kind != hosting.GitHub {
 			return none, errors.New("GitHub Actions needs a GitHub remote")
 		}
 		s = Spec{Type: t, APIURL: remote.APIURL, Owner: remote.Owner, Repo: remote.Name, AuthKind: "github",
 			Label: fmt.Sprintf("GitHub Actions (%s/%s)", remote.Owner, remote.Name)}
 	case "gitlab":
+		if err := checkBaseURL(cfg.URL); err != nil {
+			return none, err
+		}
 		api, project := "", cfg.Project
 		if u := trimSlash(cfg.URL); u != "" {
 			api = strings.TrimSuffix(u, "/api/v4") + "/api/v4"
@@ -87,10 +96,16 @@ func Resolve(cfg settings.BuildServerConfig, remote *hosting.Repo) (Spec, error)
 			}
 		}
 		if api == "" || project == "" {
+			if remoteErr != nil {
+				return none, remoteErr
+			}
 			return none, errors.New("GitLab CI needs a URL and a project")
 		}
 		s = Spec{Type: t, APIURL: api, Project: project, AuthKind: "gitlab", Label: fmt.Sprintf("GitLab CI (%s)", project)}
 	case "azure":
+		if err := checkBaseURL(cfg.URL); err != nil {
+			return none, err
+		}
 		api, project := trimSlash(cfg.URL), cfg.Project
 		if remote != nil && remote.Kind == hosting.Azure {
 			if api == "" {
@@ -101,10 +116,16 @@ func Resolve(cfg settings.BuildServerConfig, remote *hosting.Repo) (Spec, error)
 			}
 		}
 		if api == "" || project == "" {
+			if remoteErr != nil {
+				return none, remoteErr
+			}
 			return none, errors.New("Azure Pipelines needs an organization URL and a project")
 		}
 		s = Spec{Type: t, APIURL: api, Project: project, Definitions: defs, AuthKind: "azure", Label: fmt.Sprintf("Azure Pipelines (%s)", project)}
 	case "jenkins":
+		if err := checkBaseURL(cfg.URL); err != nil {
+			return none, err
+		}
 		api := trimSlash(cfg.URL)
 		if api == "" || cfg.Job == "" {
 			return none, errors.New("Jenkins needs a URL and a job")
