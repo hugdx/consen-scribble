@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"consen-scribble/internal/settings"
@@ -30,8 +31,16 @@ const (
 
 	failBackoff = 5 * time.Minute
 	lruSize     = 256
-	maxFetches  = 4
+	maxMemBytes = 16 << 20 // the in-memory LRU holds at most this many image bytes
 	missExt     = ".miss"
+	staleTmp    = time.Hour // a leftover temp file older than this is deleted
+
+	// MaxFetches downloads run at once; MaxQueue more may wait for a slot.
+	// Past that Get answers ErrNoAvatar at once, so an offline machine with
+	// a long commit list cannot pile up goroutines.
+	MaxFetches = 4
+	MaxQueue   = 64
+	queueWait  = 30 * time.Second
 )
 
 // ErrNoAvatar means there is no usable avatar for the URL (a miss, a failure,
@@ -69,6 +78,7 @@ type memEntry struct {
 
 type flight struct {
 	done chan struct{}
+	gen  uint64
 	data []byte
 	ct   string
 	err  error
@@ -83,10 +93,14 @@ type Cache struct {
 	dir   string
 	fetch Fetcher
 	sem   chan struct{}
+	queue atomic.Int64 // fetches waiting for a slot
 
 	mu       sync.Mutex
+	gen      uint64 // bumped by Clear: a fetch started before it is not stored
 	lru      *list.List
+	memBytes int
 	mem      map[string]*list.Element
+	misses   map[string]time.Time // misses that could not be written to disk
 	inflight map[string]*flight
 	backoff  map[string]time.Time
 }
@@ -95,9 +109,9 @@ type Cache struct {
 // fetches and always answers ErrNoAvatar.
 func NewCache(dir string, fetch Fetcher) *Cache {
 	return &Cache{
-		Now: time.Now, dir: dir, fetch: fetch, sem: make(chan struct{}, maxFetches),
+		Now: time.Now, dir: dir, fetch: fetch, sem: make(chan struct{}, MaxFetches),
 		lru: list.New(), mem: map[string]*list.Element{},
-		inflight: map[string]*flight{}, backoff: map[string]time.Time{},
+		misses: map[string]time.Time{}, inflight: map[string]*flight{}, backoff: map[string]time.Time{},
 	}
 }
 
@@ -126,6 +140,13 @@ func (c *Cache) Get(ctx context.Context, url string) ([]byte, string, error) {
 		c.mu.Unlock()
 		return e.data, e.ct, nil
 	}
+	if at, ok := c.misses[key]; ok {
+		if now.Sub(at) < MissAge {
+			c.mu.Unlock()
+			return nil, "", ErrNoAvatar
+		}
+		delete(c.misses, key)
+	}
 	if data, ct, miss, ok := c.readDisk(key, now); ok {
 		c.mu.Unlock()
 		if miss {
@@ -142,12 +163,12 @@ func (c *Cache) Get(ctx context.Context, url string) ([]byte, string, error) {
 			return nil, "", ctx.Err()
 		}
 	}
-	f := &flight{done: make(chan struct{})}
+	f := &flight{done: make(chan struct{}), gen: c.gen}
 	c.inflight[key] = f
 	c.mu.Unlock()
 
 	// A cancelled first caller must not fail the callers waiting on it.
-	f.data, f.ct, f.err = c.load(context.WithoutCancel(ctx), key, url)
+	f.data, f.ct, f.err = c.load(context.WithoutCancel(ctx), key, url, f.gen)
 	c.mu.Lock()
 	delete(c.inflight, key)
 	c.mu.Unlock()
@@ -155,35 +176,51 @@ func (c *Cache) Get(ctx context.Context, url string) ([]byte, string, error) {
 	return f.data, f.ct, f.err
 }
 
-func (c *Cache) load(ctx context.Context, key, url string) ([]byte, string, error) {
-	c.sem <- struct{}{}
+func (c *Cache) load(ctx context.Context, key, url string, gen uint64) ([]byte, string, error) {
+	if c.queue.Add(1) > MaxQueue {
+		c.queue.Add(-1)
+		return nil, "", ErrNoAvatar // too many waiting: nothing is remembered, a later request retries
+	}
+	wait, cancel := context.WithTimeout(ctx, queueWait)
+	select {
+	case c.sem <- struct{}{}:
+		c.queue.Add(-1)
+		cancel()
+	case <-wait.Done():
+		c.queue.Add(-1)
+		cancel()
+		return nil, "", ErrNoAvatar
+	}
 	body, status, err := c.fetch(ctx, url)
 	<-c.sem
 
 	switch {
 	case err != nil:
-		c.fail(key)
+		c.fail(key, gen)
 		return nil, "", ErrNoAvatar
 	case status == http.StatusNotFound || status == http.StatusGone:
-		c.store(key, missExt, nil, "")
+		c.store(key, missExt, nil, "", gen)
 		return nil, "", ErrNoAvatar
 	case status != http.StatusOK || len(body) == 0 || len(body) > MaxImage:
-		c.fail(key)
+		c.fail(key, gen)
 		return nil, "", ErrNoAvatar
 	}
 	ct := http.DetectContentType(body)
 	ext, ok := imageExts[ct]
 	if !ok {
-		c.fail(key)
+		c.fail(key, gen)
 		return nil, "", ErrNoAvatar
 	}
-	c.store(key, ext, body, ct)
+	c.store(key, ext, body, ct, gen)
 	return body, ct, nil
 }
 
-func (c *Cache) fail(key string) {
+func (c *Cache) fail(key string, gen uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if gen != c.gen {
+		return
+	}
 	now := c.Now()
 	if len(c.backoff) > 1024 {
 		for k, t := range c.backoff {
@@ -203,30 +240,33 @@ func (c *Cache) memGet(key string, now time.Time) *memEntry {
 	}
 	e := el.Value.(*memEntry)
 	if now.Sub(e.at) >= MaxAge {
-		c.lru.Remove(el)
-		delete(c.mem, key)
+		c.memRemove(el)
 		return nil
 	}
 	c.lru.MoveToFront(el)
 	return e
 }
 
+func (c *Cache) memRemove(el *list.Element) {
+	e := el.Value.(*memEntry)
+	c.lru.Remove(el)
+	delete(c.mem, e.key)
+	c.memBytes -= len(e.data)
+}
+
+// memPut keeps at most lruSize entries and maxMemBytes of image data.
 func (c *Cache) memPut(e *memEntry) {
-	if el, ok := c.mem[e.key]; ok {
-		c.lru.Remove(el)
-	}
+	c.memDrop(e.key)
 	c.mem[e.key] = c.lru.PushFront(e)
-	for c.lru.Len() > lruSize {
-		old := c.lru.Back()
-		c.lru.Remove(old)
-		delete(c.mem, old.Value.(*memEntry).key)
+	c.memBytes += len(e.data)
+	for c.lru.Len() > 1 && (c.lru.Len() > lruSize || c.memBytes > maxMemBytes) {
+		c.memRemove(c.lru.Back())
 	}
 }
 
 func (c *Cache) memDrop(key string) {
 	if el, ok := c.mem[key]; ok {
-		c.lru.Remove(el)
-		delete(c.mem, key)
+		c.memRemove(el)
 	}
 }
 
@@ -259,9 +299,12 @@ func (c *Cache) readDisk(key string, now time.Time) (data []byte, ct string, mis
 }
 
 // store writes the entry atomically, then trims the cache to its cap.
-func (c *Cache) store(key, ext string, data []byte, ct string) {
+func (c *Cache) store(key, ext string, data []byte, ct string, gen uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if gen != c.gen {
+		return // Clear ran while this was downloading
+	}
 	now := c.Now()
 	c.memDrop(key)
 	for e := range extTypes {
@@ -273,13 +316,18 @@ func (c *Cache) store(key, ext string, data []byte, ct string) {
 		_ = os.Remove(filepath.Join(c.dir, key+missExt))
 	}
 	p := filepath.Join(c.dir, key+ext)
-	if err := settings.WriteAtomic(p, data, 0o600); err != nil {
-		return // not cached; the caller still gets the image
-	}
-	_ = os.Chtimes(p, now, now)
-	if ext != missExt {
+	// Memory keeps the entry even when the disk refuses it, so an unwritable
+	// folder does not turn every request into a download.
+	if ext == missExt {
+		c.misses[key] = now
+	} else {
 		c.memPut(&memEntry{key: key, data: data, ct: ct, at: now})
 	}
+	if err := settings.WriteAtomic(p, data, 0o600); err != nil {
+		return
+	}
+	_ = os.Chtimes(p, now, now)
+	delete(c.misses, key)
 	c.evict()
 }
 
@@ -300,15 +348,22 @@ func (c *Cache) scan() ([]diskFile, error) {
 	}
 	var out []diskFile
 	for _, e := range es {
-		ext := filepath.Ext(e.Name())
+		name := e.Name()
+		fi, err := os.Lstat(filepath.Join(c.dir, name))
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		if isTemp(name) {
+			if c.Now().Sub(fi.ModTime()) > staleTmp {
+				_ = os.Remove(filepath.Join(c.dir, name))
+			}
+			continue
+		}
+		ext := filepath.Ext(name)
 		if _, ok := extTypes[ext]; !ok && ext != missExt {
 			continue
 		}
-		if strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		fi, err := os.Lstat(filepath.Join(c.dir, e.Name()))
-		if err != nil || !fi.Mode().IsRegular() {
+		if strings.HasPrefix(name, ".") {
 			continue
 		}
 		out = append(out, diskFile{e.Name(), fi.Size(), fi.ModTime()})
@@ -377,18 +432,33 @@ func (c *Cache) Clear() error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.gen++
 	c.lru.Init()
+	c.memBytes = 0
 	c.mem = map[string]*list.Element{}
+	c.misses = map[string]time.Time{}
 	c.backoff = map[string]time.Time{}
 	fs, err := c.scan()
 	if err != nil {
 		return err
 	}
 	var first error
+	if es, err := os.ReadDir(c.dir); err == nil {
+		for _, e := range es {
+			if isTemp(e.Name()) {
+				_ = os.Remove(filepath.Join(c.dir, e.Name()))
+			}
+		}
+	}
 	for _, f := range fs {
 		if err := os.Remove(filepath.Join(c.dir, f.name)); err != nil && !os.IsNotExist(err) && first == nil {
 			first = err
 		}
 	}
 	return first
+}
+
+// isTemp matches the temp files settings.WriteAtomic leaves after a crash.
+func isTemp(name string) bool {
+	return strings.HasPrefix(name, ".") && strings.Contains(name, ".consen-") && strings.HasSuffix(name, ".tmp")
 }

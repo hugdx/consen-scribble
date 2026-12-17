@@ -28,8 +28,11 @@ func (a *App) avatarHandler() http.Handler {
 // refreshAvatarPrefs loads the provider choice without touching the file.
 func (a *App) refreshAvatarPrefs() {
 	prefs := settings.Avatars{Provider: "off"}
-	if f, err := a.settings.Peek(); err == nil && f.Integrations.Avatars.Provider != "" {
-		prefs = f.Integrations.Avatars
+	if f, err := a.settings.Peek(); err == nil {
+		// A hand-edited file may hold anything: only a valid choice is used.
+		if clean, err := settings.ValidateIntegrations(settings.Integrations{Avatars: f.Integrations.Avatars}); err == nil {
+			prefs = clean.Avatars
+		}
 	}
 	a.avatars.Store(&prefs)
 }

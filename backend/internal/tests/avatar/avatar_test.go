@@ -145,6 +145,9 @@ func TestServesAndCaches(t *testing.T) {
 	if w.Code != 200 || w.Header().Get("Content-Type") != "image/png" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%d %v", w.Code, w.Header())
 	}
+	if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("missing nosniff")
+	}
 	if !bytes.Equal(w.Body.Bytes(), f.body) {
 		t.Fatal("body differs")
 	}
@@ -404,10 +407,164 @@ func TestHandlerRejectsOtherMethodsAndBadEmail(t *testing.T) {
 	h := Handler(gravatar, NewCache(t.TempDir(), f.fetch))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("POST", Path+"?email=a@b.c", nil))
-	if w.Code != 405 && w.Code != 404 {
+	if w.Code != 405 {
 		t.Fatal(w.Code)
 	}
 	if w := get(h, "email="+strings.Repeat("a", 400)+"@b.c"); w.Code != 404 || f.calls.Load() != 0 {
 		t.Fatalf("%d %d", w.Code, f.calls.Load())
+	}
+}
+
+// unwritable is a cache folder that can never be created: its parent is a file.
+func unwritable(t *testing.T) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(file, "avatars")
+}
+
+func TestUnwritableDirDoesNotRefetch(t *testing.T) {
+	f := &fake{body: pngOf(100)}
+	c := NewCache(unwritable(t), f.fetch)
+	for i := 0; i < 5; i++ {
+		if _, _, err := c.Get(context.Background(), "https://x/img"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.calls.Load() != 1 {
+		t.Fatalf("image: %d fetches for 5 Gets", f.calls.Load())
+	}
+	m := &fake{status: 404}
+	c = NewCache(unwritable(t), m.fetch)
+	for i := 0; i < 5; i++ {
+		if _, _, err := c.Get(context.Background(), "https://x/miss"); !errors.Is(err, ErrNoAvatar) {
+			t.Fatal(err)
+		}
+	}
+	if m.calls.Load() != 1 {
+		t.Fatalf("miss: %d fetches for 5 Gets", m.calls.Load())
+	}
+	// the in-memory miss expires like a disk one
+	clk := newClock()
+	c = NewCache(unwritable(t), m.fetch)
+	c.Now = clk.now
+	c.Get(context.Background(), "https://x/miss2")
+	clk.add(25 * time.Hour)
+	c.Get(context.Background(), "https://x/miss2")
+	if m.calls.Load() != 3 {
+		t.Fatalf("memory miss did not expire: %d", m.calls.Load())
+	}
+}
+
+func TestMemoryIsBoundedByBytes(t *testing.T) {
+	f := &fake{body: pngOf(1 << 20)}
+	c := NewCache(unwritable(t), f.fetch) // memory is the only cache
+	for i := 0; i < 20; i++ {
+		if _, _, err := c.Get(context.Background(), fmt.Sprintf("https://x/%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Get(context.Background(), "https://x/19") // newest: still in memory
+	if f.calls.Load() != 20 {
+		t.Fatalf("newest refetched: %d", f.calls.Load())
+	}
+	c.Get(context.Background(), "https://x/0") // oldest: pushed out by the 16 MiB cap
+	if f.calls.Load() != 21 {
+		t.Fatalf("oldest still in memory: %d", f.calls.Load())
+	}
+}
+
+func TestFetchQueueIsBounded(t *testing.T) {
+	release := make(chan struct{})
+	var calls atomic.Int64
+	fetch := func(ctx context.Context, u string) ([]byte, int, error) {
+		calls.Add(1)
+		<-release
+		return pngOf(50), 200, nil
+	}
+	c := NewCache(t.TempDir(), fetch)
+	extra := 10
+	var refused atomic.Int64
+	var wg sync.WaitGroup
+	for i := 0; i < MaxFetches+MaxQueue+extra; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if _, _, err := c.Get(context.Background(), fmt.Sprintf("https://x/%d", i)); errors.Is(err, ErrNoAvatar) {
+				refused.Add(1)
+			}
+		}(i)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for refused.Load() < int64(extra) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if refused.Load() != int64(extra) {
+		t.Fatalf("refused %d, want %d", refused.Load(), extra)
+	}
+	close(release)
+	wg.Wait()
+	if calls.Load() != MaxFetches+MaxQueue {
+		t.Fatalf("%d fetches, want %d", calls.Load(), MaxFetches+MaxQueue)
+	}
+}
+
+func TestClearDuringFetchIsNotStored(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	fetch := func(ctx context.Context, u string) ([]byte, int, error) {
+		close(started)
+		<-release
+		return pngOf(100), 200, nil
+	}
+	dir := t.TempDir()
+	c := NewCache(dir, fetch)
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := c.Get(context.Background(), "https://x/1")
+		done <- err
+	}()
+	<-started
+	if err := c.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if in, _ := c.Info(); in.Files != 0 {
+		t.Fatalf("late write landed after Clear: %+v", in)
+	}
+}
+
+func TestLeftoverTempFilesAreRemoved(t *testing.T) {
+	dir := t.TempDir()
+	stale := filepath.Join(dir, ".abc.png.consen-111.tmp")
+	fresh := filepath.Join(dir, ".def.png.consen-222.tmp")
+	for _, p := range []string{stale, fresh} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+	c := NewCache(dir, (&fake{}).fetch)
+	if _, err := c.Info(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
+		t.Error("stale temp file kept")
+	}
+	if _, err := os.Lstat(fresh); err != nil {
+		t.Error("fresh temp file (maybe being written) removed")
+	}
+	if err := c.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if len(files(t, dir)) != 0 {
+		t.Fatalf("Clear left %v", files(t, dir))
 	}
 }
