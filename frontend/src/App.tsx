@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   Button, Caption1, CounterBadge, Tab, TabList, Text, Title1, Toaster, Tooltip, Card, CardHeader,
 } from '@fluentui/react-components'
@@ -37,6 +37,9 @@ import logo from './assets/logo.png'
 import { handleGlobalKey, runCommand, setHotkeyOverrides, useCommand } from './state/hotkeys'
 import { IS_MAC, WindowControls, onDragAreaDoubleClick } from './components/WindowControls'
 import { SettingsDialog, type SettingsPage } from './features/settings/SettingsDialog'
+import { SetupBanner } from './features/settings/SetupBanner'
+import { bannerView } from './features/settings/setupBanner'
+import type { SetupIssue } from './api/types'
 
 type Tab = 'history' | 'commit'
 
@@ -101,7 +104,7 @@ function Welcome() {
   )
 }
 
-function Main() {
+function Main({ banner }: { banner: ReactNode }) {
   const { root, status, refresh, closeRepo } = useRepo()
   const [tab, setTab] = useState<Tab>('history')
   const [sideW, setSideW, sideInit] = useSplitSize('layout.sidebarWidth', 240)
@@ -140,6 +143,7 @@ function Main() {
         </Tooltip>
         <WindowControls />
       </header>
+      {banner}
       <OperationBanner />
       <BisectBanner />
       <div className="body">
@@ -189,6 +193,20 @@ function Shell() {
   const { root, toasterId, refresh, openRepo, closeRepo, notify } = useRepo()
   const s = useSettings()
   const [settings, setSettingsOpen] = useState<SettingsPage | null>(null)
+  const openSettings = useCallback((page: SettingsPage) => setSettingsOpen(page), [])
+  const [issues, setIssues] = useState<SetupIssue[]>([])
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
+  // The setup check runs at startup, after a repository is opened and after Settings closes (git config may have changed).
+  const settingsClosed = settings === null
+  useEffect(() => {
+    if (!s.checkSetupAtStartup) { setIssues([]); return }
+    if (!settingsClosed) return
+    let alive = true
+    api.checkSetup().then(r => { if (alive) setIssues(r) }).catch(e => { if (alive) notify(errorMessage(e), 'error') })
+    return () => { alive = false }
+  }, [s.checkSetupAtStartup, root, settingsClosed, notify])
+  const banner = <SetupBanner issues={issues} dismissed={dismissed} onFix={() => openSettings('gitconfig')}
+                              onDismiss={ids => setDismissed(d => new Set([...d, ...ids]))} />
   // Only runs when the setting changes (and once on load): it restarts the scheduler.
   useEffect(() => {
     api.setBackgroundFetch(s.backgroundFetchMinutes, s.backgroundFetchPrune)
@@ -200,7 +218,7 @@ function Shell() {
     if (w) notify(w, 'error')
   }, [notify])
   useEffect(() => { setHotkeyOverrides(s.hotkeys) }, [s.hotkeys])
-  useCommand('settings', () => setSettingsOpen('appearance'))
+  useCommand('settings', () => openSettings('appearance'))
   useEffect(() => {
     window.addEventListener('keydown', handleGlobalKey)
     return () => window.removeEventListener('keydown', handleGlobalKey)
@@ -208,7 +226,7 @@ function Shell() {
   useCommand('refresh', refresh)
   useCommand('openRepo', () => void pickAndOpenRepo(openRepo))
   useCommand('closeRepo', root ? () => void closeRepo() : null)
-  useCommand('shortcuts', () => setSettingsOpen('shortcuts'))
+  useCommand('shortcuts', () => openSettings('shortcuts'))
   return <>
     {!root && (
       <div className={`window-bar drag-area${IS_MAC ? ' mac' : ''}`} onDoubleClick={onDragAreaDoubleClick}>
@@ -216,7 +234,7 @@ function Shell() {
       </div>
     )}
     <RepoSettingsLoader />
-    {root ? <Main /> : <Welcome />}
+    {root ? <Main banner={banner} /> : <>{banner}<Welcome /></>}
     <Toaster toasterId={toasterId} position="bottom-end" limit={5} />
     <AskpassHost />
     <MessagePromptHost />

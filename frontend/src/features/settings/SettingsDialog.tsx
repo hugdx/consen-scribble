@@ -1,6 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, InfoRegular, KeyboardRegular, KeyRegular, PersonRegular, WrenchRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -12,6 +12,10 @@ import { ShortcutsList } from './ShortcutsList'
 import { ConfirmationsPage } from './pages/ConfirmationsPage'
 import { AppearancePage } from './pages/AppearancePage'
 import { GraphPage } from './pages/GraphPage'
+import { GitConfigPage } from './pages/GitConfigPage'
+import { ProxyPage } from './pages/ProxyPage'
+import { AdvancedPage } from './pages/AdvancedPage'
+import { SettingsBusyContext } from './settingsBusy'
 import { AboutPanel } from '../about/AboutDialog'
 import { SavedPassphrasesPanel } from '../askpass/SavedPassphrases'
 import './settings.css'
@@ -197,8 +201,11 @@ const PAGES: PageDef[] = [
   { id: 'remote', label: 'Remote', icon: <CloudRegular />, scoped: true, render: scope => <RemotePage scope={scope} /> },
   { id: 'confirmations', label: 'Confirmations', icon: <CheckmarkCircleRegular />, render: () => <ConfirmationsPage /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: <KeyboardRegular />, render: () => <ShortcutsList /> },
+  { id: 'gitconfig', label: 'Git config', icon: <PersonRegular />, render: () => <GitConfigPage /> },
+  { id: 'proxy', label: 'Proxy', icon: <GlobeRegular />, render: () => <ProxyPage /> },
   { id: 'ssh', label: 'SSH passphrases', icon: <KeyRegular />,
     render: () => <><Text as="h3" weight="semibold" size={400} block>Remembered SSH passphrases</Text><SavedPassphrasesPanel /></> },
+  { id: 'advanced', label: 'Advanced', icon: <WrenchRegular />, render: () => <AdvancedPage /> },
   { id: 'about', label: 'About', icon: <InfoRegular />, render: () => <AboutPanel /> },
 ]
 
@@ -223,11 +230,14 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
   const { root } = useSettingsLayers()
   const [pageId, setPageId] = useState<SettingsPage>(initialPage)
   const [pickedScope, setScope] = useState<Scope>('global')
+  const [busy, setBusy] = useState(false) // a page's call is running: Close and Esc wait for it
   const def = PAGES.find(p => p.id === pageId) ?? PAGES[0]
   const scope: Scope = root ? pickedScope : 'global'
 
   return (
-    <Dialog title="Settings" xwide ignoreBackdropClick onClose={onClose} actions={<Button appearance="primary" onClick={onClose}>Close</Button>}>
+    <Dialog title="Settings" xwide ignoreBackdropClick onClose={busy ? () => {} : onClose}
+            actions={<Button appearance="primary" disabled={busy} onClick={onClose}>Close</Button>}>
+      <SettingsBusyContext.Provider value={setBusy}>
       <div className="settings">
         <TabList vertical size="small" selectedValue={def.id} onTabSelect={(_, d) => setPageId(d.value as SettingsPage)} className="settings-nav">
           {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{p.label}</Tab>)}
@@ -237,6 +247,7 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
           {def.render(def.scoped ? scope : 'global')}
         </div>
       </div>
+      </SettingsBusyContext.Provider>
     </Dialog>
   )
 }
