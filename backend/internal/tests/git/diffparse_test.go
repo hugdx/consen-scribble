@@ -81,3 +81,28 @@ func TestParsePatchNoPhantomTrailingLine(t *testing.T) {
 		t.Fatalf("raw mismatch")
 	}
 }
+
+func TestParsePatchCombined(t *testing.T) {
+	raw := "diff --cc m.txt\nindex 6dcce7d,7be73ce..6e5aa5d\n--- a/m.txt\n+++ b/m.txt\n@@@ -1,3 -1,3 +1,3 @@@\n  a\n- b\n -B\n -c\n++B2\n +C\n"
+	fs := ParsePatch(raw)
+	if len(fs) != 1 || fs[0].Path != "m.txt" || !fs[0].Combined || len(fs[0].Hunks) != 1 {
+		t.Fatalf("files: %+v", fs)
+	}
+	h := fs[0].Hunks[0]
+	if h.OldStart != 1 || h.OldLines != 3 || h.NewStart != 1 || h.NewLines != 3 {
+		t.Errorf("hunk range: %+v", h)
+	}
+	kinds := []DiffLineKind{LineContext, LineDelete, LineDelete, LineDelete, LineAdd, LineAdd}
+	prefixes := []string{"  ", "- ", " -", " -", "++", " +"}
+	if len(h.Lines) != 6 {
+		t.Fatalf("lines: %+v", h.Lines)
+	}
+	for i, l := range h.Lines {
+		if l.Kind != kinds[i] || l.Prefix != prefixes[i] || l.OldLine != 0 {
+			t.Errorf("line %d: %+v", i, l)
+		}
+	}
+	if h.Lines[4].NewLine != 2 || h.Lines[5].NewLine != 3 {
+		t.Errorf("new lines: %+v", h.Lines)
+	}
+}

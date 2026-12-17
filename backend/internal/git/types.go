@@ -166,9 +166,10 @@ const (
 
 type DiffLine struct {
 	Kind    DiffLineKind `json:"kind"`
-	OldLine int          `json:"oldLine"` // 0 if not applicable
-	NewLine int          `json:"newLine"` // 0 if not applicable
-	Text    string       `json:"text"`    // without the leading +/-/space, CR stripped
+	OldLine int          `json:"oldLine"`          // 0 if not applicable
+	NewLine int          `json:"newLine"`          // 0 if not applicable
+	Text    string       `json:"text"`             // without the leading +/-/space, CR stripped
+	Prefix  string       `json:"prefix,omitempty"` // combined diffs: one +/-/space column per parent
 }
 
 type DiffHunk struct {
@@ -181,12 +182,13 @@ type DiffHunk struct {
 }
 
 type FileDiff struct {
-	Path    string     `json:"path"`
-	OldPath string     `json:"oldPath"`
-	State   FileState  `json:"state"`
-	Binary  bool       `json:"binary"`
-	Hunks   []DiffHunk `json:"hunks"`
-	Raw     string     `json:"raw"` // the raw unified patch for this file
+	Path     string     `json:"path"`
+	OldPath  string     `json:"oldPath"`
+	State    FileState  `json:"state"`
+	Binary   bool       `json:"binary"`
+	Hunks    []DiffHunk `json:"hunks"`
+	Raw      string     `json:"raw"`                // the raw unified patch for this file
+	Combined bool       `json:"combined,omitempty"` // "diff --cc" output of a merge commit
 }
 
 type CommitDetail struct {

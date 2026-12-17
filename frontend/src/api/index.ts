@@ -18,6 +18,10 @@ export function errorMessage(e: unknown): string {
   return JSON.stringify(e)
 }
 
+export const DEFAULT_DIFF_OPTIONS: T.DiffOptions = {
+  ignoreWhitespace: '', context: 0, fullFile: false, treatAsText: false, algorithm: '', parent: 0,
+}
+
 /** Empty values for the optional LogOptions filter fields. */
 export const EMPTY_LOG_FILTERS = {
   author: '', committer: '', message: '', regex: false, since: '', until: '',
@@ -47,7 +51,8 @@ export const api = {
   getLog: (opts: T.LogOptions) => call<T.LogPage>('GetLog', opts),
   getUserEmail: () => call<string>('GetUserEmail'),
   getCommitDetail: (hash: string) => call<T.CommitDetail>('GetCommitDetail', hash),
-  getCommitFileDiff: (hash: string, path: string) => call<T.FileDiff>('GetCommitFileDiff', hash, path),
+  getCommitFileDiff: (hash: string, path: string, opts: T.DiffOptions = DEFAULT_DIFF_OPTIONS) => call<T.FileDiff>('GetCommitFileDiff', hash, path, opts),
+  getCommitFiles: (hash: string, parent: number) => call<T.FileChange[]>('GetCommitFiles', hash, parent),
   getTree: (rev: string) => call<T.TreeEntry[]>('GetTree', rev),
   getFileContent: (rev: string, path: string) => call<T.FileContent>('GetFileContent', rev, path),
 
@@ -77,7 +82,7 @@ export const api = {
 
   // working tree (app_worktree.go)
   getStatus: () => call<T.Status>('GetStatus'),
-  getWorkingDiff: (path: string, staged: boolean) => call<T.FileDiff>('GetWorkingDiff', path, staged),
+  getWorkingDiff: (path: string, staged: boolean, opts: T.DiffOptions = DEFAULT_DIFF_OPTIONS) => call<T.FileDiff>('GetWorkingDiff', path, staged, opts),
   stage: (paths: string[]) => call<void>('Stage', paths),
   stageIgnored: (paths: string[]) => call<void>('StageIgnored', paths),
   listIgnored: () => call<T.FileChange[]>('ListIgnored'),

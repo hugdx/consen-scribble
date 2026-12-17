@@ -25,7 +25,7 @@ func (r *Runner) CommitDetail(ctx context.Context, hash string) (CommitDetail, e
 	if refs, err := r.refsByHash(ctx); err == nil {
 		c.Refs = refs[c.Hash]
 	}
-	files, err := r.commitFiles(ctx, c.Hash)
+	files, err := r.CommitFiles(ctx, c.Hash, 0)
 	if err != nil {
 		return CommitDetail{}, err
 	}
@@ -39,15 +39,82 @@ func checkRev(s string) error {
 	return nil
 }
 
-func (r *Runner) commitFiles(ctx context.Context, hash string) ([]FileChange, error) {
-	// Diff explicitly against the first parent: plain diff-tree prints nothing
-	// for merge commits. Root commits use --root (diff against the empty tree).
-	base := []string{"diff-tree", "-r", "-z", "--no-commit-id", "-M"}
-	revs := []string{"--root", hash}
-	if parent, err := r.RunString(ctx, "rev-parse", "--verify", "-q", hash+"^1"); err == nil && parent != "" {
-		revs = []string{parent, hash}
+// commitParents returns the full hash of the commit and its parents.
+func (r *Runner) commitParents(ctx context.Context, hash string) (string, []string, error) {
+	if err := checkRev(hash); err != nil {
+		return "", nil, err
 	}
-	out, err := r.Run(ctx, nil, append(append(append([]string{}, base...), "--name-status"), revs...)...)
+	out, err := r.RunString(ctx, "rev-list", "--parents", "-n", "1", hash, "--")
+	if err != nil {
+		return "", nil, err
+	}
+	f := strings.Fields(out)
+	if len(f) == 0 {
+		return "", nil, fmt.Errorf("commit %s not found", hash)
+	}
+	return f[0], f[1:], nil
+}
+
+// diffBase picks the revisions (and diff-tree mode) a commit diff compares:
+// parent 0/1 first parent (root: empty tree), n >= 2 n-th parent, -1 combined
+// for merges (same as parent 1 otherwise).
+func diffBase(hash, short string, parents []string, parent int) (base string, combined bool, err error) {
+	if parent < -1 {
+		return "", false, fmt.Errorf("invalid parent %d", parent)
+	}
+	if parent == -1 {
+		if len(parents) >= 2 {
+			return "", true, nil
+		}
+		parent = 1
+	}
+	if parent >= 2 {
+		if parent > len(parents) {
+			return "", false, fmt.Errorf("commit %s has only %d parent(s)", short, len(parents))
+		}
+		return parents[parent-1], false, nil
+	}
+	if len(parents) > 0 {
+		return parents[0], false, nil
+	}
+	return "", false, nil // root: empty tree
+}
+
+func shortHash(h string) string {
+	if len(h) > 7 {
+		return h[:7]
+	}
+	return h
+}
+
+// CommitFiles lists the files a commit changes. parent selects the base: 0/1
+// the first parent (root: empty tree), n >= 2 the n-th parent, -1 the combined
+// diff of a merge. Never returns nil.
+func (r *Runner) CommitFiles(ctx context.Context, hash string, parent int) ([]FileChange, error) {
+	full, parents, err := r.commitParents(ctx, hash)
+	if err != nil {
+		return nil, err
+	}
+	base, combined, err := diffBase(hash, shortHash(full), parents, parent)
+	if err != nil {
+		return nil, err
+	}
+	// Diff explicitly against a parent: plain diff-tree prints nothing for
+	// merge commits. Root commits use --root (diff against the empty tree).
+	head := []string{"diff-tree", "-r", "-z", "--no-commit-id"}
+	var revs []string
+	switch {
+	case combined:
+		head, revs = append(head, "-c"), []string{full}
+	case base != "":
+		head, revs = append(head, "-M"), []string{base, full}
+	default:
+		head, revs = append(head, "-M"), []string{"--root", full}
+	}
+	run := func(mode string) ([]byte, error) {
+		return r.Run(ctx, nil, append(append(append([]string{}, head...), mode), revs...)...)
+	}
+	out, err := run("--name-status")
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +122,7 @@ func (r *Runner) commitFiles(ctx context.Context, hash string) ([]FileChange, er
 	if files == nil {
 		files = []FileChange{}
 	}
-	nout, err := r.Run(ctx, nil, append(append(append([]string{}, base...), "--numstat"), revs...)...)
+	nout, err := run("--numstat")
 	if err != nil {
 		return nil, err
 	}
@@ -151,31 +218,51 @@ func parseNumstatZ(s string) map[string]numstat {
 
 // CommitFileDiff returns the diff of one file in a commit vs its first parent.
 func (r *Runner) CommitFileDiff(ctx context.Context, hash, path string) (FileDiff, error) {
-	if err := checkRev(hash); err != nil {
-		return FileDiff{}, err
-	}
-	detail, err := r.CommitDetail(ctx, hash)
+	return r.CommitFileDiffWith(ctx, hash, path, DiffOptions{})
+}
+
+// CommitFileDiffWith returns the diff of one file in a commit using the given
+// display options; o.Parent selects the base (see CommitFiles).
+func (r *Runner) CommitFileDiffWith(ctx context.Context, hash, path string, o DiffOptions) (FileDiff, error) {
+	dargs, err := DiffArgs(o)
 	if err != nil {
 		return FileDiff{}, err
 	}
-	paths := []string{path}
-	for _, f := range detail.Files {
-		if f.Path == path && f.OldPath != "" {
-			paths = append(paths, f.OldPath)
-		}
+	full, parents, err := r.commitParents(ctx, hash)
+	if err != nil {
+		return FileDiff{}, err
 	}
-	var from string
-	if ps := detail.Commit.Parents; len(ps) > 0 {
-		from = ps[0]
+	from, combined, err := diffBase(hash, shortHash(full), parents, o.Parent)
+	if err != nil {
+		return FileDiff{}, err
+	}
+	var args []string
+	if combined {
+		args = append([]string{"--literal-pathspecs", "diff-tree", "-p", "--cc", "--no-commit-id", "--no-ext-diff"}, dargs...)
+		args = append(args, full, "--", path)
 	} else {
-		// root commit: diff against the empty tree (hash is algorithm-dependent)
-		out, err := r.Run(ctx, strings.NewReader(""), "hash-object", "-t", "tree", "--stdin")
+		files, err := r.CommitFiles(ctx, full, o.Parent)
 		if err != nil {
 			return FileDiff{}, err
 		}
-		from = strings.TrimSpace(string(out))
+		paths := []string{path}
+		for _, f := range files {
+			if f.Path == path && f.OldPath != "" {
+				paths = append(paths, f.OldPath)
+			}
+		}
+		if from == "" {
+			// root commit: diff against the empty tree (hash is algorithm-dependent)
+			out, err := r.Run(ctx, strings.NewReader(""), "hash-object", "-t", "tree", "--stdin")
+			if err != nil {
+				return FileDiff{}, err
+			}
+			from = strings.TrimSpace(string(out))
+		}
+		args = append([]string{"--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "-M"}, dargs...)
+		args = append(args, from, full, "--")
+		args = append(args, paths...)
 	}
-	args := append([]string{"diff", "--no-color", "--no-ext-diff", "-M", from, detail.Commit.Hash, "--"}, paths...)
 	out, err := r.Run(ctx, nil, args...)
 	if err != nil {
 		return FileDiff{}, err

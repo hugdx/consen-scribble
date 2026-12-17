@@ -13,12 +13,12 @@ func (a *App) GetStatus() (git.Status, error) {
 
 // GetWorkingDiff returns the diff of one file: index vs HEAD (staged=true)
 // or worktree vs index (staged=false; untracked files shown as all-added).
-func (a *App) GetWorkingDiff(path string, staged bool) (git.FileDiff, error) {
+func (a *App) GetWorkingDiff(path string, staged bool, opts git.DiffOptions) (git.FileDiff, error) {
 	r, err := a.repo()
 	if err != nil {
 		return git.FileDiff{}, err
 	}
-	return r.WorkingDiff(a.ctx, path, staged)
+	return r.WorkingDiffWith(a.ctx, path, staged, opts)
 }
 
 func (a *App) Stage(paths []string) error {

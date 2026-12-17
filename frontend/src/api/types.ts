@@ -47,14 +47,23 @@ export interface Status {
   state: RepoState
 }
 
-export interface DiffLine { kind: 'context' | 'add' | 'delete' | 'noeol'; oldLine: number; newLine: number; text: string }
+export interface DiffLine { kind: 'context' | 'add' | 'delete' | 'noeol'; oldLine: number; newLine: number; text: string; prefix?: string }
 export interface DiffHunk {
   header: string; oldStart: number; oldLines: number
   newStart: number; newLines: number; lines: DiffLine[]
 }
 export interface FileDiff {
   path: string; oldPath: string; state: FileState
-  binary: boolean; hunks: DiffHunk[]; raw: string
+  binary: boolean; hunks: DiffHunk[]; raw: string; combined?: boolean
+}
+
+export interface DiffOptions {
+  ignoreWhitespace: '' | 'all' | 'change' | 'eol'
+  context: number
+  fullFile: boolean
+  treatAsText: boolean
+  algorithm: '' | 'myers' | 'minimal' | 'patience' | 'histogram'
+  parent: number
 }
 
 export interface CommitDetail { commit: Commit; files: FileChange[] }

@@ -71,13 +71,23 @@ func (a *App) GetCommitDetail(hash string) (git.CommitDetail, error) {
 	return r.CommitDetail(a.ctx, hash)
 }
 
-// GetCommitFileDiff returns the diff of one file in a commit (vs first parent).
-func (a *App) GetCommitFileDiff(hash, path string) (git.FileDiff, error) {
+// GetCommitFileDiff returns the diff of one file in a commit (opts.Parent picks the base).
+func (a *App) GetCommitFileDiff(hash, path string, opts git.DiffOptions) (git.FileDiff, error) {
 	r, err := a.repo()
 	if err != nil {
 		return git.FileDiff{}, err
 	}
-	return r.CommitFileDiff(a.ctx, hash, path)
+	return r.CommitFileDiffWith(a.ctx, hash, path, opts)
+}
+
+// GetCommitFiles lists the files a commit changes vs the chosen parent
+// (0/1 first, n-th, -1 combined).
+func (a *App) GetCommitFiles(hash string, parent int) ([]git.FileChange, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.CommitFiles(a.ctx, hash, parent)
 }
 
 // GetTree lists every file in the tree of a revision.

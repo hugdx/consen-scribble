@@ -14,6 +14,7 @@ func ParsePatch(raw string) []FileDiff {
 	var hunk *DiffHunk
 	var rawStart int
 	oldNo, newNo := 0, 0
+	nParents := 1 // 1 for plain diffs, n for combined diffs
 
 	lines := strings.SplitAfter(raw, "\n")
 	offset := 0
@@ -46,6 +47,13 @@ func ParsePatch(raw string) []FileDiff {
 			cur = &FileDiff{Path: b, OldPath: a, State: StateModified, Hunks: []DiffHunk{}}
 			continue
 		}
+		if rest, ok := cutCombinedHeader(line); ok {
+			flush(start)
+			rawStart = start
+			cur = &FileDiff{Path: unquote(rest), OldPath: unquote(rest), State: StateModified, Hunks: []DiffHunk{}, Combined: true}
+			nParents = 1
+			continue
+		}
 		if cur == nil {
 			continue
 		}
@@ -57,6 +65,14 @@ func ParsePatch(raw string) []FileDiff {
 				}
 				hunk = parseHunkHeader(line)
 				oldNo, newNo = hunk.OldStart, hunk.NewStart
+				nParents = 1
+				continue
+			case cur.Combined && strings.HasPrefix(line, "@@@"):
+				if hunk != nil {
+					cur.Hunks = append(cur.Hunks, *hunk)
+				}
+				hunk, nParents = parseCombinedHunkHeader(line)
+				newNo = hunk.NewStart
 				continue
 			case strings.HasPrefix(line, "new file mode"):
 				cur.State = StateAdded
@@ -88,6 +104,23 @@ func ParsePatch(raw string) []FileDiff {
 		// hunk body
 		if line == "" { // some tools drop the leading space of empty context lines
 			line = " "
+		}
+		if cur.Combined && line[0] != '\\' {
+			if len(line) < nParents {
+				line += strings.Repeat(" ", nParents-len(line))
+			}
+			prefix, text := line[:nParents], line[nParents:]
+			switch {
+			case strings.Contains(prefix, "+"):
+				hunk.Lines = append(hunk.Lines, DiffLine{Kind: LineAdd, NewLine: newNo, Text: text, Prefix: prefix})
+				newNo++
+			case strings.Contains(prefix, "-"):
+				hunk.Lines = append(hunk.Lines, DiffLine{Kind: LineDelete, Text: text, Prefix: prefix})
+			default:
+				hunk.Lines = append(hunk.Lines, DiffLine{Kind: LineContext, NewLine: newNo, Text: text, Prefix: prefix})
+				newNo++
+			}
+			continue
 		}
 		switch line[0] {
 		case ' ':
@@ -134,6 +167,42 @@ func parseHunkHeader(line string) *DiffHunk {
 		h.NewStart, h.NewLines = parseRange(strings.TrimPrefix(parts[2], "+"))
 	}
 	return h
+}
+
+// cutCombinedHeader recognizes "diff --cc <path>" / "diff --combined <path>".
+func cutCombinedHeader(line string) (string, bool) {
+	for _, p := range []string{"diff --cc ", "diff --combined "} {
+		if strings.HasPrefix(line, p) {
+			return line[len(p):], true
+		}
+	}
+	return "", false
+}
+
+// parseCombinedHunkHeader parses "@@@ -a,b -a,b +c,d @@@ ctx" (n parents have
+// n+1 leading '@'). Old range comes from the first parent.
+func parseCombinedHunkHeader(line string) (*DiffHunk, int) {
+	h := &DiffHunk{Header: line, Lines: []DiffLine{}}
+	n := 0
+	for n < len(line) && line[n] == '@' {
+		n++
+	}
+	n-- // n parents
+	if n < 1 {
+		n = 1
+	}
+	for _, f := range strings.Fields(line) {
+		switch {
+		case strings.HasPrefix(f, "-") && h.OldStart == 0 && h.OldLines == 0:
+			h.OldStart, h.OldLines = parseRange(f[1:])
+		case strings.HasPrefix(f, "+"):
+			h.NewStart, h.NewLines = parseRange(f[1:])
+		}
+		if strings.HasPrefix(f, "+") {
+			break
+		}
+	}
+	return h, n
 }
 
 func parseRange(s string) (int, int) {

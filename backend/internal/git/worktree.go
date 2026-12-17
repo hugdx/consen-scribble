@@ -68,32 +68,40 @@ func (r *Runner) untrackedSet(ctx context.Context, paths []string) (map[string]b
 // WorkingDiff returns the diff of one file: index vs HEAD (staged) or
 // worktree vs index (unstaged; untracked files appear as entirely added).
 func (r *Runner) WorkingDiff(ctx context.Context, path string, staged bool) (FileDiff, error) {
+	return r.WorkingDiffWith(ctx, path, staged, DiffOptions{})
+}
+
+// WorkingDiffWith is WorkingDiff with display options (o.Parent is ignored).
+func (r *Runner) WorkingDiffWith(ctx context.Context, path string, staged bool, o DiffOptions) (FileDiff, error) {
 	empty := FileDiff{Path: path, State: StateModified, Hunks: []DiffHunk{}}
+	dargs, err := DiffArgs(o)
+	if err != nil {
+		return empty, err
+	}
 	var out []byte
-	var err error
 	untracked := false
 	if staged {
 		// `diff --cached` compares with the empty tree when HEAD is unborn.
-		out, err = r.Run(ctx, nil, "--literal-pathspecs", "diff", "--cached", "-M", "--no-ext-diff", "--", path)
+		out, err = r.Run(ctx, nil, withArgs([]string{"--literal-pathspecs", "diff", "--cached", "-M", "--no-ext-diff"}, dargs, "--", path)...)
 	} else {
 		set, uerr := r.untrackedSet(ctx, []string{path})
 		if uerr != nil {
 			return empty, uerr
 		}
 		if untracked = set[path]; untracked {
-			out, err = r.Run(ctx, nil, "diff", "--no-index", "--no-ext-diff", "--", os.DevNull, filepath.FromSlash(path))
+			out, err = r.Run(ctx, nil, withArgs([]string{"diff", "--no-index", "--no-ext-diff"}, dargs, "--", os.DevNull, filepath.FromSlash(path))...)
 			var ge *Error
 			if errors.As(err, &ge) && ge.ExitCode == 1 { // 1 == "files differ", expected
 				err = nil
 			}
 		} else {
-			out, err = r.Run(ctx, nil, "--literal-pathspecs", "diff", "--no-ext-diff", "--", path)
+			out, err = r.Run(ctx, nil, withArgs([]string{"--literal-pathspecs", "diff", "--no-ext-diff"}, dargs, "--", path)...)
 		}
 	}
 	if err == nil && !staged && strings.HasPrefix(string(out), "diff --cc ") {
 		// Unmerged path: ParsePatch does not handle combined diffs, so show the
 		// worktree file (with conflict markers) against HEAD instead.
-		out, err = r.Run(ctx, nil, "--literal-pathspecs", "diff", "--no-ext-diff", "HEAD", "--", path)
+		out, err = r.Run(ctx, nil, withArgs([]string{"--literal-pathspecs", "diff", "--no-ext-diff"}, dargs, "HEAD", "--", path)...)
 	}
 	if err != nil {
 		return empty, err
@@ -110,6 +118,12 @@ func (r *Runner) WorkingDiff(ctx context.Context, path string, staged bool) (Fil
 		fd.Path, fd.OldPath, fd.State = path, "", StateUntracked
 	}
 	return fd, nil
+}
+
+// withArgs concatenates head, the diff option args and tail into a new slice.
+func withArgs(head, opts []string, tail ...string) []string {
+	out := append(append([]string{}, head...), opts...)
+	return append(out, tail...)
 }
 
 // Stage adds paths (new, modified and deleted files) to the index.
