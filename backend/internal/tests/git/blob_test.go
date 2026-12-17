@@ -4,6 +4,8 @@ import (
 	. "consen-scribble/internal/git"
 
 	"encoding/base64"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -42,5 +44,20 @@ func TestBlob(t *testing.T) {
 	}
 	if _, err = r.Blob(bctx, "-x", "img.png", false); err == nil {
 		t.Fatal("expected error for option-like rev")
+	}
+}
+
+func TestBlobSymlinkDirEscape(t *testing.T) {
+	r := newTestRepo(t)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(r.Dir, "linkdir")); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	b, err := r.Blob(bctx, "", "linkdir/secret", true)
+	if err != nil || b.Base64 != "" {
+		t.Fatalf("escaped: %+v, %v", b, err)
 	}
 }

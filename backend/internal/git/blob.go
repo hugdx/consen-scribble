@@ -67,11 +67,17 @@ func (r *Runner) worktreeBlob(b Blob, withData bool) (Blob, error) {
 	}
 	full := filepath.Join(r.Dir, filepath.FromSlash(b.Path))
 	fi, err := os.Lstat(full)
-	if err != nil || fi.IsDir() {
+	if err != nil {
+		if os.IsNotExist(err) {
+			return b, nil
+		}
+		return b, err
+	}
+	if fi.IsDir() {
 		return b, nil
 	}
 	b.Exists, b.Size = true, fi.Size()
-	if !withData || fi.Mode()&os.ModeSymlink != 0 { // never follow a link out of the repository
+	if !withData || fi.Mode()&os.ModeSymlink != 0 || !r.insideRepo(full) { // never follow a link out of the repository
 		return b, nil
 	}
 	if b.Size > MaxBlobData {
@@ -84,4 +90,18 @@ func (r *Runner) worktreeBlob(b Blob, withData bool) (Blob, error) {
 	}
 	b.Base64 = base64.StdEncoding.EncodeToString(data)
 	return b, nil
+}
+
+// insideRepo reports whether full, with every symlink resolved, stays under the repository directory.
+func (r *Runner) insideRepo(full string) bool {
+	root, err := filepath.EvalSymlinks(r.Dir)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(full)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, real)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

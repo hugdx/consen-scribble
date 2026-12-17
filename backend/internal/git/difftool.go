@@ -43,14 +43,15 @@ func (r *Runner) ListDifftools(ctx context.Context) ([]string, error) {
 	}
 	// --tool-help lists tools; failure (e.g. unsupported) just means no extras.
 	if out, err := r.RunString(ctx, "difftool", "--tool-help"); err == nil {
-		for _, n := range parseToolHelp(out) {
+		for _, n := range ParseToolHelp(out) {
 			add(n)
 		}
 	}
 	return tools, nil
 }
 
-func parseToolHelp(out string) []string {
+// ParseToolHelp extracts tool names from `git difftool --tool-help` output.
+func ParseToolHelp(out string) []string {
 	var names []string
 	lines := strings.Split(out, "\n")
 	for i, l := range lines {
@@ -75,7 +76,7 @@ func parseToolHelp(out string) []string {
 // process has no terminal (own session, no stdin), so a terminal-only tool
 // fails instead of hanging; --gui is only used when a tool is configured.
 func (r *Runner) RunDifftool(ctx context.Context, o DifftoolOptions) error {
-	args := []string{"--literal-pathspecs", "difftool", "--no-prompt"}
+	args := []string{"--literal-pathspecs", "difftool", "--no-prompt", "--trust-exit-code"}
 	if o.Tool != "" {
 		if !toolNameRe.MatchString(o.Tool) {
 			return errors.New("invalid difftool name")

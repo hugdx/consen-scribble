@@ -298,7 +298,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
           {parentPicker}
           <DiffToolbar />
         </div>}
-        {file && (isImagePath(file.path) || diff?.binary) ? <BinaryView source={effSource} file={file} />
+        {file && (isImagePath(file.path) || (diff?.binary && diff.path === file.path)) ? <BinaryView source={effSource} file={file} />
           : err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.f)} onClose={() => setMenu(null)} />}

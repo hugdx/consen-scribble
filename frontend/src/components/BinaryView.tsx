@@ -53,7 +53,7 @@ export function BinaryView({ source, file }: { source: DiffSource; file: FileCha
   if (image) {
     return (
       <div className="binary-image">
-        <ImagePane title="Before" blob={sides.old} path={file.oldPath || file.path} />
+        <ImagePane title="Before" blob={sides.old} path={file.oldPath && isImagePath(file.oldPath) ? file.oldPath : file.path} />
         <ImagePane title="After" blob={sides.new} path={file.path} />
       </div>
     )
