@@ -5,9 +5,10 @@ import (
 	"testing"
 )
 
-// The patch bodies below are exactly what frontend buildLinePatch emits for
-// the same fixture (frontend/tests/hunkPatch.test.ts); this test proves that
-// `git apply --cached [-R] --recount` accepts and applies them.
+// The patch bodies below are what frontend buildLinePatch emits for the same
+// fixture (frontend/tests/hunkPatch.test.ts). ApplyPatch uses --recount, so
+// the @@ counts are not validated; this test proves the line content applies
+// to the index as intended.
 func TestLinePatchShapesApply(t *testing.T) {
 	const name = "ố -x.txt"
 	r := newTestRepo(t)
@@ -73,4 +74,30 @@ func TestLinePatchShapesApply(t *testing.T) {
 		t.Fatalf("N2: %v", err)
 	}
 	check("N2", "new2.txt", "p")
+
+	// Noeol shapes: HEAD "1\n2" (no final newline), worktree "1\n3" (same).
+	const noeol = "\\ No newline at end of file\n"
+	r2 := newTestRepo(t)
+	commitFile(t, r2, "ne.txt", "1\n2", "c1")
+	writeFile(t, r2, "ne.txt", "1\n3")
+	fd2, err := r2.WorkingDiff(bctx, "ne.txt", false)
+	if err != nil || len(fd2.Hunks) != 1 {
+		t.Fatalf("noeol diff: %v", err)
+	}
+	h2 := fd2.Raw[:strings.Index(fd2.Raw, "\n@@")+1]
+	// Stage only the deletion: marker follows its '-' line.
+	if err := r2.ApplyPatch(bctx, h2+"@@ -1,2 +1,1 @@\n 1\n-2\n"+noeol, true, false); err != nil {
+		t.Fatalf("noeol drop: %v", err)
+	}
+	if got := mustGit(t, r2, "show", ":ne.txt"); got != "1" {
+		t.Errorf("noeol drop: index = %q", got)
+	}
+	mustGit(t, r2, "reset", "-q")
+	// Allowed shape: '-' with marker followed by '+' with marker.
+	if err := r2.ApplyPatch(bctx, h2+"@@ -1,2 +1,2 @@\n 1\n-2\n"+noeol+"+3\n"+noeol, true, false); err != nil {
+		t.Fatalf("noeol pair: %v", err)
+	}
+	if got := mustGit(t, r2, "show", ":ne.txt"); got != "1\n3" {
+		t.Errorf("noeol pair: index = %q", got)
+	}
 }

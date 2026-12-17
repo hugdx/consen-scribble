@@ -54,14 +54,15 @@ export function buildLinePatch(diff: FileDiff, selected: ReadonlySet<string>, re
     const body: string[] = []
     let oc = 0
     let nc = 0
-    // Fate of the previous non-noeol line: 'drop', 'ctx' (emitted as context) or 'keep' (emitted as +/-).
-    let prevFate: 'drop' | 'ctx' | 'keep' = 'keep'
-    let danglingNoeol = -1 // body index of a kept noeol marker whose owner is context
+    // Fate of the previous non-noeol line: dropped, emitted as context, or emitted as a '+' / '-' line.
+    type Fate = 'drop' | 'ctx' | 'add' | 'del'
+    let prevFate = 'ctx' as Fate
+    const keptNoeol: { at: number; owner: Fate }[] = [] // kept markers, by body index
     h.lines.forEach((l, li) => {
       const line = raw[starts[hi] + 1 + li]
       if (l.kind === 'noeol') {
         if (prevFate === 'drop') return
-        if (prevFate === 'ctx') danglingNoeol = body.length
+        keptNoeol.push({ at: body.length, owner: prevFate })
         body.push(line)
         return
       }
@@ -72,7 +73,7 @@ export function buildLinePatch(diff: FileDiff, selected: ReadonlySet<string>, re
       const isSel = selected.has(lineKey(hi, li))
       const isAdd = l.kind === 'add'
       if (isSel) {
-        body.push(line); prevFate = 'keep'
+        body.push(line); prevFate = isAdd ? 'add' : 'del'
         if (isAdd) nc++; else oc++
       } else if (isAdd === reverse) { // unselected line that stays in the file as context
         body.push(' ' + line.slice(1)); oc++; nc++; prevFate = 'ctx'
@@ -80,7 +81,12 @@ export function buildLinePatch(diff: FileDiff, selected: ReadonlySet<string>, re
         prevFate = 'drop'
       }
     })
-    if (danglingNoeol >= 0 && danglingNoeol < body.length - 1) throw new Error(NOEOL_SPLIT)
+    // A kept marker must end the hunk, except a '-' line's marker may be followed by a '+' line.
+    for (const { at, owner } of keptNoeol) {
+      if (at === body.length - 1) continue
+      if (owner === 'del' && body[at + 1].startsWith('+')) continue
+      throw new Error(NOEOL_SPLIT)
+    }
 
     const startOf = (n: number, count: number, orig: number) => (count === 0 ? orig : Math.max(n, 1))
     let os: number

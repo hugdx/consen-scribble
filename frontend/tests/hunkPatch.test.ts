@@ -67,4 +67,11 @@ describe('buildLinePatch', () => {
   it('throws on an unsupported noeol split', () => {
     expect(() => buildLinePatch(noeol(), sel('0:3'), false)).toThrow(/whole hunk/)
   })
+  it('throws on a reverse noeol split (kept - marker followed by context)', () => {
+    expect(() => buildLinePatch(noeol(), sel('0:1'), true)).toThrow(/whole hunk/)
+  })
+  it('keeps a - line marker followed by a + line', () => {
+    expect(buildLinePatch(noeol(), sel('0:1', '0:3'), false)!.endsWith(
+      '@@ -1,2 +1,2 @@\n 1\n-2\n' + NOEOL + '\n+3\n' + NOEOL + '\n')).toBe(true)
+  })
 })
