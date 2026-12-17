@@ -52,6 +52,20 @@ export const DEFAULT_UPDATE_FORM: UpdateForm = { recursive: true, init: true, re
 export const updateOptions = (f: UpdateForm, paths: string[]): UpdateSubmodulesOptions =>
   ({ recursive: f.recursive, init: f.init, remote: f.remote, force: f.force, paths })
 
+/**
+ * Direct submodules (of the open repository) to update after a checkout or pull: for each out-of-date
+ * entry, itself when direct, else the direct submodule that encloses it. Unique, in list order.
+ */
+export function autoUpdatePaths(list: Submodule[]): string[] {
+  const out: string[] = []
+  for (const s of list) {
+    if (s.status !== 'outofdate') continue
+    const direct = s.parent === '' ? s : list.find(p => p.parent === '' && s.path.startsWith(p.path + '/'))
+    if (direct && !out.includes(direct.path)) out.push(direct.path)
+  }
+  return out
+}
+
 export function removeSubmoduleText(s: Submodule): string {
   return `Remove submodule ${s.path}? Its folder and its repository copy (including commits that were not pushed) are deleted. The removal is staged: commit to finish.`
     + (s.dirty ? '\nIt has local changes, which are lost.' : '')

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_UPDATE_FORM, nestingLevel, scopedValue, addSubmoduleError, addSubmoduleOptions, attentionCount, baseName, defaultSubmodulePath,
+  autoUpdatePaths, DEFAULT_UPDATE_FORM, nestingLevel, scopedValue, addSubmoduleError, addSubmoduleOptions, attentionCount, baseName, defaultSubmodulePath,
   removeSubmoduleText, statusLabel, submoduleErrorHint, submoduleSummary, updateOptions,
 } from '../src/features/submodules/submoduleText'
 import type { Submodule } from '../src/api/types'
@@ -99,5 +99,26 @@ describe('scopedValue', () => {
     expect(scopedValue({ root: '/a', value: [1] }, '/a', [])).toEqual([1])
     expect(scopedValue({ root: '/a', value: [1] }, '/b', [])).toEqual([])
     expect(scopedValue(null, '/a', 'none')).toBe('none')
+  })
+})
+
+describe('autoUpdatePaths', () => {
+  it('maps out-of-date submodules to their direct submodule, unique and in list order', () => {
+    const list = [
+      sub({ path: 'a', parent: '', status: 'clean' }), sub({ path: 'a/n', parent: 'a', status: 'outofdate' }),
+      sub({ path: 'b', parent: '', status: 'outofdate' }), sub({ path: 'c', parent: '', status: 'uninitialized' }),
+    ]
+    expect(autoUpdatePaths(list)).toEqual(['a', 'b'])
+  })
+  it('lists a direct ancestor once for several nested entries', () => {
+    const list = [
+      sub({ path: 'a', parent: '', status: 'clean' }), sub({ path: 'a/n', parent: 'a', status: 'outofdate' }),
+      sub({ path: 'a/n/m', parent: 'a/n', status: 'outofdate' }), sub({ path: 'a/o', parent: 'a', status: 'outofdate' }),
+    ]
+    expect(autoUpdatePaths(list)).toEqual(['a'])
+  })
+  it('is empty when nothing is out of date', () => {
+    expect(autoUpdatePaths([sub(), sub({ path: 'x', status: 'modified' }), sub({ path: 'y', status: 'uninitialized' })])).toEqual([])
+    expect(autoUpdatePaths([])).toEqual([])
   })
 })

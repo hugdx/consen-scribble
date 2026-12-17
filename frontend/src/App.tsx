@@ -27,7 +27,7 @@ import { CheckoutHost } from './features/branches/CheckoutHost'
 import { MergeButton } from './features/branches/MergeButton'
 import { BisectBanner } from './features/bisect/BisectBanner'
 import { BisectProvider } from './features/bisect/BisectShared'
-import { SubmodulesProvider } from './features/submodules/SubmodulesShared'
+import { SubmoduleAutoUpdateHost, SubmodulesProvider } from './features/submodules/SubmodulesShared'
 import { SubmodulesButton } from './features/submodules/SubmodulesButton'
 import { useHistoryJumpRequests } from './state/historyJump'
 import { ToolsMenu } from './features/tools/ToolsMenu'
@@ -159,6 +159,7 @@ function Main() {
       </div>
       <ConflictsHost />
       <CheckoutHost />
+      <SubmoduleAutoUpdateHost />
     </div>
   )
 }

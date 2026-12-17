@@ -51,6 +51,8 @@ export interface Settings {
   backgroundFetchMinutes: number
   /** Prune deleted remote branches in background fetches. */
   backgroundFetchPrune: boolean
+  /** After a successful checkout or pull, run `git submodule update --recursive` for out-of-date initialized submodules. */
+  updateSubmodulesOnCheckout: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -82,6 +84,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fileHistoryExactRenames: false,
   backgroundFetchMinutes: 0,
   backgroundFetchPrune: true,
+  updateSubmodulesOnCheckout: false,
 }
 
 export const BG_FETCH_MINUTES = [0, 5, 10, 15, 30, 60]
@@ -103,6 +106,7 @@ function load(): Settings {
     const s: Settings = { ...DEFAULT_SETTINGS, ...(v && typeof v === 'object' ? v : {}) }
     if (!BG_FETCH_MINUTES.includes(s.backgroundFetchMinutes)) s.backgroundFetchMinutes = DEFAULT_SETTINGS.backgroundFetchMinutes
     if (typeof s.backgroundFetchPrune !== 'boolean') s.backgroundFetchPrune = DEFAULT_SETTINGS.backgroundFetchPrune
+    if (typeof s.updateSubmodulesOnCheckout !== 'boolean') s.updateSubmodulesOnCheckout = DEFAULT_SETTINGS.updateSubmodulesOnCheckout
     return s
   } catch { return { ...DEFAULT_SETTINGS } }
 }

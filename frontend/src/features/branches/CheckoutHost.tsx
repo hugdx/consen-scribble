@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Checkbox, Radio, RadioGroup, Text } from '@fluentui/react-components'
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
+import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
 import { opOutcome } from './opOutcome'
 import { checkoutWhat, needsCheckoutConfirm, parseSavedMode } from './checkoutForm'
 import { closeCheckoutRequest, useCheckoutRequest, type CheckoutRequest } from './checkoutStore'
@@ -42,6 +43,7 @@ function CheckoutDialog({ req }: { req: CheckoutRequest }) {
       // A git refusal comes back as an error (undefined here): keep the dialog so another choice can be made.
       if (res === undefined) return
       closeCheckoutRequest()
+      requestSubmoduleAutoUpdate() // also with a warning: the switch happened
       req.after?.()
     } finally { setBusy(false) }
   }

@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, errorMessage, type RepoLocation, type Submodule, type UpdateSubmodulesOptions } from '../../api'
 import { useRepo } from '../../state/repo'
+import { getSettings } from '../../state/settings'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
-import { removeSubmoduleText, scopedValue, submoduleErrorHint, type Scoped } from './submoduleText'
+import { autoUpdatePaths, removeSubmoduleText, scopedValue, submoduleErrorHint, type Scoped } from './submoduleText'
 
 export interface SubmodulesLoad { list: Submodule[]; location: RepoLocation | null; loading: boolean }
 const IDLE: SubmodulesLoad = { list: [], location: null, loading: false }
@@ -99,4 +100,36 @@ export function useOpenSubmoduleParent(): (s: Submodule) => void {
     const parent = list.find(p => p.path === s.parent)
     if (parent) void openRepo(parent.fullPath)
   }, [list, openRepo])
+}
+
+const autoUpdateListeners = new Set<() => void>()
+
+/**
+ * Call after a successful checkout or pull. When the "update submodules" setting is on, the host
+ * (<SubmoduleAutoUpdateHost/>) updates the initialized submodules that are now out of date.
+ */
+export function requestSubmoduleAutoUpdate(): void { autoUpdateListeners.forEach(l => l()) }
+
+/** Runs the requested automatic submodule update (cancellable job, no `--init`). Mount once, inside the providers. */
+export function SubmoduleAutoUpdateHost() {
+  const { root } = useRepo()
+  const update = useUpdateSubmodules()
+  const current = useRef({ root, update })
+  current.current = { root, update }
+  useEffect(() => {
+    const onRequest = () => {
+      if (!getSettings().updateSubmodulesOnCheckout) return
+      const requested = current.current.root
+      if (!requested) return
+      // Read the list now: the provider's copy may still be the one from before the checkout.
+      api.listSubmodules().then(list => {
+        if (current.current.root !== requested) return // another repository was opened meanwhile
+        const paths = autoUpdatePaths(list)
+        if (paths.length > 0) current.current.update({ recursive: true, init: false, remote: false, force: false, paths })
+      }).catch(() => { /* the checkout itself succeeded: stay silent */ })
+    }
+    autoUpdateListeners.add(onRequest)
+    return () => { autoUpdateListeners.delete(onRequest) }
+  }, [])
+  return null
 }

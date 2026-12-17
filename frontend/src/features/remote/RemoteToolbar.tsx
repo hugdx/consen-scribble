@@ -7,6 +7,7 @@ import { useCommand } from '../../state/hotkeys'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from './ProgressDialog'
 import { RemotesDialog } from './RemotesDialog'
+import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
 import { opOutcome, type OpOutcome } from '../branches/opOutcome'
 import { reportOutcome } from '../branches/useOp'
 import { FetchDialog } from './FetchDialog'
@@ -45,11 +46,12 @@ export function RemoteToolbar() {
   const [job, setJob] = useState<Job | null>(null)
 
   const fetch = (o: FetchOptions) => setJob({ title: 'Fetch', start: id => api.fetch(id, o) })
-  const pull = (o: PullOptions) => {
-    const what = pullTitle(o.mode)
-    setJob({ title: what, start: id => api.pull(id, o), onSuccess: (r: OpResult) => {
+  const pull = (opts: PullOptions) => {
+    const what = pullTitle(opts.mode)
+    setJob({ title: what, start: id => api.pull(id, opts), onSuccess: (r: OpResult) => {
       const o = opOutcome(r, what)
       reportOutcome(notify, o)
+      if (o.kind === 'ok' && opts.mode !== 'fetch') requestSubmoduleAutoUpdate()
       return o.kind
     } })
   }

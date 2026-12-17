@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Checkbox, Field, Input, Text } from '@fluentui/react-components'
 import { api } from '../../api'
+import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 
@@ -24,7 +25,7 @@ export function CreateBranchDialog({ start: initialStart, onClose }: { start: st
       const n = name.trim(), s = start.trim()
       const done = await run(async () => {
         if (orphan) await api.createOrphanBranch(n, clear ? '' : s, clear)
-        else await api.createBranch(n, s, checkout)
+        else { await api.createBranch(n, s, checkout); if (checkout) requestSubmoduleAutoUpdate() }
         return true
       })
       // On error the toast is shown and the dialog stays open.

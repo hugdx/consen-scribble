@@ -109,6 +109,12 @@ export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () 
             <Text size={200} className="muted" block>
               Background fetches never ask for passwords; remembered SSH passphrases are used. A remote that needs a password makes the fetch fail; the error is shown on the Fetch button.
             </Text>
+            <Text as="h3" weight="semibold" size={400} block>Submodules</Text>
+            <Switch label="Update submodules after checkout and pull" checked={s.updateSubmodulesOnCheckout}
+                    onChange={(_, d) => setSettings({ updateSubmodulesOnCheckout: d.checked })} />
+            <Text size={200} className="muted" block>
+              Runs git submodule update --recursive for initialized submodules that point to another commit. Uninitialized submodules are not cloned.
+            </Text>
           </> : page === 'shortcuts' ? <ShortcutsList />
             : page === 'ssh' ? <><Text as="h3" weight="semibold" size={400} block>Remembered SSH passphrases</Text><SavedPassphrasesPanel /></>
             : <AboutPanel />}

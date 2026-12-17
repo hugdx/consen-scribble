@@ -7,6 +7,7 @@ import {
   BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular, WrenchRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type Commit, type GitFeatures, type ResetMode, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
+import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { RebaseDialog } from '../rebase/RebaseDialog'
@@ -819,6 +820,7 @@ function CheckoutRemoteDialog({ remoteRef, onClose }: { remoteRef: string; onClo
     if (mode === 'switch') { checkout(defName, () => notify(`Switched to ${defName}`)); return }
     void run(async () => {
       await api.checkoutRemoteBranch(remoteRef, n, mode)
+      requestSubmoduleAutoUpdate()
       notify(mode === 'detach' ? `HEAD is now at ${remoteRef} (detached)` : `Switched to ${n}`)
     })
   }
