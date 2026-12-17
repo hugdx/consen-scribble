@@ -32,14 +32,43 @@ func (r *Runner) BackgroundFetch(ctx context.Context, prune bool) (changed bool,
 	if prune {
 		args = append(args, "--prune")
 	}
-	if _, err := r.Run(WithoutPrompts(ctx), nil, args...); err != nil {
-		return false, cancelled(ctx, err)
-	}
-	after, err := r.remoteRefSnapshot(ctx)
+	_, fetchErr := r.Run(WithoutPrompts(ctx), nil, args...)
+	// Even a failed fetch (one remote down) may have moved refs of the others.
+	after, err := r.remoteRefSnapshot(context.WithoutCancel(ctx))
 	if err != nil {
-		return false, cancelled(ctx, err)
+		return false, cancelled(ctx, firstErr(fetchErr, err))
 	}
-	return before != after, nil
+	return before != after, cancelled(ctx, fetchErr)
+}
+
+func firstErr(a, b error) error {
+	if a != nil {
+		return a
+	}
+	return b
+}
+
+// QuietAskpassAvailable reports whether commands run WithoutPrompts can be
+// kept away from the user's own askpass programs and terminal. Without it a
+// background fetch must not run.
+func QuietAskpassAvailable() bool { return AskpassQuietEnv != nil }
+
+// BackgroundFetchReport decides whether the result of a background fetch is
+// shown to the user. ctxErr is the fetch context's error after it returned.
+// A timeout is reported; cancellation by the app (repo switch, shutdown) and
+// a skipped fetch are not.
+func BackgroundFetchReport(ctxErr, err error) (report bool, msg string) {
+	switch {
+	case errors.Is(err, ErrOperationInProgress):
+		return false, ""
+	case err != nil && errors.Is(ctxErr, context.DeadlineExceeded):
+		return true, "background fetch timed out"
+	case err != nil && (errors.Is(ctxErr, context.Canceled) || errors.Is(err, ErrCancelled)):
+		return false, ""
+	case err != nil:
+		return true, err.Error()
+	}
+	return true, ""
 }
 
 func (r *Runner) remoteRefSnapshot(ctx context.Context) (string, error) {

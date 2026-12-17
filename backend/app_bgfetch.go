@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"consen-scribble/internal/git"
@@ -30,8 +29,8 @@ func (a *App) SetBackgroundFetch(minutes int, prune bool) {
 
 // bgBusy skips a tick when no repository is open or a user operation runs.
 func (a *App) bgBusy() bool {
-	if a.CurrentRepository() == "" {
-		return true
+	if a.CurrentRepository() == "" || !git.QuietAskpassAvailable() {
+		return true // no repo, or no way to keep git from prompting: skip silently
 	}
 	opsMu.Lock()
 	defer opsMu.Unlock()
@@ -53,15 +52,24 @@ func (a *App) backgroundFetch(ctx context.Context) {
 		return
 	}
 	changed, err := (&git.Runner{Dir: root}).BackgroundFetch(ctx, a.bgPrune.Load())
-	if errors.Is(err, git.ErrOperationInProgress) || errors.Is(err, git.ErrCancelled) || a.askpassDown.Load() {
+	report, msg := git.BackgroundFetchReport(ctx.Err(), err)
+	if !report || a.askpassDown.Load() {
 		return
 	}
 	if a.CurrentRepository() != root { // the user switched repositories meanwhile
 		return
 	}
-	ev := BackgroundFetchEvent{Root: root, Changed: changed, At: time.Now().Unix()}
-	if err != nil {
-		ev.Error = err.Error()
+	runtime.EventsEmit(a.ctx, "repo:refreshed", BackgroundFetchEvent{Root: root, Changed: changed, Error: msg, At: time.Now().Unix()})
+}
+
+// holdBackground keeps background fetches off while a remote is being changed.
+func (a *App) holdBackground() (release func()) {
+	if a.bg == nil {
+		return func() {}
 	}
-	runtime.EventsEmit(a.ctx, "repo:refreshed", ev)
+	rel, err := a.bg.Hold(a.ctx)
+	if err != nil {
+		return func() {}
+	}
+	return rel
 }

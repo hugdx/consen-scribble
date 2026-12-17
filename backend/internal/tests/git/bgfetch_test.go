@@ -4,6 +4,7 @@ import (
 	. "consen-scribble/internal/git"
 
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,5 +159,57 @@ func TestWithoutPromptsNeverUsesLoudAskpass(t *testing.T) {
 	}
 	if strings.Contains(out, "CONSEN_TEST_PROMPT") {
 		t.Fatalf("loud askpass leaked into a quiet command:\n%s", out)
+	}
+}
+
+func TestQuietAskpassAvailable(t *testing.T) {
+	old := AskpassQuietEnv
+	t.Cleanup(func() { AskpassQuietEnv = old })
+	AskpassQuietEnv = nil
+	if QuietAskpassAvailable() {
+		t.Fatal("available with a nil hook")
+	}
+	AskpassQuietEnv = func(string) ([]string, func()) { return nil, func() {} }
+	if !QuietAskpassAvailable() {
+		t.Fatal("unavailable with a hook")
+	}
+}
+
+func TestBackgroundFetchReport(t *testing.T) {
+	boom := errors.New("boom")
+	cases := []struct {
+		name   string
+		ctxErr error
+		err    error
+		report bool
+		msg    string
+	}{
+		{"success", nil, nil, true, ""},
+		{"failure", nil, boom, true, "boom"},
+		{"timeout", context.DeadlineExceeded, ErrCancelled, true, "background fetch timed out"},
+		{"cancelled by the app", context.Canceled, ErrCancelled, false, ""},
+		{"operation in progress", nil, ErrOperationInProgress, false, ""},
+	}
+	for _, c := range cases {
+		report, msg := BackgroundFetchReport(c.ctxErr, c.err)
+		if report != c.report || msg != c.msg {
+			t.Errorf("%s: got %v %q, want %v %q", c.name, report, msg, c.report, c.msg)
+		}
+	}
+}
+
+// A fetch that fails for one remote still reports refs that moved for another.
+func TestBackgroundFetchPartialFailureReportsChange(t *testing.T) {
+	_, a, b := bgPair(t)
+	ctx := context.Background()
+	mustGit(t, b, "remote", "add", "dead", filepath.Join(t.TempDir(), "missing.git"))
+	commitFile(t, a, "g.txt", "x\n", "second")
+	mustGit(t, a, "push", "-q", "origin", "main")
+	changed, err := b.BackgroundFetch(ctx, false)
+	if err == nil {
+		t.Fatal("want an error from the missing remote")
+	}
+	if !changed {
+		t.Fatal("changed = false although origin/main moved")
 	}
 }

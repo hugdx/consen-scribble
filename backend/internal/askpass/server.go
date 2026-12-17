@@ -137,6 +137,11 @@ func (s *Server) issue(opID string, quiet bool) (env []string, release func()) {
 		EnvSock + "=" + s.sock,
 		EnvToken + "=" + token,
 	}
+	if quiet {
+		// https: git consults GIT_ASKPASS before core.askPass and SSH_ASKPASS;
+		// point it at the refusing helper so a user's own GUI askpass is not run.
+		env = append(env, "GIT_ASKPASS="+s.cfg.Executable)
+	}
 	if runtime.GOOS != "windows" && os.Getenv("DISPLAY") == "" {
 		env = append(env, "DISPLAY=:0")
 	}

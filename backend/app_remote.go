@@ -39,6 +39,7 @@ func (a *App) RemoveRemote(name string) error {
 	if err != nil {
 		return err
 	}
+	defer a.holdBackground()()
 	return r.RemoveRemote(a.ctx, name)
 }
 
@@ -55,6 +56,7 @@ func (a *App) RenameRemote(oldName, newName string) error {
 	if err != nil {
 		return err
 	}
+	defer a.holdBackground()()
 	return r.RenameRemote(a.ctx, oldName, newName)
 }
 
@@ -72,6 +74,7 @@ func (a *App) SetRemoteFetchRefspecs(name string, refspecs []string) error {
 	if err != nil {
 		return err
 	}
+	defer a.holdBackground()()
 	return r.SetRemoteFetchRefspecs(a.ctx, name, refspecs)
 }
 

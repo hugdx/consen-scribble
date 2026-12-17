@@ -76,8 +76,13 @@ func (s *Scheduler) stopTickLocked() {
 // RunOnce runs one fetch synchronously. It returns false, doing nothing, when
 // the scheduler is stopped, held, busy or a fetch is already running.
 func (s *Scheduler) RunOnce() bool {
+	// Busy may take the app's own locks; evaluate it outside s.mu. A user op
+	// that starts right after still wins: it holds before it does anything.
+	if s.cfg.Busy != nil && s.cfg.Busy() {
+		return false
+	}
 	s.mu.Lock()
-	if s.stopped || s.holds > 0 || s.running || (s.cfg.Busy != nil && s.cfg.Busy()) {
+	if s.stopped || s.holds > 0 || s.running {
 		s.mu.Unlock()
 		return false
 	}

@@ -522,3 +522,28 @@ func TestServerQuietUsesRemembered(t *testing.T) {
 	}
 	fx.ui.noShow(t, 50*time.Millisecond)
 }
+
+func TestServerQuietEnvSetsGitAskpass(t *testing.T) {
+	fx := newFixture(t)
+	env, release := fx.srv.IssueQuiet("op1")
+	defer release()
+	want := "GIT_ASKPASS=" + os.Args[0]
+	if !reflect.DeepEqual(filterEnv(env, "GIT_ASKPASS="), []string{want}) {
+		t.Fatalf("quiet env = %v, want %s", env, want)
+	}
+	loud, rel2 := fx.srv.Issue("op2")
+	defer rel2()
+	if len(filterEnv(loud, "GIT_ASKPASS=")) != 0 {
+		t.Fatal("normal env must not set GIT_ASKPASS")
+	}
+}
+
+func filterEnv(env []string, prefix string) []string {
+	var out []string
+	for _, kv := range env {
+		if strings.HasPrefix(kv, prefix) {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
