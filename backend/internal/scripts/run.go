@@ -83,6 +83,10 @@ func resolve(name string) (string, error) {
 // kills the process tree and returns git.ErrCancelled. The run is recorded in
 // the command log as Kind "script".
 func Run(ctx context.Context, c Command, dir string, onLine func(string)) (Result, error) {
+	if onLine != nil {
+		raw := onLine
+		onLine = func(l string) { raw(git.RedactURL(l)) } // credentials in a URL never reach the UI
+	}
 	logID := cmdlog.Start("script", dir, []string{git.RedactURL(c.Display)}, git.OpIDFrom(ctx))
 	res, cancelled, err := run(ctx, c, dir, onLine)
 	switch {
@@ -187,6 +191,9 @@ func RunBefore(ctx context.Context, list []settings.Script, event, root string, 
 		res, err := Run(ctx, c, root, onLine)
 		if err != nil {
 			if errors.Is(err, git.ErrCancelled) {
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					return &TimeoutError{Name: s.Name, Event: event}
+				}
 				return err
 			}
 			return fmt.Errorf("script \"%s\" (%s): %s", s.Name, event, git.RedactURL(err.Error()))
@@ -237,4 +244,41 @@ func StartAfter(ctx context.Context, list []settings.Script, event, root string,
 			}
 		}
 	}()
+}
+
+// TimeoutError is returned by RunBefore when the context deadline ended a
+// script. It unwraps to git.ErrCancelled.
+type TimeoutError struct{ Name, Event string }
+
+func (e *TimeoutError) Error() string { return fmt.Sprintf("script \"%s\" timed out", e.Name) }
+func (e *TimeoutError) Unwrap() error { return git.ErrCancelled }
+
+// Tail returns the last n bytes of s, starting at a UTF-8 boundary.
+func Tail(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if len(s) <= n {
+		return s
+	}
+	s = s[len(s)-n:]
+	for len(s) > 0 && !utf8.RuneStart(s[0]) {
+		s = s[1:]
+	}
+	return s
+}
+
+// Reportable says whether a finished script goes to script:finished: always
+// for a manual run, only on failure for an after-event script.
+func Reportable(d Done, manual bool) bool {
+	return manual || d.Err != nil || d.ExitCode != 0
+}
+
+// PullEvents returns the before and after event of a pull: a pull in "fetch"
+// mode is a fetch.
+func PullEvents(mode string) (before, after string) {
+	if mode == "fetch" {
+		return "beforeFetch", "afterFetch"
+	}
+	return "beforePull", "afterPull"
 }

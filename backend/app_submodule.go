@@ -51,11 +51,11 @@ func (a *App) UpdateSubmodules(opID string, opts git.UpdateSubmodulesOptions) er
 		return err
 	}
 	ctx, onLine, finish := a.beginOp(opID)
-	err = r.UpdateSubmodules(ctx, opts, onLine)
+	err = finish(r.UpdateSubmodules(ctx, opts, onLine))
 	if err == nil {
 		a.afterEvent(r, "afterSubmoduleUpdate")
 	}
-	return finish(err)
+	return err
 }
 
 // ChangedSubmodules lists the direct submodules whose recorded commit differs between two revisions.

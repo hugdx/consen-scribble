@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"runtime"
 	"time"
-	"unicode/utf8"
 
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/scripts"
@@ -151,18 +150,6 @@ func redacted(err error) error {
 	return errors.New(git.RedactURL(err.Error()))
 }
 
-// tailString returns the last n bytes of s, starting at a UTF-8 boundary.
-func tailString(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	s = s[len(s)-n:]
-	for len(s) > 0 && !utf8.RuneStart(s[0]) {
-		s = s[1:]
-	}
-	return s
-}
-
 // emitFinished sends script:finished for d. It does nothing once the app is
 // shutting down (ctx is the scripts context, cancelled first), because the
 // Wails runtime must not be called then; onDone can still fire up to WaitDelay
@@ -172,10 +159,10 @@ func (a *App) emitFinished(ctx context.Context, d scripts.Done, always bool) {
 	if ctx.Err() != nil || a.askpassDown.Load() {
 		return
 	}
-	if !always && d.Err == nil && d.ExitCode == 0 {
+	if !scripts.Reportable(d, always) {
 		return
 	}
-	ev := ScriptFinished{Name: d.Name, Event: d.Event, ExitCode: d.ExitCode, Output: tailString(git.RedactURL(d.Output), finishedOutput)}
+	ev := ScriptFinished{Name: d.Name, Event: d.Event, ExitCode: d.ExitCode, Output: scripts.Tail(git.RedactURL(d.Output), finishedOutput)}
 	if d.Err != nil {
 		ev.Error = git.RedactURL(d.Err.Error())
 	}
@@ -187,8 +174,14 @@ func (a *App) emitFinished(ctx context.Context, d scripts.Done, always bool) {
 // call, when no script is enabled for event. ctx is the op's context (cancel
 // stops the script) or a timeout context (see beforeEventTimed).
 func (a *App) beforeEvent(ctx context.Context, r *git.Runner, event string, onLine func(string)) error {
-	f, _ := a.settings.Peek()
+	f, perr := a.settings.Peek()
 	list := f.Scripts
+	if perr != nil {
+		// A damaged file has no readable scripts: the operation goes on, but
+		// the user is told that the event scripts did not run.
+		a.emitFinished(a.scriptsCtx, scripts.Done{Event: event, Err: fmt.Errorf("settings file is damaged; %s scripts did not run", event)}, true)
+		return nil
+	}
 	if len(scripts.ForEvent(list, event)) == 0 {
 		return nil
 	}
@@ -208,8 +201,9 @@ func (a *App) beforeEventTimed(r *git.Runner, event string) error {
 	ctx, cancel := context.WithTimeout(a.ctx, beforeTimeout)
 	defer cancel()
 	err := a.beforeEvent(ctx, r, event, nil)
-	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) && errors.Is(err, git.ErrCancelled) {
-		return fmt.Errorf("a script (%s) timed out after 2 minutes", event)
+	var te *scripts.TimeoutError
+	if errors.As(err, &te) {
+		return fmt.Errorf("script \"%s\" timed out after 2 minutes", te.Name)
 	}
 	return err
 }

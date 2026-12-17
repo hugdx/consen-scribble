@@ -853,3 +853,70 @@ func TestPowerShellRoundTrip(t *testing.T) {
 		t.Fatal("pwned exists")
 	}
 }
+
+func TestRunBeforeTimeoutNamesScript(t *testing.T) {
+	skipWindows(t)
+	isolate(t)
+	root := t.TempDir()
+	list := []settings.Script{{ID: "1", Name: "slowpoke", Enabled: true, Command: "sleep 5", Shell: true, Mode: "progress", Event: "beforeCommit"}}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	err := RunBefore(ctx, list, "beforeCommit", root, nil, nil)
+	var te *TimeoutError
+	if !errors.As(err, &te) || te.Name != "slowpoke" || te.Event != "beforeCommit" {
+		t.Fatalf("want *TimeoutError for slowpoke, got %T %v", err, err)
+	}
+	if want := `script "slowpoke" timed out`; err.Error() != want {
+		t.Fatalf("message %q, want %q", err.Error(), want)
+	}
+	// A plain cancel stays a cancel.
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	go func() { time.Sleep(200 * time.Millisecond); cancel2() }()
+	if err := RunBefore(ctx2, list, "beforeCommit", root, nil, nil); !errors.Is(err, git.ErrCancelled) {
+		t.Fatalf("cancel: %v", err)
+	}
+}
+
+func TestRunRedactsStreamedLines(t *testing.T) {
+	skipWindows(t)
+	isolate(t)
+	c := Command{Name: "/bin/sh", Args: []string{"-c", "echo https://u:s3cret@h/x"}, Display: "echo"}
+	var lines []string
+	if _, err := Run(context.Background(), c, t.TempDir(), func(l string) { lines = append(lines, l) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 1 || strings.Contains(lines[0], "s3cret") || !strings.Contains(lines[0], "h/x") {
+		t.Fatalf("lines %q", lines)
+	}
+}
+
+func TestTail(t *testing.T) {
+	if Tail("abc", 5) != "abc" || Tail("abcdef", 3) != "def" || Tail("abc", 0) != "" {
+		t.Fatal("ascii")
+	}
+	got := Tail("aố", 3) // ố is 3 bytes; the cut lands inside it
+	if got != "ố" || !utf8.ValidString(got) {
+		t.Fatalf("%q", got)
+	}
+	if got := Tail("ốx", 2); got != "x" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestReportable(t *testing.T) {
+	ok := Done{}
+	bad := Done{ExitCode: 1}
+	failed := Done{Err: errors.New("x")}
+	if Reportable(ok, false) || !Reportable(ok, true) || !Reportable(bad, false) || !Reportable(failed, false) {
+		t.Fatal("reportable")
+	}
+}
+
+func TestPullEvents(t *testing.T) {
+	for mode, want := range map[string][2]string{"": {"beforePull", "afterPull"}, "rebase": {"beforePull", "afterPull"}, "fetch": {"beforeFetch", "afterFetch"}} {
+		b, a := PullEvents(mode)
+		if b != want[0] || a != want[1] {
+			t.Fatalf("%q: %s %s", mode, b, a)
+		}
+	}
+}

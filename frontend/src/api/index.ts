@@ -66,12 +66,13 @@ export const api = {
   loadRepoSettings: () => call<T.RepoSettingsSnapshot>('LoadRepoSettings'),
   saveRepoSettings: (root: string, values: Record<string, unknown>) => call<void>('SaveRepoSettings', root, values),
 
+  setWindowBackground: (dark: boolean) => call<void>('SetWindowBackground', dark),
+
   // scripts (app_scripts.go)
   getScripts: () => call<T.Script[]>('GetScripts'),
   saveScripts: (list: T.Script[]) => call<void>('SaveScripts', list),
   runScript: (opId: string, id: string, hashes: string[], input: string) => call<T.ScriptRun>('RunScript', opId, id, hashes, input),
   startScript: (id: string, hashes: string[], input: string) => call<void>('StartScript', id, hashes, input),
-  setWindowBackground: (dark: boolean) => call<void>('SetWindowBackground', dark),
 
   // history (app_history.go)
   getLog: (opts: T.LogOptions) => call<T.LogPage>('GetLog', opts),
