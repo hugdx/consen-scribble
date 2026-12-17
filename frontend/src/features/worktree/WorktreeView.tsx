@@ -160,6 +160,8 @@ export function WorktreeView() {
   const histIdx = useRef(-1)
   const histDraft = useRef('')
   const templateErrShown = useRef(false)
+  const templateRef = useRef('') // last prefilled template text
+  const amendLoaded = useRef<string | null>(null) // HEAD message put in the box by Amend
 
   const lists: Record<Area, FileChange[]> = { unstaged, staged, conflicts }
 
@@ -398,8 +400,8 @@ export function WorktreeView() {
   const loadTemplate = async () => {
     try {
       const t = await api.commitTemplate()
-      if (t === '') return
-      const text = stripTemplateComments(t)
+      const text = t === '' ? '' : stripTemplateComments(t)
+      templateRef.current = text
       if (text !== '') setMessage(cur => cur.trim() === '' ? text : cur)
     } catch (err) {
       if (!templateErrShown.current) { templateErrShown.current = true; notify(errorMessage(err), 'error') }
@@ -465,8 +467,16 @@ export function WorktreeView() {
   const onAmend = async (checked: boolean) => {
     setAmend(checked)
     if (!checked) setResetAuthor(false)
-    if (checked && message.trim() === '') {
-      try { setMessage(await api.lastCommitMessage()) } catch { /* ignore */ }
+    if (checked && (message.trim() === '' || message === templateRef.current)) {
+      try {
+        const m = await api.lastCommitMessage()
+        amendLoaded.current = m
+        setMessage(m)
+      } catch { /* ignore */ }
+    } else if (!checked && amendLoaded.current !== null) {
+      // Unticked with HEAD's message still untouched: give the box back its template.
+      if (message === amendLoaded.current) setMessage(templateRef.current)
+      amendLoaded.current = null
     }
   }
 

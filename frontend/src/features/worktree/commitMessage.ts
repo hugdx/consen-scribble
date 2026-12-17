@@ -21,10 +21,10 @@ export function messageProblems(msg: string, maxLen: number): MessageProblems {
 }
 
 function wrapLine(line: string, width: number): string {
-  if (line.length <= width || /^\s/.test(line) || line.startsWith('#')) return line
+  if (line.length <= width || /^\s/.test(line) || line.startsWith('#') || /^[A-Za-z0-9-]+:\s/.test(line)) return line
   const out: string[] = []
   let cur = ''
-  for (const word of line.split(' ')) {
+  for (const word of line.split(/ +/).filter(Boolean)) {
     if (cur === '') cur = word
     else if (cur.length + 1 + word.length <= width) cur += ' ' + word
     else { out.push(cur); cur = word }

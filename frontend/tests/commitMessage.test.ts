@@ -27,6 +27,18 @@ describe('wrapBody', () => {
   })
 })
 
+describe('wrapBody exemptions', () => {
+  it('keeps trailers, comments and handles runs of spaces', () => {
+    const t = 'Reviewed-on: https://example.com/' + 'a'.repeat(60)
+    expect(wrapBody('S\n\n' + t, 50)).toBe('S\n\n' + t)
+    const c = 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'
+    expect(wrapBody('S\n\n' + c, 50)).toBe('S\n\n' + c)
+    const h = '# ' + 'comment '.repeat(10)
+    expect(wrapBody('S\n\n' + h, 20)).toBe('S\n\n' + h)
+    expect(wrapBody('S\n\naaa    bbb    ccc', 7)).toBe('S\n\naaa bbb\nccc')
+  })
+})
+
 describe('stripTemplateComments', () => {
   it('drops comment lines and trailing blanks', () => {
     expect(stripTemplateComments('Subject\n\n# why\nBody\n# end\n\n')).toBe('Subject\n\nBody')
