@@ -190,6 +190,7 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 	go func() {
 		defer close(done)
 		sc := bufio.NewScanner(pr)
+		sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 		sc.Split(ScanLinesCR)
 		for sc.Scan() {
 			if line := strings.TrimSpace(sc.Text()); line != "" && onLine != nil {
@@ -245,7 +246,8 @@ func (w *tailWriter) String() string {
 	return string(w.buf)
 }
 
-// ScanLinesCR splits on '\n', '\r\n' or a lone '\r'.
+// ScanLinesCR splits on '\n', '\r\n' or a lone '\r'. A line longer than
+// maxStreamToken bytes is returned in pieces.
 func ScanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
 	if atEOF && len(data) == 0 {
 		return 0, nil, nil
@@ -260,8 +262,16 @@ func ScanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
 	if atEOF {
 		return len(data), data, nil
 	}
+	if len(data) >= maxStreamToken {
+		// A line longer than the scanner buffer: emit it in pieces instead
+		// of letting the scanner stop with ErrTooLong.
+		return maxStreamToken, data[:maxStreamToken], nil
+	}
 	return 0, nil, nil
 }
+
+// maxStreamToken bounds one token of ScanLinesCR; the scanner buffer is larger.
+const maxStreamToken = 32 << 10
 
 // Version returns the output of `git --version`.
 func (r *Runner) Version(ctx context.Context) (string, error) {

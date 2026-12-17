@@ -106,8 +106,8 @@ func (r *Runner) ApplyPatches(ctx context.Context, paths []string, o ApplyPatchO
 	if !o.Am {
 		// git apply never starts an operation: one that was already running
 		// is not a stop of this call.
-		post, _ := r.RepoState(ctx)
-		res.InProgress = post != pre
+		post, perr := r.RepoState(ctx)
+		res.InProgress = perr == nil && post != pre
 	}
 	if len(preConflicts) > 0 {
 		old := map[string]bool{}
@@ -228,6 +228,7 @@ func (r *Runner) FormatPatch(ctx context.Context, o FormatPatchOptions, onLine f
 		args = append(args, "--output="+file)
 	}
 	args = append(args, rng...)
+	args = append(args, "--")
 
 	files := []string{}
 	err := r.RunStream(ctx, func(line string) {

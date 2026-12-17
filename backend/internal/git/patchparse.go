@@ -74,6 +74,9 @@ func parseMessage(text string, mbox bool) PatchCommit {
 			c.Subject = cleanSubject(decodeHeader(m.Header.Get("Subject")))
 			if data, err := io.ReadAll(decodeBody(m.Body, m.Header.Get("Content-Transfer-Encoding"))); err == nil {
 				body = string(data)
+				if isEncoded(m.Header.Get("Content-Transfer-Encoding")) {
+					body = strings.ReplaceAll(body, "\r\n", "\n") // decoded text may carry CRLF (Ruling 6)
+				}
 			}
 		} else if _, after, ok := strings.Cut(rest, "\n\n"); ok {
 			body = after // unparsable headers: keep them out of the message
@@ -151,6 +154,11 @@ func cutSignature(diff string) string {
 
 // decodeBody undoes a quoted-printable or base64 Content-Transfer-Encoding. If
 // the body does not decode, the raw text is used.
+func isEncoded(encoding string) bool {
+	e := strings.ToLower(strings.TrimSpace(encoding))
+	return e == "quoted-printable" || e == "base64"
+}
+
 func decodeBody(r io.Reader, encoding string) io.Reader {
 	raw, err := io.ReadAll(r)
 	if err != nil {

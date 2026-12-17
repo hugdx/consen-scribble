@@ -248,6 +248,27 @@ func TestParsePatchTextBase64(t *testing.T) {
 	}
 }
 
+func TestParsePatchTextBase64CRLF(t *testing.T) {
+	plain := "Msg line.\r\n---\r\n f.txt | 1 +\r\n\r\ndiff --git a/f.txt b/f.txt\r\n--- a/f.txt\r\n+++ b/f.txt\r\n@@ -1 +1,2 @@\r\n l1\r\n+l2\r\n-- \r\n2.53.0\r\n"
+	enc := base64.StdEncoding.EncodeToString([]byte(plain))
+	var wrapped strings.Builder
+	for i := 0; i < len(enc); i += 76 {
+		wrapped.WriteString(enc[i:min(i+76, len(enc))] + "\n")
+	}
+	cs := ParsePatchText(mboxMsg("Content-Transfer-Encoding: base64\n", wrapped.String()))
+	if len(cs) != 1 || len(cs[0].Files) != 1 {
+		t.Fatalf("parsed = %+v", cs)
+	}
+	if strings.Contains(cs[0].Message, "\r") || cs[0].Message != "Msg line." {
+		t.Fatalf("message = %q", cs[0].Message)
+	}
+	for _, l := range hunkLines(cs[0].Files[0]) {
+		if strings.Contains(l.Text, "\r") {
+			t.Fatalf("line keeps CR: %+v", l)
+		}
+	}
+}
+
 func TestParsePatchTextUnparsableHeaders(t *testing.T) {
 	raw := "From " + hashA + " Mon Sep 17 00:00:00 2001\nthis is not a header\nSubject: x\n\nThe message.\n---\n"
 	cs := ParsePatchText(raw)

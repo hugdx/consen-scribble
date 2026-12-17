@@ -37,6 +37,26 @@ func TestRunStreamSplitsCR(t *testing.T) {
 	}
 }
 
+func TestRunStreamLongLine(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "a.txt", "a\n", "init")
+	mustGit(t, r, "config", "alias.long", `!head -c 204800 /dev/zero | tr '\\0' x; echo; echo END`)
+	var lines []string
+	if err := r.RunStream(context.Background(), func(l string) { lines = append(lines, l) }, "long"); err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) == 0 || lines[len(lines)-1] != "END" {
+		t.Fatalf("last line missing, got %d lines", len(lines))
+	}
+	total := 0
+	for _, l := range lines[:len(lines)-1] {
+		total += len(l)
+	}
+	if total != 204800 {
+		t.Fatalf("long line lost bytes: %d", total)
+	}
+}
+
 func TestRunStreamCancelKillsChildren(t *testing.T) {
 	r := newTestRepo(t)
 	commitFile(t, r, "a.txt", "a\n", "init")
