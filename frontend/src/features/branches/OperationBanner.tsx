@@ -9,19 +9,14 @@ import { useRepo } from '../../state/repo'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { useOp } from './useOp'
 import { opOutcome } from './opOutcome'
+import { abortNote, operationDetail, operationTitle } from './operationText'
+import { runCommand } from '../../state/hotkeys'
 import './branches.css'
 
 const OP_NAMES: Record<string, string> = { merging: 'Merge', rebasing: 'Rebase', 'cherry-picking': 'Cherry-pick', reverting: 'Revert' }
 
-const TITLES: Record<string, string> = {
-  merging: 'Merge in progress',
-  rebasing: 'Rebase in progress',
-  'cherry-picking': 'Cherry-pick in progress',
-  reverting: 'Revert in progress',
-}
-
 export function OperationBanner() {
-  const { status, run, refresh } = useRepo()
+  const { status, run, refresh, notify } = useRepo()
   const op = useOp()
   const [confirmAbort, setConfirmAbort] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -46,11 +41,12 @@ export function OperationBanner() {
     )
   }
 
+  const opName = OP_NAMES[state] ?? 'Operation'
   const handle = async (fn: () => Promise<OpResult>) => {
     setBusy(true)
     try {
-      const res = await op(fn, OP_NAMES[state] ?? 'Operation', r => {
-        const o = opOutcome(r, OP_NAMES[state] ?? 'Operation')
+      const res = await op(fn, opName, r => {
+        const o = opOutcome(r, opName)
         return o.kind === 'conflicts' ? { ...o, text: `${o.text}: resolve them, stage, then Continue` } : o
       })
       if (res) setLastConflicts(res.success ? null : res.conflicts)
@@ -60,14 +56,25 @@ export function OperationBanner() {
   const abort = async () => {
     setConfirmAbort(false)
     setBusy(true)
-    try { await run(() => api.abortOperation()); setLastConflicts(null) } finally { setBusy(false) }
+    try {
+      const done = await run(async () => { await api.abortOperation(); return true })
+      setLastConflicts(null)
+      if (done && state === 'rebasing') {
+        // An aborted "amend an older commit" leaves its fixup! commit at HEAD.
+        try {
+          const d = await api.getCommitDetail(await api.resolveCommit('HEAD'))
+          const note = abortNote(state, d.commit.subject)
+          if (note) notify(note, 'info')
+        } catch { /* the note is only a courtesy */ }
+      }
+    } finally { setBusy(false) }
   }
 
   return (
     <MessageBar intent="warning" layout="singleline" className={`branches-banner ${state}`}>
       <MessageBarBody>
-        <MessageBarTitle>{TITLES[state] ?? 'Operation in progress'}</MessageBarTitle>
-        {conflicts > 0 ? `${conflicts} conflicted file(s)` : 'no conflicts — ready to continue'}
+        <MessageBarTitle>{operationTitle(status.operation)}</MessageBarTitle>
+        {operationDetail(status.operation, conflicts)}
         {lastConflicts && lastConflicts.length > 0 && conflicts === 0 ? ` (${lastConflicts.length} reported)` : ''}
       </MessageBarBody>
       <MessageBarActions>
@@ -79,6 +86,9 @@ export function OperationBanner() {
                 onClick={() => handle(() => api.continueOperation())}>Continue</Button>
         {state !== 'merging' && (
           <Button size="small" icon={<NextRegular />} disabled={busy} onClick={() => handle(() => api.skipOperation())}>Skip</Button>
+        )}
+        {status.operation.stopped === 'edit' && (
+          <Button size="small" appearance="subtle" disabled={busy} onClick={() => runCommand('commit')}>Open Commit tab</Button>
         )}
         <Button size="small" icon={<DismissCircleRegular />} className="branches-danger-text" disabled={busy}
                 onClick={() => setConfirmAbort(true)}>Abort</Button>
@@ -92,7 +102,10 @@ export function OperationBanner() {
             <Button onClick={() => setConfirmAbort(false)}>Cancel</Button>
             <Button appearance="primary" className="branches-danger-btn" onClick={abort}>Abort</Button>
           </>}>
-          <div>{TITLES[state]}. Aborting discards the work done so far by this operation. Continue?</div>
+          <div>
+            {operationTitle(status.operation)}. Aborting discards the work done so far by this operation. Continue?
+            {state === 'rebasing' && ' If this was an amend of an older commit, your changes stay in a "fixup! ..." commit at HEAD (undo with Reset soft to HEAD~1).'}
+          </div>
         </Dialog>
       )}
     </MessageBar>
