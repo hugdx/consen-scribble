@@ -66,8 +66,8 @@ export function DiffToolbar({ allowStagingWarning }: { allowStagingWarning?: boo
       {toggle('Word diff', <TextEditStyleRegular />, 'wordDiff')}
       {toggle('Side by side', <SplitVerticalRegular />, 'sideBySide')}
       {toggle('Show non-printing', <TextParagraphRegular />, 'showNonPrinting')}
-      <Menu checkedValues={{ more: p.treatAsText ? ['text'] : [] }}
-            onCheckedValueChange={(_, d) => set({ treatAsText: d.checkedItems.includes('text') })}>
+      <Menu checkedValues={{ more: [...(p.treatAsText ? ['text'] : []), ...(p.submoduleLog ? ['sublog'] : [])] }}
+            onCheckedValueChange={(_, d) => set({ treatAsText: d.checkedItems.includes('text'), submoduleLog: d.checkedItems.includes('sublog') })}>
         <MenuTrigger disableButtonEnhancement>
           <Tooltip content="More diff options" relationship="label">
             <Button size="small" appearance="subtle" icon={<MoreHorizontalRegular />} aria-label="More diff options" />
@@ -75,6 +75,7 @@ export function DiffToolbar({ allowStagingWarning }: { allowStagingWarning?: boo
         </MenuTrigger>
         <MenuPopover><MenuList>
           <MenuItemCheckbox name="more" value="text">Treat all files as text</MenuItemCheckbox>
+          <MenuItemCheckbox name="more" value="sublog">Show submodule commit log</MenuItemCheckbox>
           <MenuDivider />
           <Menu checkedValues={{ algorithm: [p.algorithm] }}
                 onCheckedValueChange={(_, d) => set({ algorithm: (d.checkedItems[0] ?? '') as DiffPrefs['algorithm'] })}>

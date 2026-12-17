@@ -16,7 +16,13 @@ describe('stepContext', () => {
 describe('toDiffOptions', () => {
   it('maps prefs and parent to DiffOptions, dropping display-only prefs', () => {
     expect(toDiffOptions({ ...DEFAULT_DIFF_PREFS, ignoreWhitespace: 'all', context: 7, wordDiff: true }, 2)).toEqual({
-      ignoreWhitespace: 'all', context: 7, fullFile: false, treatAsText: false, algorithm: '', parent: 2,
+      ignoreWhitespace: 'all', context: 7, fullFile: false, treatAsText: false, algorithm: '', submoduleLog: false, parent: 2,
+    })
+  })
+  it('passes submoduleLog (default false)', () => {
+    expect(DEFAULT_DIFF_PREFS.submoduleLog).toBe(false)
+    expect(toDiffOptions({ ...DEFAULT_DIFF_PREFS, submoduleLog: true }, 2)).toEqual({
+      ignoreWhitespace: '', context: 0, fullFile: false, treatAsText: false, algorithm: '', submoduleLog: true, parent: 2,
     })
   })
 })

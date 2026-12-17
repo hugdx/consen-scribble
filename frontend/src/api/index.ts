@@ -19,7 +19,7 @@ export function errorMessage(e: unknown): string {
 }
 
 export const DEFAULT_DIFF_OPTIONS: T.DiffOptions = {
-  ignoreWhitespace: '', context: 0, fullFile: false, treatAsText: false, algorithm: '', parent: 0,
+  ignoreWhitespace: '', context: 0, fullFile: false, treatAsText: false, algorithm: '', submoduleLog: false, parent: 0,
 }
 
 /** Empty values for the optional LogOptions filter fields. */

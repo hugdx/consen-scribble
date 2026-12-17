@@ -400,8 +400,8 @@ export function WorktreeView() {
   // Selected lines belong to one diff: drop them when it (or the focused file) changes.
   useEffect(() => { setLineSel(new Set()); setLineAnchor(null) }, [diff?.raw, focus])
 
-  // Patches built from a whitespace-ignored diff do not apply, so staging needs the exact diff.
-  const exactDiff = diffPrefs.ignoreWhitespace === '' && !diffPrefs.treatAsText && fetched.ws === '' && !fetched.text
+  // Patches built from a whitespace-ignored or submodule-log diff do not apply, so staging needs the exact diff.
+  const exactDiff = diffPrefs.ignoreWhitespace === '' && !diffPrefs.treatAsText && fetched.ws === '' && !fetched.text && !diff?.submodule
   const canLines = exactDiff && !!diff && !!focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'renamed' && diff.state !== 'copied'
   const onLineClick = (key: string, e: React.MouseEvent) => {
     if (!diff) return

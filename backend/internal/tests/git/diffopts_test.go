@@ -13,11 +13,12 @@ func TestDiffArgs(t *testing.T) {
 		o    DiffOptions
 		want []string
 	}{
-		{DiffOptions{}, []string{}},
+		{DiffOptions{}, []string{"--submodule=short"}},
 		{DiffOptions{IgnoreWhitespace: "change", Context: 5, TreatAsText: true, Algorithm: "histogram"},
-			[]string{"-b", "--unified=5", "--text", "--diff-algorithm=histogram"}},
-		{DiffOptions{IgnoreWhitespace: "all", FullFile: true, Context: 2}, []string{"-w", "--unified=99999999"}},
-		{DiffOptions{IgnoreWhitespace: "eol"}, []string{"--ignore-space-at-eol"}},
+			[]string{"-b", "--unified=5", "--text", "--diff-algorithm=histogram", "--submodule=short"}},
+		{DiffOptions{IgnoreWhitespace: "all", FullFile: true, Context: 2}, []string{"-w", "--unified=99999999", "--submodule=short"}},
+		{DiffOptions{IgnoreWhitespace: "eol"}, []string{"--ignore-space-at-eol", "--submodule=short"}},
+		{DiffOptions{SubmoduleLog: true}, []string{"--submodule=log"}},
 	}
 	for _, c := range ok {
 		got, err := DiffArgs(c.o)

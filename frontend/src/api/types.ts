@@ -84,6 +84,8 @@ export interface DiffHunk {
 export interface FileDiff {
   path: string; oldPath: string; state: FileState
   binary: boolean; hunks: DiffHunk[]; raw: string; combined?: boolean
+  /** --submodule=log block: no line numbers; hunk and line staging do not apply. */
+  submodule?: boolean
 }
 
 export interface DiffOptions {
@@ -92,6 +94,7 @@ export interface DiffOptions {
   fullFile: boolean
   treatAsText: boolean
   algorithm: '' | 'myers' | 'minimal' | 'patience' | 'histogram'
+  submoduleLog: boolean
   parent: number
 }
 

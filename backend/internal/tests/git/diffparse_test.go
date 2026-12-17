@@ -106,3 +106,76 @@ func TestParsePatchCombined(t *testing.T) {
 		t.Errorf("new lines: %+v", h.Lines)
 	}
 }
+
+const submoduleLogPatch = "Submodule sub ố contains untracked content\n" +
+	"Submodule sub ố 1111111..2222222:\n" +
+	"  > second\n" +
+	"  > first\n" +
+	"Submodule other 3333333..4444444 (rewind):\n" +
+	"  < gone\n" +
+	"  > new\n" +
+	"Submodule new one 0000000...5555555 (new submodule)\n" +
+	"Submodule old 6666666...0000000 (submodule deleted)\n" +
+	"Submodule gone 7777777...8888888 (commits not present)\n" +
+	"diff --git a/f.txt b/f.txt\n" +
+	"index 6a69f92..35c5fe5 100644\n" +
+	"--- a/f.txt\n" +
+	"+++ b/f.txt\n" +
+	"@@ -1 +1,2 @@\n" +
+	" f\n" +
+	"+x\n"
+
+func TestParsePatchSubmoduleLog(t *testing.T) {
+	files := ParsePatch(submoduleLogPatch)
+	if len(files) != 6 {
+		t.Fatalf("files = %d, want 6: %+v", len(files), files)
+	}
+	sub := files[0]
+	if sub.Path != "sub ố" || sub.OldPath != "sub ố" || !sub.Submodule || sub.State != StateModified || len(sub.Hunks) != 2 {
+		t.Fatalf("sub = %+v", sub)
+	}
+	if h := sub.Hunks[0]; h.Header != "Submodule sub ố contains untracked content" || len(h.Lines) != 0 {
+		t.Errorf("hunk 0 = %+v", h)
+	}
+	h := sub.Hunks[1]
+	if h.Header != "Submodule sub ố 1111111..2222222:" || len(h.Lines) != 2 ||
+		h.Lines[0] != (DiffLine{Kind: LineContext, Text: "> second"}) || h.Lines[1] != (DiffLine{Kind: LineContext, Text: "> first"}) {
+		t.Errorf("hunk 1 = %+v", h)
+	}
+	if want := "Submodule sub ố contains untracked content\nSubmodule sub ố 1111111..2222222:\n  > second\n  > first\n"; sub.Raw != want {
+		t.Errorf("raw = %q", sub.Raw)
+	}
+	other := files[1]
+	if other.Path != "other" || !other.Submodule || other.State != StateModified || len(other.Hunks) != 1 ||
+		len(other.Hunks[0].Lines) != 2 || other.Hunks[0].Lines[0].Text != "< gone" || other.Hunks[0].Lines[1].Text != "> new" {
+		t.Errorf("other = %+v", other)
+	}
+	if f := files[2]; f.Path != "new one" || !f.Submodule || f.State != StateAdded {
+		t.Errorf("new = %+v", f)
+	}
+	if f := files[3]; f.Path != "old" || !f.Submodule || f.State != StateDeleted {
+		t.Errorf("old = %+v", f)
+	}
+	if f := files[4]; f.Path != "gone" || !f.Submodule || f.State != StateModified || len(f.Hunks) != 1 || len(f.Hunks[0].Lines) != 0 {
+		t.Errorf("gone = %+v", f)
+	}
+	f := files[5]
+	if f.Path != "f.txt" || f.Submodule || len(f.Hunks) != 1 || len(f.Hunks[0].Lines) != 2 {
+		t.Errorf("f.txt = %+v", f)
+	}
+}
+
+func TestParsePatchSubmoduleAfterFile(t *testing.T) {
+	raw := "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1,2 @@\n f\n+x\n" +
+		"Submodule s 1111111..2222222:\n  > one\n"
+	files := ParsePatch(raw)
+	if len(files) != 2 {
+		t.Fatalf("files = %+v", files)
+	}
+	if f := files[0]; f.Submodule || len(f.Hunks) != 1 || len(f.Hunks[0].Lines) != 2 {
+		t.Errorf("file = %+v", f)
+	}
+	if s := files[1]; !s.Submodule || s.Path != "s" || len(s.Hunks) != 1 || len(s.Hunks[0].Lines) != 1 || s.Hunks[0].Lines[0].Text != "> one" {
+		t.Errorf("sub = %+v", s)
+	}
+}

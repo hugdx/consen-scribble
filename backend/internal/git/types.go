@@ -194,6 +194,9 @@ type FileDiff struct {
 	Hunks    []DiffHunk `json:"hunks"`
 	Raw      string     `json:"raw"`                // the raw unified patch for this file
 	Combined bool       `json:"combined,omitempty"` // "diff --cc" output of a merge commit
+	// Submodule marks a --submodule=log block: one hunk per "Submodule ..." line,
+	// no line numbers; it cannot be staged by hunk or line.
+	Submodule bool `json:"submodule,omitempty"`
 }
 
 // PatchCommit is one message of a patch file (or the whole of a plain diff).

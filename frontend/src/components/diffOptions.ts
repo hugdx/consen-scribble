@@ -7,6 +7,7 @@ export interface DiffPrefs {
   context: number
   fullFile: boolean
   treatAsText: boolean
+  submoduleLog: boolean
   algorithm: DiffOptions['algorithm']
   wordDiff: boolean
   sideBySide: boolean
@@ -14,7 +15,7 @@ export interface DiffPrefs {
 }
 
 export const DEFAULT_DIFF_PREFS: DiffPrefs = {
-  ignoreWhitespace: '', context: 0, fullFile: false, treatAsText: false,
+  ignoreWhitespace: '', context: 0, fullFile: false, treatAsText: false, submoduleLog: false,
   algorithm: '', wordDiff: false, sideBySide: false, showNonPrinting: false,
 }
 
@@ -26,6 +27,6 @@ export function stepContext(cur: number, delta: 1 | -1): number {
 export function toDiffOptions(p: DiffPrefs, parent: number): DiffOptions {
   return {
     ignoreWhitespace: p.ignoreWhitespace, context: p.context, fullFile: p.fullFile,
-    treatAsText: p.treatAsText, algorithm: p.algorithm, parent,
+    treatAsText: p.treatAsText, algorithm: p.algorithm, submoduleLog: p.submoduleLog, parent,
   }
 }
