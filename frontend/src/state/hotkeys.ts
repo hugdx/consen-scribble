@@ -87,6 +87,12 @@ export const LOCAL_HOTKEYS: { group: string; items: [string, string][] }[] = [
     ],
   },
   {
+    group: 'Commit tab (diff)', items: [
+      ['Click line number', 'Select a changed line (Shift: range, Ctrl: toggle)'], ['S', 'Stage selected lines'],
+      ['U', 'Unstage selected lines'], ['R', 'Reset selected lines'], ['Esc', 'Clear line selection'],
+    ],
+  },
+  {
     group: 'Diff tab (file list)', items: [
       ['F', 'Filter file in grid'], ['H', 'File history'], ['Ctrl+F3', 'Open this revision (temp file)'],
     ],

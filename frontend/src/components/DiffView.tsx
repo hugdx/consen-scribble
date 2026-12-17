@@ -4,6 +4,7 @@ import { TextWrapRegular } from '@fluentui/react-icons'
 import type { DiffHunk, FileDiff } from '../api'
 import { useHighlight, useHighlightLang } from './code/useHighlight'
 import { useSelectAll } from './code/useSelectAll'
+import { lineKey } from './lineSelection'
 import './code/code.css'
 
 // "Wrap long lines" preference, shared by every DiffView and persisted.
@@ -56,9 +57,13 @@ function sides(diff: FileDiff) {
  * Long diffs are rendered STEP lines at a time: more are added when the end
  * comes into view, so a diff of a 20k-line file opens immediately.
  */
-export function DiffView({ diff, renderHunkActions }: {
+export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick }: {
   diff: FileDiff | null
   renderHunkActions?: (hunk: DiffHunk, index: number) => React.ReactNode
+  /** Keys (lineKey) of the selected add/delete lines. */
+  selectedLines?: ReadonlySet<string>
+  /** When set, the line-number and sign cells of add/delete rows are clickable. */
+  onLineClick?: (key: string, e: React.MouseEvent) => void
 }) {
   const [wrap] = useDiffWrap()
   const [limit, setLimit] = useState(STEP)
@@ -113,12 +118,16 @@ export function DiffView({ diff, renderHunkActions }: {
             <table className="diff-table"><tbody>
               {lines.map((l, j) => {
                 const x = sd.idx[i][j]
+                const key = lineKey(i, j)
+                const pick = onLineClick && (l.kind === 'add' || l.kind === 'delete')
+                  ? (e: React.MouseEvent) => onLineClick(key, e) : undefined
+                const pickCls = pick ? ' diff-pick' : ''
                 const html = x.side === 'new' ? newHtml(x.at) : x.side === 'old' ? oldHtml(x.at) : null
                 return (
-                  <tr key={j} className={`diff-line diff-${l.kind}`}>
-                    <td className="ln">{l.oldLine || ''}</td>
-                    <td className="ln">{l.newLine || ''}</td>
-                    <td className="sign">{l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' '}</td>
+                  <tr key={j} className={`diff-line diff-${l.kind}${selectedLines?.has(key) ? ' diff-line-selected' : ''}`}>
+                    <td className={`ln${pickCls}`} onClick={pick}>{l.oldLine || ''}</td>
+                    <td className={`ln${pickCls}`} onClick={pick}>{l.newLine || ''}</td>
+                    <td className={`sign${pickCls}`} onClick={pick}>{l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' '}</td>
                     {html !== null
                       ? <td className="code hljs" dangerouslySetInnerHTML={{ __html: html }} />
                       : <td className="code">{l.text}</td>}

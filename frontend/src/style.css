@@ -89,6 +89,8 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .diff-add { background: var(--add-bg); }
 .diff-delete { background: var(--del-bg); }
 .diff-noeol { color: var(--muted); }
+.diff-line .diff-pick { cursor: pointer; }
+.diff-line-selected { box-shadow: inset 3px 0 0 var(--accent); background-image: linear-gradient(rgba(128, 128, 128, 0.18), rgba(128, 128, 128, 0.18)); }
 
 /* Merge branches dialog */
 .merge-grid { display: flex; flex-direction: column; gap: 6px; }

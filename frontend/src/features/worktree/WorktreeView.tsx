@@ -19,7 +19,8 @@ import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { keyName, runCommand, useCommand } from '../../state/hotkeys'
 import { CommitOptionsPopover, NO_EXTRAS, type CommitExtras } from './CommitOptionsPopover'
 import { FileHistoryDialog } from '../history/FileHistoryDialog'
-import { buildHunkPatch } from './hunkPatch'
+import { buildHunkPatch, buildLinePatch } from './hunkPatch'
+import { nextLineSelection } from '../../components/lineSelection'
 import { useWorktreeMenu, type Area } from './useWorktreeMenu'
 import './worktree.css'
 
@@ -136,7 +137,9 @@ export function WorktreeView() {
     unstaged: new Set(), staged: new Set(), conflicts: new Set(),
   })
   const [diff, setDiff] = useState<FileDiff | null>(null)
-  const [confirm, setConfirm] = useState<null | { kind: 'files'; paths: string[]; untracked: number } | { kind: 'hunk'; hunk: DiffHunk }>(null)
+  const [confirm, setConfirm] = useState<null | { kind: 'files'; paths: string[]; untracked: number } | { kind: 'hunk'; hunk: DiffHunk } | { kind: 'lines'; count: number }>(null)
+  const [lineSel, setLineSel] = useState<Set<string>>(new Set())
+  const [lineAnchor, setLineAnchor] = useState<string | null>(null)
 
   const [message, setMessage] = useState('')
   const [amend, setAmend] = useState(false)
@@ -329,6 +332,38 @@ export function WorktreeView() {
       : api.applyPatch(patch, false, true))
   }
 
+  // Selected lines belong to one diff: drop them when it (or the focused file) changes.
+  useEffect(() => { setLineSel(new Set()); setLineAnchor(null) }, [diff?.raw, focus])
+
+  const canLines = !!diff && !!focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'renamed' && diff.state !== 'copied'
+  const onLineClick = (key: string, e: React.MouseEvent) => {
+    if (!diff) return
+    setLineSel(nextLineSelection(diff, lineSel, lineAnchor, key, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }))
+    if (!e.shiftKey) setLineAnchor(key)
+  }
+  const lineAction = async (mode: 'stage' | 'unstage' | 'reset') => {
+    if (!diff) return
+    let patch: string | null
+    try { patch = buildLinePatch(diff, lineSel, mode !== 'stage') } catch (err) { notify(errorMessage(err), 'error'); return }
+    if (patch === null) return
+    const p = patch
+    await run(() => api.applyPatch(p, mode !== 'reset', mode !== 'stage'))
+  }
+  const lineN = `${lineSel.size} line${lineSel.size === 1 ? '' : 's'}`
+  const canResetLines = focus?.area === 'unstaged' && diff?.state !== 'untracked'
+
+  const onRightKey = (e: React.KeyboardEvent) => {
+    if (!canLines || lineSel.size === 0) return
+    const t = e.target as HTMLElement
+    if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return
+    const k = keyName(e)
+    const handled = () => { e.preventDefault(); e.stopPropagation() }
+    if (k === 'S' && focus?.area === 'unstaged') { handled(); void lineAction('stage') }
+    else if (k === 'U' && focus?.area === 'staged') { handled(); void lineAction('unstage') }
+    else if (k === 'R' && canResetLines) { handled(); setConfirm({ kind: 'lines', count: lineSel.size }) }
+    else if (k === 'Escape') { handled(); setLineSel(new Set()); setLineAnchor(null) }
+  }
+
   const hunkActions = diff && focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'untracked'
     ? (hunk: DiffHunk) => focus.area === 'unstaged' ? (
       <span className="worktree-hunk-actions">
@@ -468,16 +503,26 @@ export function WorktreeView() {
             onRowClick={onRowClick} onRowDouble={onRowDouble} onRowContext={onRowContext} activeDir={ctxDir?.area === 'staged' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={unstageBtns} />
         </div>
         <Splitter dir="col" size={leftW} onChange={setLeftW} initial={leftInit} min={220} minRest={260} />
-        <div className="worktree-right">
+        <div className="worktree-right" onKeyDown={onRightKey}>
           {focus && <div className="worktree-diff-title">
             <Text size={200} className="worktree-diff-path">{focus.path}</Text>
             <Badge size="small" appearance="outline" color={focus.area === 'staged' ? 'success' : 'informative'}>
               {focus.area === 'staged' ? 'staged' : 'working tree'}
             </Badge>
             <span className="spacer" />
+            {canLines && lineSel.size > 0 && (focus.area === 'unstaged' ? (<>
+              <Button size="small" icon={<AddRegular />} onClick={() => void lineAction('stage')}>Stage {lineN}</Button>
+              {canResetLines && (
+                <Button size="small" icon={<ArrowUndoRegular />} className="worktree-danger-text"
+                  onClick={() => setConfirm({ kind: 'lines', count: lineSel.size })}>Reset {lineN}</Button>
+              )}
+            </>) : (
+              <Button size="small" icon={<SubtractRegular />} onClick={() => void lineAction('unstage')}>Unstage {lineN}</Button>
+            ))}
             <DiffWrapToggle />
           </div>}
-          <DiffView diff={diff} renderHunkActions={hunkActions} />
+          <DiffView diff={diff} renderHunkActions={hunkActions}
+            selectedLines={canLines ? lineSel : undefined} onLineClick={canLines ? onLineClick : undefined} />
         </div>
       </div>
 
@@ -535,6 +580,7 @@ export function WorktreeView() {
               const c = confirm
               setConfirm(null)
               if (c.kind === 'files') await run(() => api.discard(c.paths))
+              else if (c.kind === 'lines') await lineAction('reset')
               else await hunkAction(c.hunk, 'discard')
             }}>Discard</Button>
           </>}>
@@ -545,7 +591,8 @@ export function WorktreeView() {
                 <Text block weight="semibold" className="worktree-hint bad">{confirm.untracked} untracked file(s) will be deleted from disk.</Text>
               )}
             </div>
-          ) : <Text block>Discard this hunk from the working tree? This cannot be undone.</Text>}
+          ) : confirm.kind === 'lines' ? <Text block>Reset {confirm.count} selected line(s) in the working tree? This cannot be undone.</Text>
+          : <Text block>Discard this hunk from the working tree? This cannot be undone.</Text>}
         </Dialog>
       )}
     </div>
