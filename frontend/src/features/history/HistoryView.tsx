@@ -6,9 +6,10 @@ import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
   BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular,
 } from '@fluentui/react-icons'
-import { api, EMPTY_REBASE, errorMessage, type GraphRow, type Ref } from '../../api'
+import { api, errorMessage, type GraphRow, type Ref } from '../../api'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
+import { RebaseDialog } from '../rebase/RebaseDialog'
 import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
@@ -37,7 +38,7 @@ type Dlg =
   | { kind: 'merge'; target: string; label: string }
   | { kind: 'deleteBranch'; name: string; remote: boolean }
   | { kind: 'deleteTag'; tag: string }
-  | { kind: 'rebase'; hash: string }
+  | { kind: 'rebase'; upstream: string }
   | { kind: 'checkoutRemote'; ref: string }
   | { kind: 'checkoutCommit'; hash: string }
   | { kind: 'dropStash'; index: number; ref: string }
@@ -262,7 +263,7 @@ export function HistoryView() {
   const target = () => cur?.commit.hash ?? status?.headHash ?? ''
   useCommand('createBranch', () => { const h = target(); if (h) setDlg({ kind: 'branch', hash: h }) })
   useCommand('createTag', () => { const h = target(); if (h) setDlg({ kind: 'tag', hash: h }) })
-  useCommand('rebase', status?.state === 'normal' && cur ? () => setDlg({ kind: 'rebase', hash: cur.commit.hash }) : null)
+  useCommand('rebase', status?.state === 'normal' && cur ? () => setDlg({ kind: 'rebase', upstream: cur.commit.hash }) : null)
 
   /** Delete: delete a branch (else a tag) of the selected commit, after confirmation. */
   const deleteRef = () => {
@@ -357,7 +358,7 @@ export function HistoryView() {
       ...checkoutBranchItem(row),
       sep,
       mergeItem(row),
-      { label: 'Rebase current branch onto this', icon: <ArrowSortUpLinesRegular />, onClick: () => { op(() => api.rebase({ ...EMPTY_REBASE, upstream: h }), 'Rebase') } },
+      { label: 'Rebase current branch onto this…', icon: <ArrowSortUpLinesRegular />, onClick: () => setDlg({ kind: 'rebase', upstream: h }) },
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, onClick: () => setDlg({ kind: 'reset', hash: h }) },
       sep,
       { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
@@ -548,13 +549,7 @@ export function HistoryView() {
       {dlg?.kind === 'reset' && <ResetDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'rebase' && (
-        <Dialog title="Rebase" onClose={() => setDlg(null)} actions={<>
-          <Button onClick={() => setDlg(null)}>Cancel</Button>
-          <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); void op(() => api.rebase({ ...EMPTY_REBASE, upstream: h }), 'Rebase') }}>Rebase</Button></>}>
-          <Text>Rebase {curBranch ? <b>{curBranch}</b> : 'the current branch'} onto <code>{dlg.hash.slice(0, 10)}</code>?</Text>
-        </Dialog>
-      )}
+      {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.upstream} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'checkoutRemote' && <CheckoutRemoteDialog remoteRef={dlg.ref} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'checkoutCommit' && (
         <Dialog title="Checkout this commit" onClose={() => setDlg(null)} actions={<>

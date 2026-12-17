@@ -6,9 +6,10 @@ import {
   AddRegular, ArchiveRegular, ArrowDownRegular, ArrowUpRegular, BranchRegular, CheckmarkCircleFilled,
   CloudRegular, CopyRegular, FolderRegular, SearchRegular, TagRegular,
 } from '@fluentui/react-icons'
-import { api, EMPTY_REBASE, errorMessage, type Branch, type Stash, type Tag } from '../../api'
+import { api, errorMessage, type Branch, type Stash, type Tag } from '../../api'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
+import { RebaseDialog } from '../rebase/RebaseDialog'
 import { MergeDialog } from '../../components/MergeDialog'
 import { useOp } from './useOp'
 import { DeleteBranchDialog } from './DeleteBranchDialog'
@@ -38,6 +39,7 @@ type DialogState =
   | { kind: 'create'; start: string }
   | { kind: 'rename'; branch: string }
   | { kind: 'merge'; branch: string }
+  | { kind: 'rebase'; branch: string }
   | { kind: 'stash' }
   | { kind: 'delete'; branch: string; remote?: boolean }
   | { kind: 'dropStash'; stash: Stash }
@@ -80,7 +82,6 @@ export function BranchesSidebar() {
   const op = useOp()
 
   const checkout = (ref: string) => run(() => api.checkout(ref))
-  const doRebase = async (onto: string) => op(() => api.rebase({ ...EMPTY_REBASE, upstream: onto }), `Rebase onto ${onto}`)
 
   const openMenu = (e: React.MouseEvent, items: MenuItem[]) => {
     e.preventDefault(); e.stopPropagation()
@@ -95,7 +96,7 @@ export function BranchesSidebar() {
   const localMenu = (b: Branch): MenuItem[] => [
     { label: 'Checkout', onClick: () => checkout(b.name) },
     { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
-    { label: 'Rebase current onto…', onClick: () => doRebase(b.name) },
+    { label: 'Rebase current onto…', onClick: () => setDlg({ kind: 'rebase', branch: b.name }) },
     { label: 'Create branch from…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
     { label: 'Rename…', onClick: () => setDlg({ kind: 'rename', branch: b.name }) },
     { label: 'Delete…', danger: true, onClick: () => setDlg({ kind: 'delete', branch: b.name }) },
@@ -105,7 +106,7 @@ export function BranchesSidebar() {
   const remoteMenu = (b: Branch): MenuItem[] => [
     { label: 'Checkout (tracking)', onClick: () => checkout(b.name) },
     { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
-    { label: 'Rebase current onto…', onClick: () => doRebase(b.name) },
+    { label: 'Rebase current onto…', onClick: () => setDlg({ kind: 'rebase', branch: b.name }) },
     { label: 'Create local branch…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
     ...(b.name.endsWith('/HEAD') ? [] : [{ label: 'Delete on remote…', danger: true, onClick: () => setDlg({ kind: 'delete', branch: b.name, remote: true }) }]),
     { label: '', sep: true, onClick: () => {} },
@@ -252,6 +253,7 @@ export function BranchesSidebar() {
         onSubmit={async v => { const old = dlg.branch; setDlg(null); await run(() => api.renameBranch(old, v)) }} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.branch} current={current} onClose={() => setDlg(null)}
         onSubmit={opts => { setDlg(null); void op(() => api.merge(opts), `Merge ${opts.branch}`) }} />}
+      {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.branch} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'stash' && <StashDialog onClose={() => setDlg(null)}
         onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave({ message: msg, includeUntracked: u, keepIndex: false, staged: false, paths: [] })) !== undefined) notify('Changes stashed') }} />}
       {dlg?.kind === 'delete' && <DeleteBranchDialog name={dlg.branch} remote={!!dlg.remote} onClose={() => setDlg(null)} />}
