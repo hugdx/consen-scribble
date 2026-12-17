@@ -16,7 +16,8 @@ import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { DiffView, DiffWrapToggle } from '../../components/DiffView'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
-import { keyName, useCommand } from '../../state/hotkeys'
+import { keyName, runCommand, useCommand } from '../../state/hotkeys'
+import { CommitOptionsPopover, NO_EXTRAS, type CommitExtras } from './CommitOptionsPopover'
 import { FileHistoryDialog } from '../history/FileHistoryDialog'
 import { buildHunkPatch } from './hunkPatch'
 import { useWorktreeMenu, type Area } from './useWorktreeMenu'
@@ -140,6 +141,8 @@ export function WorktreeView() {
   const [message, setMessage] = useState('')
   const [amend, setAmend] = useState(false)
   const [signOff, setSignOff] = useState(false)
+  const [resetAuthor, setResetAuthor] = useState(false)
+  const [extras, setExtras] = useState<CommitExtras>(NO_EXTRAS)
   const [busy, setBusy] = useState(false)
 
   const lists: Record<Area, FileChange[]> = { unstaged, staged, conflicts }
@@ -341,20 +344,27 @@ export function WorktreeView() {
   // ----- commit -----
   const canCommit = !busy && message.trim() !== '' && (staged.length > 0 || amend)
 
-  const doCommit = async () => {
-    if (!canCommit) return
+  const doCommit = async (push: boolean) => {
+    if (!canCommit || (push && amend)) return
     setBusy(true)
     try {
-      const hash = await run(() => api.commit({ message, amend, signOff }))
+      const hash = await run(() => api.commit({
+        message, amend, signOff, resetAuthor, ...extras,
+        author: extras.author.trim(), date: extras.date.trim(),
+      }))
       if (hash) {
-        setMessage(''); setAmend(false)
+        setMessage(''); setAmend(false); setResetAuthor(false); setExtras(NO_EXTRAS)
         notify(`Committed ${hash.slice(0, 7)}`)
+        if (push && !runCommand('quickPush')) {
+          notify('Committed, but the push could not start (another remote operation is running)', 'error')
+        }
       }
     } finally { setBusy(false) }
   }
 
   const onAmend = async (checked: boolean) => {
     setAmend(checked)
+    if (!checked) setResetAuthor(false)
     if (checked && message.trim() === '') {
       try { setMessage(await api.lastCommitMessage()) } catch { /* ignore */ }
     }
@@ -458,14 +468,23 @@ export function WorktreeView() {
         <Textarea ref={msgRef} value={message} placeholder="Commit message (Ctrl/Cmd+Enter to commit)" resize="none"
           aria-label="Commit message" className="worktree-msg" textarea={{ className: 'worktree-msg-input' }}
           onChange={(_, d) => setMessage(d.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doCommit() } }} />
+          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doCommit(e.shiftKey) } }} />
         <div className="worktree-commit-bar">
           <Text size={200} className={`worktree-hint ${hintClass}`}>First line: {firstLen} / 50 (max 72)</Text>
           <Checkbox label="Amend" checked={amend} onChange={(_, d) => void onAmend(d.checked === true)} />
+          <Checkbox label="Reset author" checked={resetAuthor} disabled={!amend}
+            onChange={(_, d) => setResetAuthor(d.checked === true)} />
           <Checkbox label="Sign-off" checked={signOff} onChange={(_, d) => setSignOff(d.checked === true)} />
-          <Button appearance="primary" icon={<CheckmarkRegular />} disabled={!canCommit} onClick={() => void doCommit()}>
+          <CommitOptionsPopover value={extras} onChange={setExtras} />
+          <Button appearance="primary" icon={<CheckmarkRegular />} disabled={!canCommit} onClick={() => void doCommit(false)}>
             {amend ? 'Amend commit' : 'Commit'}
           </Button>
+          <Tooltip content={amend ? 'Amended commits need a force push; use Push options' : 'Commit and push'}
+            relationship="description" withArrow>
+            <Button icon={<ArrowUpRegular />} disabled={!canCommit || amend} onClick={() => void doCommit(true)}>
+              Commit &amp; push
+            </Button>
+          </Tooltip>
         </div>
       </div>
 

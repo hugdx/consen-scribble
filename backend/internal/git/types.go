@@ -154,9 +154,14 @@ type CommitDetail struct {
 }
 
 type CommitOptions struct {
-	Message string `json:"message"`
-	Amend   bool   `json:"amend"`
-	SignOff bool   `json:"signOff"`
+	Message     string `json:"message"`
+	Amend       bool   `json:"amend"`
+	SignOff     bool   `json:"signOff"`
+	ResetAuthor bool   `json:"resetAuthor"` // --reset-author (requires Amend)
+	Author      string `json:"author"`      // "" or "Name <email>" -> --author=<v>
+	Date        string `json:"date"`        // "" or any git date -> --date=<v> (author date)
+	NoVerify    bool   `json:"noVerify"`    // --no-verify
+	GPGSign     string `json:"gpgSign"`     // "" = git config; "default" = --gpg-sign; other = --gpg-sign=<keyID>
 }
 
 // ---------- Branches / merge / rebase / stash ----------
