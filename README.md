@@ -18,7 +18,13 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Hộp message: lịch sử message gần đây (Ctrl+↑/↓), commit.template, vạch giới hạn độ dài dòng, cảnh báo dòng 2 không trống, tự xuống dòng
 - Danh sách file: lọc theo tên, hiện/ẩn untracked và ignored; assume-unchanged / skip-worktree; clean working directory có xem trước
 - Stash: có untracked, chỉ staged, keep index, chỉ file đã chọn, apply/pop có --index, đổi tên, tạo branch từ stash, xóa hết
-- Branch: tạo/xóa/đổi tên/checkout, merge, rebase, cherry-pick, revert, reset
+- Branch: tạo/xóa/đổi tên/checkout, merge (có chiến lược và tùy chọn `-X`)
+- Rebase: onto branch/tag/commit, khoảng commit cụ thể (from/onto), autosquash, autostash, ignore date, committer date = author date, update refs (cần git 2.38+)
+- Interactive rebase: bảng todo kéo thả (hoặc Alt+↑/↓), pick / reword / edit / squash / fixup / drop / exec / break, phím tắt p r e s f d; message reword/squash nhập trong app (không mở editor terminal), nút "Stop rebase here" để dừng; drop commit có hộp xác nhận
+- Sửa lịch sử từ menu chuột phải commit (Advanced): interactive rebase từ commit đó, reword, edit, tạo commit fixup! / squash! / amend! (amend! cần git 2.32+), amend commit cũ bằng thay đổi đã stage (fixup + autosquash); reword/edit/amend không dùng được trên merge commit
+- Cherry-pick / revert nhiều commit (Shift+click chọn khoảng rồi chuột phải; cherry-pick áp dụng từ commit cũ nhất, revert từ mới nhất), `-x`, `-n`, chọn parent (mainline) cho merge commit (chọn lẫn merge và commit thường thì chỉ parent 1)
+- Reset: soft / mixed / hard / merge / keep (hard và merge có hộp xác nhận)
+- Banner thao tác đang dở (rebase, cherry-pick, revert, merge): tiến độ rebase, lý do dừng (conflict, edit, exec lỗi, break), số commit còn lại; Continue / Skip / Abort
 - Tag: lightweight / annotated / ký GPG, push tag lên remote, xóa tag (cả trên remote)
 - Remote: quản lý remote, fetch/pull/push (có tiến trình và nút hủy), clone
 
