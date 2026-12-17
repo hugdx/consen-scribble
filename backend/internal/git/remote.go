@@ -369,8 +369,8 @@ func (r *Runner) currentBranch(ctx context.Context) (string, error) {
 	return b, nil
 }
 
-// defaultRemote is the upstream remote of the current branch, else "origin",
-// else the only configured remote.
+// defaultRemote is the upstream remote of the current branch, else the only
+// configured remote, else "origin".
 func (r *Runner) defaultRemote(ctx context.Context) string {
 	if b, err := r.currentBranch(ctx); err == nil {
 		if rm, err := r.RunString(ctx, "config", "--get", "branch."+b+".remote"); err == nil && rm != "" && rm != "." {

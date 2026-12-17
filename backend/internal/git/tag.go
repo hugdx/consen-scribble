@@ -87,7 +87,7 @@ func TagArgs(o TagOptions) ([]string, error) {
 }
 
 // PushTag pushes one tag (refs/tags/<name>). Empty remote means the upstream
-// remote of the current branch, else "origin".
+// remote of the current branch, else "origin", else the only configured remote.
 func (r *Runner) PushTag(ctx context.Context, remote, name string, onLine func(string)) error {
 	if strings.TrimSpace(name) == "" {
 		return errors.New("tag name is empty") // an empty TagName would push the branch

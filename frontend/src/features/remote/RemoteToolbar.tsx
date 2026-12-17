@@ -141,7 +141,7 @@ export function RemoteToolbar() {
   const go = <O,>(fn: (o: O) => void) => (o: O) => { setPanel(null); fn(o) }
   const quickPush = () => push(status?.upstream
     ? { ...quickPushBase, remote: '', setUpstream: false }
-    : { ...quickPushBase, remote: 'origin', setUpstream: true })
+    : { ...quickPushBase, remote: '', setUpstream: true })
   const quickPull = () => pull({ remote: '', url: '', branch: '', mode: '', autostash: false, prune: false })
   const free = !job && !panel
   useCommand('pull', free ? () => setPanel('pull') : null)

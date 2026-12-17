@@ -95,8 +95,8 @@ func TestPushRefspecForceAndDelete(t *testing.T) {
 	}
 	// F9: a commit source needs a remote name
 	err = a.Push(ctx, PushOptions{Remote: "origin", Refspecs: []PushRefspec{{Local: prev}}}, nil)
-	if err == nil {
-		t.Fatal("commit source without remote name must fail")
+	if err == nil || err.Error() != "choose the remote branch name to push to" {
+		t.Fatalf("commit source without remote name: %v", err)
 	}
 	if bareHas(t, bare, "refs/heads/"+prev) {
 		t.Fatal("must not create a branch named after the hash")
@@ -148,8 +148,12 @@ func TestPushAllAndTags(t *testing.T) {
 		{RecurseSubmodules: "yes"},
 		{TagName: "  "},
 	} {
+		snap := onBare(t, bare, "for-each-ref")
 		if err := a.Push(ctx, o, nil); err == nil {
 			t.Fatalf("%+v should fail", o)
+		}
+		if onBare(t, bare, "for-each-ref") != snap {
+			t.Fatalf("%+v changed the remote", o)
 		}
 	}
 	if err := a.Push(ctx, PushOptions{Branch: "a", RecurseSubmodules: "check"}, nil); err != nil {
@@ -230,5 +234,67 @@ func TestPushUnicodeRemote(t *testing.T) {
 	}
 	if !bareHas(t, bare, "refs/tags/v1") {
 		t.Fatal("v1 missing")
+	}
+}
+
+func TestPushHeadForceKeepsLease(t *testing.T) {
+	ctx := context.Background()
+	a, bare := pushFixture(t)
+	mustGit(t, a, "checkout", "-q", "a")
+	row := PushRefspec{Local: "HEAD"}
+	if err := a.Push(ctx, PushOptions{Remote: "origin", Refspecs: []PushRefspec{row}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, a, "commit", "-q", "--amend", "-m", "fa v2")
+	if err := a.Push(ctx, PushOptions{Remote: "origin", Refspecs: []PushRefspec{row}}, nil); err == nil {
+		t.Fatal("unforced HEAD push should be rejected")
+	}
+	row.Force = true
+	if err := a.Push(ctx, PushOptions{Remote: "origin", Refspecs: []PushRefspec{row}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := onBare(t, bare, "rev-parse", "refs/heads/a"), mustGit(t, a, "rev-parse", "a"); got != want {
+		t.Fatalf("a=%s want %s", got, want)
+	}
+	mustGit(t, a, "checkout", "-q", "--detach")
+	if err := a.Push(ctx, PushOptions{Remote: "origin", Refspecs: []PushRefspec{row}}, nil); err == nil {
+		t.Fatal("detached HEAD without remote name must fail")
+	}
+}
+
+func TestPushFullTagSourceGoesToTags(t *testing.T) {
+	ctx := context.Background()
+	a, bare := pushFixture(t)
+	mustGit(t, a, "tag", "v1")
+	if err := a.Push(ctx, PushOptions{Remote: "origin", Refspecs: []PushRefspec{{Local: "refs/tags/v1", Remote: "rel"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !bareHas(t, bare, "refs/tags/rel") || bareHas(t, bare, "refs/heads/rel") {
+		t.Fatal("expected refs/tags/rel only")
+	}
+}
+
+func TestPushPlusNamedBranchIsNotForced(t *testing.T) {
+	ctx := context.Background()
+	a, bare := pushFixture(t)
+	mustGit(t, a, "checkout", "-q", "-b", "+foo")
+	commitFile(t, a, "p", "p\n", "plus")
+	if err := a.Push(ctx, PushOptions{Remote: "origin", Branch: "+foo"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, a, "commit", "-q", "--amend", "-m", "plus v2")
+	if err := a.Push(ctx, PushOptions{Remote: "origin", Branch: "+foo"}, nil); err == nil {
+		t.Fatal("Branch +foo must not force")
+	}
+	err := a.Push(ctx, PushOptions{Remote: "origin", Refspecs: []PushRefspec{{Local: "+foo", Remote: "plus"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, a, "commit", "-q", "--amend", "-m", "plus v3")
+	if err := a.Push(ctx, PushOptions{Remote: "origin", Refspecs: []PushRefspec{{Local: "+foo", Remote: "plus"}}}, nil); err == nil {
+		t.Fatal("refspec row +foo must not force")
+	}
+	if !bareHas(t, bare, "refs/heads/+foo") || !bareHas(t, bare, "refs/heads/plus") {
+		t.Fatal("expected +foo and plus on the remote")
 	}
 }

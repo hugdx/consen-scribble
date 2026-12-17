@@ -11,8 +11,8 @@ import (
 // branches, tags) and no Remote it is a plain `git push`, so git's own
 // push.default decides (unless SetUpstream, which needs an explicit remote);
 // with a Remote it pushes the current branch there.
-// Empty Remote with a target means the upstream remote of the current branch,
-// else "origin".
+// Empty Remote with a target means defaultRemote: the upstream remote of the
+// current branch, else "origin", else the only configured remote.
 func (r *Runner) Push(ctx context.Context, opts PushOptions, onLine func(string)) error {
 	if err := ctx.Err(); err != nil {
 		return ErrCancelled
@@ -45,17 +45,19 @@ func (r *Runner) Push(ctx context.Context, opts PushOptions, onLine func(string)
 		args = append(args, "--force-with-lease")
 	}
 	var specs []string
+	lease := opts.Force
 	for _, rs := range opts.Refspecs {
-		spec, lease, err := r.refspecArg(ctx, rs)
+		spec, l, err := r.refspecArg(ctx, rs)
 		if err != nil {
 			return err
 		}
-		if lease != "" {
-			args = append(args, lease)
+		if l != "" {
+			args = append(args, l)
+			lease = true
 		}
 		specs = append(specs, spec)
 	}
-	if opts.ForceIfIncludes {
+	if opts.ForceIfIncludes && (opts.Force || lease) {
 		args = append(args, "--force-if-includes")
 	}
 	if opts.Tags || opts.AllTags {
@@ -71,6 +73,9 @@ func (r *Runner) Push(ctx context.Context, opts PushOptions, onLine func(string)
 	switch {
 	case opts.Branch != "":
 		specs = []string{opts.Branch}
+		if r.RefExists(ctx, "refs/heads/"+opts.Branch) {
+			specs[0] = "refs/heads/" + opts.Branch // a branch named "+x" must not force
+		}
 	case opts.TagName != "":
 		specs = []string{"refs/tags/" + opts.TagName}
 	case targets == 0:
@@ -111,19 +116,29 @@ func (r *Runner) refspecArg(ctx context.Context, rs PushRefspec) (spec, lease st
 	if err := checkRev(rs.Local); err != nil {
 		return "", "", err
 	}
+	src := rs.Local
 	isBranch := r.RefExists(ctx, "refs/heads/"+rs.Local)
-	if dst == "" {
+	if isBranch {
+		// Fully qualified so a branch named "+x" cannot read as a forced refspec.
+		src = "refs/heads/" + rs.Local
+	}
+	isTag := strings.HasPrefix(rs.Local, "refs/tags/") || (!isBranch && r.RefExists(ctx, "refs/tags/"+rs.Local))
+	switch {
+	case dst == "" && rs.Local == "HEAD":
+		b, err := r.currentBranch(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		dst = "refs/heads/" + b
+	case dst == "":
 		// Never let a commit or other non-branch source create refs/heads/<name>.
-		if !isBranch && rs.Local != "HEAD" && !strings.HasPrefix(rs.Local, "refs/") {
+		if !isBranch && !strings.HasPrefix(rs.Local, "refs/") {
 			return "", "", errors.New("choose the remote branch name to push to")
 		}
-		dst = rs.Local
-		if rs.Local == "HEAD" {
-			return rs.Local, "", nil
-		}
-	} else if !strings.HasPrefix(dst, "refs/") {
-		// A bare name is a remote branch; spelled out so a commit source works.
-		if !isBranch && r.RefExists(ctx, "refs/tags/"+rs.Local) {
+		dst = src
+	case !strings.HasPrefix(dst, "refs/"):
+		// A bare name is a remote branch (tag for a tag source); spelled out so a commit source works.
+		if isTag {
 			dst = "refs/tags/" + dst
 		} else {
 			dst = "refs/heads/" + dst
@@ -132,5 +147,5 @@ func (r *Runner) refspecArg(ctx context.Context, rs PushRefspec) (spec, lease st
 	if rs.Force {
 		lease = "--force-with-lease=" + dst
 	}
-	return rs.Local + ":" + dst, lease, nil
+	return src + ":" + dst, lease, nil
 }
