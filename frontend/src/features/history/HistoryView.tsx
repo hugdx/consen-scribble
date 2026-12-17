@@ -38,6 +38,11 @@ import { ComparePanel } from './ComparePanel'
 import { FormatPatchDialog } from '../patch/FormatPatchDialog'
 import { pickedRange } from '../patch/patchForm'
 import { ArchiveDialog } from './FileTreeDialogs'
+import { BisectStartDialog } from '../bisect/BisectStartDialog'
+import { BisectRunDialog } from '../bisect/BisectRunDialog'
+import { BisectResetConfirm, useBisectInfo, useBisectMark } from '../bisect/BisectShared'
+import { bisectMenuModel } from '../bisect/bisectText'
+import { useHistoryJump } from '../../state/historyJump'
 import { RangeDiffDialog } from './RangeDiffDialog'
 import { HistoryFilterBar } from './HistoryFilterBar'
 import { buildLogOptions, EMPTY_ADVANCED, EMPTY_QUICK, type AdvancedFilter, type QuickFilter } from './logFilter'
@@ -69,6 +74,7 @@ type Dlg =
   | { kind: 'rangeDiff'; a: string; b: string }
   | { kind: 'formatPatch'; from: string; to: string; single: boolean; label: string }
   | { kind: 'archive'; rev: string }
+  | { kind: 'bisectStart'; bad: string; good: string } | { kind: 'bisectRun' } | { kind: 'bisectReset' }
   | null
 
 function relDate(sec: number): string {
@@ -115,6 +121,8 @@ export function HistoryView() {
   const cmpReq = useRef(0)
   const setCmp = (c: { base: string; target: string } | null) => { cmpReq.current++; setCompare(c) }
   const [dlg, setDlg] = useState<Dlg>(null)
+  const bisect = useBisectInfo()
+  const markBisect = useBisectMark()
   const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false, ort: false })
   // Quick search: typed text in the focused grid selects the next matching loaded row.
   const [qs, setQs] = useState('')
@@ -270,6 +278,16 @@ export function HistoryView() {
     else notify(`Commit ${hash.slice(0, 10)} is not in the shown history (check the filters)`, 'error')
   }
 
+  // "Show in history" from the bisect banner: waits until rows are loaded (the view may have just mounted).
+  const [jumpTarget, setJumpTarget] = useState<string | null>(null)
+  useHistoryJump(setJumpTarget)
+  useEffect(() => {
+    if (!jumpTarget || loading || rows.length === 0) return
+    setJumpTarget(null)
+    void goTo(jumpTarget)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpTarget, loading, rows.length])
+
   const cur = selIndex >= 0 ? rows[selIndex] : null
   const curBranch = status && !status.detached ? status.branch : ''
   useCommand('goToParent', () => { const p = cur?.commit.parents[0]; if (p) void goTo(p) })
@@ -405,6 +423,23 @@ export function HistoryView() {
     }
   }
 
+  const bisectItem = (row: GraphRow, range: { from: string; to: string } | null): MenuItem => {
+    const h = row.commit.hash
+    const act: Record<string, () => void> = {
+      start: () => setDlg({ kind: 'bisectStart', bad: range ? range.to : h, good: range ? range.from : '' }),
+      good: () => { void markBisect(h, 'good') },
+      bad: () => { void markBisect(h, 'bad') },
+      skip: () => { void markBisect(h, 'skip') },
+      run: () => setDlg({ kind: 'bisectRun' }),
+      reset: () => setDlg({ kind: 'bisectReset' }),
+    }
+    return {
+      label: 'Bisect', onClick: () => {},
+      children: bisectMenuModel(!!status?.bisecting, bisect, status?.state ?? 'normal')
+        .map(i => ({ label: i.label, disabled: i.disabled, onClick: act[i.id] })),
+    }
+  }
+
   const menuItems = (row: GraphRow, prev: string | null): MenuItem[] => {
     const h = row.commit.hash, s = row.commit.shortHash
     const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
@@ -441,6 +476,7 @@ export function HistoryView() {
       { label: 'Rebase current branch onto this…', icon: <ArrowSortUpLinesRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'rebase', upstream: h }) },
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, disabled: !normal, onClick: () => setDlg({ kind: 'reset', hash: h }) },
       advancedItem(row, sep),
+      bisectItem(row, range),
       sep,
       { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
       { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
@@ -692,6 +728,9 @@ export function HistoryView() {
       {dlg?.kind === 'rangeDiff' && <RangeDiffDialog a={dlg.a} b={dlg.b} onClose={() => setDlg(null)}
         onSelectCommit={h => { setCmp(null); void goTo(h) }} />}
       {dlg?.kind === 'formatPatch' && <FormatPatchDialog from={dlg.from} to={dlg.to} single={dlg.single} label={dlg.label} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'bisectStart' && <BisectStartDialog bad={dlg.bad} good={dlg.good} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'bisectRun' && <BisectRunDialog onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'bisectReset' && <BisectResetConfirm start={bisect?.start ?? ''} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'archive' && <ArchiveDialog rev={dlg.rev} path="" onClose={() => setDlg(null)} />}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
     </div>

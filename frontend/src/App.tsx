@@ -25,6 +25,8 @@ import { MessagePromptHost } from './features/rebase/MessagePromptHost'
 import { ConflictsHost } from './features/conflicts/ConflictsHost'
 import { CheckoutHost } from './features/branches/CheckoutHost'
 import { MergeButton } from './features/branches/MergeButton'
+import { BisectBanner } from './features/bisect/BisectBanner'
+import { useHistoryJumpRequests } from './state/historyJump'
 import { ToolsMenu } from './features/tools/ToolsMenu'
 import logo from './assets/logo.png'
 import { handleGlobalKey, runCommand, useCommand } from './state/hotkeys'
@@ -101,6 +103,8 @@ function Main() {
   const [sideHidden, setSideHidden] = useState(() => localStorage.getItem('layout.sidebarHidden') === '1')
   const toggleSide = () => setSideHidden(h => { localStorage.setItem('layout.sidebarHidden', h ? '0' : '1'); return !h })
   useCommand('toggleLeftPanel', toggleSide)
+  // "Show in history" (bisect banner): the History view reads the pending hash when it mounts.
+  useHistoryJumpRequests(() => setTab('history'))
   // Ctrl+Space: Git Extensions opens the commit dialog; here, the Commit tab with the message focused.
   useCommand('commit', () => { setTab('commit'); setTimeout(() => runCommand('focusPane4'), 0) })
   useCommand('focusPane0', () => {
@@ -130,6 +134,7 @@ function Main() {
         <WindowControls />
       </header>
       <OperationBanner />
+      <BisectBanner />
       <div className="body">
         {!sideHidden && <>
           <aside className="sidebar" style={{ width: sideW }}><BranchesSidebar /></aside>
