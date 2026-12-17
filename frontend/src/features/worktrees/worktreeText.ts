@@ -1,9 +1,9 @@
 import type { AddWorktreeOptions, Worktree } from '../../api/types'
+import { baseName } from '../submodules/submoduleText'
 
-const lastSegment = (path: string): string => path.replace(/[/\\]+$/, '').split(/[/\\]/).pop() ?? ''
 
 export function worktreeLabel(w: Worktree): string {
-  const name = lastSegment(w.path)
+  const name = baseName(w.path)
   if (w.bare) return `${name} (bare)`
   if (w.detached || w.branch === '') return `${name} (detached ${w.head.slice(0, 7)})`
   return `${name} [${w.branch}]`
@@ -52,6 +52,9 @@ export function defaultWorktreePath(mainPath: string, name: string): string {
 
 /** git's refusal to remove a dirty worktree (a locked one needs an unlock instead, so it does not match). */
 export const needsForceRemove = (error: string): boolean => /use --force|modified or untracked files/.test(error)
+
+/** git's refusal to remove a worktree that contains initialized submodules (only --force passes; a locked one does not match). */
+export const needsForceRemoveSubmodules = (error: string): boolean => /working trees containing submodules cannot be moved or removed/.test(error)
 
 export function pruneText(lines: string[]): string {
   return lines.length === 0 ? '' : 'These worktrees no longer exist on disk; their administrative files are removed:\n' + lines.join('\n')

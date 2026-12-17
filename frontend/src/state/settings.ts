@@ -51,7 +51,11 @@ export interface Settings {
   backgroundFetchMinutes: number
   /** Prune deleted remote branches in background fetches. */
   backgroundFetchPrune: boolean
-  /** After a successful checkout or pull, run `git submodule update --recursive` for out-of-date initialized submodules. */
+  /**
+   * After a successful checkout or pull, run `git submodule update --recursive` (no `--init`) for
+   * initialized submodules whose recorded commit changed during that operation. Submodules the user
+   * moved themselves are left alone; nested submodules inside an updated one are updated too.
+   */
   updateSubmodulesOnCheckout: boolean
 }
 

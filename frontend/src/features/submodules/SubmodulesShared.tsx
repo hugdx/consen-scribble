@@ -74,10 +74,10 @@ export function SubmodulesProvider({ children }: { children: ReactNode }) {
 
 export const useSubmodules = (): SubmodulesLoad => useContext(LoadContext)
 
-/** Starts `git submodule update` in the provider's progress dialog (no-op without a repository). */
 /** True while the provider's update dialog is open (a new job would replace it). */
 export const useSubmoduleJobBusy = (): boolean => useContext(BusyContext)
 
+/** Starts `git submodule update` in the provider's progress dialog (no-op without a repository). */
 export const useUpdateSubmodules = (): StartUpdate => useContext(UpdateContext)
 
 /** Danger confirm before removing a direct submodule (folder and repository copy are deleted). */

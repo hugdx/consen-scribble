@@ -17,11 +17,11 @@ export function SubmodulesButton() {
   const update = useUpdateSubmodules()
   const [manage, setManage] = useState(false)
   const superproject = location?.superproject ?? ''
-  if (list.length === 0 && !superproject) return null
+  const hidden = list.length === 0 && !superproject
   const attention = attentionCount(list)
   const tip = submoduleSummary(list) || `Superproject: ${baseName(superproject)}`
   return <>
-    <Menu>
+    {!hidden && <Menu>
       <MenuTrigger disableButtonEnhancement>
         <Tooltip content={tip} relationship="label">
           <Button appearance="subtle" icon={<BoxMultipleRegular />} aria-label="Submodules">
@@ -58,7 +58,7 @@ export function SubmodulesButton() {
           <MenuItem onClick={() => setManage(true)}>Manage submodules…</MenuItem>
         </MenuList>
       </MenuPopover>
-    </Menu>
+    </Menu>}
     {manage && <ManageSubmodulesDialog onClose={() => setManage(false)} />}
   </>
 }

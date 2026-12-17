@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Dropdown, Field, Input, Option, Radio, RadioGroup } from '@fluentui/react-components'
 import { api, errorMessage, type Branch, type Worktree } from '../../api'
 import { Dialog } from '../../components/Dialog'
-import { isTextEntry } from '../../components/textEntry'
+import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import {
-  addWorktreeError, addWorktreeOptions, defaultWorktreePath, needsForceRemove, pruneText, worktreeLabel,
+  addWorktreeError, addWorktreeOptions, defaultWorktreePath, needsForceRemove, needsForceRemoveSubmodules, pruneText, worktreeLabel,
   type AddWorktreeForm,
 } from './worktreeText'
 
@@ -31,11 +31,6 @@ function FolderField({ label, value, disabled, onChange }: {
   )
 }
 
-/** Enter starts the action only from text inputs (a radio, checkbox or button keeps its own Enter). */
-const enterToSubmit = (submit: () => void) => (e: KeyboardEvent) => {
-  if (e.key === 'Enter' && isTextEntry(e.target as HTMLElement)) { e.preventDefault(); submit() }
-}
-
 /** `git worktree add`; optionally opens the new worktree afterwards. */
 export function AddWorktreeDialog({ onClose }: { onClose: () => void }) {
   const { root, run, notify, openRepo } = useRepo()
@@ -47,9 +42,14 @@ export function AddWorktreeDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let alive = true
-    Promise.all([api.listBranches(), api.listWorktrees()])
-      .then(([b, w]) => { if (alive) { setBranches(b ?? []); setWorktrees(w ?? []) } })
-      .catch(e => notify(errorMessage(e), 'error'))
+    const reported = new Set<string>() // the same failure is shown once
+    const fail = (e: unknown) => {
+      const text = errorMessage(e)
+      if (alive && !reported.has(text)) { reported.add(text); notify(text, 'error') }
+    }
+    // Independent loads: a failed worktree list must not empty the branch dropdown.
+    api.listBranches().then(b => { if (alive) setBranches(b ?? []) }).catch(fail)
+    api.listWorktrees().then(w => { if (alive) setWorktrees(w ?? []) }).catch(fail)
     return () => { alive = false }
   }, [notify])
 
@@ -129,10 +129,16 @@ export function MoveWorktreeDialog({ worktree, onClose }: { worktree: Worktree; 
   const submit = async () => {
     if (!ok || busy) return
     setBusy(true)
-    const done = await run(() => api.moveWorktree(worktree.path, to.trim()).then(() => true))
+    // When the target folder exists git moves the worktree into <to>/<name>: report the real path.
+    const dest = await run(async () => {
+      const before = new Set((await api.listWorktrees()).map(w => w.path))
+      await api.moveWorktree(worktree.path, to.trim())
+      const after = await api.listWorktrees().catch(() => [] as Worktree[])
+      return after.find(w => !before.has(w.path))?.path ?? to.trim()
+    })
     setBusy(false)
-    if (!done) return
-    notify(`Moved worktree to ${to.trim()}`)
+    if (dest === undefined) return
+    notify(`Moved worktree to ${dest}`)
     onClose()
   }
   return (
@@ -179,17 +185,17 @@ export function LockWorktreeDialog({ worktree, onClose }: { worktree: Worktree; 
   )
 }
 
-type RemoveStage = 'confirm' | 'busy' | 'force' | 'done'
+type RemoveStage = 'confirm' | 'busy' | 'force' | 'forceSubmodules' | 'done'
 
 /**
- * Danger confirm, then `git worktree remove`; when git refuses a dirty worktree a second danger
- * confirm retries with force. A locked worktree is refused with git's own message (unlock first).
+ * Danger confirm, then `git worktree remove`; when git refuses a dirty worktree, or one that contains
+ * submodules, a second danger confirm retries with force. A locked worktree is refused with git's own message (unlock first).
  */
 export function RemoveWorktreeFlow({ worktree, onClose }: { worktree: Worktree; onClose: () => void }) {
   const { run, notify } = useRepo()
   const [stage, setStage] = useState<RemoveStage>('confirm')
   // ConfirmDialog calls onClose before onOk: only a close that no OK follows ends the flow.
-  const closed = () => setStage(s => s === 'confirm' || s === 'force' ? 'done' : s)
+  const closed = () => setStage(s => s === 'confirm' || s === 'force' || s === 'forceSubmodules' ? 'done' : s)
   useEffect(() => { if (stage === 'done') onClose() }, [stage, onClose])
 
   const remove = async (force: boolean) => {
@@ -199,12 +205,14 @@ export function RemoveWorktreeFlow({ worktree, onClose }: { worktree: Worktree; 
         await api.removeWorktree(worktree.path, force)
         return 'removed' as const
       } catch (e) {
-        if (!force && needsForceRemove(errorMessage(e))) return 'dirty' as const
+        const text = errorMessage(e)
+        if (!force && needsForceRemove(text)) return 'dirty' as const
+        if (!force && needsForceRemoveSubmodules(text)) return 'submodules' as const
         throw e
       }
     })
     if (res === 'removed') notify(`Removed worktree ${worktree.path}`)
-    setStage(res === 'dirty' ? 'force' : 'done')
+    setStage(res === 'dirty' ? 'force' : res === 'submodules' ? 'forceSubmodules' : 'done')
   }
 
   const kept = worktree.branch !== '' && !worktree.detached ? ` Branch ${worktree.branch} is kept.` : ''
@@ -214,6 +222,9 @@ export function RemoveWorktreeFlow({ worktree, onClose }: { worktree: Worktree; 
   if (stage === 'force') return (
     <ConfirmDialog danger title="Remove worktree" okLabel="Delete anyway" onClose={closed} onOk={() => { void remove(true) }}
       text={`${worktree.path} has modified or untracked files. Delete them with the worktree?`} />)
+  if (stage === 'forceSubmodules') return (
+    <ConfirmDialog danger title="Remove worktree" okLabel="Delete anyway" onClose={closed} onOk={() => { void remove(true) }}
+      text={`${worktree.path} contains submodules. Their checkouts and their repository copies in this worktree, including commits that were not pushed, are deleted. Retry with force?`} />)
   return null
 }
 

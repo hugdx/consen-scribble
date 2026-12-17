@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addWorktreeError, addWorktreeOptions, defaultWorktreePath, needsForceRemove, pruneText, worktreeLabel, worktreeMenuModel,
+  addWorktreeError, addWorktreeOptions, defaultWorktreePath, needsForceRemove, needsForceRemoveSubmodules, pruneText, worktreeLabel, worktreeMenuModel,
   type AddWorktreeForm,
 } from '../src/features/worktrees/worktreeText'
 import type { Worktree } from '../src/api/types'
+
+const SUBMODULES_TEXT = 'fatal: working trees containing submodules cannot be moved or removed'
+const LOCKED_TEXT = "fatal: cannot remove a locked working tree, lock reason: x\nuse 'remove -f -f' to override or unlock first"
 
 const wt = (p: Partial<Worktree> = {}): Worktree => ({
   path: '/r/app-feat', head: 'abcdef0123456789', branch: 'feat', detached: false, bare: false,
@@ -80,6 +83,16 @@ describe('needsForceRemove', () => {
   it('matches git\'s dirty-worktree refusal only', () => {
     expect(needsForceRemove("fatal: '/x' contains modified or untracked files, use --force to delete it")).toBe(true)
     expect(needsForceRemove('fatal: is a main working tree')).toBe(false)
+    expect(needsForceRemove(SUBMODULES_TEXT)).toBe(false)
+    expect(needsForceRemove(LOCKED_TEXT)).toBe(false)
+  })
+})
+
+describe('needsForceRemoveSubmodules', () => {
+  it('matches git\'s refusal of a worktree with submodules only', () => {
+    expect(needsForceRemoveSubmodules(SUBMODULES_TEXT)).toBe(true)
+    expect(needsForceRemoveSubmodules("fatal: '/x' contains modified or untracked files, use --force to delete it")).toBe(false)
+    expect(needsForceRemoveSubmodules(LOCKED_TEXT)).toBe(false)
   })
 })
 

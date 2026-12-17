@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox } from '@fluentui/react-components'
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -11,7 +11,7 @@ import './submodules.css'
 
 /** Lists the submodules (nested ones included) with Add / Open / Initialize / Update / Synchronize / Remove. */
 export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
-  const { openRepo, run, notify } = useRepo()
+  const { root, openRepo, run, notify } = useRepo()
   const { list } = useSubmodules()
   const update = useUpdateSubmodules()
   const openParent = useOpenSubmoduleParent()
@@ -21,6 +21,9 @@ export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
   const [removing, setRemoving] = useState(false)
   const [confirmForce, setConfirmForce] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Open / Open parent switch the repository: the list shown here is then stale, so the dialog closes.
+  const openedRoot = useRef(root)
+  useEffect(() => { if (root !== openedRoot.current) onClose() }, [root, onClose])
 
   const sel = list.find(s => s.fullPath === selected) ?? null
   const nested = !!sel && sel.parent !== ''
