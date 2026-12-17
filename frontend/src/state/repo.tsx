@@ -17,9 +17,9 @@ interface RepoCtx {
   /** Id of the Fluent <Toaster> that notify() dispatches to; render it once. */
   toasterId: string
   notify: (text: string, kind?: 'info' | 'error') => void
-  /** Run an async action; on failure show an error toast. Refreshes afterwards when refreshAfter (default true). */
   /** Last background fetch result for the open repository (null until one ran). */
   bgFetch: BackgroundFetchEvent | null
+  /** Run an async action; on failure show an error toast. Refreshes afterwards when refreshAfter (default true). */
   run: <R>(action: () => Promise<R>, refreshAfter?: boolean) => Promise<R | undefined>
 }
 

@@ -7,16 +7,16 @@ import { useCommand } from '../../state/hotkeys'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from './ProgressDialog'
 import { RemotesDialog } from './RemotesDialog'
-import { opOutcome } from '../branches/opOutcome'
+import { opOutcome, type OpOutcome } from '../branches/opOutcome'
 import { reportOutcome } from '../branches/useOp'
 import { FetchDialog } from './FetchDialog'
 import { PullDialog } from './PullDialog'
 import { pullTitle } from './pullForm'
 import { PushDialog } from './PushDialog'
-import { pickDefaultRemote } from './useDefaultRemote'
+import { pickDefaultRemote, useDefaultRemote } from './useDefaultRemote'
 import './remote.css'
 
-type Job = { title: string; start: (opId: string) => Promise<unknown>; onSuccess?: (r: any) => void }
+type Job = { title: string; start: (opId: string) => Promise<unknown>; onSuccess?: (r: any) => OpOutcome['kind'] | void }
 type Panel = 'fetch' | 'pull' | 'push' | 'remotes' | null
 
 const quickPushBase: PushOptions = {
@@ -40,13 +40,18 @@ function Split({ label, title, icon, onMain, onOptions, badge = 0 }: {
 
 export function RemoteToolbar() {
   const { status, notify, bgFetch } = useRepo()
+  const { defaultRemote } = useDefaultRemote()
   const [panel, setPanel] = useState<Panel>(null)
   const [job, setJob] = useState<Job | null>(null)
 
   const fetch = (o: FetchOptions) => setJob({ title: 'Fetch', start: id => api.fetch(id, o) })
   const pull = (o: PullOptions) => {
     const what = pullTitle(o.mode)
-    setJob({ title: what, start: id => api.pull(id, o), onSuccess: (r: OpResult) => reportOutcome(notify, opOutcome(r, what)) })
+    setJob({ title: what, start: id => api.pull(id, o), onSuccess: (r: OpResult) => {
+      const o = opOutcome(r, what)
+      reportOutcome(notify, o)
+      return o.kind
+    } })
   }
   const push = (o: PushOptions) => setJob({ title: 'Push', start: id => api.push(id, o) })
   const go = <O,>(fn: (o: O) => void) => (o: O) => { setPanel(null); fn(o) }
@@ -83,7 +88,7 @@ export function RemoteToolbar() {
       <Split label="Fetch" title={fetchTitle}
         icon={<span className="remote-fetch-icon"><ArrowSyncRegular />{bgFetch?.error && <span className="remote-bg-error" />}</span>} onMain={() => fetch({ remote: '', prune: true, tags: false, unshallow: false })} onOptions={() => setPanel('fetch')} />
       <Split label="Pull" icon={<ArrowDownRegular />} title={<>Pull from upstream — Ctrl+Shift+P / F8 (options: Ctrl+Down)</>} onMain={quickPull} badge={status?.behind ?? 0} onOptions={() => setPanel('pull')} />
-      <Split label="Push" icon={<ArrowUpRegular />} title={<>{`${status?.upstream ? `Push to ${status.upstream}` : 'Push and set upstream on origin'} — Ctrl+Shift+Up (options: Ctrl+Up)`}</>}
+      <Split label="Push" icon={<ArrowUpRegular />} title={<>{`${status?.upstream ? `Push to ${status.upstream}` : `Push and set upstream on ${defaultRemote || 'the default remote'}`} — Ctrl+Shift+Up (options: Ctrl+Up)`}</>}
         onMain={() => { void quickPush() }} badge={status?.ahead ?? 0}
         onOptions={() => setPanel('push')} />
       <Tooltip content="Manage remotes…" relationship="label">

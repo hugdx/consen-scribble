@@ -132,7 +132,10 @@ func (r *Runner) switchStashing(ctx context.Context, o CheckoutOptions, target [
 	output = joinOutput(output, opOutput(popOut, err))
 	conflicts := r.conflictPaths(ctx)
 	if err != nil && len(conflicts) == 0 {
-		return OpResult{}, fmt.Errorf("%w; your changes are in the stash", err)
+		// The switch happened; only the pop failed. Not an error result, or the
+		// caller would think the checkout did not take place.
+		return OpResult{Success: true, Conflicts: []string{}, Output: output,
+			Warning: fmt.Sprintf("Switched to %s, but your changes could not be re-applied and are kept in the stash:\n%s", o.Ref, strings.TrimSpace(opOutput(popOut, err)))}, nil
 	}
 	// A conflicting pop keeps the stash; the switch itself succeeded.
 	return OpResult{Success: true, Conflicts: conflicts, Output: output}, nil

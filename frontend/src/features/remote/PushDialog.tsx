@@ -171,13 +171,13 @@ export function PushDialog({ initial, onClose }: {
           </Combobox>
         </Field>
         <TabList size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as 'branches' | 'tags')}>
-          <Tab value="branches">Branches</Tab>
-          <Tab value="tags">Tags</Tab>
+          <Tab value="branches" disabled={headsBusy}>Branches</Tab>
+          <Tab value="tags" disabled={headsBusy}>Tags</Tab>
         </TabList>
 
         {tab === 'branches' && <>
           <RadioGroup value={branchMode} onChange={(_, d) => setBranchMode(d.value as typeof branchMode)}>
-            <Radio value="current" label="Current branch" disabled={!current} />
+            <Radio value="current" label="Current branch" disabled={!current || headsBusy} />
             {branchMode === 'current' && current && (
               <div className="remote-row push-indent">
                 <Field label="Branch"><span className="remote-name">{current.name}</span></Field>
@@ -186,14 +186,14 @@ export function PushDialog({ initial, onClose }: {
                 </Field>
               </div>
             )}
-            <Radio value="several" label="Several branches" />
+            <Radio value="several" label="Several branches" disabled={headsBusy} />
             {branchMode === 'several' && rowsTable}
-            <Radio value="all" label="All branches (--all)" />
+            <Radio value="all" label="All branches (--all)" disabled={headsBusy} />
           </RadioGroup>
         </>}
         {tab === 'tags' && (
           <RadioGroup value={tagMode} onChange={(_, d) => setTagMode(d.value as typeof tagMode)}>
-            <Radio value="tag" label="One tag" />
+            <Radio value="tag" label="One tag" disabled={headsBusy} />
             {tagMode === 'tag' && (
               <div className="push-indent">
                 <Combobox freeform placeholder="Tag" value={tagName} selectedOptions={tagName ? [tagName] : []}
@@ -202,7 +202,7 @@ export function PushDialog({ initial, onClose }: {
                 </Combobox>
               </div>
             )}
-            <Radio value="tags" label="All tags" />
+            <Radio value="tags" label="All tags" disabled={headsBusy} />
           </RadioGroup>
         )}
 

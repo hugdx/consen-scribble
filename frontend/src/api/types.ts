@@ -138,7 +138,7 @@ export interface MergeOptions {
 export interface CherryPickOptions { commits: string[]; recordOrigin: boolean; noCommit: boolean; mainline: number }
 export interface RevertOptions { commits: string[]; noCommit: boolean; mainline: number }
 export type ResetMode = 'soft' | 'mixed' | 'hard' | 'merge' | 'keep'
-export interface OpResult { success: boolean; conflicts: string[]; output: string; inProgress: boolean }
+export interface OpResult { success: boolean; conflicts: string[]; output: string; inProgress: boolean; warning?: string }
 
 export type LocalChangesMode = 'keep' | 'merge' | 'stash' | 'reset'
 export interface CheckoutOptions { ref: string; localChanges: LocalChangesMode; popStash: boolean }

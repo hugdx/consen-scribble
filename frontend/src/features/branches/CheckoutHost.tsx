@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Checkbox, Radio, RadioGroup, Text } from '@fluentui/react-components'
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
+import { opOutcome } from './opOutcome'
 import { checkoutWhat, needsCheckoutConfirm, parseSavedMode } from './checkoutForm'
 import { closeCheckoutRequest, useCheckoutRequest, type CheckoutRequest } from './checkoutStore'
 import { useOp } from './useOp'
@@ -35,7 +36,9 @@ function CheckoutDialog({ req }: { req: CheckoutRequest }) {
     setBusy(true)
     try {
       saveMode(mode)
-      const res = await op(() => api.checkoutWith({ ref: req.ref, localChanges: mode, popStash: mode === 'stash' && popStash }), checkoutWhat(req.ref))
+      const res = await op(() => api.checkoutWith({ ref: req.ref, localChanges: mode, popStash: mode === 'stash' && popStash }), checkoutWhat(req.ref),
+        // The switch happened but re-applying the stash failed: an error toast, yet the dialog is done.
+        r => r.warning ? { kind: 'failed', text: r.warning } : opOutcome(r, checkoutWhat(req.ref)))
       // A git refusal comes back as an error (undefined here): keep the dialog so another choice can be made.
       if (res === undefined) return
       closeCheckoutRequest()

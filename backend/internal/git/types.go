@@ -284,6 +284,10 @@ type OpResult struct {
 	Output    string   `json:"output"`
 	// InProgress is true when an operation is still in progress after the call.
 	InProgress bool `json:"inProgress"`
+	// Warning is set when the operation itself succeeded but a follow-up step
+	// failed without conflicts (checkout: the stash could not be re-applied and
+	// is kept). Shown as an error; the dialog that started it can close.
+	Warning string `json:"warning,omitempty"`
 }
 
 // CheckoutOptions controls CheckoutWith. LocalChanges is "keep" (default, git's

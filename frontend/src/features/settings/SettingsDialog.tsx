@@ -107,7 +107,7 @@ export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () 
             <Switch label="Prune deleted remote branches" checked={s.backgroundFetchPrune} disabled={s.backgroundFetchMinutes === 0}
                     onChange={(_, d) => setSettings({ backgroundFetchPrune: d.checked })} />
             <Text size={200} className="muted" block>
-              Background fetches never ask for passwords; remembered SSH passphrases are used, other remotes are skipped.
+              Background fetches never ask for passwords; remembered SSH passphrases are used. A remote that needs a password makes the fetch fail; the error is shown on the Fetch button.
             </Text>
           </> : page === 'shortcuts' ? <ShortcutsList />
             : page === 'ssh' ? <><Text as="h3" weight="semibold" size={400} block>Remembered SSH passphrases</Text><SavedPassphrasesPanel /></>

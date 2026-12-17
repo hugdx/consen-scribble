@@ -28,7 +28,7 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Banner thao tác đang dở (rebase, cherry-pick, revert, merge): tiến độ rebase, lý do dừng (conflict, edit, exec lỗi, break), số commit còn lại; Continue / Skip / Abort
 - Tag: lightweight / annotated / ký GPG, push tag lên remote, xóa tag (cả trên remote)
 - Remote: thêm / xóa / đổi tên, URL push riêng, fetch refspec, prune; tab Default pull đặt upstream cho từng branch
-- Fetch: một hoặc mọi remote, tags, prune, unshallow; fetch nền định kỳ (không bao giờ hỏi mật khẩu; các prompt app không chặn được như mở khóa keyring của OS, keychain macOS, xác nhận của ssh-agent là giới hạn đã biết; remote cần mật khẩu bị bỏ qua)
+- Fetch: một hoặc mọi remote, tags, prune, unshallow; fetch nền định kỳ (không bao giờ hỏi mật khẩu; các prompt app không chặn được như mở khóa keyring của OS, keychain macOS, xác nhận của ssh-agent là giới hạn đã biết; remote cần mật khẩu làm fetch nền thất bại, lỗi hiện ở nút Fetch)
 - Pull: merge / rebase / chỉ fast-forward / chỉ fetch, từ remote hoặc URL, auto stash (báo rõ khi stash bị conflict), prune
 - Push: nhiều branch một lúc với tên branch remote khác, xóa branch remote, force-with-lease theo từng ref, --force-if-includes, mọi branch, tab Tags, --recurse-submodules, push một commit lên branch remote bất kỳ
 - Thao tác remote có tiến trình và nút hủy; clone

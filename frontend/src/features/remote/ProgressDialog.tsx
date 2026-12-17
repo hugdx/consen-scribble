@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, MessageBar, MessageBarBody, ProgressBar } from '@fluentui/react-components'
 import { api, errorMessage, newOpId, onProgress } from '../../api'
 import { Dialog } from '../../components/Dialog'
+import type { OpOutcome } from '../branches/opOutcome'
 import { useRepo } from '../../state/repo'
 import './remote.css'
 
@@ -10,11 +11,13 @@ const MAX_LINES = 200
 /**
  * Runs a long git operation (started by `start(opId)`), shows live progress
  * and a Cancel button. Closes itself shortly after success; stays open on error.
+ * onSuccess may return the outcome kind of a merge-like result: anything but
+ * 'ok' (conflicts, stopped, failed) is not shown as success and does not auto-close.
  */
 export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
   title: string
   start: (opId: string) => Promise<R>
-  onSuccess?: (result: R) => void
+  onSuccess?: (result: R) => OpOutcome['kind'] | void
   onClose: () => void
 }) {
   const { refresh } = useRepo()
@@ -23,7 +26,7 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
   const logRef = useRef<HTMLDivElement>(null)
   const [lines, setLines] = useState<string[]>([])
   const [percent, setPercent] = useState(-1)
-  const [state, setState] = useState<'running' | 'ok' | 'failed'>('running')
+  const [state, setState] = useState<'running' | 'ok' | 'attention' | 'failed'>('running')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -39,9 +42,10 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
     started.current = true
     let timer: number | undefined
     start(opId.current).then(res => {
-      setState('ok'); setPercent(100)
       refresh()
-      onSuccess?.(res)
+      const kind = onSuccess?.(res)
+      if (kind && kind !== 'ok') { setState('attention'); return }
+      setState('ok'); setPercent(100)
       timer = window.setTimeout(onClose, 700)
     }).catch(e => {
       setState('failed'); setError(errorMessage(e)); refresh()
@@ -57,7 +61,7 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
 
   const running = state === 'running'
   // undefined value → indeterminate bar (running with no known percent)
-  const value = state === 'failed' ? 1 : percent >= 0 ? Math.min(percent, 100) / 100 : running ? undefined : 0
+  const value = state === 'failed' || state === 'attention' ? 1 : percent >= 0 ? Math.min(percent, 100) / 100 : running ? undefined : 0
   return (
     <Dialog title={title} wide onClose={running ? () => {} : onClose}
       actions={running
@@ -65,8 +69,11 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
         : <Button appearance="primary" onClick={onClose}>Close</Button>}>
       <div className="remote-progress">
         <ProgressBar thickness="large" value={value}
-          color={state === 'ok' ? 'success' : state === 'failed' ? 'error' : 'brand'} />
+          color={state === 'ok' ? 'success' : state === 'failed' ? 'error' : state === 'attention' ? 'warning' : 'brand'} />
         <div className="remote-log" ref={logRef}>{lines.join('\n')}</div>
+        {state === 'attention' && (
+          <MessageBar intent="warning"><MessageBarBody>Not finished cleanly: see the notification for what to do next.</MessageBarBody></MessageBar>
+        )}
         {state === 'failed' && (
           <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>
         )}

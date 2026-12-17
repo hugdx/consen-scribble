@@ -46,7 +46,7 @@ export function CreateBranchDialog({ start: initialStart, onClose }: { start: st
       <Button appearance="primary" disabled={!ok || busy} onClick={onCreate}>Create</Button></>}>
       <Field label="Name">
         <Input autoFocus value={name} disabled={busy} onChange={(_, d) => setName(d.value)}
-               onKeyDown={e => e.key === 'Enter' && onCreate()} />
+               onKeyDown={e => e.key === 'Enter' && ok && !busy && onCreate()} />
       </Field>
       <Field label="Start point">
         <Input value={start} placeholder="HEAD" disabled={busy || (orphan && clear)} onChange={(_, d) => setStart(d.value)} />

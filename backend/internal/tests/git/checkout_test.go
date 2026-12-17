@@ -350,3 +350,31 @@ func TestCheckoutWithStashRestoreKeepsIndex(t *testing.T) {
 		t.Fatalf("unstaged %q", got)
 	}
 }
+
+func TestCheckoutWithStashPopFailsWithoutConflicts(t *testing.T) {
+	bctx := context.Background()
+	r := twoBranches(t)
+	writeFile(t, r, "a.txt", "1x\n2\n3\n")
+	// A post-checkout hook dirties a tracked file the stash also touches, so
+	// the pop is refused ("would be overwritten") without any conflict.
+	hook := filepath.Join(r.Dir, ".git", "hooks", "post-checkout")
+	if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho dirty >> a.txt\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.CheckoutWith(bctx, CheckoutOptions{Ref: "other", LocalChanges: "stash", PopStash: true})
+	if err != nil {
+		t.Fatalf("a failed pop after the switch is not an error result: %v", err)
+	}
+	if !res.Success || len(res.Conflicts) != 0 || !strings.Contains(res.Warning, "kept in the stash") {
+		t.Fatalf("res=%+v", res)
+	}
+	if b := mustGit(t, r, "branch", "--show-current"); b != "other" {
+		t.Fatalf("branch %q", b)
+	}
+	if stashCount(t, r) != 1 {
+		t.Fatal("the stash must be kept")
+	}
+}
