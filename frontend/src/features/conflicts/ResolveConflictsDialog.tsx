@@ -288,6 +288,7 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
       }
       const text = state === 'merging' ? 'All merge conflicts are resolved, you can commit.\nDo you want to commit now?'
         : state === 'rebasing' ? 'All merge conflicts are resolved.\nYou are in the middle of a rebase, continue rebase?'
+        : state === 'applying' ? 'All merge conflicts are resolved.\nContinue applying patches?'
         : state === 'normal' ? 'All merge conflicts are resolved.'
         : `All merge conflicts are resolved.\nContinue the ${state.replace('-ing', '')}?`
       subDialog = (

@@ -25,6 +25,7 @@ import { MessagePromptHost } from './features/rebase/MessagePromptHost'
 import { ConflictsHost } from './features/conflicts/ConflictsHost'
 import { CheckoutHost } from './features/branches/CheckoutHost'
 import { MergeButton } from './features/branches/MergeButton'
+import { ToolsMenu } from './features/tools/ToolsMenu'
 import logo from './assets/logo.png'
 import { handleGlobalKey, runCommand, useCommand } from './state/hotkeys'
 import { IS_MAC, WindowControls, onDragAreaDoubleClick } from './components/WindowControls'
@@ -118,6 +119,7 @@ function Main() {
         <BranchSwitcher />
         <RemoteToolbar />
         <MergeButton />
+        <ToolsMenu />
         <span className="spacer" />
         <Tooltip content="Refresh (F5)" relationship="label">
           <Button appearance="subtle" icon={<ArrowClockwiseRegular />} onClick={refresh} />

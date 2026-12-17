@@ -2,24 +2,26 @@ import { useState } from 'react'
 import {
   Button, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, Spinner, Tooltip,
 } from '@fluentui/react-components'
-import { ArrowSyncRegular, DismissCircleRegular, NextRegular, PlayRegular, WarningRegular } from '@fluentui/react-icons'
+import { ArrowSyncRegular, DismissCircleRegular, DocumentTextRegular, NextRegular, PlayRegular, WarningRegular } from '@fluentui/react-icons'
 import { api, type OpResult } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { useOp } from './useOp'
 import { opOutcome } from './opOutcome'
-import { FIXUP_KEPT_NOTE, abortNote, operationDetail, operationTitle } from './operationText'
+import { FIXUP_KEPT_NOTE, abortNote, abortText, operationDetail, operationTitle } from './operationText'
+import { ViewPatchDialog } from '../patch/ViewPatchDialog'
 import { runCommand } from '../../state/hotkeys'
 import './branches.css'
 
-const OP_NAMES: Record<string, string> = { merging: 'Merge', rebasing: 'Rebase', 'cherry-picking': 'Cherry-pick', reverting: 'Revert' }
+const OP_NAMES: Record<string, string> = { merging: 'Merge', rebasing: 'Rebase', 'cherry-picking': 'Cherry-pick', reverting: 'Revert', applying: 'Apply patches' }
 
 export function OperationBanner() {
   const { status, run, refresh, notify } = useRepo()
   const op = useOp()
   const [confirmAbort, setConfirmAbort] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [viewPatch, setViewPatch] = useState(false)
   const [lastConflicts, setLastConflicts] = useState<string[] | null>(null)
 
   if (!status) return null
@@ -90,6 +92,9 @@ export function OperationBanner() {
         {status.operation.stopped === 'edit' && (
           <Button size="small" appearance="subtle" disabled={busy} onClick={() => runCommand('commit')}>Open Commit tab</Button>
         )}
+        {state === 'applying' && (
+          <Button size="small" appearance="subtle" icon={<DocumentTextRegular />} disabled={busy} onClick={() => setViewPatch(true)}>View patch</Button>
+        )}
         <Button size="small" icon={<DismissCircleRegular />} className="branches-danger-text" disabled={busy}
                 onClick={() => setConfirmAbort(true)}>Abort</Button>
         <Tooltip content="Refresh" relationship="label">
@@ -103,11 +108,12 @@ export function OperationBanner() {
             <Button appearance="primary" className="branches-danger-btn" onClick={abort}>Abort</Button>
           </>}>
           <div>
-            {operationTitle(status.operation)}. Aborting discards the work done so far by this operation. Continue?
+            {operationTitle(status.operation)}. {abortText(state)} Continue?
             {state === 'rebasing' && ` ${FIXUP_KEPT_NOTE}`}
           </div>
         </Dialog>
       )}
+      {viewPatch && <ViewPatchDialog source={{ kind: 'current' }} onClose={() => setViewPatch(false)} />}
     </MessageBar>
   )
 }
