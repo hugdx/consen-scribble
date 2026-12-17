@@ -86,6 +86,25 @@ describe('validateScripts (Go messages)', () => {
     expect(check([s({ shell: true, command: 'echo {Nope} "$CONSEN_SBRANCH"' })])).toBeNull()
     expect(check([s({ shell: false, command: 'echo {sBranch}' })])).toBeNull()
   })
+  it('refuses a placeholder in the code argument of an interpreter (no shell)', () => {
+    const msg = (cmd: string, v: string) => `script "Build": ${cmd} parses its argument as code; use Run through shell and $CONSEN_${v} instead`
+    const bad = (command: string, args: string) => check([s({ command, arguments: args })])
+    expect(bad('sh', '-c "echo {sMessage}"')).toBe(msg('sh', 'SMESSAGE'))
+    expect(bad('/bin/bash', "-c 'echo {cBranch}'")).toBe(msg('bash', 'CBRANCH'))
+    expect(bad('zsh', '-c {sHash}')).toBe(msg('zsh', 'SHASH'))
+    expect(bad('C:\\tools\\Dash.EXE', '-c {sHash}')).toBe(msg('dash', 'SHASH'))
+    expect(bad('ksh', '-x -c {sHash}')).toBe(msg('ksh', 'SHASH'))
+    expect(bad('powershell', '-NoProfile -Command "Write-Output {sMessage}"')).toBe(msg('powershell', 'SMESSAGE'))
+    expect(bad('pwsh.exe', '-command {sMessage}')).toBe(msg('pwsh', 'SMESSAGE'))
+    expect(bad('PWSH', '-COMMAND x {UserInput}')).toBeNull()
+    expect(bad('cmd', '/c echo {sMessage}')).toBe(msg('cmd', 'SMESSAGE'))
+    expect(bad('cmd.exe', '/K dir x {WorkingDir}')).toBe(msg('cmd', 'WORKINGDIR'))
+    expect(bad('cmd', '/C echo a {sHash}')).toBe(msg('cmd', 'SHASH'))
+    for (const [c, a] of [['sh', `-c 'echo "$1"' x {sMessage}`], ['sh', './deploy.sh {cBranch}'], ['bash', '-c "echo hi"'], ['python', '-c {sMessage}'],
+      ['cmd', 'echo {sMessage}'], ['powershell', '-File x.ps1 {sMessage}'], ['git', 'log -c {sMessage}'], ['sh', '-c "echo {nope}"']])
+      expect(bad(c, a), `${c} ${a}`).toBeNull()
+    expect(check([s({ shell: true, command: 'sh', arguments: '-c "{x}"' })])).toBeNull()
+  })
   it('hotkeys', () => {
     expect(check([s({ hotkey: 'K' })])).toBe('Use Ctrl or Alt with a letter, digit or navigation key')
     expect(check([s({ hotkey: 'Ctrl+B' })])).toBe('Ctrl+B is assigned to Create branch')
@@ -137,7 +156,7 @@ describe('help text', () => {
       expect(all, w).toContain(w)
   })
   it('no-shell note', () => {
-    expect(NO_SHELL_NOTE).toContain('CONSEN_*')
+    expect(NO_SHELL_NOTE).toContain('No CONSEN_* environment variables')
     expect(NO_SHELL_NOTE).toContain('{UserInput}')
   })
 })

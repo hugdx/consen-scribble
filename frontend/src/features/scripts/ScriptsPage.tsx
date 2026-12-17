@@ -43,8 +43,9 @@ function Help({ shell, windows }: { shell: boolean; windows: boolean }) {
         <Text size={200}>{NO_SHELL_NOTE}</Text>
         <Text size={200}>
           The command is started directly (no shell). Write {'{Name}'} in the command or the arguments. In the arguments a placeholder that
-          stands alone, such as {'{sHashes}'}, becomes one argument per value; elsewhere the values are joined by spaces. Values are never
-          parsed again, so they need no quoting. Environment variables such as <code>CONSEN_SBRANCH</code> are set as well.
+          stands alone, such as {'{sHashes}'}, becomes one argument per value; elsewhere the values are joined by spaces. Values are not split or quoted, but a program that parses
+          an argument as code (<code>sh -c</code>, <code>cmd /c</code>, <code>powershell -Command</code>, <code>python -c</code>, <code>eval</code>…)
+          still evaluates them; for those use "Run through shell" and <code>"$CONSEN_X"</code>. Environment variables are not set in this mode.
           On Windows, .bat and .cmd files need "Run through shell".
         </Text>
       </>}

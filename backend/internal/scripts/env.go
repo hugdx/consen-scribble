@@ -12,15 +12,20 @@ import (
 // it: {placeholders} are NOT expanded in it (they are refused), because no
 // quoting scheme makes a value safe in every place a shell can put it. Values
 // reach the script as environment variables instead, and the shell expands
-// them as data. For every script variable NAME (see VarNames) the child gets:
+// them as data. For a script variable NAME (see VarNames) the child gets:
 //
 //	CONSEN_<NAME>          the values joined with a newline (one value: the value)
 //	CONSEN_<NAME>_COUNT    how many values there are (0 when none)
 //	CONSEN_<NAME>_1 … _n   one variable per value
 //
 // where <NAME> is the variable name in capitals: sMessage is CONSEN_SMESSAGE,
-// UserInput is CONSEN_USERINPUT. The same variables are set in no-shell mode.
-// They come after the inherited environment, so an inherited value never wins.
+// UserInput is CONSEN_USERINPUT. Only the variables whose CONSEN_<NAME> the
+// script text mentions (case-insensitive substring, so CONSEN_SHASH is also
+// set for a script that names CONSEN_SHASHES) are set: a selection of
+// thousands of commits would otherwise overflow the process environment. The
+// NUL check and the Windows checks below apply to those values only. Without a
+// shell nothing is set: values travel as argv. The variables come after the
+// inherited environment, so an inherited value never wins.
 //
 // Write "$CONSEN_SMESSAGE" (sh) or $env:CONSEN_SMESSAGE (PowerShell), and
 // always in double quotes in sh. A plain, quoted expansion is never parsed
@@ -53,11 +58,23 @@ func errNUL(name string) error {
 	return fmt.Errorf("script \"%s\": a variable value contains a NUL byte", name)
 }
 
-// scriptEnv returns the NAME=value entries for every script variable, in
-// VarNames order. A NUL byte cannot be passed to a process and is refused.
-func scriptEnv(scriptName string, vars map[string][]string) ([]string, error) {
+// mentions reports whether the lower-cased script text names the variable.
+// The environment export and the Windows value checks both use it, so the set
+// of checked values is the set of exported values.
+func mentions(lowerText, name string) bool {
+	return strings.Contains(lowerText, strings.ToLower(envName(name)))
+}
+
+// scriptEnv returns the NAME=value entries for the variables the script text
+// mentions, in VarNames order. A NUL byte cannot be passed to a process and is
+// refused.
+func scriptEnv(scriptName string, vars map[string][]string, text string) ([]string, error) {
+	lower := strings.ToLower(text)
 	var env []string
 	for _, n := range VarNames {
+		if !mentions(lower, n) {
+			continue
+		}
 		vs := vars[n]
 		for _, v := range vs {
 			if strings.ContainsRune(v, 0) {

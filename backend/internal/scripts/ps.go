@@ -78,9 +78,6 @@ func PSCheckValue(psVersion, value string) PSProblem {
 	return PSOK
 }
 
-// PSUnsafeValue reports whether PSCheckValue refuses value.
-func PSUnsafeValue(psVersion, value string) bool { return PSCheckValue(psVersion, value) != PSOK }
-
 // PSHost is the PowerShell that Windows shell mode runs. The zero value is
 // Windows PowerShell 5.1 (powershell.exe), the safe assumption.
 type PSHost struct{ Name, Version string }

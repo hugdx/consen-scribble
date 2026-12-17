@@ -107,21 +107,14 @@ func TestExpandArgsKeepsValuesWhole(t *testing.T) {
 }
 
 func TestExpandTextSinglePass(t *testing.T) {
-	bracket := func(v string) string { return "<" + v + ">" }
 	vars := map[string][]string{"sMessage": {"{cHash}"}, "cHash": {"h"}, "sHashes": {"a", "b"}}
-	if got := ExpandText("{sMessage}|{cHash}", vars, nil); got != "{cHash}|h" {
+	if got := ExpandText("{sMessage}|{cHash}", vars); got != "{cHash}|h" {
 		t.Errorf("plain = %q", got)
 	}
-	if got := ExpandText("{sHashes}", vars, nil); got != "a b" {
+	if got := ExpandText("{sHashes}", vars); got != "a b" {
 		t.Errorf("joined = %q", got)
 	}
-	if got := ExpandText("{sHashes}", vars, bracket); got != "<a> <b>" {
-		t.Errorf("quoted = %q", got)
-	}
-	if got := ExpandText("[{sTag}]", vars, bracket); got != "[<>]" {
-		t.Errorf("zero values quoted = %q", got)
-	}
-	if got := ExpandText("[{sTag}] {nope}", vars, nil); got != "[] {nope}" {
+	if got := ExpandText("[{sTag}] {nope}", vars); got != "[] {nope}" {
 		t.Errorf("zero values plain = %q", got)
 	}
 }
@@ -208,26 +201,6 @@ func decodeCommand(t *testing.T, c Command) string {
 		t.Fatal(err)
 	}
 	return decodeUTF16LE(t, raw)
-}
-
-func TestPSUnsafeValue(t *testing.T) {
-	cases := []struct {
-		version, value string
-		want           bool
-	}{
-		{"", `a"b`, true}, {"", `a\`, true}, {"", `a\b`, false}, {"", "plain", false}, {"", "", false},
-		{"5.1.19041.1", `x" --output=C:\evil "y`, true},
-		{"7.2.9", `a"b`, true}, {"7.2.9", `a\`, true}, {"7.3.0", `a"b`, false}, {"7.3.0-preview.2", `a\`, false},
-		{"7.4.1", `a\`, false}, {"8.0.0", `a"b`, false}, {"garbage", `a"b`, true}, {"7", `a"b`, true},
-		// cmd.exe metacharacters are refused on every version.
-		{"", "b&calc", true}, {"7.4.1", "b&calc", true}, {"7.4.1", "a|b", true}, {"7.4.1", "a<b", true}, {"7.4.1", "a>b", true},
-		{"7.4.1", "a^b", true}, {"7.4.1", "%PATH%", true}, {"7.4.1", "hi!", true}, {"8.0", "x;y", false}, {"7.4.1", "‘s’ ‚t‛ ố -x", false},
-	}
-	for _, c := range cases {
-		if got := PSUnsafeValue(c.version, c.value); got != c.want {
-			t.Errorf("PSUnsafeValue(%q, %q) = %v, want %v", c.version, c.value, got, c.want)
-		}
-	}
 }
 
 func TestPSCheckValue(t *testing.T) {
@@ -586,37 +559,72 @@ func envMap(env []string) map[string]string {
 }
 
 func TestShellEnvContract(t *testing.T) {
-	vars := map[string][]string{"sMessage": {"a'b"}, "sHashes": {"h1", "h2 x", ""}, "UserInput": {"in"}}
+	vars := map[string][]string{"sMessage": {"a'b"}, "sHashes": {"h1", "h2 x", ""}, "UserInput": {"in"}, "sTag": nil}
+	c, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: `echo "$CONSEN_SMESSAGE" "$consen_shashes" "$CONSEN_STAG"`}, vars, "/r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := envMap(c.Env)
+	want := map[string]string{
+		"CONSEN_SMESSAGE": "a'b", "CONSEN_SMESSAGE_COUNT": "1", "CONSEN_SMESSAGE_1": "a'b",
+		"CONSEN_SHASHES": "h1\nh2 x\n", "CONSEN_SHASHES_COUNT": "3", "CONSEN_SHASHES_1": "h1", "CONSEN_SHASHES_2": "h2 x", "CONSEN_SHASHES_3": "",
+		"CONSEN_STAG": "", "CONSEN_STAG_COUNT": "0",
+	}
+	for k, v := range want {
+		if got, ok := m[k]; !ok || got != v {
+			t.Errorf("%s = %q (set %v), want %q", k, got, ok, v)
+		}
+	}
+	// Only the variables the script text names are exported; CONSEN_SHASH is
+	// a substring of CONSEN_SHASHES, so sHash is exported too (fail safe).
+	for _, n := range VarNames {
+		e := "CONSEN_" + strings.ToUpper(n)
+		named := strings.Contains(strings.ToLower(c.Display), strings.ToLower(e))
+		for _, k := range []string{e, e + "_COUNT"} {
+			if _, ok := m[k]; ok != named {
+				t.Errorf("%s exported = %v, named in script = %v", k, ok, named)
+			}
+		}
+	}
+	if _, ok := m["CONSEN_USERINPUT"]; ok {
+		t.Error("CONSEN_USERINPUT exported for a script that does not name it")
+	}
+	if _, ok := m["CONSEN_STAG_1"]; ok {
+		t.Error("CONSEN_STAG_1 set for a variable without values")
+	}
+	// No shell: values travel as argv, nothing is exported.
+	c, err = BuildCommand("linux", settings.Script{Name: "T", Command: "echo", Arguments: "{sMessage} $CONSEN_SMESSAGE"}, vars, "/r")
+	if err != nil || len(c.Env) != 0 || !reflect.DeepEqual(c.Args, []string{"a'b", "$CONSEN_SMESSAGE"}) {
+		t.Errorf("no-shell: %+v, %v", c, err)
+	}
+}
+
+func TestShellEnvStaysSmall(t *testing.T) {
+	skipWindows(t)
+	isolate(t)
+	big := make([]string, 5000)
+	for i := range big {
+		big[i] = strings.Repeat("0123456789abcdef", 4) // 64-char hashes: ~320 KB joined, ~640 KB with _n copies
+	}
+	vars := map[string][]string{"sHashes": big, "sHash": big[:1]}
 	for _, s := range []settings.Script{
-		{Name: "T", Shell: true, Command: `echo "$CONSEN_SMESSAGE"`},
-		{Name: "T", Command: "echo", Arguments: "{sMessage}"}, // no-shell mode sets them too
+		{Name: "T", Shell: true, Command: `echo ok`},
+		{Name: "T", Command: "echo", Arguments: "ok"},
 	} {
 		c, err := BuildCommand("linux", s, vars, "/r")
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := envMap(c.Env)
-		want := map[string]string{
-			"CONSEN_SMESSAGE": "a'b", "CONSEN_SMESSAGE_COUNT": "1", "CONSEN_SMESSAGE_1": "a'b",
-			"CONSEN_SHASHES": "h1\nh2 x\n", "CONSEN_SHASHES_COUNT": "3", "CONSEN_SHASHES_1": "h1", "CONSEN_SHASHES_2": "h2 x", "CONSEN_SHASHES_3": "",
-			"CONSEN_USERINPUT": "in", "CONSEN_USERINPUT_COUNT": "1", "CONSEN_USERINPUT_1": "in",
-			"CONSEN_STAG": "", "CONSEN_STAG_COUNT": "0",
+		total := 0
+		for _, e := range c.Env {
+			total += len(e)
 		}
-		for k, v := range want {
-			if got, ok := m[k]; !ok || got != v {
-				t.Errorf("%s = %q (set %v), want %q", k, got, ok, v)
-			}
+		if len(c.Env) != 0 {
+			t.Errorf("%+v: %d env entries (%d bytes) for a script that names none", s, len(c.Env), total)
 		}
-		for _, n := range VarNames {
-			if _, ok := m["CONSEN_"+strings.ToUpper(n)]; !ok {
-				t.Errorf("CONSEN_%s missing", strings.ToUpper(n))
-			}
-			if _, ok := m["CONSEN_"+strings.ToUpper(n)+"_COUNT"]; !ok {
-				t.Errorf("CONSEN_%s_COUNT missing", strings.ToUpper(n))
-			}
-		}
-		if _, ok := m["CONSEN_STAG_1"]; ok {
-			t.Error("CONSEN_STAG_1 set for a variable without values")
+		res, err := Run(context.Background(), c, t.TempDir(), nil)
+		if err != nil || res.ExitCode != 0 || strings.TrimSpace(res.Output) != "ok" {
+			t.Errorf("%+v: res = %+v, err = %v", s, res, err)
 		}
 	}
 }
@@ -730,11 +738,20 @@ func TestNULValueRefused(t *testing.T) {
 		{Name: "T", Shell: true, Command: `echo "$CONSEN_SMESSAGE"`},
 		{Name: "T", Command: "echo", Arguments: "{sMessage}"},
 		{Name: "T", Command: "ec{sMessage}ho"},
-		{Name: "T", Command: "echo"}, // every variable is exported, so any NUL value matters
 	} {
 		_, err := BuildCommand("linux", s, vars, "/r")
 		if err == nil || err.Error() != `script "T": a variable value contains a NUL byte` {
 			t.Errorf("%+v: err = %v", s, err)
+		}
+	}
+	// A NUL value the script does not use is not exported and does not matter.
+	for _, s := range []settings.Script{
+		{Name: "T", Shell: true, Command: `echo "$CONSEN_CHASH"`},
+		{Name: "T", Command: "echo"},
+		{Name: "T", Command: "echo", Arguments: "{cHash}"},
+	} {
+		if _, err := BuildCommand("linux", s, vars, "/r"); err != nil {
+			t.Errorf("%+v: %v", s, err)
 		}
 	}
 }
@@ -773,7 +790,7 @@ func TestWindowsPowerShellHosts(t *testing.T) {
 	if envMap(c.Env)["CONSEN_SMESSAGE"] != evil {
 		t.Errorf("Env = %q", c.Env)
 	}
-	const msg = `script "T": {sMessage} contains a double quote or a trailing backslash, which Windows PowerShell 5.1 cannot pass safely; install PowerShell 7.3+`
+	const msg = `script "T": CONSEN_SMESSAGE contains a double quote or a trailing backslash, which Windows PowerShell 5.1 cannot pass safely; install PowerShell 7.3+`
 	for _, h := range []PSHost{{Name: "powershell.exe"}, {Name: "pwsh", Version: "7.2.5"}} {
 		for _, v := range []string{evil, `a"b`, `C:\dir\`} {
 			if _, err := bwin(h, script, map[string][]string{"sMessage": {v}}, `C:\r`); err == nil || err.Error() != msg {
@@ -804,7 +821,7 @@ func TestWindowsRefusesBatchMetacharacters(t *testing.T) {
 	for _, h := range []PSHost{{Name: "powershell.exe"}, {Name: "pwsh", Version: "7.4.1"}} {
 		for _, v := range []string{"b&calc", "a|b", "a<b", "a>b", "a^b", "%PATH%", "hi!"} {
 			_, err := bwin(h, script, map[string][]string{"sMessage": {v}}, `C:\r`)
-			if err == nil || err.Error() != `script "T": {sMessage} contains a character (& | < > ^ % !) that Windows batch files can execute; it cannot be passed in shell mode` {
+			if err == nil || err.Error() != `script "T": CONSEN_SMESSAGE contains a character (& | < > ^ % !) that Windows batch files can execute; it cannot be passed in shell mode` {
 				t.Errorf("%v %q: err = %v", h, v, err)
 			}
 		}
@@ -945,5 +962,55 @@ func TestPullEvents(t *testing.T) {
 		if b != want[0] || a != want[1] {
 			t.Fatalf("%q: %s %s", mode, b, a)
 		}
+	}
+}
+
+func TestInterpreterTemplatesRefused(t *testing.T) {
+	msg := func(name, cmd, v string) string {
+		return `script "` + name + `": ` + cmd + ` parses its argument as code; use Run through shell and $CONSEN_` + v + ` instead`
+	}
+	cases := []struct{ command, args, want string }{
+		{"sh", `-c "echo {sMessage}"`, msg("T", "sh", "SMESSAGE")},
+		{"/bin/bash", `-c 'echo {cBranch}'`, msg("T", "bash", "CBRANCH")},
+		{"zsh", `-c {sHash}`, msg("T", "zsh", "SHASH")},
+		{"C:\\tools\\Dash.EXE", `-c {sHash}`, msg("T", "dash", "SHASH")},
+		{"ksh", `-x -c {sHash}`, msg("T", "ksh", "SHASH")},
+		{"powershell", `-NoProfile -Command "Write-Output {sMessage}"`, msg("T", "powershell", "SMESSAGE")},
+		{"pwsh.exe", `-command {sMessage}`, msg("T", "pwsh", "SMESSAGE")},
+		{"PWSH", `-COMMAND x {UserInput}`, ""}, // only the argument after -Command is code here
+		{"cmd", `/c echo {sMessage}`, msg("T", "cmd", "SMESSAGE")},
+		{"cmd.exe", `/K dir x {WorkingDir}`, msg("T", "cmd", "WORKINGDIR")},
+		{"cmd", `/C echo a {sHash}`, msg("T", "cmd", "SHASH")},
+	}
+	for _, c := range cases {
+		err := Validate([]settings.Script{{ID: "1", Name: "T", Mode: "progress", Command: c.command, Arguments: c.args}})
+		if c.want == "" {
+			if err != nil {
+				t.Errorf("%s %s: %v", c.command, c.args, err)
+			}
+			continue
+		}
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%s %s: err = %v, want %q", c.command, c.args, err, c.want)
+		}
+	}
+	// Allowed: no placeholder in the code argument, placeholders as separate data, other programs, shell mode.
+	for _, c := range []settings.Script{
+		{Command: "sh", Arguments: `-c 'echo "$1"' x {sMessage}`},
+		{Command: "sh", Arguments: `./deploy.sh {cBranch}`},
+		{Command: "bash", Arguments: `-c "echo hi"`},
+		{Command: "python", Arguments: `-c {sMessage}`},
+		{Command: "cmd", Arguments: `echo {sMessage}`},
+		{Command: "powershell", Arguments: `-File x.ps1 {sMessage}`},
+		{Command: "git", Arguments: `log -c {sMessage}`},
+		{Command: "sh", Arguments: `-c "echo {nope}"`},
+	} {
+		c.ID, c.Name, c.Mode = "1", "T", "progress"
+		if err := Validate([]settings.Script{c}); err != nil {
+			t.Errorf("%s %s: %v", c.Command, c.Arguments, err)
+		}
+	}
+	if err := Validate([]settings.Script{{ID: "1", Name: "T", Mode: "progress", Shell: true, Command: "sh", Arguments: `-c "{x}"`}}); err != nil {
+		t.Errorf("shell mode: %v", err)
 	}
 }

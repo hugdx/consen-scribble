@@ -103,7 +103,10 @@ var knownVar = func() map[string]bool {
 // unquoted and exactly {X} (X known) becomes one element per value of X (none
 // for zero values). In any other word each placeholder is replaced by its
 // values joined with a space, and the word stays one element. Values are never
-// parsed or scanned again, so they need no escaping. An unknown {…} stays.
+// split or scanned again by this function, so they need no escaping here; a
+// program that itself parses an argument as code (sh -c, cmd /c, powershell
+// -Command, python -c, eval...) still evaluates it, so such scripts must use
+// "Run through shell" and "$CONSEN_X". An unknown {...} stays.
 func ExpandArgs(s string, vars map[string][]string) ([]string, error) {
 	toks, err := tokenize(s)
 	if err != nil {
@@ -117,33 +120,21 @@ func ExpandArgs(s string, vars map[string][]string) ([]string, error) {
 				continue
 			}
 		}
-		out = append(out, ExpandText(t.text, vars, nil))
+		out = append(out, ExpandText(t.text, vars))
 	}
 	return out, nil
 }
 
-// ExpandText replaces each {Name} of a known variable in one left-to-right
-// pass; replacement text is never scanned again, so a commit subject such as
-// "{cHash}" stays as it is. With quote == nil the values are joined with a
-// space; otherwise each is passed through quote first (zero values give one
-// quoted empty string). An unknown {…} stays literal.
-func ExpandText(s string, vars map[string][]string, quote func(string) string) string {
+// ExpandText replaces each {Name} of a known variable, in one left-to-right
+// pass, with its values joined by a space; replacement text is never scanned
+// again, so a commit subject such as "{cHash}" stays as it is. An unknown
+// {...} stays literal.
+func ExpandText(s string, vars map[string][]string) string {
 	return placeholder.ReplaceAllStringFunc(s, func(m string) string {
 		name := m[1 : len(m)-1]
 		if !knownVar[name] {
 			return m
 		}
-		values := vars[name]
-		if quote == nil {
-			return strings.Join(values, " ")
-		}
-		if len(values) == 0 {
-			return quote("")
-		}
-		q := make([]string, len(values))
-		for i, v := range values {
-			q[i] = quote(v)
-		}
-		return strings.Join(q, " ")
+		return strings.Join(vars[name], " ")
 	})
 }

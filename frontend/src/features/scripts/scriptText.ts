@@ -62,8 +62,8 @@ export const SHELL_WARNINGS: string[] = [
   'On Windows, values containing & | < > ^ % ! are refused in shell mode, so a commit like "fix 100% CPU" cannot be passed.',
 ]
 
-/** Shown with the no-shell help: the variables exist there too, but only {UserInput} prompts. */
-export const NO_SHELL_NOTE = 'CONSEN_* environment variables are set in no-shell mode too, but only {UserInput} in the command or arguments asks for input when the script starts.'
+/** Shown with the no-shell help: no environment variables there; only {UserInput} prompts. */
+export const NO_SHELL_NOTE = 'No CONSEN_* environment variables are set without a shell (values travel as arguments), and only {UserInput} in the command or arguments asks for input when the script starts.'
 
 const CONSEN_USERINPUT = 'consen_userinput'
 
@@ -73,31 +73,71 @@ export function needsInput(s: Script): boolean {
   return s.command.includes('{UserInput}') || s.arguments.includes('{UserInput}')
 }
 
-/** Go's tokenizer rules: only the unterminated quote is an error. */
-function hasUnterminatedQuote(s: string): boolean {
+/** Go's SplitArgs: the words of an arguments string, or null for an unterminated quote. */
+function splitArgs(s: string): string[] | null {
   const rs = [...s]
+  const out: string[] = []
+  let cur = ''
+  let inWord = false
+  const flush = () => { if (inWord) out.push(cur); cur = ''; inWord = false }
   for (let i = 0; i < rs.length; i++) {
     const c = rs[i]
-    if (c === "'") {
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') flush()
+    else if (c === "'") {
       const j = rs.indexOf("'", i + 1)
-      if (j < 0) return true
+      if (j < 0) return null
+      cur += rs.slice(i + 1, j).join('')
+      inWord = true
       i = j
     } else if (c === '"') {
       let j = i + 1
       let closed = false
       while (j < rs.length) {
-        if (rs[j] === '\\' && j + 1 < rs.length && (rs[j + 1] === '"' || rs[j + 1] === '\\')) { j += 2; continue }
+        if (rs[j] === '\\' && j + 1 < rs.length && (rs[j + 1] === '"' || rs[j + 1] === '\\')) { cur += rs[j + 1]; j += 2; continue }
         if (rs[j] === '"') { closed = true; break }
+        cur += rs[j]
         j++
       }
-      if (!closed) return true
+      if (!closed) return null
+      inWord = true
       i = j
+    } else {
+      cur += c
+      inWord = true
     }
   }
-  return false
+  flush()
+  return out
 }
 
 const KNOWN = new Set(SCRIPT_VARIABLES.map(v => v.name))
+
+/**
+ * Go's interpreterError: without a shell, a known {Var} in the code argument of sh -c,
+ * powershell -Command or cmd /c would be evaluated as code. Partial: only the program named
+ * in the template is seen.
+ */
+function interpreterError(scriptName: string, command: string, args: string[]): string | null {
+  let cmd = command.toLowerCase()
+  const slash = Math.max(cmd.lastIndexOf('/'), cmd.lastIndexOf('\\'))
+  if (slash >= 0) cmd = cmd.slice(slash + 1)
+  if (cmd.endsWith('.exe')) cmd = cmd.slice(0, -4)
+  let flags: string[]
+  let one = true // only the argument after the flag, not all after it
+  if (['sh', 'bash', 'dash', 'zsh', 'ksh'].includes(cmd)) flags = ['-c']
+  else if (cmd === 'powershell' || cmd === 'pwsh') flags = ['-c', '-command']
+  else if (cmd === 'cmd') { flags = ['/c', '/k']; one = false }
+  else return null
+  const at = args.findIndex(a => flags.includes(a.toLowerCase()))
+  if (at < 0) return null
+  for (let j = at + 1; j < args.length; j++) {
+    for (const m of args[j].matchAll(/\{([A-Za-z]+)\}/g)) {
+      if (KNOWN.has(m[1])) return `script "${scriptName}": ${cmd} parses its argument as code; use Run through shell and $${envName(m[1])} instead`
+    }
+    if (one) break
+  }
+  return null
+}
 
 /** The first known {Var} of a shell-mode script text, as Go's shellPlaceholderError reports it. */
 function shellPlaceholderError(scriptName: string, text: string): string | null {
@@ -149,8 +189,11 @@ export function validateScripts(list: Script[], hotkeys: Hotkey[]): string | nul
     if (s.shell) {
       const err = shellPlaceholderError(s.name, s.command)
       if (err) return err
-    } else if (hasUnterminatedQuote(s.arguments)) {
-      return `script ${q(s.name)}: unterminated quote in arguments`
+    } else {
+      const args = splitArgs(s.arguments)
+      if (args === null) return `script ${q(s.name)}: unterminated quote in arguments`
+      const err = interpreterError(s.name, s.command, args)
+      if (err) return err
     }
   }
   for (const s of list) {

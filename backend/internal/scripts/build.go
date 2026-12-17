@@ -20,7 +20,8 @@ var VarNames = []string{"WorkingDir", "RepoName", "cHash", "cBranch", "cMessage"
 // is the text shown in the command log.
 //
 // Env holds extra environment entries ("NAME=value") for the child: shell mode
-// passes variable values there, never inside the script text.
+// passes the values of the variables the script names there, never inside the
+// script text. It is empty without a shell.
 type Command struct {
 	Name    string
 	Args    []string
@@ -42,7 +43,10 @@ func isBatch(name string) bool {
 // pure, so Windows is tested on any OS.
 //
 // Without a shell, command and arguments are expanded and passed to the
-// program as argv; values are never parsed. With a shell the command is the
+// program as argv: BuildCommand itself never parses a value, and sets no
+// environment variables. A program that parses an argument as code (sh -c,
+// cmd /c, powershell -Command, python -c, eval...) still evaluates it; such
+// scripts must use "Run through shell". With a shell the command is the
 // script text, run as it is (sh -c on Unix; powershell -EncodedCommand on
 // Windows), and {placeholders} in it are refused: the values travel in
 // CONSEN_* environment variables (see env.go for the contract and its limits).
@@ -56,12 +60,12 @@ func BuildCommand(goos string, s settings.Script, vars map[string][]string, root
 
 // BuildCommandWith is BuildCommand for a given PowerShell host (Windows shell mode).
 func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, root string, ps PSHost) (Command, error) {
-	env, err := scriptEnv(s.Name, vars)
-	if err != nil {
-		return Command{}, err
-	}
 	if s.Shell {
 		if err := shellPlaceholderError(s.Name, s.Command); err != nil {
+			return Command{}, err
+		}
+		env, err := scriptEnv(s.Name, vars, s.Command)
+		if err != nil {
 			return Command{}, err
 		}
 		text := s.Command
@@ -74,15 +78,15 @@ func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, 
 		}
 		lower := strings.ToLower(text)
 		for _, n := range VarNames {
-			if !strings.Contains(lower, strings.ToLower(envName(n))) {
+			if !mentions(lower, n) {
 				continue // fail safe: a longer name (CONSEN_SHASH_1) also matches
 			}
 			for _, v := range vars[n] {
 				switch PSCheckValue(version, v) {
 				case PSBatchMeta:
-					return Command{}, fmt.Errorf("script \"%s\": {%s} contains a character (& | < > ^ %% !) that Windows batch files can execute; it cannot be passed in shell mode", s.Name, n)
+					return Command{}, fmt.Errorf("script \"%s\": %s contains a character (& | < > ^ %% !) that Windows batch files can execute; it cannot be passed in shell mode", s.Name, envName(n))
 				case PSQuoteOrBackslash:
-					return Command{}, fmt.Errorf("script \"%s\": {%s} contains a double quote or a trailing backslash, which Windows PowerShell 5.1 cannot pass safely; install PowerShell 7.3+", s.Name, n)
+					return Command{}, fmt.Errorf("script \"%s\": %s contains a double quote or a trailing backslash, which Windows PowerShell 5.1 cannot pass safely; install PowerShell 7.3+", s.Name, envName(n))
 				}
 			}
 		}
@@ -103,13 +107,13 @@ func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, 
 			Env:     env,
 		}, nil
 	}
-	name := ExpandText(s.Command, vars, nil)
+	name := ExpandText(s.Command, vars)
 	if strings.TrimSpace(name) == "" {
 		return Command{}, errors.New("command is required")
 	}
-	args, err2 := ExpandArgs(s.Arguments, vars)
-	if err2 != nil {
-		return Command{}, err2
+	args, err := ExpandArgs(s.Arguments, vars)
+	if err != nil {
+		return Command{}, err
 	}
 	for _, w := range append([]string{name}, args...) {
 		if strings.ContainsRune(w, 0) {
@@ -128,5 +132,5 @@ func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, 
 	if isPath && !filepath.IsAbs(name) && !strings.HasPrefix(name, "/") && !strings.HasPrefix(name, `\`) {
 		name = filepath.Join(root, name)
 	}
-	return Command{Name: name, Args: args, Display: strings.Join(append([]string{name}, args...), " "), Env: env}, nil
+	return Command{Name: name, Args: args, Display: strings.Join(append([]string{name}, args...), " ")}, nil
 }
