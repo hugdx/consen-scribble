@@ -3,15 +3,16 @@ import { Button, Checkbox, Dropdown, Field, Input, Option, Spinner, Switch, Text
 import { AddRegular, ArrowDownRegular, ArrowUpRegular, CopyRegular, DeleteRegular } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../api'
 import type { Script } from '../../api/types'
-import { GLOBAL_HOTKEYS, effectiveHotkeys, validateHotkey } from '../../state/hotkeyModel'
+import { GLOBAL_HOTKEYS, effectiveHotkeys } from '../../state/hotkeyModel'
 import { keyName } from '../../state/hotkeys'
+import { useRepo } from '../../state/repo'
 import { useSettings, useSettingsLayers } from '../../state/settings'
 import { useAppInfo } from '../about/AboutDialog'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { useReportBusy, useReportDirty } from '../settings/settingsBusy'
 import { reloadScripts } from './scriptStore'
 import {
-  SCRIPT_EVENTS, SCRIPT_VARIABLES, SHELL_WARNINGS, duplicateScript, envName, moveScript, newScript, scriptsChanged, validateScripts,
+  NO_SHELL_NOTE, SCRIPT_EVENTS, SCRIPT_VARIABLES, SHELL_WARNINGS, duplicateScript, envName, moveScript, newScript, scriptHotkeyProblem, scriptsChanged, validateScripts,
 } from './scriptText'
 import './scripts.css'
 
@@ -39,6 +40,7 @@ function Help({ shell, windows }: { shell: boolean; windows: boolean }) {
         <ul>{SHELL_WARNINGS.map(w => <li key={w}>{w}</li>)}</ul>
         {windows && <Text size={200}>Windows PowerShell 5.1 also refuses a value with a double quote or a trailing backslash; PowerShell 7.3+ does not.</Text>}
       </> : <>
+        <Text size={200}>{NO_SHELL_NOTE}</Text>
         <Text size={200}>
           The command is started directly (no shell). Write {'{Name}'} in the command or the arguments. In the arguments a placeholder that
           stands alone, such as {'{sHashes}'}, becomes one argument per value; elsewhere the values are joined by spaces. Values are never
@@ -54,6 +56,7 @@ function Help({ shell, windows }: { shell: boolean; windows: boolean }) {
 export function ScriptsPage() {
   const { readOnly } = useSettingsLayers()
   const hotkeyOverrides = useSettings().hotkeys
+  const { notify } = useRepo()
   const info = useAppInfo()
   const windows = !!info?.platform.startsWith('windows/')
   const [saved, setSaved] = useState<Script[] | null>(null)
@@ -100,7 +103,8 @@ export function ScriptsPage() {
     setBusy(true)
     try {
       await api.saveScripts(draft)
-      await reloadScripts()
+      const reloadError = await reloadScripts()
+      if (reloadError) notify(reloadError, 'error')
       if (alive.current) setSaved(draft)
     } catch (e) {
       if (alive.current) setError(errorMessage(e))
@@ -134,7 +138,7 @@ export function ScriptsPage() {
     setCapturing(false)
     if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) return
     const keys = keyName(e)
-    const bad = validateHotkey(keys)
+    const bad = scriptHotkeyProblem(keys, selId, draft, effectiveHotkeys(GLOBAL_HOTKEYS, hotkeyOverrides))
     if (bad) { setHotkeyError(bad); return }
     setHotkeyError('')
     patch({ hotkey: keys })
@@ -202,10 +206,7 @@ export function ScriptsPage() {
             <Help shell={sel.shell} windows={windows} />
             <Field label="Run on event">
               <Dropdown value={SCRIPT_EVENTS.find(e => e.id === sel.event)?.label ?? '(none)'} selectedOptions={[sel.event]}
-                        onOptionSelect={(_, d) => {
-                          const event = d.optionValue ?? ''
-                          patch(event !== '' ? { event, mode: 'background' } : { event })
-                        }}>
+                        onOptionSelect={(_, d) => patch({ event: d.optionValue ?? '' })}>
                 <Option value="" text="(none)">(none)</Option>
                 {SCRIPT_EVENTS.map(e => <Option key={e.id} value={e.id} text={e.label}>{e.label}</Option>)}
               </Dropdown>

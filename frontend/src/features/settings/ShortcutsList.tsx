@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { Button, Text } from '@fluentui/react-components'
 import { GLOBAL_HOTKEYS, LOCAL_HOTKEYS, keyName } from '../../state/hotkeys'
 import { assignHotkey, effectiveHotkeys, hotkeyOwner, validateHotkey } from '../../state/hotkeyModel'
-import { setSettings, useSettings } from '../../state/settings'
+import { setSettings, useSettings, useSettingsLayers } from '../../state/settings'
 import { api, errorMessage } from '../../api'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { reloadScripts, useScripts } from '../scripts/scriptStore'
@@ -26,6 +26,7 @@ export function ShortcutsList() {
   const [capturing, setCapturing] = useState<string | null>(null)
   const [error, setError] = useState<{ id: string; text: string } | null>(null)
   const [conflict, setConflict] = useState<{ id: string; keys: string; owner: { id: string; label: string } } | null>(null)
+  const { readOnly } = useSettingsLayers()
   const scripts = useScripts()
   const scriptKeys = scripts.filter(x => x.hotkey !== '').map(x => ({ id: x.id, name: x.name, hotkey: x.hotkey }))
   const effective = effectiveHotkeys(GLOBAL_HOTKEYS, s.hotkeys)
@@ -45,10 +46,14 @@ export function ShortcutsList() {
   /** Reassign: a script owner loses its hotkey (saved, scripts reloaded) before the keys are assigned. */
   const reassign = async (c: { id: string; keys: string; owner: { id: string; label: string } }) => {
     if (c.owner.id.startsWith('script:')) {
+      // The new assignment could not be saved either, so the script keeps its shortcut. A later failure of
+      // the global save after the scripts were saved is accepted: setSettings only fails on a read-only layer.
+      if (readOnly) { setError({ id: c.id, text: 'Settings are read-only, so the shortcut cannot be taken from a script' }); return }
       const sid = c.owner.id.slice('script:'.length)
       try {
         await api.saveScripts(scripts.map(x => (x.id === sid ? { ...x, hotkey: '' } : x)))
-        await reloadScripts()
+        const reloadError = await reloadScripts()
+        if (reloadError) { setError({ id: c.id, text: reloadError }); return }
       } catch (e) { setError({ id: c.id, text: errorMessage(e) }); return }
     }
     setSettings({ hotkeys: assignHotkey(s.hotkeys, GLOBAL_HOTKEYS, c.id, c.keys) })

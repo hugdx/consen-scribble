@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Script } from '../src/api/types'
 import { GLOBAL_HOTKEYS, effectiveHotkeys } from '../src/state/hotkeyModel'
 import {
-  SCRIPT_EVENTS, SCRIPT_VARIABLES, envName, finishedToast, moveScript, needsInput, newScript, selectionFor, validateScripts,
+  NO_SHELL_NOTE, SCRIPT_EVENTS, SCRIPT_VARIABLES, SHELL_WARNINGS, duplicateScript, envName, scriptHotkeyProblem, finishedToast, moveScript, needsInput, newScript, selectionFor, validateScripts,
 } from '../src/features/scripts/scriptText'
 
 const base: Script = {
@@ -128,4 +128,36 @@ describe('finishedToast', () => {
   it('empty name: the damaged settings notice', () =>
     expect(finishedToast(fin({ name: '', event: 'beforeCommit', error: 'settings file is damaged; beforeCommit scripts did not run' })))
       .toEqual({ text: 'Settings file is damaged; before commit scripts did not run', kind: 'error' }))
+})
+
+describe('help text', () => {
+  it('shell warnings cover env.go', () => {
+    const all = SHELL_WARNINGS.join('\n')
+    for (const w of ['test -v', '[ -v ]', 'printf -v', 'read', 'declare -n', 'local -i', 'unset', 'eval', 'let', 'trap', 'source', 'sh -c', 're-parses text', '%CONSEN_*%', '--', '& | < > ^ % !', 'fix 100% CPU', 'array subscript', 'arithmetic'])
+      expect(all, w).toContain(w)
+  })
+  it('no-shell note', () => {
+    expect(NO_SHELL_NOTE).toContain('CONSEN_*')
+    expect(NO_SHELL_NOTE).toContain('{UserInput}')
+  })
+})
+
+describe('scriptHotkeyProblem (capture time)', () => {
+  const list = [s({ id: 'a', hotkey: '' }), s({ id: 'b', name: 'Test', hotkey: 'Ctrl+Alt+R' })]
+  it('invalid keys', () => expect(scriptHotkeyProblem('K', 'a', list, eff)).toBe('Use Ctrl or Alt with a letter, digit or navigation key'))
+  it('global conflict', () => expect(scriptHotkeyProblem('Ctrl+B', 'a', list, eff)).toBe('Ctrl+B is assigned to Create branch'))
+  it('other script conflict', () => expect(scriptHotkeyProblem('Ctrl+Alt+R', 'a', list, eff)).toBe('Ctrl+Alt+R is assigned to Test'))
+  it('own keys and free keys are fine', () => {
+    expect(scriptHotkeyProblem('Ctrl+Alt+R', 'b', list, eff)).toBeNull()
+    expect(scriptHotkeyProblem('Ctrl+Alt+Q', 'a', list, eff)).toBeNull()
+  })
+})
+
+describe('duplicateScript', () => {
+  it('fresh id, free name, no hotkey', () => {
+    const src = s({ name: 'Build', hotkey: 'Ctrl+Alt+R', command: 'make' })
+    const d = duplicateScript(src, [src, s({ id: 'x', name: 'Build copy' })])
+    expect(d).toMatchObject({ name: 'Build copy 2', hotkey: '', command: 'make' })
+    expect(d.id).not.toBe(src.id)
+  })
 })

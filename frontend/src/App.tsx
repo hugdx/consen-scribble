@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Button, Caption1, CounterBadge, Tab, TabList, Text, Title1, Toaster, Tooltip, Card, CardHeader,
 } from '@fluentui/react-components'
@@ -227,8 +227,15 @@ function Shell() {
   }, [notify])
   useEffect(() => { setHotkeyOverrides(s.hotkeys) }, [s.hotkeys])
   // Scripts: loaded at start and whenever Settings closes (the editor saves through the API, the store re-reads).
-  // A read failure is shown on the Scripts page; a damaged file is also reported by the settings load.
-  useEffect(() => { if (settingsClosed) void reloadScripts() }, [settingsClosed])
+  // A read failure is reported once per distinct message.
+  const scriptsError = useRef('')
+  useEffect(() => {
+    if (!settingsClosed) return
+    void reloadScripts().then(m => {
+      if (m !== '' && m !== scriptsError.current) notify(m, 'error') // once per distinct problem
+      scriptsError.current = m
+    })
+  }, [settingsClosed, notify])
   const scripts = useScripts()
   useEffect(() => {
     const map = new Map<string, () => void>()

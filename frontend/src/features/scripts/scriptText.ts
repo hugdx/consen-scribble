@@ -54,11 +54,16 @@ export function envName(name: string): string {
 /** The safety warnings of shell mode (env.go), shown in the help text. */
 export const SHELL_WARNINGS: string[] = [
   'Always put "$CONSEN_NAME" in double quotes in sh.',
-  'Never pass a value to arithmetic ($(( )), (( )), [[ -eq ]]), array subscripts, test -v, printf -v, read, declare -n or -i, local -i, eval, let, trap or source: a commit subject or branch name is not trusted and would run as code.',
+  'Never pass a value to arithmetic ($(( )), (( )), [[ -eq ]]) or to an array subscript: bash evaluates it, so a hostile commit subject or branch name would run as code.',
+  'Never pass a value to features that take a variable name: test -v, [ -v ], printf -v, read, declare -n or -i, local -i, unset.',
+  'Never pass a value to eval, let, trap, source, sh -c, or anything else that re-parses text.',
   'Batch files (.bat, .cmd) must not read %CONSEN_*%.',
   'Put -- before a value that might start with a dash.',
   'On Windows, values containing & | < > ^ % ! are refused in shell mode, so a commit like "fix 100% CPU" cannot be passed.',
 ]
+
+/** Shown with the no-shell help: the variables exist there too, but only {UserInput} prompts. */
+export const NO_SHELL_NOTE = 'CONSEN_* environment variables are set in no-shell mode too, but only {UserInput} in the command or arguments asks for input when the script starts.'
 
 const CONSEN_USERINPUT = 'consen_userinput'
 
@@ -105,6 +110,15 @@ function shellPlaceholderError(scriptName: string, text: string): string | null 
   return null
 }
 
+/** Why `keys` cannot be the shortcut of script `selfId`: invalid, or already used by a global shortcut or another script. */
+export function scriptHotkeyProblem(keys: string, selfId: string, list: Script[], hotkeys: Hotkey[]): string | null {
+  const bad = validateHotkey(keys)
+  if (bad) return bad
+  const others = list.filter(x => x.hotkey !== '').map(x => ({ id: x.id, name: x.name, hotkey: x.hotkey }))
+  const owner = hotkeyOwner(keys, `script:${selfId}`, hotkeys, others)
+  return owner ? `${keys} is assigned to ${owner.label}` : null
+}
+
 const q = (s: string) => JSON.stringify(s) // Go's %q for ordinary text
 
 /**
@@ -139,13 +153,10 @@ export function validateScripts(list: Script[], hotkeys: Hotkey[]): string | nul
       return `script ${q(s.name)}: unterminated quote in arguments`
     }
   }
-  const keys = list.filter(s => s.hotkey !== '').map(s => ({ id: s.id, name: s.name, hotkey: s.hotkey }))
   for (const s of list) {
     if (s.hotkey === '') continue
-    const bad = validateHotkey(s.hotkey)
+    const bad = scriptHotkeyProblem(s.hotkey, s.id, list, hotkeys)
     if (bad) return bad
-    const owner = hotkeyOwner(s.hotkey, `script:${s.id}`, hotkeys, keys)
-    if (owner) return `${s.hotkey} is assigned to ${owner.label}`
   }
   return null
 }
@@ -164,7 +175,8 @@ export function duplicateScript(s: Script, existing: Script[]): Script {
   const taken = new Set(existing.map(x => x.name.trim().toLowerCase()))
   let name = `${s.name} copy`
   for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${s.name} copy ${n}`
-  return { ...newScript(existing), ...s, id: newScript(existing).id, name, hotkey: '' }
+  const fresh = newScript(existing)
+  return { ...s, id: fresh.id, name, hotkey: '' }
 }
 
 /** The selected commits, but only when they were selected in repository `root`. */

@@ -628,19 +628,18 @@ export function HistoryView() {
 
   // What a script run gets: the Shift+click range, else the selected row (stash rows are not commits to run on).
   const scripts = useScripts()
-  const isStashRow = (hash: string) => !!rows.find(r => r.commit.hash === hash)?.commit.refs?.some(x => x.kind === 'stash')
+  const stashHashes = useMemo(() => new Set(rows.filter(r => r.commit.refs?.some(x => x.kind === 'stash')).map(r => r.commit.hash)), [rows])
   const scriptHashes = useMemo(() => {
     const picked = multi.length > 1 ? multi : selected ? [selected] : []
-    const stash = new Set(rows.filter(r => r.commit.refs?.some(x => x.kind === 'stash')).map(r => r.commit.hash))
-    return picked.filter(h => !stash.has(h))
-  }, [multi, selected, rows])
+    return picked.filter(h => !stashHashes.has(h))
+  }, [multi, selected, stashHashes])
   useEffect(() => {
     setScriptSelection(root, scriptHashes)
     return () => setScriptSelection(root, [])
   }, [root, scriptHashes])
   const runScriptItem = (row: GraphRow): MenuItem[] => {
     const list = scripts.filter(x => x.enabled && x.inGrid)
-    if (list.length === 0 || isStashRow(row.commit.hash)) return []
+    if (list.length === 0 || stashHashes.has(row.commit.hash)) return []
     const h = row.commit.hash
     const hashes = multi.length > 1 && multiSet.has(h) ? scriptHashes : [h]
     return [{ label: 'Run script', icon: <PlayRegular />, onClick: () => {}, children: list.map(x => ({ label: x.name, shortcut: x.hotkey || undefined, onClick: () => requestScriptRun(x, hashes) })) }]

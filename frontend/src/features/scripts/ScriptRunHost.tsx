@@ -7,7 +7,7 @@ import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
-import { clearScriptRun, usePendingScriptRun } from './scriptStore'
+import { clearScriptRun, setScriptRunGate, usePendingScriptRun } from './scriptStore'
 import { needsInput } from './scriptText'
 
 type Stage = 'confirm' | 'input' | 'run' | 'cancel'
@@ -44,11 +44,11 @@ function Run({ script, hashes, input, onDone }: { script: Script; hashes: string
   return <ProgressDialog title={script.name} start={opId => api.runScript(opId, script.id, hashes, input)} onClose={onDone} />
 }
 
-function Flow({ script, hashes }: { script: Script; hashes: string[] }) {
+function Flow({ script, hashes, reqKey }: { script: Script; hashes: string[]; reqKey: number }) {
   const [stage, setStage] = useState<Stage>(script.confirm ? 'confirm' : needsInput(script) ? 'input' : 'run')
   const [input, setInput] = useState('')
   const afterConfirm = () => setStage(needsInput(script) ? 'input' : 'run')
-  useEffect(() => { if (stage === 'cancel') clearScriptRun() }, [stage])
+  useEffect(() => { if (stage === 'cancel') clearScriptRun(reqKey) }, [stage, reqKey])
   return <>
     {stage === 'confirm' && (
       // ConfirmDialog calls onClose and then onOk on OK: the updater keeps a later onOk's stage.
@@ -58,15 +58,27 @@ function Flow({ script, hashes }: { script: Script; hashes: string[] }) {
     {stage === 'input' && (
       <InputDialog name={script.name} onClose={() => setStage('cancel')} onOk={t => { setInput(t); setStage('run') }} />
     )}
-    {stage === 'run' && <Run script={script} hashes={hashes} input={input} onDone={clearScriptRun} />}
+    {stage === 'run' && <Run script={script} hashes={hashes} input={input} onDone={() => clearScriptRun(reqKey)} />}
   </>
 }
 
 /** Runs the script requested through requestScriptRun: confirm, input, then a progress window or the background. */
 export function ScriptRunHost() {
   const req = usePendingScriptRun()
-  const { root } = useRepo()
+  const { root, busy, notify } = useRepo()
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  useEffect(() => {
+    setScriptRunGate(() => {
+      if (!busyRef.current) return true
+      notify('Another git command is still running; wait for it to finish.', 'error')
+      return false
+    })
+    return () => setScriptRunGate(() => true)
+  }, [notify])
+  const keyRef = useRef(0)
+  keyRef.current = req?.key ?? 0
   // A repository switch or close drops a request that was still being set up.
-  useEffect(() => clearScriptRun, [root])
-  return req ? <Flow key={req.key} script={req.script} hashes={req.hashes} /> : null
+  useEffect(() => () => clearScriptRun(keyRef.current), [root])
+  return req ? <Flow key={req.key} reqKey={req.key} script={req.script} hashes={req.hashes} /> : null
 }
