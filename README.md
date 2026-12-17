@@ -8,7 +8,11 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 
 ## Tính năng (MVP)
 
-- Lịch sử commit dạng đồ thị, chi tiết commit, diff
+- Lịch sử: đồ thị commit; tìm nhanh khi gõ (Alt+↑/↓); lọc nhanh theo message / author / committer / nội dung diff, regex, tham số git log bắt đầu bằng --; lọc nâng cao (ngày, path, branch, merge, first parent, simplify, giới hạn số commit)
+- Menu View: hiện/ẩn remote branch, tag, stash, reflog (commit unreachable màu xám), git notes; sắp xếp theo ngày / author date / topo; tô commit của mình, làm mờ commit không liên quan
+- So sánh: Ctrl+click 2 commit, so với working directory, từ merge base, range-diff
+- Diff: bỏ qua whitespace, số dòng context, cả file, treat as text, thuật toán diff, chọn parent / combined diff cho merge, side-by-side, tô từ thay đổi, hiện ký tự ẩn, thước dọc, tìm (Ctrl+F), tới dòng (Ctrl+G), diff ảnh, mở difftool ngoài
+- Chi tiết commit: tab GPG, git notes (xem/sửa), branch/tag chứa commit, tag gần nhất; File tree tìm theo nội dung (git grep); blame bỏ qua whitespace, dò dòng di chuyển/sao chép, blame bản trước; file history theo dõi đổi tên
 - Repository: tạo repo thường hoặc bare (central), clone bare
 - Commit: stage/unstage/reset theo file, hunk hoặc từng dòng; amend, sign-off, reset author, author/ngày tùy chọn, bỏ qua hook (--no-verify), ký GPG; Commit & Push; undo commit cuối
 - Hộp message: lịch sử message gần đây (Ctrl+↑/↓), commit.template, vạch giới hạn độ dài dòng, cảnh báo dòng 2 không trống, tự xuống dòng
