@@ -14,6 +14,8 @@ import { TrackingBranchesDialog } from './TrackingBranchesDialog'
 import { ImpactDialog } from '../stats/ImpactDialog'
 import { ReleaseNotesDialog } from '../stats/ReleaseNotesDialog'
 import { StatisticsDialog } from '../stats/StatisticsDialog'
+import { GitFlowDialogs, GitFlowSubmenu, useFlowData, type FlowDialog } from '../gitflow/GitFlowMenu'
+import { GourceDialog } from './GourceDialog'
 
 /** Toolbar "Tools" menu (Git Extensions' Tools): patches, format-patch and archive of HEAD. */
 export function ToolsMenu() {
@@ -22,7 +24,9 @@ export function ToolsMenu() {
   const [format, setFormat] = useState(false)
   const [archive, setArchive] = useState(false)
   const [bisectStart, setBisectStart] = useState(false)
-  const [branchTool, setBranchTool] = useState<'obsolete' | 'tracking' | 'large' | 'stats' | 'impact' | 'notes' | null>(null)
+  const [branchTool, setBranchTool] = useState<'obsolete' | 'tracking' | 'large' | 'stats' | 'impact' | 'notes' | 'gource' | null>(null)
+  const [flowDlg, setFlowDlg] = useState<FlowDialog | null>(null)
+  const flow = useFlowData()
   const [viewPath, setViewPath] = useState<string | null>(null)
 
   const viewFile = async () => {
@@ -33,7 +37,7 @@ export function ToolsMenu() {
   }
 
   return <>
-    <Menu>
+    <Menu onOpenChange={(_, d) => { if (d.open) flow.load() }}>
       <MenuTrigger disableButtonEnhancement>
         <Tooltip content="Tools" relationship="label">
           <Button appearance="subtle" icon={<WrenchRegular />} aria-label="Tools" />
@@ -55,6 +59,9 @@ export function ToolsMenu() {
           <MenuItem onClick={() => setBranchTool('stats')}>Statistics…</MenuItem>
           <MenuItem onClick={() => setBranchTool('impact')}>Impact graph…</MenuItem>
           <MenuItem onClick={() => setBranchTool('notes')}>Release notes…</MenuItem>
+          <MenuDivider />
+          <MenuItem onClick={() => setBranchTool('gource')}>Gource…</MenuItem>
+          <GitFlowSubmenu data={flow.data} onPick={setFlowDlg} />
         </MenuList>
       </MenuPopover>
     </Menu>
@@ -68,6 +75,8 @@ export function ToolsMenu() {
     {branchTool === 'stats' && <StatisticsDialog onClose={() => setBranchTool(null)} />}
     {branchTool === 'impact' && <ImpactDialog onClose={() => setBranchTool(null)} />}
     {branchTool === 'notes' && <ReleaseNotesDialog onClose={() => setBranchTool(null)} />}
+    {branchTool === 'gource' && <GourceDialog onClose={() => setBranchTool(null)} />}
+    <GitFlowDialogs dlg={flowDlg} data={flow.data} onClose={() => setFlowDlg(null)} />
     {viewPath && <ViewPatchDialog source={{ kind: 'file', path: viewPath }} onClose={() => setViewPath(null)} />}
   </>
 }
