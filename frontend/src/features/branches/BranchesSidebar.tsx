@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import {
   Button, Checkbox, CounterBadge, Field, Input, Textarea, Tooltip, Tree, TreeItem, TreeItemLayout,
 } from '@fluentui/react-components'
 import {
-  AddRegular, ArchiveRegular, ArrowDownRegular, ArrowUpRegular, BranchRegular, CheckmarkCircleFilled,
-  CloudRegular, CopyRegular, FolderRegular, SearchRegular, TagRegular,
+  AddRegular, ArchiveRegular, ArrowDownRegular, ArrowUpRegular, BoxMultipleRegular, BranchRegular, CheckmarkCircleFilled,
+  CloudRegular, CopyRegular, FolderMultipleRegular, FolderRegular, LockClosedRegular, SearchRegular, TagRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type Branch, type Remote, type Stash, type Tag } from '../../api'
+import { api, errorMessage, type Branch, type Remote, type Stash, type Submodule, type Tag, type Worktree } from '../../api'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
 import { PushDialog } from '../remote/PushDialog'
@@ -24,6 +24,12 @@ import { CreateBranchDialog } from './CreateBranchDialog'
 import { useCheckout } from './checkoutStore'
 import { DeleteTagDialog } from './DeleteTagDialog'
 import { useRepo } from '../../state/repo'
+import { AddSubmoduleDialog } from '../submodules/AddSubmoduleDialog'
+import { ManageSubmodulesDialog } from '../submodules/ManageSubmodulesDialog'
+import { RemoveSubmoduleConfirm, useOpenSubmoduleParent, useSubmodules, useUpdateSubmodules } from '../submodules/SubmodulesShared'
+import { DEFAULT_UPDATE_FORM, nestingLevel, statusLabel, updateOptions } from '../submodules/submoduleText'
+import { AddWorktreeDialog, LockWorktreeDialog, MoveWorktreeDialog, PruneWorktreesFlow, RemoveWorktreeFlow } from '../worktrees/WorktreeDialogs'
+import { worktreeLabel, worktreeMenuModel } from '../worktrees/worktreeText'
 import './branches.css'
 
 interface TreeNode { name: string; path: string; children: Map<string, TreeNode>; item?: Branch | Tag }
@@ -57,26 +63,47 @@ type DialogState =
   | { kind: 'upstream'; branch: string }
   | { kind: 'deleteMany'; initial: string[] }
   | { kind: 'verifyTag'; tag: string }
+  | { kind: 'addSubmodule' }
+  | { kind: 'manageSubmodules' }
+  | { kind: 'removeSubmodule'; submodule: Submodule }
+  | { kind: 'addWorktree' }
+  | { kind: 'moveWorktree'; worktree: Worktree }
+  | { kind: 'lockWorktree'; worktree: Worktree }
+  | { kind: 'removeWorktree'; worktree: Worktree }
+  | { kind: 'pruneWorktrees' }
 
 /** A leaf's visual content plus its row handlers; `renderTree` decides whether it becomes a leaf or a branch item. */
 interface LeafSpec { key: string; layout: ReactNode; title?: string; onDoubleClick?: () => void; onContextMenu?: (e: React.MouseEvent) => void }
 
 export function BranchesSidebar() {
-  const { revision, run, notify } = useRepo()
+  const { revision, run, notify, openRepo } = useRepo()
+  const { list: submodules } = useSubmodules()
+  const updateSubmodules = useUpdateSubmodules()
+  const openSubmoduleParent = useOpenSubmoduleParent()
   const [branches, setBranches] = useState<Branch[]>([])
   const [tags, setTags] = useState<Tag[]>([])
   const [stashes, setStashes] = useState<Stash[]>([])
   const [remotes, setRemotes] = useState<Remote[]>([])
+  const [worktrees, setWorktrees] = useState<Worktree[]>([])
+  const worktreeError = useRef('') // the last load failure shown, so a refresh does not repeat the toast
   const [filter, setFilter] = useState('')
-  // Remotes and Tags start closed; they open only when clicked.
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(['remotes', 'tags']))
+  // Remotes, Tags, Submodules and Worktrees start closed; they open only when clicked.
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(['remotes', 'tags', 'submodules', 'worktrees']))
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [dlg, setDlg] = useState<DialogState | null>(null)
 
   useEffect(() => {
     let alive = true
-    Promise.all([api.listBranches(), api.listTags(), api.listStashes(), api.listRemotes().catch(() => [] as Remote[])])
-      .then(([b, t, s, r]) => { if (alive) { setBranches(b ?? []); setTags(t ?? []); setStashes(s ?? []); setRemotes(r ?? []) } })
+    let worktreesFailed = ''
+    // The worktree list is secondary: on failure the rest still loads and the error is reported once.
+    const loadWorktrees = api.listWorktrees().catch(e => { worktreesFailed = errorMessage(e); return [] as Worktree[] })
+    Promise.all([api.listBranches(), api.listTags(), api.listStashes(), api.listRemotes().catch(() => [] as Remote[]), loadWorktrees])
+      .then(([b, t, s, r, w]) => {
+        if (!alive) return
+        setBranches(b ?? []); setTags(t ?? []); setStashes(s ?? []); setRemotes(r ?? []); setWorktrees(w ?? [])
+        if (worktreesFailed !== '' && worktreesFailed !== worktreeError.current) notify(worktreesFailed, 'error')
+        worktreeError.current = worktreesFailed
+      })
       .catch(e => notify(errorMessage(e), 'error'))
     return () => { alive = false }
   }, [revision, notify])
@@ -142,6 +169,36 @@ export function BranchesSidebar() {
     { label: 'Drop…', danger: true, onClick: () => setDlg({ kind: 'dropStash', stash: s }) },
   ]
 
+  const submoduleMenu = (s: Submodule): MenuItem[] => {
+    const initialized = s.status !== 'uninitialized'
+    const direct = s.parent === ''
+    return [
+      { label: 'Open', bold: true, disabled: !initialized, onClick: () => { void openRepo(s.fullPath) } },
+      ...(direct ? [] : [{ label: `Open ${s.parent}`, onClick: () => openSubmoduleParent(s) }]),
+      ...(direct ? [
+        { label: 'Update', disabled: !initialized, onClick: () => updateSubmodules(updateOptions({ ...DEFAULT_UPDATE_FORM, init: false }, [s.path])) },
+        ...(initialized ? [] : [{ label: 'Initialize and update', onClick: () => updateSubmodules(updateOptions(DEFAULT_UPDATE_FORM, [s.path])) }]),
+        { label: 'Remove…', danger: true, onClick: () => setDlg({ kind: 'removeSubmodule', submodule: s }) },
+      ] : []),
+      { label: '', sep: true, onClick: () => {} },
+      { label: 'Manage submodules…', onClick: () => setDlg({ kind: 'manageSubmodules' }) },
+    ]
+  }
+
+  const worktreeMenu = (w: Worktree): MenuItem[] => worktreeMenuModel(w).map(m => ({
+    label: m.label, disabled: m.disabled, bold: m.id === 'open', danger: m.id === 'remove',
+    onClick: () => {
+      switch (m.id) {
+        case 'open': void openRepo(w.path); break
+        case 'copyPath': navigator.clipboard?.writeText(w.path).then(() => notify('Copied path'), () => notify('Copy failed', 'error')); break
+        case 'lock': setDlg({ kind: 'lockWorktree', worktree: w }); break
+        case 'unlock': void run(() => api.unlockWorktree(w.path).then(() => true)).then(ok => { if (ok) notify(`Unlocked ${w.path}`) }); break
+        case 'move': setDlg({ kind: 'moveWorktree', worktree: w }); break
+        case 'remove': setDlg({ kind: 'removeWorktree', worktree: w }); break
+      }
+    },
+  }))
+
   /** Renders the children of `node` as Fluent TreeItems (folders become collapsible branch items). */
   const renderTree = (node: TreeNode, keyPrefix: string, leafOf: (n: TreeNode) => LeafSpec): ReactNode[] => {
     const entries = [...node.children.values()].sort((a, b) => {
@@ -201,6 +258,8 @@ export function BranchesSidebar() {
   }, [branches, remotes, q]) // eslint-disable-line react-hooks/exhaustive-deps
   const tagTree = useMemo(() => buildTree(tags.filter(t => match(t.name)), t => t.name), [tags, q]) // eslint-disable-line react-hooks/exhaustive-deps
   const shownStashes = stashes.filter(s => match(s.message) || match(s.ref))
+  const shownSubmodules = submodules.filter(s => match(s.path))
+  const shownWorktrees = worktrees.filter(w => match(worktreeLabel(w)) || match(w.path))
 
   const section = (key: string, title: string, icon: ReactElement, count: number, body: ReactNode, onContextMenu?: (e: React.MouseEvent) => void) => (
     <TreeItem key={key} value={key} itemType="branch" {...openProps(key)}>
@@ -258,6 +317,35 @@ export function BranchesSidebar() {
                       onContextMenu={e => openMenu(e, stashMenu(s))}>
               <TreeItemLayout iconBefore={<ArchiveRegular />}>{s.message || s.ref}</TreeItemLayout>
             </TreeItem>)))}
+          {section('submodules', 'Submodules', <BoxMultipleRegular />, shownSubmodules.length, shownSubmodules.map(s => (
+            <TreeItem key={s.fullPath} value={`submodule:${s.fullPath}`} itemType="leaf" title={`${s.path}\n${statusLabel(s)}`}
+                      onDoubleClick={() => { if (s.status !== 'uninitialized') void openRepo(s.fullPath) }}
+                      onContextMenu={e => openMenu(e, submoduleMenu(s))}>
+              <TreeItemLayout iconBefore={<BoxMultipleRegular />} style={{ paddingLeft: nestingLevel(s, submodules) * 12 }}
+                aside={<span className="branches-aside branches-submodule-status">{statusLabel(s)}</span>}>
+                {s.path}
+              </TreeItemLayout>
+            </TreeItem>)),
+            e => openMenu(e, [
+              { label: 'Add submodule…', onClick: () => setDlg({ kind: 'addSubmodule' }) },
+              { label: 'Manage submodules…', onClick: () => setDlg({ kind: 'manageSubmodules' }) },
+              { label: 'Update all submodules', disabled: submodules.length === 0, onClick: () => updateSubmodules(updateOptions({ ...DEFAULT_UPDATE_FORM, init: false }, [])) },
+            ]))}
+          {section('worktrees', 'Worktrees', <FolderMultipleRegular />, shownWorktrees.length, shownWorktrees.map(w => (
+            <TreeItem key={w.path} value={`worktree:${w.path}`} itemType="leaf"
+                      title={w.prunable ? w.prunableReason || 'Folder is missing' : w.locked ? `${w.path}\nLocked${w.lockReason ? `: ${w.lockReason}` : ''}` : w.path}
+                      onDoubleClick={() => { if (!worktreeMenuModel(w)[0].disabled) void openRepo(w.path) }}
+                      onContextMenu={e => openMenu(e, worktreeMenu(w))}>
+              <TreeItemLayout className={w.current ? 'branches-current' : w.prunable ? 'branches-dim' : undefined}
+                iconBefore={w.current ? <CheckmarkCircleFilled /> : <FolderRegular />}
+                aside={w.locked ? <LockClosedRegular aria-label="Locked" /> : undefined}>
+                {worktreeLabel(w)}
+              </TreeItemLayout>
+            </TreeItem>)),
+            e => openMenu(e, [
+              { label: 'Add worktree…', onClick: () => setDlg({ kind: 'addWorktree' }) },
+              { label: 'Prune…', onClick: () => setDlg({ kind: 'pruneWorktrees' }) },
+            ]))}
         </Tree>
       </div>
 
@@ -284,6 +372,14 @@ export function BranchesSidebar() {
       {dlg?.kind === 'upstream' && <UpstreamDialog branch={dlg.branch} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteMany' && <DeleteBranchesDialog initial={dlg.initial} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'verifyTag' && <VerifyTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'addSubmodule' && <AddSubmoduleDialog onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'manageSubmodules' && <ManageSubmodulesDialog onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'removeSubmodule' && <RemoveSubmoduleConfirm submodule={dlg.submodule} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'addWorktree' && <AddWorktreeDialog onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'moveWorktree' && <MoveWorktreeDialog worktree={dlg.worktree} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'lockWorktree' && <LockWorktreeDialog worktree={dlg.worktree} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'removeWorktree' && <RemoveWorktreeFlow worktree={dlg.worktree} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'pruneWorktrees' && <PruneWorktreesFlow onClose={() => setDlg(null)} />}
     </div>
   )
 }
