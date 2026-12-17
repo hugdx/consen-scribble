@@ -47,7 +47,7 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Impact graph: commit hoặc số dòng thay đổi theo tuần / tháng cho từng tác giả (tối đa 8 series: 7 tác giả nhiều nhất + Other khi có hơn 8 tác giả), đọc lịch sử dạng stream, có tiến trình, hủy được, tối đa 200 000 commit mới nhất
 - Release notes: danh sách commit giữa hai revision, copy dạng text / Markdown / HTML
 - Git-flow không cần cài git-flow: init (dùng các key gitflow.* như git-flow AVH), start / finish feature, release, hotfix (merge --no-ff, tag cho release/hotfix, xóa branch); finish dừng vì conflict thì giải quyết, commit rồi chạy Finish lần nữa
-- Git LFS (chỉ hiện khi đã cài git-lfs): cài hook cho repo, track / untrack pattern (có lockable; chỉ untrack được pattern khai báo trong .gitattributes ở thư mục gốc), lock / unlock (cả force), fetch, pull
+- Git LFS (chỉ hiện khi đã cài git-lfs: cài git-lfs từ https://git-lfs.com, sau đó Repository › Git LFS › Install Git LFS hooks): cài hook cho repo, track / untrack pattern (có lockable; chỉ untrack được pattern khai báo trong .gitattributes ở thư mục gốc), lock / unlock (cả force), fetch, pull
 - Sparse checkout: chế độ cone (thư mục) hoặc pattern, sửa danh sách, tắt
 - Gource: chạy gource cho repo nếu đã cài (có tham số thêm)
 - Remote: thêm / xóa / đổi tên, URL push riêng, fetch refspec, prune; tab Default pull đặt upstream cho từng branch
@@ -120,7 +120,7 @@ Xem nội dung từng stash, apply / pop / drop.
 
 Chung: **git >= 2.30** đã cài đặt (ứng dụng tự tìm ở các vị trí cài đặt phổ biến nếu PATH thiếu).
 
-- Tùy chọn: git-lfs (tính năng Git LFS), gource (Tools › Gource).
+- Tùy chọn: git-lfs (tính năng Git LFS; cài từ https://git-lfs.com rồi bấm Repository › Git LFS › Install Git LFS hooks), gource (Tools › Gource).
 
 | OS | Chạy ứng dụng | Build từ mã nguồn |
 |---|---|---|
