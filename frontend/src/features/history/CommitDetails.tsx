@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CounterBadge, Spinner, Tab, TabList, Text, Tooltip } from '@fluentui/react-components'
+import { CounterBadge, Dropdown, Option, Spinner, Tab, TabList, Text, Tooltip } from '@fluentui/react-components'
 import {
   DocumentTextRegular, BranchCompareRegular, FolderListRegular,
   ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type CommitDetail, type FileChange, type FileDiff } from '../../api'
-import { DiffView, DiffWrapToggle } from '../../components/DiffView'
+import { DiffView } from '../../components/DiffView'
+import { DiffToolbar } from '../../components/DiffToolbar'
+import { toDiffOptions } from '../../components/diffOptions'
+import { useDiffPrefs } from '../../components/useDiffPrefs'
+import { loadFileDiff, type DiffSource } from './diffSource'
 import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { treeRows } from '../../components/fileGroups'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -80,7 +84,7 @@ export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
           ? <div className="history-details-empty">{hash && !err && !detail ? <Spinner size="tiny" label={placeholder} /> : placeholder}</div>
           : tab === 'commit'
             ? <CommitInfo detail={detail!} onSelectHash={onSelectHash} />
-            : <CommitDiff hash={hash!} files={detail!.files ?? []} onFilterPath={onFilterPath} onSelectHash={onSelectHash} />)}
+            : <CommitDiff source={{ kind: 'commit', hash: hash!, parents: detail!.commit.parents ?? [], parent: 0 }} files={detail!.files ?? []} onFilterPath={onFilterPath} onSelectHash={onSelectHash} />)}
       </div>
     </div>
   )
@@ -117,14 +121,35 @@ function CommitInfo({ detail, onSelectHash }: { detail: CommitDetail; onSelectHa
 }
 
 const INDENT = 16
+const EMPTY_FILES: FileChange[] = []
 
-export function CommitDiff({ hash, files, onFilterPath, onSelectHash }: {
-  hash: string; files: FileChange[]
+export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHash }: {
+  source: DiffSource; files: FileChange[]
   /** Diff tab keys: F filters the history by the file, H opens its history. */
   onFilterPath?: (pathspec: string) => void
   onSelectHash?: (hash: string) => void
 }) {
   const { notify } = useRepo()
+  const hash = source.kind === 'commit' ? source.hash : ''
+  const parents = source.kind === 'commit' ? source.parents : []
+  const isMerge = parents.length > 1
+  const [prefs] = useDiffPrefs()
+  // Which parent a merge is diffed against (DiffOptions.parent); resets when the commit changes.
+  const [parentSel, setParentSel] = useState(0)
+  useEffect(() => { setParentSel(0) }, [hash])
+  const parent = isMerge ? parentSel : 0
+  const [parentFiles, setParentFiles] = useState<{ key: string; files: FileChange[] } | null>(null)
+  const needParentFiles = source.kind === 'commit' && isMerge && parent !== 0
+  const filesKey = `${hash}\0${parent}`
+  useEffect(() => {
+    if (!needParentFiles) { setParentFiles(null); return }
+    let live = true
+    api.getCommitFiles(hash, parent).then(f => live && setParentFiles({ key: filesKey, files: f ?? [] }))
+      .catch(e => live && setErr(errorMessage(e)))
+    return () => { live = false }
+  }, [needParentFiles, hash, parent, filesKey])
+  const files = needParentFiles ? (parentFiles?.key === filesKey ? parentFiles.files : EMPTY_FILES) : propFiles
+  const optsKey = JSON.stringify(toDiffOptions(prefs, parent))
   const [history, setHistory] = useState<string | null>(null)
   const [path, setPath] = useState<string | null>(null)
   const [diff, setDiff] = useState<FileDiff | null>(null)
@@ -145,9 +170,10 @@ export function CommitDiff({ hash, files, onFilterPath, onSelectHash }: {
     setDiff(null); setErr('')
     if (!file) return
     let live = true
-    api.getCommitFileDiff(hash, file.path).then(d => live && setDiff(d)).catch(e => live && setErr(errorMessage(e)))
+    loadFileDiff({ ...source, parent } as DiffSource, file, toDiffOptions(prefs, parent))
+      .then(d => live && setDiff(d)).catch(e => live && setErr(errorMessage(e)))
     return () => { live = false }
-  }, [hash, file?.path])
+  }, [hash, file?.path, optsKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (dir: string) => setCollapsed(prev => {
     const s = new Set(prev)
@@ -193,6 +219,19 @@ export function CommitDiff({ hash, files, onFilterPath, onSelectHash }: {
     )
   }
 
+  const short = (h: string) => h.slice(0, 8)
+  const parentLabels = [
+    ...parents.map((h, i) => ({ value: i === 0 ? 0 : i + 1, text: i === 0 ? `First parent (${short(h)})` : `Parent ${i + 1} (${short(h)})` })),
+    { value: -1, text: 'Combined diff (all parents)' },
+  ]
+  const parentPicker = isMerge && (
+    <Dropdown size="small" className="history-parent-select" aria-label="Diff against parent"
+              value={parentLabels.find(o => o.value === parent)?.text ?? ''} selectedOptions={[String(parent)]}
+              onOptionSelect={(_, d) => setParentSel(Number(d.optionValue))}>
+      {parentLabels.map(o => <Option key={o.value} value={String(o.value)}>{o.text}</Option>)}
+    </Dropdown>
+  )
+
   return (
     <div className="history-files">
       <div className="history-filelist" style={{ width: listW }}>
@@ -211,10 +250,11 @@ export function CommitDiff({ hash, files, onFilterPath, onSelectHash }: {
       </div>
       <Splitter dir="col" size={listW} onChange={setListW} initial={listInit} min={180} minRest={240} />
       <div className="history-diff">
-        {diff && <div className="history-diff-title">
-          <Text size={200} className="history-diff-path">{diff.path}</Text>
+        {(file || isMerge) && <div className="history-diff-title">
+          <Text size={200} className="history-diff-path">{diff?.path ?? file?.path ?? ''}</Text>
           <span className="spacer" />
-          <DiffWrapToggle />
+          {parentPicker}
+          <DiffToolbar />
         </div>}
         {err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}
       </div>

@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Spinner, Tab, TabList } from '@fluentui/react-components'
 import { api, EMPTY_LOG_FILTERS, errorMessage, type CommitDetail, type FileContent, type FileDiff, type GraphRow } from '../../api'
 import { Dialog } from '../../components/Dialog'
-import { DiffView, DiffWrapToggle } from '../../components/DiffView'
+import { DiffView } from '../../components/DiffView'
+import { DiffToolbar } from '../../components/DiffToolbar'
+import { toDiffOptions } from '../../components/diffOptions'
+import { useDiffPrefs } from '../../components/useDiffPrefs'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { BlameView } from './BlameView'
 import { CommitDiff } from './CommitDetails'
@@ -126,17 +129,19 @@ function FileAt({ rev, path }: { rev: string; path: string }) {
 function FileDiffAt({ hash, path }: { hash: string; path: string }) {
   const [d, setD] = useState<FileDiff | null>(null)
   const [err, setErr] = useState('')
+  const [prefs] = useDiffPrefs()
+  const opts = toDiffOptions(prefs, 0)
+  const optsKey = JSON.stringify(opts)
   useEffect(() => {
     setD(null); setErr('')
     let live = true
-    api.getCommitFileDiff(hash, path).then(x => live && setD(x)).catch(e => live && setErr(errorMessage(e)))
+    api.getCommitFileDiff(hash, path, opts).then(x => live && setD(x)).catch(e => live && setErr(errorMessage(e)))
     return () => { live = false }
-  }, [hash, path])
-  if (err) return <div className="diff-empty">{err}</div>
+  }, [hash, path, optsKey]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="history-diff">
-      <div className="history-diff-title"><span className="history-diff-path">{path}</span><span className="spacer" /><DiffWrapToggle /></div>
-      <DiffView diff={d} />
+      <div className="history-diff-title"><span className="history-diff-path">{path}</span><span className="spacer" /><DiffToolbar /></div>
+      {err ? <div className="diff-empty">{err}</div> : <DiffView diff={d} />}
     </div>
   )
 }
@@ -153,5 +158,5 @@ function FolderDiff({ hash, dir }: { hash: string; dir: string }) {
   const files = useMemo(() => (detail?.files ?? []).filter(f => f.path.startsWith(dir + '/') || f.oldPath?.startsWith(dir + '/')), [detail, dir])
   if (err) return <div className="diff-empty">{err}</div>
   if (!detail) return <div className="diff-empty"><Spinner size="tiny" label="Loading…" /></div>
-  return <CommitDiff hash={hash} files={files} />
+  return <CommitDiff source={{ kind: 'commit', hash, parents: detail.commit.parents ?? [], parent: 0 }} files={files} />
 }

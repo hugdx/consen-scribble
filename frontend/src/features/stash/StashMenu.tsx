@@ -166,7 +166,7 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
         </div>
         <Splitter dir="col" size={listW} onChange={setListW} initial={listInit} min={180} minRest={320} />
         <div className="stash-changes">
-          {cur && detail ? <CommitDiff hash={cur.hash} files={detail.files ?? []} /> : <div className="muted stash-empty">{cur ? 'Loading…' : ''}</div>}
+          {cur && detail ? <CommitDiff source={{ kind: 'commit', hash: cur.hash, parents: [], parent: 0 }} files={detail.files ?? []} /> : <div className="muted stash-empty">{cur ? 'Loading…' : ''}</div>}
         </div>
       </div>
     </Dialog>

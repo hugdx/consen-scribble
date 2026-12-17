@@ -16,7 +16,10 @@ import { useRepo } from '../../state/repo'
 import { setSettings, useSettings } from '../../state/settings'
 import { messageProblems, stripTemplateComments, wrapBody } from './commitMessage'
 import { Dialog } from '../../components/Dialog'
-import { DiffView, DiffWrapToggle } from '../../components/DiffView'
+import { DiffView } from '../../components/DiffView'
+import { DiffToolbar } from '../../components/DiffToolbar'
+import { toDiffOptions } from '../../components/diffOptions'
+import { useDiffPrefs } from '../../components/useDiffPrefs'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { keyName, runCommand, useCommand } from '../../state/hotkeys'
 import { CommitOptionsPopover, NO_EXTRAS, type CommitExtras } from './CommitOptionsPopover'
@@ -233,6 +236,8 @@ export function WorktreeView() {
 
   const diffKey = useRef('')
   // Load the diff of the focused file whenever focus or revision changes.
+  const [diffPrefs] = useDiffPrefs()
+  const diffOptsKey = JSON.stringify(toDiffOptions(diffPrefs, 0))
   useEffect(() => {
     if (!focus) { setDiff(null); return }
     let cancelled = false
@@ -242,10 +247,10 @@ export function WorktreeView() {
     const key = `${focus.area}\0${focus.path}`
     if (diffKey.current !== key) { diffKey.current = key; setDiff(null) }
     if (focus.path.endsWith('/') && focus.area === 'unstaged' && ignored.some(f => f.path === focus.path)) { setDiff(null); return }
-    api.getWorkingDiff(focus.path, focus.area === 'staged').then(d => { if (!cancelled) setDiff(d) })
+    api.getWorkingDiff(focus.path, focus.area === 'staged', toDiffOptions(diffPrefs, 0)).then(d => { if (!cancelled) setDiff(d) })
       .catch(() => { if (!cancelled) setDiff(null) })
     return () => { cancelled = true }
-  }, [focus, revision])
+  }, [focus, revision, diffOptsKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onRowClick = useCallback((area: Area, path: string, e: React.MouseEvent) => {
     const list = shown(area)
@@ -390,7 +395,9 @@ export function WorktreeView() {
   // Selected lines belong to one diff: drop them when it (or the focused file) changes.
   useEffect(() => { setLineSel(new Set()); setLineAnchor(null) }, [diff?.raw, focus])
 
-  const canLines = !!diff && !!focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'renamed' && diff.state !== 'copied'
+  // Patches built from a whitespace-ignored diff do not apply, so staging needs the exact diff.
+  const exactDiff = diffPrefs.ignoreWhitespace === ''
+  const canLines = exactDiff && !!diff && !!focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'renamed' && diff.state !== 'copied'
   const onLineClick = (key: string, e: React.MouseEvent) => {
     if (!diff) return
     setLineSel(nextLineSelection(diff, lineSel, lineAnchor, key, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }))
@@ -420,7 +427,7 @@ export function WorktreeView() {
     else if (k === 'Escape') { handled(); setLineSel(new Set()); setLineAnchor(null) }
   }
 
-  const hunkActions = diff && focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'untracked'
+  const hunkActions = exactDiff && diff && focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'untracked'
     ? (hunk: DiffHunk) => focus.area === 'unstaged' ? (
       <span className="worktree-hunk-actions">
         <Button size="small" icon={<AddRegular />} onClick={() => hunkAction(hunk, 'stage')}>Stage hunk</Button>
@@ -632,7 +639,7 @@ export function WorktreeView() {
             </>) : (
               <Button size="small" icon={<SubtractRegular />} onClick={() => void lineAction('unstage')}>Unstage {lineN}</Button>
             ))}
-            <DiffWrapToggle />
+            <DiffToolbar allowStagingWarning />
           </div>}
           {ignoredFolder
             ? <div className="diff-empty">Ignored folder — its files are not listed</div>

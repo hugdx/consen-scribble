@@ -85,7 +85,7 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .diff-line td { padding: 0 6px; white-space: pre; vertical-align: top; }
 .diff-wrap .diff-line td.code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-line .ln { color: var(--muted); text-align: right; width: 1%; user-select: none; }
-.diff-line .sign { width: 1%; user-select: none; }
+.diff-line .sign { width: 1%; user-select: none; white-space: pre; }
 .diff-add { background: var(--add-bg); }
 .diff-delete { background: var(--del-bg); }
 .diff-noeol { color: var(--muted); }

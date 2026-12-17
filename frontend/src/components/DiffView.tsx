@@ -57,7 +57,7 @@ function sides(diff: FileDiff) {
  * Long diffs are rendered STEP lines at a time: more are added when the end
  * comes into view, so a diff of a 20k-line file opens immediately.
  */
-export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick }: {
+export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: onLineClickProp }: {
   diff: FileDiff | null
   renderHunkActions?: (hunk: DiffHunk, index: number) => React.ReactNode
   /** Keys (lineKey) of the selected add/delete lines. */
@@ -66,6 +66,8 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick }
   onLineClick?: (key: string, e: React.MouseEvent) => void
 }) {
   const [wrap] = useDiffWrap()
+  // Combined diffs (several parents) have no line selection.
+  const onLineClick = diff?.combined ? undefined : onLineClickProp
   const [limit, setLimit] = useState(STEP)
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => { setLimit(STEP) }, [diff?.path, diff?.raw])
@@ -127,7 +129,7 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick }
                   <tr key={j} className={`diff-line diff-${l.kind}${selectedLines?.has(key) ? ' diff-line-selected' : ''}`}>
                     <td className={`ln${pickCls}`} onClick={pick}>{l.oldLine || ''}</td>
                     <td className={`ln${pickCls}`} onClick={pick}>{l.newLine || ''}</td>
-                    <td className={`sign${pickCls}`} onClick={pick}>{l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' '}</td>
+                    <td className={`sign${pickCls}`} onClick={pick}>{l.prefix ?? (l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' ')}</td>
                     {html !== null
                       ? <td className="code hljs" dangerouslySetInnerHTML={{ __html: html }} />
                       : <td className="code">{l.text}</td>}
