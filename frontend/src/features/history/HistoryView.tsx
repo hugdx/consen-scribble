@@ -3,7 +3,7 @@ import {
   Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text,
 } from '@fluentui/react-components'
 import {
-  ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
+  ArrowRedoRegular, ArrowResetRegular, ArrowUpRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
   BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular, WrenchRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type Commit, type GitFeatures, type ResetMode, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
@@ -19,6 +19,7 @@ import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
 import { DeleteBranchDialog } from '../branches/DeleteBranchDialog'
 import { CreateTagDialog } from './CreateTagDialog'
+import { PushDialog } from '../remote/PushDialog'
 import { RefLabels } from './RefLabel'
 import { DeleteTagDialog } from '../branches/DeleteTagDialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -40,7 +41,7 @@ const PAGE = 500
 const OVERSCAN = 10
 
 type Dlg =
-  | { kind: 'branch'; hash: string } | { kind: 'tag'; hash: string }
+  | { kind: 'branch'; hash: string } | { kind: 'tag'; hash: string } | { kind: 'push'; hash: string }
   | { kind: 'reset'; hash: string }
   | { kind: 'cherryPick'; commits: Commit[] }
   | { kind: 'revert'; commits: Commit[] }
@@ -425,6 +426,7 @@ export function HistoryView() {
       sep,
       { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
       { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
+      { label: 'Push to remote branch…', icon: <ArrowUpRegular />, onClick: () => setDlg({ kind: 'push', hash: h }) },
       sep,
       { label: `Checkout this commit (${s})…`, icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => setDlg({ kind: 'checkoutCommit', hash: h }) },
       { label: 'Revert this commit…', icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
@@ -612,6 +614,7 @@ export function HistoryView() {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row, menu.prev)} onClose={() => setMenu(null)} />}
       {dlg?.kind === 'branch' && <BranchDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'push' && <PushDialog initial={{ commit: dlg.hash }} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.target} label={dlg.label} current={status?.detached ? undefined : status?.branch}
         onClose={() => setDlg(null)} onSubmit={o => { setDlg(null); void op(() => api.merge(o), `Merge ${dlg.label}`, res => mergeOutcome(res, dlg.label, o.noCommit || o.squash)) }} />}
       {dlg?.kind === 'cherryPick' && <CherryPickDialog commits={dlg.commits} onClose={() => setDlg(null)} onDone={() => setMulti([])} />}
