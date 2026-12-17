@@ -208,6 +208,14 @@ export const api = {
   listSavedPassphrases: () => call<string[]>('ListSavedPassphrases'),
   forgetPassphrase: (path: string) => call<void>('ForgetPassphrase', path),
   forgetAllPassphrases: () => call<void>('ForgetAllPassphrases'),
+  repositoryLocation: () => call<T.RepoLocation>('RepositoryLocation'),
+  listWorktrees: () => call<T.Worktree[]>('ListWorktrees'),
+  addWorktree: (opts: T.AddWorktreeOptions) => call<string>('AddWorktree', opts),
+  removeWorktree: (path: string, force: boolean) => call<void>('RemoveWorktree', path, force),
+  moveWorktree: (from: string, to: string) => call<void>('MoveWorktree', from, to),
+  lockWorktree: (path: string, reason: string) => call<void>('LockWorktree', path, reason),
+  unlockWorktree: (path: string) => call<void>('UnlockWorktree', path),
+  pruneWorktrees: (dryRun: boolean) => call<string[]>('PruneWorktrees', dryRun),
   setBackgroundFetch: (minutes: number, prune: boolean) => call<void>('SetBackgroundFetch', minutes, prune),
 }
 

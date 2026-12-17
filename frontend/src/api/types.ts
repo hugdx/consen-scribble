@@ -210,3 +210,11 @@ export interface RangeDiffEntry {
   oldIndex: number; oldHash: string; status: '=' | '!' | '<' | '>'
   newIndex: number; newHash: string; subject: string; patch: string
 }
+
+export interface RepoLocation { root: string; gitDir: string; commonDir: string; superproject: string; linkedWorktree: boolean }
+export interface Worktree {
+  path: string; head: string; branch: string; detached: boolean; bare: boolean
+  main: boolean; current: boolean; locked: boolean; lockReason: string
+  prunable: boolean; prunableReason: string
+}
+export interface AddWorktreeOptions { path: string; branch: string; newBranch: boolean; startPoint: string; detach: boolean }
