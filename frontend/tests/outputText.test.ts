@@ -130,3 +130,23 @@ describe('entryDetails exit code', () => {
     expect(entryDetails(e(1, { duration: -1, exitCode: -1 }))).not.toContain('Exit code')
   })
 })
+
+describe('http entries', () => {
+  const h = (o: Partial<CommandEntry> = {}) => e(1, { kind: 'http', args: ['GET', 'https://a/b'], ...o })
+  it('shows the method and URL', () => expect(entryCommand(h())).toBe('GET https://a/b'))
+  it('200 is ok, 404 and -1 are failed', () => {
+    expect(entryStatus(h({ exitCode: 200 }))).toBe('ok')
+    expect(entryStatus(h({ exitCode: 404 }))).toBe('failed')
+    expect(entryStatus(h({ exitCode: -1 }))).toBe('failed')
+  })
+  it('labels the HTTP status', () => {
+    expect(statusLabel(h({ exitCode: 404, output: 'x' }))).toBe('HTTP 404')
+    expect(statusLabel(h({ exitCode: 200 }))).toBe('HTTP 200')
+    expect(statusLabel(h({ exitCode: -1 }))).toBe('Failed')
+  })
+  it('details show the HTTP status, not an exit code', () => {
+    const d = entryDetails(h({ exitCode: 200 }))
+    expect(d).toContain('HTTP status: 200')
+    expect(d).not.toContain('Exit code')
+  })
+})

@@ -109,6 +109,7 @@ export function OutputHistoryDialog({ onClose }: { onClose: () => void }) {
                 <td className="col-status">
                   <Badge appearance="tint" size="small" color={BADGE_COLOR[st]}>{statusLabel(e)}</Badge>
                   {e.kind === 'script' && <> <Badge appearance="outline" size="small">script</Badge></>}
+                  {e.kind === 'http' && <> <Badge appearance="outline" size="small">http</Badge></>}
                 </td>
                 <td className="col-dir" title={e.dir}>{folderName(e.dir)}</td>
                 <td className="mono" title={entryCommand(e)}>{entryCommand(e).split('\n')[0]}</td>

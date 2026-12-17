@@ -33,6 +33,7 @@ export function applyPage(state: LogState, page: CommandLogPage, pageEpoch: numb
 /** The command as one line: `git <args>` for git, the display text for a script. */
 export function entryCommand(e: CommandEntry): string {
   if (e.kind === 'script') return e.args[0] ?? ''
+  if (e.kind === 'http') return e.args.join(' ')
   return ['git', ...e.args].join(' ')
 }
 
@@ -48,6 +49,8 @@ export type EntryStatus = 'running' | 'ok' | 'failed' | 'cancelled' | 'exited'
 export function entryStatus(e: CommandEntry): EntryStatus {
   if (e.duration < 0) return 'running'
   if (e.cancelled) return 'cancelled'
+  // An HTTP entry's exit code is the response status (-1: no answer).
+  if (e.kind === 'http') return e.exitCode >= 200 && e.exitCode <= 299 ? 'ok' : 'failed'
   if (e.exitCode === 0) return 'ok'
   if (e.exitCode === -1) return 'failed'
   return e.output.trim() === '' ? 'exited' : 'failed'
@@ -55,6 +58,10 @@ export function entryStatus(e: CommandEntry): EntryStatus {
 
 /** The status label of the badge; a neutral exit shows its code. */
 export function statusLabel(e: CommandEntry): string {
+  if (e.kind === 'http') {
+    const st = entryStatus(e)
+    if ((st === 'ok' || st === 'failed') && e.exitCode > 0) return `HTTP ${e.exitCode}`
+  }
   switch (entryStatus(e)) {
     case 'running': return 'Running'
     case 'ok': return 'OK'
@@ -101,7 +108,7 @@ export function entryDetails(e: CommandEntry): string {
     `Status: ${statusLabel(e)}`,
   ]
   if (e.opId) lines.push(`Operation: ${e.opId}`)
-  if (e.duration >= 0) lines.push(`Exit code: ${e.exitCode}`)
+  if (e.duration >= 0) lines.push(e.kind === 'http' ? `HTTP status: ${e.exitCode}` : `Exit code: ${e.exitCode}`)
   lines.push('', 'Output:', e.output === '' ? '(none)' : e.output)
   return lines.join('\n')
 }

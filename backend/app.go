@@ -38,6 +38,8 @@ type App struct {
 
 	settings *settings.Store // user settings file; never nil
 
+	net netState // shared HTTP client and its cached proxy setting (app_net.go)
+
 	// scriptsCtx bounds background and after-event scripts; shutdown cancels it.
 	scriptsCtx    context.Context
 	scriptsCancel context.CancelFunc
