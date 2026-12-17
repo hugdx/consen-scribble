@@ -334,12 +334,28 @@ type PullOptions struct {
 	Prune     bool   `json:"prune"`     // --prune
 }
 
+// PushRefspec is one <src>:<dst> pair of a push.
+type PushRefspec struct {
+	Local  string `json:"local"`  // branch, tag, commit or HEAD; ignored when Delete
+	Remote string `json:"remote"` // remote branch name or full ref; "" = same as Local
+	Force  bool   `json:"force"`  // --force-with-lease=<dst>
+	Delete bool   `json:"delete"` // delete <dst> on the remote
+}
+
+// PushOptions selects what to push; at most one of Branch, Refspecs,
+// AllBranches, AllTags and TagName may be set.
 type PushOptions struct {
-	Remote      string `json:"remote"`
-	Branch      string `json:"branch"` // local branch; "" = current
-	SetUpstream bool   `json:"setUpstream"`
-	Force       bool   `json:"force"` // uses --force-with-lease
-	Tags        bool   `json:"tags"`
+	Remote            string        `json:"remote"` // remote name or URL; "" = upstream remote / origin
+	Branch            string        `json:"branch"` // one local branch
+	Refspecs          []PushRefspec `json:"refspecs"`
+	AllBranches       bool          `json:"allBranches"` // --all
+	AllTags           bool          `json:"allTags"`     // only tags: --tags
+	TagName           string        `json:"tagName"`     // refs/tags/<name>
+	SetUpstream       bool          `json:"setUpstream"`
+	Force             bool          `json:"force"`             // --force-with-lease (every ref)
+	ForceIfIncludes   bool          `json:"forceIfIncludes"`   // --force-if-includes
+	Tags              bool          `json:"tags"`              // also push all tags with the branch / refspecs
+	RecurseSubmodules string        `json:"recurseSubmodules"` // "" | "check" | "on-demand"
 }
 
 // TagKind selects what `git tag` makes.

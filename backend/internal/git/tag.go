@@ -86,19 +86,13 @@ func TagArgs(o TagOptions) ([]string, error) {
 	return args, nil
 }
 
-// PushTag pushes one tag with `git push --progress <remote> refs/tags/<name>`.
-// Empty remote means the upstream remote of the current branch, else "origin".
+// PushTag pushes one tag (refs/tags/<name>). Empty remote means the upstream
+// remote of the current branch, else "origin".
 func (r *Runner) PushTag(ctx context.Context, remote, name string, onLine func(string)) error {
-	if err := ctx.Err(); err != nil {
-		return ErrCancelled
-	}
 	if strings.TrimSpace(name) == "" {
-		return errors.New("tag name is empty")
+		return errors.New("tag name is empty") // an empty TagName would push the branch
 	}
-	if remote == "" {
-		remote = r.defaultRemote(ctx)
-	}
-	return cancelled(ctx, r.RunStream(ctx, onLine, "push", "--progress", remote, "refs/tags/"+name))
+	return r.Push(ctx, PushOptions{Remote: remote, TagName: name}, onLine)
 }
 
 // DeleteRemoteTag deletes a tag on remote with

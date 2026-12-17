@@ -142,7 +142,11 @@ export interface PullOptions {
   mode: '' | 'merge' | 'rebase' | 'ff-only' | 'fetch'
   autostash: boolean; prune: boolean
 }
-export interface PushOptions { remote: string; branch: string; setUpstream: boolean; force: boolean; tags: boolean }
+export interface PushRefspec { local: string; remote: string; force: boolean; delete: boolean }
+export interface PushOptions {
+  remote: string; branch: string; refspecs: PushRefspec[]; allBranches: boolean; allTags: boolean; tagName: string
+  setUpstream: boolean; force: boolean; forceIfIncludes: boolean; tags: boolean; recurseSubmodules: '' | 'check' | 'on-demand'
+}
 export interface CloneOptions { url: string; directory: string; branch: string; depth: number; recursive: boolean; bare: boolean; sshKey: string }
 export interface RecentRepoInfo { path: string; branch: string; missing: boolean }
 

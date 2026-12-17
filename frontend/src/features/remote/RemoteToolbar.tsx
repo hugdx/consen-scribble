@@ -75,13 +75,19 @@ function PullOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: P
   )
 }
 
+const quickPushBase: PushOptions = {
+  remote: '', branch: '', refspecs: [], allBranches: false, allTags: false, tagName: '',
+  setUpstream: false, force: false, forceIfIncludes: false, tags: false, recurseSubmodules: '',
+}
+
 function PushOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: PushOptions) => void }) {
   const { status } = useRepo()
   const remotes = useRemotes()
   const upstream = status?.upstream ?? ''
   const upstreamRemote = remotes.map(r => r.name).filter(n => upstream.startsWith(n + '/')).sort((a, b) => b.length - a.length)[0]
   const [o, setO] = useState<PushOptions>({
-    remote: '', branch: status?.branch ?? '', setUpstream: !upstream, force: false, tags: false,
+    remote: '', branch: status?.branch ?? '', refspecs: [], allBranches: false, allTags: false, tagName: '',
+    setUpstream: !upstream, force: false, forceIfIncludes: false, tags: false, recurseSubmodules: '',
   })
   const remote = o.remote || upstreamRemote || (remotes.find(r => r.name === 'origin') ?? remotes[0])?.name || ''
   return (
@@ -134,8 +140,8 @@ export function RemoteToolbar() {
   const push = (o: PushOptions) => setJob({ title: 'Push', start: id => api.push(id, o) })
   const go = <O,>(fn: (o: O) => void) => (o: O) => { setPanel(null); fn(o) }
   const quickPush = () => push(status?.upstream
-    ? { remote: '', branch: '', setUpstream: false, force: false, tags: false }
-    : { remote: 'origin', branch: '', setUpstream: true, force: false, tags: false })
+    ? { ...quickPushBase, remote: '', setUpstream: false }
+    : { ...quickPushBase, remote: 'origin', setUpstream: true })
   const quickPull = () => pull({ remote: '', url: '', branch: '', mode: '', autostash: false, prune: false })
   const free = !job && !panel
   useCommand('pull', free ? () => setPanel('pull') : null)

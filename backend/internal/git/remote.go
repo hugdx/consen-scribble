@@ -369,46 +369,20 @@ func (r *Runner) currentBranch(ctx context.Context) (string, error) {
 	return b, nil
 }
 
-// defaultRemote is the upstream remote of the current branch, else "origin".
+// defaultRemote is the upstream remote of the current branch, else "origin",
+// else the only configured remote.
 func (r *Runner) defaultRemote(ctx context.Context) string {
 	if b, err := r.currentBranch(ctx); err == nil {
 		if rm, err := r.RunString(ctx, "config", "--get", "branch."+b+".remote"); err == nil && rm != "" && rm != "." {
 			return rm
 		}
 	}
-	return "origin"
-}
-
-// Push runs `git push --progress`. Empty Remote means the upstream remote of
-// the current branch (or "origin"); empty Branch means the current branch.
-func (r *Runner) Push(ctx context.Context, opts PushOptions, onLine func(string)) error {
-	if err := ctx.Err(); err != nil {
-		return ErrCancelled
-	}
-	branch := opts.Branch
-	if branch == "" {
-		b, err := r.currentBranch(ctx)
-		if err != nil {
-			return err
+	if out, err := r.RunString(ctx, "remote"); err == nil {
+		if names := strings.Fields(out); len(names) == 1 {
+			return names[0]
 		}
-		branch = b
 	}
-	remote := opts.Remote
-	if remote == "" {
-		remote = r.defaultRemote(ctx)
-	}
-	args := []string{"push", "--progress"}
-	if opts.SetUpstream {
-		args = append(args, "--set-upstream")
-	}
-	if opts.Force {
-		args = append(args, "--force-with-lease")
-	}
-	if opts.Tags {
-		args = append(args, "--tags")
-	}
-	args = append(args, remote, branch)
-	return cancelled(ctx, r.RunStream(ctx, onLine, args...))
+	return "origin"
 }
 
 // DeleteRemoteBranches deletes branches on their remotes with
