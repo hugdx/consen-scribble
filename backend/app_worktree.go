@@ -90,6 +90,15 @@ func (a *App) LastCommitMessage() (string, error) {
 	return r.LastCommitMessage(a.ctx)
 }
 
+// UndoLastCommit resets HEAD~1 softly and returns the undone message.
+func (a *App) UndoLastCommit() (string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return "", err
+	}
+	return r.UndoLastCommit(a.ctx)
+}
+
 // ResetToHead discards staged and unstaged changes of paths (files not in
 // HEAD are deleted).
 func (a *App) ResetToHead(paths []string) error {

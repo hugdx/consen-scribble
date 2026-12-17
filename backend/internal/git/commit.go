@@ -75,3 +75,33 @@ func (r *Runner) LastCommitMessage(ctx context.Context) (string, error) {
 	}
 	return r.RunString(ctx, "log", "-1", "--format=%B")
 }
+
+// UndoLastCommit removes HEAD with `reset --soft HEAD~1` (its changes stay
+// staged) and returns the undone commit's message.
+func (r *Runner) UndoLastCommit(ctx context.Context) (string, error) {
+	if !r.hasHead(ctx) {
+		return "", errors.New("there is no commit to undo")
+	}
+	state, err := r.RepoState(ctx)
+	if err != nil {
+		return "", err
+	}
+	if state != RepoClean {
+		word := map[RepoState]string{
+			RepoMerging: "merge", RepoRebasing: "rebase",
+			RepoCherryPick: "cherry-pick", RepoReverting: "revert",
+		}[state]
+		return "", fmt.Errorf("cannot undo the last commit while a %s is in progress", word)
+	}
+	if _, err := r.RunString(ctx, "rev-parse", "--verify", "-q", "HEAD~1"); err != nil {
+		return "", errors.New("cannot undo the first commit of the repository")
+	}
+	msg, err := r.RunString(ctx, "log", "-1", "--format=%B")
+	if err != nil {
+		return "", err
+	}
+	if _, err := r.RunString(ctx, "reset", "--soft", "HEAD~1", "--"); err != nil {
+		return "", err
+	}
+	return strings.TrimRight(msg, "\r\n"), nil
+}

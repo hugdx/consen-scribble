@@ -145,3 +145,39 @@ printf -- '-----BEGIN PGP SIGNATURE-----\n\nZmFrZQ==\n-----END PGP SIGNATURE----
 		t.Fatalf("unexpected signature:\n%s", got)
 	}
 }
+
+func TestUndoLastCommit(t *testing.T) {
+	r := newTestRepo(t)
+	if _, err := r.UndoLastCommit(bctx); err == nil || !strings.Contains(err.Error(), "no commit") {
+		t.Fatalf("unborn: %v", err)
+	}
+	h1 := commitFile(t, r, "a.txt", "1\n", "first")
+	if _, err := r.UndoLastCommit(bctx); err == nil || !strings.Contains(err.Error(), "first commit") {
+		t.Fatalf("root: %v", err)
+	}
+	commitFile(t, r, "a.txt", "2\n", "second\n\nbody")
+	msg, err := r.UndoLastCommit(bctx)
+	if err != nil || msg != "second\n\nbody" {
+		t.Fatalf("%q %v", msg, err)
+	}
+	if mustGit(t, r, "rev-parse", "HEAD") != h1 {
+		t.Fatal("HEAD not moved back")
+	}
+	if c := findChange(mustStatus(t, r).Staged, "a.txt"); c == nil {
+		t.Fatal("changes not kept staged")
+	}
+}
+
+func TestUndoLastCommitRefusedDuringMerge(t *testing.T) {
+	r := setupConflict(t)
+	if res, err := r.Merge(bctx, MergeOptions{Branch: "feature"}); err != nil || res.Success {
+		t.Fatalf("expected conflict: %+v %v", res, err)
+	}
+	head := mustGit(t, r, "rev-parse", "HEAD")
+	if _, err := r.UndoLastCommit(bctx); err == nil || !strings.Contains(err.Error(), "in progress") {
+		t.Fatalf("err = %v", err)
+	}
+	if mustGit(t, r, "rev-parse", "HEAD") != head {
+		t.Fatal("HEAD changed")
+	}
+}

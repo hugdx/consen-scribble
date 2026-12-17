@@ -144,6 +144,7 @@ export function WorktreeView() {
   const [resetAuthor, setResetAuthor] = useState(false)
   const [extras, setExtras] = useState<CommitExtras>(NO_EXTRAS)
   const [busy, setBusy] = useState(false)
+  const [undo, setUndo] = useState<string | null>(null)
 
   const lists: Record<Area, FileChange[]> = { unstaged, staged, conflicts }
 
@@ -362,6 +363,23 @@ export function WorktreeView() {
     } finally { setBusy(false) }
   }
 
+  const askUndo = async () => {
+    let m = ''
+    try { m = await api.lastCommitMessage() } catch (err) { notify(errorMessage(err), 'error'); return }
+    setUndo(m.split('\n')[0])
+  }
+  const doUndo = async () => {
+    setUndo(null)
+    setBusy(true)
+    try {
+      const m = await run(() => api.undoLastCommit())
+      if (m !== undefined) {
+        if (message.trim() === '') setMessage(m)
+        notify('Last commit undone')
+      }
+    } finally { setBusy(false) }
+  }
+
   const onAmend = async (checked: boolean) => {
     setAmend(checked)
     if (!checked) setResetAuthor(false)
@@ -470,6 +488,8 @@ export function WorktreeView() {
           onChange={(_, d) => setMessage(d.value)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doCommit(e.shiftKey) } }} />
         <div className="worktree-commit-bar">
+          <IconBtn label="Undo last commit…" icon={<ArrowUndoRegular />}
+            disabled={!status?.headHash || status.state !== 'normal' || busy} onClick={() => void askUndo()} />
           <Text size={200} className={`worktree-hint ${hintClass}`}>First line: {firstLen} / 50 (max 72)</Text>
           <Checkbox label="Amend" checked={amend} onChange={(_, d) => void onAmend(d.checked === true)} />
           <Checkbox label="Reset author" checked={resetAuthor} disabled={!amend}
@@ -489,6 +509,23 @@ export function WorktreeView() {
       </div>
 
       {menu.elements}
+      {undo !== null && (
+        <Dialog title="Undo last commit" onClose={() => setUndo(null)}
+          actions={<>
+            <Button appearance="secondary" onClick={() => setUndo(null)}>Cancel</Button>
+            <Button appearance="primary" className="worktree-danger-btn" onClick={() => void doUndo()}>Undo commit</Button>
+          </>}>
+          <div>
+            <Text block>Undo the last commit "{undo}"?</Text>
+            <Text block>The commit is removed from the branch; its changes stay staged.</Text>
+            {status?.upstream && status.ahead === 0 && (
+              <Text block weight="semibold" className="worktree-hint bad">
+                This commit is already on {status.upstream}. Undoing it rewrites published history; you will have to force-push.
+              </Text>
+            )}
+          </div>
+        </Dialog>
+      )}
       {history && <FileHistoryDialog path={history.path} isDir={history.isDir} rev="HEAD" onClose={() => setHistory(null)} />}
       {confirm && (
         <Dialog title="Discard changes" onClose={() => setConfirm(null)}
