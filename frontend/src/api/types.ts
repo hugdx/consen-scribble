@@ -228,3 +228,12 @@ export interface Submodule {
 export interface AddSubmoduleOptions { url: string; path: string; branch: string }
 export interface UpdateSubmodulesOptions { recursive: boolean; remote: boolean; init: boolean; force: boolean; paths: string[] }
 export interface AddWorktreeOptions { path: string; branch: string; newBranch: boolean; startPoint: string; detach: boolean }
+
+export interface ObjectCounts {
+  loose: number; looseSize: number; inPack: number; packs: number; packSize: number
+  garbage: number; garbageSize: number
+}
+export interface GcOptions { aggressive: boolean; prune: '' | 'now' | 'never' }
+export interface GcResult { before: ObjectCounts; after: ObjectCounts }
+export interface IndexLockInfo { path: string; exists: boolean; modified: number; size: number }
+export interface GitProcess { id: number; pid: number; dir: string; args: string[]; opId: string; started: number }

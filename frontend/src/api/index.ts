@@ -199,6 +199,14 @@ export const api = {
   clone: (opId: string, opts: T.CloneOptions) => call<string>('Clone', opId, opts),
   cancelOperation: (opId: string) => call<void>('CancelOperation', opId),
 
+  // maintenance (app_maintenance.go)
+  countObjects: () => call<T.ObjectCounts>('CountObjects'),
+  gc: (opId: string, opts: T.GcOptions) => call<T.GcResult>('Gc', opId, opts),
+  indexLock: () => call<T.IndexLockInfo>('IndexLock'),
+  deleteIndexLock: () => call<void>('DeleteIndexLock'),
+  runningGitProcesses: () => call<T.GitProcess[]>('RunningGitProcesses'),
+  killGitProcesses: () => call<number>('KillGitProcesses'),
+
   // commit message prompts during rebases (app_editor.go)
   answerMessage: (id: string, message: string, cancelled: boolean) => call<void>('AnswerMessage', id, message, cancelled),
 
