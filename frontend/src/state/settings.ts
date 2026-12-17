@@ -5,7 +5,7 @@ import {
   pendingRepoWrite, splitPatch, type PendingRepoWrite, type Settings,
 } from './settingsModel'
 
-import { SURFACE, graphColors, resolveTheme, type GraphColorKey, type ResolvedTheme } from './themePalette'
+import { SURFACE, graphColors, monoStack, resolveTheme, type GraphColorKey, type ResolvedTheme } from './themePalette'
 
 export { BG_FETCH_MINUTES, DEFAULT_SETTINGS, REPO_KEYS, viewPrefs } from './settingsModel'
 export type { Settings, ThemeMode } from './settingsModel'
@@ -46,7 +46,6 @@ const CSS_COLOR_VARS: Record<GraphColorKey, string> = {
   lane4: '--lane-4', lane5: '--lane-5', lane6: '--lane-6', lane7: '--lane-7',
   branch: '--ref-branch', remote: '--ref-remote', tag: '--ref-tag', other: '--ref-other',
 }
-const MONO_FALLBACK = '"Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace'
 
 let lastWindowDark: boolean | null = null
 
@@ -62,14 +61,15 @@ export function applyAppearance(s: Settings, prefersDark: boolean): ResolvedThem
   const colors = graphColors(resolved, s.graphColors)
   for (const k of Object.keys(CSS_COLOR_VARS) as GraphColorKey[]) root.style.setProperty(CSS_COLOR_VARS[k], colors[k])
   const family = s.codeFontFamily.trim()
-  if (family !== '') root.style.setProperty('--user-mono', `${family}, ${MONO_FALLBACK}`)
+  if (family !== '') root.style.setProperty('--user-mono', monoStack(family))
   else root.style.removeProperty('--user-mono')
   root.style.setProperty('--user-code-size', `${s.codeFontSize}px`)
   document.body.style.background = SURFACE[resolved]
   const dark = resolved === 'dark'
   if (lastWindowDark !== dark) {
-    lastWindowDark = dark
-    api.setWindowBackground(dark).catch(e => errorSink(`The window colour could not be set: ${errorMessage(e)}`))
+    // Remembered only on success, so a later apply retries after a failure.
+    api.setWindowBackground(dark).then(() => { lastWindowDark = dark })
+      .catch(e => errorSink(`The window colour could not be set: ${errorMessage(e)}`))
   }
   return resolved
 }
@@ -92,8 +92,12 @@ function watchSystemTheme(follow: boolean) {
   else darkQuery.removeEventListener('change', onSystemThemeChange)
 }
 
+/** False until the settings file has been read: applying the defaults first would undo the window colour main.go chose from the file. */
+let loaded = false
+
 function applyCss(s: Settings) {
   document.documentElement.style.setProperty('--code-tab-size', String(s.tabSize))
+  if (!loaded) return
   watchSystemTheme(s.theme === 'system')
   applyAppearance(s, prefersDark)
 }
@@ -183,9 +187,11 @@ export async function initSettings(): Promise<void> {
         loadWarning = `Settings could not be saved: ${errorMessage(e)}`
       }
     }
+    loaded = true
     publish(build(global, {}, '', res.readOnly, res.path, ''))
   } catch (e) {
     loadWarning = `Settings could not be loaded (${errorMessage(e)}); changes are not saved until the app restarts.`
+    loaded = true
     publish(build({ ...DEFAULT_SETTINGS, ...(legacy ?? {}) }, {}, '', true, '', ''))
   }
 }

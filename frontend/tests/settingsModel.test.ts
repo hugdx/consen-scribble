@@ -36,6 +36,12 @@ describe('normalizeSettings', () => {
   })
 })
 
+describe('code font validation', () => {
+  it('rejects quotes, backslash and !', () => {
+    for (const f of ['a"b', "a'b", 'a\\b', 'a!b']) expect(normalizeSettings({ codeFontFamily: f }).codeFontFamily).toBe('')
+  })
+})
+
 describe('graph colour keys', () => {
   it('keeps only known keys with #rrggbb values', () => {
     expect(normalizeSettings({ graphColors: { light: { lane0: '#000000', bogus: '#111111', lane1: 'red' } } }).graphColors)

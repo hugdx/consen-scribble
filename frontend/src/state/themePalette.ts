@@ -61,3 +61,19 @@ export function contrastRatio(a: string, b: string): number {
 export function codeRowHeight(fontPx: number, basePx: number): number {
   return Math.max(basePx, Math.round(fontPx * basePx / 12))
 }
+
+const MONO_FALLBACK = '"Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace'
+export const CODE_FONT_MAX = 200
+
+/** Why a code font list cannot be used ('' = fine). Characters that could end or escape a CSS value are refused. */
+export function fontFamilyError(v: string): string {
+  if (v.length > CODE_FONT_MAX) return `At most ${CODE_FONT_MAX} characters`
+  if (/[;{}"'\\!]/.test(v)) return 'The characters ; { } " \' \\ ! are not allowed'
+  return ''
+}
+
+/** The CSS font-family list for code: the user's fonts followed by the built-in stack (so one missing font never falls to a proportional face). */
+export function monoStack(family: string): string {
+  const f = family.trim()
+  return f === '' ? MONO_FALLBACK : `${f}, ${MONO_FALLBACK}`
+}

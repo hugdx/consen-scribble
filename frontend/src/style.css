@@ -21,7 +21,6 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-body { background: #292929; }
 a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .dialog { width: min(480px, 90vw); }
 /* .fui-DialogSurface prefix: Fluent's own max-width: 600px must lose. */

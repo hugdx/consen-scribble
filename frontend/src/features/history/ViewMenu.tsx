@@ -6,7 +6,7 @@ import { setSettings, useSettings } from '../../state/settings'
 import type { LogOrder } from '../../api'
 
 const ORDERS: { label: string; value: LogOrder }[] = [
-  { label: 'Date (default)', value: '' },
+  { label: 'Commit date', value: '' },
   { label: 'Author date', value: 'author-date' },
   { label: 'Topological', value: 'topo' },
   { label: 'Git default', value: 'default' },

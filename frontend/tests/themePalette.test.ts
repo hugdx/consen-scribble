@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  GRAPH_COLORS, SURFACE, codeRowHeight, contrastRatio, graphColors, isHexColor, resolveTheme,
+  GRAPH_COLORS, SURFACE, codeRowHeight, contrastRatio, fontFamilyError, monoStack, graphColors, isHexColor, resolveTheme,
   type GraphColorKey, type ResolvedTheme,
 } from '../src/state/themePalette'
 
@@ -62,5 +62,23 @@ describe('codeRowHeight', () => {
     expect(codeRowHeight(9, 20)).toBe(20)
     expect(codeRowHeight(24, 20)).toBe(40)
     expect(codeRowHeight(12, 18)).toBe(18)
+  })
+})
+
+describe('monoStack', () => {
+  it('is the default stack for an empty family and follows a custom family with the fallbacks', () => {
+    expect(monoStack('')).toBe(monoStack('   '))
+    expect(monoStack('')).toContain('monospace')
+    const s = monoStack(' Fira Code ')
+    expect(s.startsWith('Fira Code, ')).toBe(true)
+    expect(s.endsWith(monoStack(''))).toBe(true)
+  })
+})
+
+describe('fontFamilyError', () => {
+  it('accepts plain lists and rejects characters that could break the CSS value', () => {
+    expect(fontFamilyError('Fira Code, monospace')).toBe('')
+    expect(fontFamilyError('')).toBe('')
+    for (const bad of ['a;b', 'a{b', 'a}b', 'a"b', "a'b", 'a\\b', 'a!b', 'x'.repeat(201)]) expect(fontFamilyError(bad), bad).not.toBe('')
   })
 })

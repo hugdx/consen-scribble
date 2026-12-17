@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Field, Input, Radio, RadioGroup, SpinButton, Switch, Text } from '@fluentui/react-components'
 import { ArrowResetRegular } from '@fluentui/react-icons'
 import { CodeView } from '../../../components/code/CodeView'
+import { fontFamilyError as fontError } from '../../../state/themePalette'
 import { DEFAULT_SETTINGS, setGlobalSettings, type Settings, type ThemeMode } from '../../../state/settings'
 import { useSettingField } from '../useSettingField'
 
@@ -16,8 +17,6 @@ export async function countLines(path: string): Promise<number> {
 `
 
 const KEYS: (keyof Settings)[] = ['theme', 'codeFontFamily', 'codeFontSize', 'relativeDates']
-const FONT_MAX = 200
-const fontError = (v: string) => (v.length > FONT_MAX ? `At most ${FONT_MAX} characters` : /[;{}]/.test(v) ? 'The characters ; { } are not allowed' : '')
 
 /** Settings > Appearance: theme, code font and size, date format (global settings). */
 export function AppearancePage() {
@@ -53,8 +52,9 @@ export function AppearancePage() {
       <Field label="Code font size" hint="Pixels, 9 to 24. Applies to file views, blame, diffs and conflicts.">
         <SpinButton value={size.value} min={9} max={24}
                     onChange={(_, d) => {
+                      if (d.value == null && (d.displayValue ?? '').trim() === '') return // field cleared while typing
                       const v = d.value ?? Number(d.displayValue)
-                      if (v == null || Number.isNaN(v)) return
+                      if (Number.isNaN(v)) return
                       size.set(Math.max(9, Math.min(24, Math.round(v))))
                     }} />
       </Field>
