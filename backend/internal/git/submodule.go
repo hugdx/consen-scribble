@@ -516,6 +516,9 @@ type addSnapshot struct {
 // AddSubmodule clones url into path and stages the gitlink and .gitmodules
 // (not committed). A cancelled or failed call removes what it created.
 func (r *Runner) AddSubmodule(ctx context.Context, o AddSubmoduleOptions, onLine func(string)) error {
+	if ctx.Err() != nil {
+		return ErrCancelled
+	}
 	if strings.TrimSpace(o.URL) == "" {
 		return errors.New("enter a repository URL")
 	}
@@ -532,7 +535,7 @@ func (r *Runner) AddSubmodule(ctx context.Context, o AddSubmoduleOptions, onLine
 	}
 	top, err := r.TopLevel(ctx)
 	if err != nil {
-		return err
+		return cancelled(ctx, err)
 	}
 	root := filepath.Clean(filepath.FromSlash(top))
 	rel, err := repoRelative(root, o.Path)
@@ -543,12 +546,12 @@ func (r *Runner) AddSubmodule(ctx context.Context, o AddSubmoduleOptions, onLine
 		return err
 	}
 	if err := r.requireNoOperation(ctx, "add a submodule"); err != nil {
-		return err
+		return cancelled(ctx, err)
 	}
 	rr := r.at(root)
 	snap, err := rr.snapshotAdd(ctx, root, rel)
 	if err != nil {
-		return err
+		return cancelled(ctx, err)
 	}
 	args := []string{literal, "submodule", "add", "--progress"}
 	if o.Branch != "" {
@@ -684,12 +687,10 @@ type pendingClone struct {
 	root          string
 }
 
-// cloneSnapshot records, for every uninitialized submodule the call may clone,
+// cloneSnapshot records, for every uninitialized submodule the call reaches
+// (git also clones an uninitialized-but-init'ed one without --init),
 // whether its repository copy and folder exist.
 func (r *Runner) cloneSnapshot(ctx context.Context, o UpdateSubmodulesOptions, list []Submodule) ([]pendingClone, error) {
-	if !o.Init {
-		return nil, nil
-	}
 	top, err := r.TopLevel(ctx)
 	if err != nil {
 		return nil, err
@@ -726,7 +727,7 @@ func (r *Runner) cloneSnapshot(ctx context.Context, o UpdateSubmodulesOptions, l
 		if s.Parent != "" {
 			parentDir = byPath[s.Parent].FullPath
 		}
-		dir, err := r.at(parentDir).ModulesDir(ctx, s.Name)
+		dir, err := r.at(parentDir).modulesDirIn(ctx, s.Name, list)
 		if err != nil {
 			continue // cannot be cleaned safely: left alone
 		}
@@ -772,16 +773,19 @@ func restoreClones(pending []pendingClone) error {
 // failed call removes the repositories it started to clone, so the
 // submodules stay uninitialized and the next update starts clean.
 func (r *Runner) UpdateSubmodules(ctx context.Context, o UpdateSubmodulesOptions, onLine func(string)) error {
+	if ctx.Err() != nil {
+		return ErrCancelled
+	}
 	if err := checkPaths(o.Paths); err != nil {
 		return err
 	}
 	list, err := r.ListSubmodules(ctx)
 	if err != nil {
-		return err
+		return cancelled(ctx, err)
 	}
 	pending, err := r.cloneSnapshot(ctx, o, list)
 	if err != nil {
-		return err
+		return cancelled(ctx, err)
 	}
 	args := []string{literal, "submodule", "update", "--progress"}
 	for _, f := range []struct {
@@ -796,7 +800,7 @@ func (r *Runner) UpdateSubmodules(ctx context.Context, o UpdateSubmodulesOptions
 	args = append(args, o.Paths...)
 	top, err := r.TopLevel(ctx)
 	if err != nil {
-		return err
+		return cancelled(ctx, err)
 	}
 	err = r.at(filepath.Clean(filepath.FromSlash(top))).RunStream(ctx, onLine, args...)
 	if err == nil {

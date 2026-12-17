@@ -16,14 +16,15 @@ import (
 // slowUploads makes every upload-pack in this test sleep 30 s before packing,
 // so a clone stays in its network phase until it is cancelled. It must be
 // called after all fixtures are built.
-func slowUploads(t *testing.T) {
+func slowUploads(t *testing.T) (marker string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("needs a POSIX shell hook")
 	}
 	tmp := t.TempDir()
 	hook := filepath.Join(tmp, "slow.sh")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\nsleep 30\nexec \"$@\"\n"), 0o755); err != nil {
+	marker = filepath.Join(tmp, "started")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch '"+filepath.ToSlash(marker)+"'\nsleep 30\nexec \"$@\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cfg := "[uploadpack]\n\tpackObjectsHook = " + filepath.ToSlash(hook) + "\n[protocol \"file\"]\n\tallow = always\n"
@@ -34,6 +35,26 @@ func slowUploads(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(tmp, ".gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	return marker
+}
+
+// cancelOnStart returns a context cancelled 300 ms after the upload hook
+// created marker (so the cancel lands inside the clone), or after 20 s.
+func cancelOnStart(t *testing.T, marker string) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go func() {
+		for i := 0; i < 400; i++ {
+			if _, err := os.Stat(marker); err == nil {
+				time.Sleep(300 * time.Millisecond)
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		cancel()
+	}()
+	return ctx
 }
 
 // noHook undoes slowUploads (the TestMain environment still allows file).
@@ -43,14 +64,6 @@ func noHook(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(tmp, "none"))
-}
-
-func cancelAfter(t *testing.T, ms int) context.Context {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(ms)*time.Millisecond)
-	ctx, cancel2 := context.WithCancelCause(ctx)
-	t.Cleanup(func() { cancel(); cancel2(nil) })
-	return ctx
 }
 
 func collector() (func(string), *[]string) {
@@ -171,8 +184,7 @@ func TestAddSubmoduleCancelCleansUp(t *testing.T) {
 	}
 	top := oneCommit(t)
 	lib := oneCommit(t)
-	slowUploads(t)
-	ctx := cancelAfter(t, 500)
+	ctx := cancelOnStart(t, slowUploads(t))
 	start := time.Now()
 	err := top.AddSubmodule(ctx, AddSubmoduleOptions{URL: fileURL(lib.Dir), Path: "s"}, nil)
 	if !errors.Is(err, ErrCancelled) {
@@ -200,9 +212,7 @@ func TestUpdateSubmodulesCancelCleansUp(t *testing.T) {
 	mustGit(t, top, "submodule", "add", "-q", fileURL(lib.Dir), "s")
 	mustGit(t, top, "commit", "-q", "-m", "sub")
 	c := cloneOf(t, top.Dir)
-	slowUploads(t)
-
-	ctx := cancelAfter(t, 500)
+	ctx := cancelOnStart(t, slowUploads(t))
 	start := time.Now()
 	err := c.UpdateSubmodules(ctx, UpdateSubmodulesOptions{Init: true}, nil)
 	if !errors.Is(err, ErrCancelled) {
@@ -283,5 +293,53 @@ func TestUpdateSubmodulesPathsValidation(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err = %v, want %q", paths, err, want)
 		}
+	}
+}
+
+func TestUpdateSubmodulesCancelAfterInitCleansUp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX shell hook")
+	}
+	top := oneCommit(t)
+	lib := oneCommit(t)
+	mustGit(t, top, "submodule", "add", "-q", fileURL(lib.Dir), "s")
+	mustGit(t, top, "commit", "-q", "-m", "sub")
+	c := cloneOf(t, top.Dir)
+	if err := c.InitSubmodules(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx := cancelOnStart(t, slowUploads(t))
+	err := c.UpdateSubmodules(ctx, UpdateSubmodulesOptions{}, nil) // no Init: git clones anyway
+	if !errors.Is(err, ErrCancelled) {
+		t.Fatalf("err = %v, want ErrCancelled", err)
+	}
+	if present(gitPathIn(t, c, "modules/s")) || present(filepath.Join(c.Dir, "s", ".git")) || present(gitPathIn(t, c, "index.lock")) {
+		t.Error("leftovers after a cancelled update")
+	}
+	entries, rerr := os.ReadDir(filepath.Join(c.Dir, "s"))
+	if rerr != nil || len(entries) != 0 {
+		t.Errorf("folder s: %v, %v", entries, rerr)
+	}
+	if l := mustSubs(t, c); len(l) != 1 || l[0].Status != SubUninitialized {
+		t.Errorf("list = %+v", l)
+	}
+	noHook(t)
+	if err := c.UpdateSubmodules(context.Background(), UpdateSubmodulesOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if l := mustSubs(t, c); len(l) != 1 || l[0].Status != SubClean {
+		t.Errorf("after retry = %+v", l)
+	}
+}
+
+func TestSubmoduleJobsAlreadyCancelled(t *testing.T) {
+	top := oneCommit(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := top.AddSubmodule(ctx, AddSubmoduleOptions{URL: "x", Path: "p"}, nil); !errors.Is(err, ErrCancelled) {
+		t.Errorf("AddSubmodule: %v", err)
+	}
+	if err := top.UpdateSubmodules(ctx, UpdateSubmodulesOptions{}, nil); !errors.Is(err, ErrCancelled) {
+		t.Errorf("UpdateSubmodules: %v", err)
 	}
 }
