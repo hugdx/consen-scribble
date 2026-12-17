@@ -123,6 +123,9 @@ export interface DeleteBranchesResult { deleted: string[]; failed: BranchDeleteF
 /** into "" = HEAD; remote "" = local branches only; protected = Go regexp on the short name. */
 export interface ObsoleteOptions { into: string; olderThanDays: number; remote: string; protected: string }
 export interface ObsoleteBranch { name: string; remote: boolean; hash: string; date: number; author: string; subject: string }
+export interface LargeBlob { hash: string; path: string; size: number; diskSize: number }
+export interface LargeFilesResult { blobs: LargeBlob[]; truncated: boolean }
+export interface BlobCommit { hash: string; shortHash: string; date: number; subject: string }
 export interface TrackingSkip { name: string; reason: string }
 export interface TrackingResult { created: string[]; skipped: TrackingSkip[] }
 export interface TagVerification { valid: boolean; output: string }

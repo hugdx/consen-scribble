@@ -28,3 +28,26 @@ func (a *App) CreateTrackingBranches(remote string) (git.TrackingResult, error) 
 	}
 	return r.CreateTrackingBranches(a.ctx, remote)
 }
+
+// LargeFiles lists the biggest blobs in the object store; a cancellable operation.
+func (a *App) LargeFiles(opID string, minBytes int64) (git.LargeFilesResult, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.LargeFilesResult{Blobs: []git.LargeBlob{}}, err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	res, err := r.LargeFiles(ctx, minBytes, onLine)
+	if res.Blobs == nil {
+		res.Blobs = []git.LargeBlob{}
+	}
+	return res, finish(err)
+}
+
+// BlobCommits lists the commits that add or remove a blob.
+func (a *App) BlobCommits(hash string, limit int) ([]git.BlobCommit, error) {
+	r, err := a.repo()
+	if err != nil {
+		return []git.BlobCommit{}, err
+	}
+	return r.BlobCommits(a.ctx, hash, limit)
+}
