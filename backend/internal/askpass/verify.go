@@ -50,12 +50,12 @@ func Verifiable(keyPath string) bool {
 	if !errors.As(err, &missing) {
 		return false
 	}
-	return missing.PublicKey == nil || checkableKeyType(missing.PublicKey.Type())
+	return missing.PublicKey == nil || CheckableKeyType(missing.PublicKey.Type())
 }
 
-// checkableKeyType reports whether Verify can decrypt and parse keys of the
+// CheckableKeyType reports whether Verify can decrypt and parse keys of the
 // given type. Security-key (sk-*) and DSA keys are not fully parsed by
 // x/crypto, so a passphrase for them could never be confirmed.
-func checkableKeyType(keyType string) bool {
+func CheckableKeyType(keyType string) bool {
 	return !strings.HasPrefix(keyType, "sk-") && keyType != ssh.KeyAlgoDSA
 }

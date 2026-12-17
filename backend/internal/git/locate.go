@@ -16,14 +16,14 @@ var (
 	fallbackPath string
 )
 
-// findGitFallback looks for git in well-known install locations when it is not
+// FindGitFallback looks for git in well-known install locations when it is not
 // on PATH (e.g. macOS apps launched from Finder get a minimal PATH; Windows
 // users may not have Git\cmd on PATH). Returns "" if not found. Cached.
-func findGitFallback() string {
+func FindGitFallback() string {
 	fallbackOnce.Do(func() {
 		home, _ := os.UserHomeDir()
-		for _, c := range gitCandidates(runtime.GOOS, os.Getenv, home, fileExists) {
-			if isExecutableFile(c) {
+		for _, c := range GitCandidates(runtime.GOOS, os.Getenv, home, fileExists) {
+			if IsExecutableFile(c) {
 				fallbackPath = c
 				return
 			}
@@ -37,7 +37,8 @@ func fileExists(p string) bool {
 	return err == nil && !st.IsDir()
 }
 
-func isExecutableFile(p string) bool {
+// IsExecutableFile reports whether p is a regular file that can be executed.
+func IsExecutableFile(p string) bool {
 	st, err := os.Stat(p)
 	if err != nil || !st.Mode().IsRegular() {
 		return false
@@ -51,10 +52,10 @@ func isExecutableFile(p string) bool {
 // winJoin joins Windows path parts with backslashes regardless of host OS.
 func winJoin(parts ...string) string { return strings.Join(parts, `\`) }
 
-// gitCandidates returns git executables to try, best first. exists is used to
+// GitCandidates returns git executables to try, best first. exists is used to
 // gate the macOS /usr/bin/git shim (it pops an "install developer tools"
 // dialog when the Command Line Tools are missing).
-func gitCandidates(goos string, getenv func(string) string, home string, exists func(string) bool) []string {
+func GitCandidates(goos string, getenv func(string) string, home string, exists func(string) bool) []string {
 	var out []string
 	add := func(p string) {
 		if p != "" {
@@ -134,8 +135,8 @@ func dedup(in []string) []string {
 	return out
 }
 
-// enrichPath appends dirs from extra that are missing from current.
-func enrichPath(current string, extra []string, sep string, fold bool) string {
+// EnrichPath appends dirs from extra that are missing from current.
+func EnrichPath(current string, extra []string, sep string, fold bool) string {
 	norm := func(s string) string {
 		if fold {
 			return strings.ToLower(s)
@@ -165,6 +166,6 @@ func enrichPath(current string, extra []string, sep string, fold bool) string {
 // (PATH=/usr/bin:/bin:/usr/sbin:/sbin) or a desktop launcher.
 func EnrichedPath(current string) string {
 	home, _ := os.UserHomeDir()
-	return enrichPath(current, wellKnownPathDirs(runtime.GOOS, os.Getenv, home),
+	return EnrichPath(current, wellKnownPathDirs(runtime.GOOS, os.Getenv, home),
 		string(os.PathListSeparator), runtime.GOOS == "windows")
 }

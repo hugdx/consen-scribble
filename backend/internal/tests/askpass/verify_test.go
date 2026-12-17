@@ -1,6 +1,8 @@
-package askpass
+package askpasstests
 
 import (
+	. "consen-scribble/internal/askpass"
+
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,8 +62,8 @@ func TestCheckableKeyType(t *testing.T) {
 		"sk-ssh-ed25519@openssh.com":         false,
 		"sk-ecdsa-sha2-nistp256@openssh.com": false,
 	} {
-		if got := checkableKeyType(typ); got != want {
-			t.Errorf("checkableKeyType(%q) = %v, want %v", typ, got, want)
+		if got := CheckableKeyType(typ); got != want {
+			t.Errorf("CheckableKeyType(%q) = %v, want %v", typ, got, want)
 		}
 	}
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +12,7 @@ import (
 
 	"consen-scribble/internal/askpass"
 	"consen-scribble/internal/git"
+	"consen-scribble/internal/recent"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -73,7 +73,7 @@ func (a *App) OpenRepository(path string) (string, error) {
 	a.mu.Lock()
 	a.root = root
 	a.mu.Unlock()
-	addRecent(root)
+	recent.Add(root)
 	runtime.WindowSetTitle(a.ctx, filepath.Base(root)+" — "+appName)
 	return root, nil
 }
@@ -110,10 +110,10 @@ func (a *App) PickDirectory(title string) (string, error) {
 }
 
 // RecentRepositories returns recently opened repositories, newest first.
-func (a *App) RecentRepositories() []string { return loadRecent() }
+func (a *App) RecentRepositories() []string { return recent.Load() }
 
 // RemoveRecentRepository drops path from the recent list.
-func (a *App) RemoveRecentRepository(path string) { removeRecent(path) }
+func (a *App) RemoveRecentRepository(path string) { recent.Remove(path) }
 
 // PickFile shows the native file chooser starting in dir ("" for the default).
 // Returns "" if cancelled.
@@ -142,7 +142,7 @@ type RecentRepoInfo struct {
 // RecentRepositoryInfos returns the recent repositories with their current
 // branch, for the repository switcher. Branches are read in parallel.
 func (a *App) RecentRepositoryInfos() []RecentRepoInfo {
-	paths := loadRecent()
+	paths := recent.Load()
 	out := make([]RecentRepoInfo, len(paths))
 	ctx, cancel := context.WithTimeout(a.ctx, 3*time.Second)
 	defer cancel()
@@ -166,78 +166,4 @@ func (a *App) RecentRepositoryInfos() []RecentRepoInfo {
 	}
 	wg.Wait()
 	return out
-}
-
-// ---- recent list persisted in the OS config dir (cross-platform) ----
-
-const maxRecent = 15
-
-// configDirName is the app's folder in the OS config dir; legacyConfigDirName
-// is where builds before the Consen - Scribble rename kept their data.
-const (
-	configDirName       = "consen-scribble"
-	legacyConfigDirName = "gitext"
-)
-
-// configFile returns <OS config dir>/<dirName>/<name>, or "" if the OS has none.
-func configFile(dirName, name string) string {
-	dir, err := os.UserConfigDir() // %AppData%, ~/Library/Application Support, ~/.config
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, dirName, name)
-}
-
-func recentFile() string { return configFile(configDirName, "recent.json") }
-
-// loadRecent reads the recent list. Until the first write in the new folder it
-// falls back to the legacy one, so the list survives the rename (addRecent
-// then saves it in the new folder).
-func loadRecent() []string {
-	f := recentFile()
-	if f == "" {
-		return nil
-	}
-	data, err := os.ReadFile(f)
-	if errors.Is(err, os.ErrNotExist) {
-		data, err = os.ReadFile(configFile(legacyConfigDirName, "recent.json"))
-	}
-	if err != nil {
-		return []string{}
-	}
-	var list []string
-	if json.Unmarshal(data, &list) != nil {
-		return []string{}
-	}
-	return list
-}
-
-func addRecent(root string) {
-	list := []string{root}
-	for _, p := range loadRecent() {
-		if p != root && len(list) < maxRecent {
-			list = append(list, p)
-		}
-	}
-	saveRecent(list)
-}
-
-func removeRecent(root string) {
-	list := []string{}
-	for _, p := range loadRecent() {
-		if p != root {
-			list = append(list, p)
-		}
-	}
-	saveRecent(list)
-}
-
-func saveRecent(list []string) {
-	f := recentFile()
-	if f == "" {
-		return
-	}
-	_ = os.MkdirAll(filepath.Dir(f), 0o755)
-	data, _ := json.MarshalIndent(list, "", "  ")
-	_ = os.WriteFile(f, data, 0o644)
 }

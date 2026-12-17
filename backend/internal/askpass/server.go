@@ -49,8 +49,8 @@ var ErrWrongPassphrase = errors.New("wrong passphrase")
 
 var errUnknownPrompt = errors.New("askpass: unknown prompt")
 
-// verify is Verify; tests replace it to control timing.
-var verify = Verify
+// VerifyHook is the key check the server uses; tests replace it.
+var VerifyHook = Verify
 
 // requestTimeout bounds how long a client may take to send its request.
 const requestTimeout = 10 * time.Second
@@ -191,7 +191,7 @@ func (s *Server) handle(conn net.Conn) {
 	if kind == KindPassphrase {
 		keyPath = NormalizeKeyPath(keyPath)
 		if pass, err := s.cfg.Cache.Get(keyPath); err == nil {
-			if verify(keyPath, pass) == VerifyOK {
+			if VerifyHook(keyPath, pass) == VerifyOK {
 				// Verify is slow; the command may have ended meanwhile.
 				s.mu.Lock()
 				live := s.tokenLive(token)
@@ -324,7 +324,7 @@ func (s *Server) Answer(id, answer string, remember, cancelled bool) error {
 	}
 
 	if !cancelled && p.prompt.Verifiable {
-		switch verify(p.prompt.KeyPath, answer) {
+		switch VerifyHook(p.prompt.KeyPath, answer) {
 		case VerifyWrong:
 			return ErrWrongPassphrase
 		case VerifyOK:

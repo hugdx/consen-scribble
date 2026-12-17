@@ -1,6 +1,8 @@
-package git
+package gittests
 
 import (
+	. "consen-scribble/internal/git"
+
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,7 +13,7 @@ import (
 func envMap(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
 func TestLocateWindowsCandidates(t *testing.T) {
-	c := gitCandidates("windows", envMap(map[string]string{
+	c := GitCandidates("windows", envMap(map[string]string{
 		"ProgramFiles": `C:\Program Files`, "LocalAppData": `C:\U\AppData\Local`,
 		"UserProfile": `C:\U`, "ProgramData": `C:\PD`,
 	}), "", nil)
@@ -35,32 +37,32 @@ func TestLocateDarwinShimGated(t *testing.T) {
 		}
 		return false
 	}
-	c := gitCandidates("darwin", envMap(nil), "/h", func(string) bool { return false })
+	c := GitCandidates("darwin", envMap(nil), "/h", func(string) bool { return false })
 	if c[0] != "/opt/homebrew/bin/git" || has(c, "/usr/bin/git") {
 		t.Fatalf("got %v", c)
 	}
-	c = gitCandidates("darwin", envMap(nil), "/h", func(string) bool { return true })
+	c = GitCandidates("darwin", envMap(nil), "/h", func(string) bool { return true })
 	if !has(c, "/usr/bin/git") {
 		t.Fatalf("shim missing: %v", c)
 	}
 }
 
 func TestLocateLinuxCandidates(t *testing.T) {
-	c := gitCandidates("linux", envMap(nil), "/home/u", nil)
+	c := GitCandidates("linux", envMap(nil), "/home/u", nil)
 	if c[0] != "/usr/bin/git" || c[len(c)-1] != filepath.Join("/home/u", ".nix-profile", "bin", "git") {
 		t.Fatalf("got %v", c)
 	}
 }
 
 func TestPathEnrich(t *testing.T) {
-	got := enrichPath("/usr/bin:/bin", []string{"/opt/homebrew/bin", "/usr/bin", "/opt/homebrew/bin"}, ":", false)
+	got := EnrichPath("/usr/bin:/bin", []string{"/opt/homebrew/bin", "/usr/bin", "/opt/homebrew/bin"}, ":", false)
 	if got != "/usr/bin:/bin:/opt/homebrew/bin" {
 		t.Fatalf("got %q", got)
 	}
-	if got := enrichPath("", []string{"/a"}, ":", false); got != "/a" {
+	if got := EnrichPath("", []string{"/a"}, ":", false); got != "/a" {
 		t.Fatalf("got %q", got)
 	}
-	if got := enrichPath(`C:\Git\cmd`, []string{`c:\git\cmd`, `D:\x`}, ";", true); got != `C:\Git\cmd;D:\x` {
+	if got := EnrichPath(`C:\Git\cmd`, []string{`c:\git\cmd`, `D:\x`}, ";", true); got != `C:\Git\cmd;D:\x` {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -73,8 +75,8 @@ func TestPathEnrichedKeepsCurrent(t *testing.T) {
 }
 
 func TestGitFallbackIsExecutableOrEmpty(t *testing.T) {
-	p := findGitFallback()
-	if p != "" && !isExecutableFile(p) {
+	p := FindGitFallback()
+	if p != "" && !IsExecutableFile(p) {
 		t.Fatalf("not executable: %s (%s)", p, runtime.GOOS)
 	}
 }

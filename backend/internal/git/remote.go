@@ -157,7 +157,7 @@ func (r *Runner) Pull(ctx context.Context, opts PullOptions, onLine func(string)
 	args := []string{"pull", "--progress", "--no-edit"}
 	if opts.Rebase {
 		args = append(args, "--rebase")
-	} else if !r.pullRebaseConfigured(ctx) {
+	} else if !r.PullRebaseConfigured(ctx) {
 		// Respect the user's pull.rebase / branch.<name>.rebase config; only
 		// default to merge when nothing is configured (avoids git's
 		// "divergent branches" refusal).
@@ -386,8 +386,8 @@ func AuthHint(err error) error {
 		"For SSH, make sure the public key is added to your account on the server.", err)
 }
 
-// pullRebaseConfigured reports whether pull.rebase or branch.<current>.rebase is set.
-func (r *Runner) pullRebaseConfigured(ctx context.Context) bool {
+// PullRebaseConfigured reports whether pull.rebase or branch.<current>.rebase is set.
+func (r *Runner) PullRebaseConfigured(ctx context.Context) bool {
 	if _, err := r.RunString(ctx, "config", "--get", "pull.rebase"); err == nil {
 		return true
 	}

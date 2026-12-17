@@ -1,6 +1,8 @@
-package git
+package gittests
 
 import (
+	. "consen-scribble/internal/git"
+
 	"context"
 	"errors"
 	"strings"
@@ -26,7 +28,7 @@ func TestRunStreamSplitsCR(t *testing.T) {
 	var lines []string
 	sc := []byte("a\rb\r\nc\nd")
 	for len(sc) > 0 {
-		adv, tok, _ := scanLinesCR(sc, true)
+		adv, tok, _ := ScanLinesCR(sc, true)
 		lines = append(lines, string(tok))
 		sc = sc[adv:]
 	}

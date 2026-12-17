@@ -72,7 +72,8 @@ func (r *Runner) validateBranchName(ctx context.Context, name string) error {
 	return nil
 }
 
-func (r *Runner) refExists(ctx context.Context, full string) bool {
+// RefExists reports whether the fully qualified ref exists.
+func (r *Runner) RefExists(ctx context.Context, full string) bool {
 	_, err := r.Run(ctx, nil, "show-ref", "--verify", "--quiet", full)
 	return err == nil
 }
@@ -101,16 +102,16 @@ func (r *Runner) Checkout(ctx context.Context, ref string) error {
 		return errors.New("ref is empty")
 	}
 	switch {
-	case r.refExists(ctx, "refs/heads/"+ref):
+	case r.RefExists(ctx, "refs/heads/"+ref):
 		_, err := r.Run(ctx, nil, "switch", ref)
 		return err
-	case r.refExists(ctx, "refs/remotes/"+ref):
+	case r.RefExists(ctx, "refs/remotes/"+ref):
 		i := strings.Index(ref, "/")
 		if i < 0 {
 			return fmt.Errorf("invalid remote branch %q", ref)
 		}
 		local := ref[i+1:]
-		if r.refExists(ctx, "refs/heads/"+local) {
+		if r.RefExists(ctx, "refs/heads/"+local) {
 			_, err := r.Run(ctx, nil, "switch", local)
 			return err
 		}
@@ -127,8 +128,8 @@ func (r *Runner) DeleteBranch(ctx context.Context, name string, force bool) erro
 	if name == "" {
 		return errors.New("branch name is empty")
 	}
-	if !r.refExists(ctx, "refs/heads/"+name) {
-		if r.refExists(ctx, "refs/remotes/"+name) {
+	if !r.RefExists(ctx, "refs/heads/"+name) {
+		if r.RefExists(ctx, "refs/remotes/"+name) {
 			return fmt.Errorf("%q is a remote branch; delete it on the remote instead", name)
 		}
 		return fmt.Errorf("branch %q not found", name)
@@ -157,7 +158,7 @@ func (r *Runner) RenameBranch(ctx context.Context, oldName, newName string) erro
 //     tracking it; commits only on the local branch are lost
 //   - "detach": a detached HEAD at it
 func (r *Runner) CheckoutRemoteBranch(ctx context.Context, ref, local, mode string) error {
-	if ref == "" || strings.HasPrefix(ref, "-") || !r.refExists(ctx, "refs/remotes/"+ref) {
+	if ref == "" || strings.HasPrefix(ref, "-") || !r.RefExists(ctx, "refs/remotes/"+ref) {
 		return fmt.Errorf("unknown remote branch %q", ref)
 	}
 	switch mode {
@@ -171,7 +172,7 @@ func (r *Runner) CheckoutRemoteBranch(ctx context.Context, ref, local, mode stri
 		flag := "-c"
 		if mode == "reset" {
 			flag = "-C"
-		} else if r.refExists(ctx, "refs/heads/"+local) {
+		} else if r.RefExists(ctx, "refs/heads/"+local) {
 			return fmt.Errorf("a local branch named %q already exists", local)
 		}
 		_, err := r.Run(ctx, nil, "switch", "--track", flag, local, "refs/remotes/"+ref)

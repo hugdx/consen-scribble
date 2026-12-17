@@ -1,6 +1,8 @@
-package git
+package gittests
 
 import (
+	. "consen-scribble/internal/git"
+
 	"archive/zip"
 	"context"
 	"os"

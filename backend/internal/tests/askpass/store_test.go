@@ -1,6 +1,8 @@
-package askpass
+package askpasstests
 
 import (
+	. "consen-scribble/internal/askpass"
+
 	"errors"
 	"path/filepath"
 	"reflect"

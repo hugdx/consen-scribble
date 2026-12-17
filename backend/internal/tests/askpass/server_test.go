@@ -1,6 +1,8 @@
-package askpass
+package askpasstests
 
 import (
+	. "consen-scribble/internal/askpass"
+
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -466,12 +468,12 @@ func TestServerSilentAnswerRefusedAfterRelease(t *testing.T) {
 	fx.cache.Set(fx.key, "secret")
 	entered := make(chan struct{})
 	proceed := make(chan struct{})
-	verify = func(keyPath, pass string) VerifyResult {
+	VerifyHook = func(keyPath, pass string) VerifyResult {
 		close(entered)
 		<-proceed
 		return Verify(keyPath, pass)
 	}
-	t.Cleanup(func() { verify = Verify })
+	t.Cleanup(func() { VerifyHook = Verify })
 	env, release := fx.srv.Issue("")
 	setEnv(t, env)
 	h := startHelper(passPrompt(fx.key))

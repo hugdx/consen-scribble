@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"consen-scribble/internal/git"
+	"consen-scribble/internal/recent"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -113,7 +114,7 @@ func (a *App) revisionTempFile(rev, path string) (string, error) {
 	if len(short) > 10 {
 		short = short[:10]
 	}
-	dir := filepath.Join(os.TempDir(), configDirName, short)
+	dir := filepath.Join(os.TempDir(), recent.ConfigDirName, short)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

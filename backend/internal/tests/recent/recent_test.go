@@ -1,10 +1,12 @@
-package main
+package recenttests
 
 import (
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"consen-scribble/internal/recent"
 )
 
 // isolateConfigDir points os.UserConfigDir at a temp dir on every OS.
@@ -23,9 +25,9 @@ func isolateConfigDir(t *testing.T) string {
 
 func TestRecentUsesNewConfigDir(t *testing.T) {
 	dir := isolateConfigDir(t)
-	addRecent("/a")
-	addRecent("/b")
-	if got, want := loadRecent(), []string{"/b", "/a"}; !reflect.DeepEqual(got, want) {
+	recent.Add("/a")
+	recent.Add("/b")
+	if got, want := recent.Load(), []string{"/b", "/a"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("loadRecent = %v, want %v", got, want)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "consen-scribble", "recent.json")); err != nil {
@@ -42,11 +44,11 @@ func TestRecentMigratesFromLegacyDir(t *testing.T) {
 	if err := os.WriteFile(legacy, []byte(`["/old1","/old2"]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := loadRecent(), []string{"/old1", "/old2"}; !reflect.DeepEqual(got, want) {
+	if got, want := recent.Load(), []string{"/old1", "/old2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("legacy fallback = %v, want %v", got, want)
 	}
-	addRecent("/new")
-	if got, want := loadRecent(), []string{"/new", "/old1", "/old2"}; !reflect.DeepEqual(got, want) {
+	recent.Add("/new")
+	if got, want := recent.Load(), []string{"/new", "/old1", "/old2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("after addRecent = %v, want %v", got, want)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "consen-scribble", "recent.json")); err != nil {
@@ -56,12 +58,12 @@ func TestRecentMigratesFromLegacyDir(t *testing.T) {
 
 func TestRemoveRecent(t *testing.T) {
 	isolateConfigDir(t)
-	addRecent("/a")
-	addRecent("/b")
-	addRecent("/c")
-	removeRecent("/b")
-	removeRecent("/missing")
-	if got, want := loadRecent(), []string{"/c", "/a"}; !reflect.DeepEqual(got, want) {
+	recent.Add("/a")
+	recent.Add("/b")
+	recent.Add("/c")
+	recent.Remove("/b")
+	recent.Remove("/missing")
+	if got, want := recent.Load(), []string{"/c", "/a"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("after removeRecent = %v, want %v", got, want)
 	}
 }

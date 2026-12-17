@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"consen-scribble/internal/git"
+	"consen-scribble/internal/recent"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -67,7 +68,7 @@ func (a *App) OpenConflictSide(path, side string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(os.TempDir(), configDirName, "conflicts")
+	dir := filepath.Join(os.TempDir(), recent.ConfigDirName, "conflicts")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

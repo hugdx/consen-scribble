@@ -1,6 +1,10 @@
-package askpass
+package askpasstests
 
-import "testing"
+import (
+	"testing"
+
+	. "consen-scribble/internal/askpass"
+)
 
 func TestClassify(t *testing.T) {
 	hostKeyPrompt := "The authenticity of host 'github.com (140.82.112.3)' can't be established.\n" +

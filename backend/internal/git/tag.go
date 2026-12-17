@@ -36,7 +36,7 @@ func (r *Runner) ListTags(ctx context.Context) ([]Tag, error) {
 // a message: without -m git would ask for one in an editor, which is disabled.
 // The ref is checked first so that a typo does not leave a half-made tag.
 func (r *Runner) CreateTag(ctx context.Context, o TagOptions) error {
-	args, err := tagArgs(o)
+	args, err := TagArgs(o)
 	if err != nil {
 		return err
 	}
@@ -52,8 +52,8 @@ func (r *Runner) CreateTag(ctx context.Context, o TagOptions) error {
 	return err
 }
 
-// tagArgs builds the `git tag` arguments for o, validating it.
-func tagArgs(o TagOptions) ([]string, error) {
+// TagArgs builds the `git tag` arguments for o, validating it.
+func TagArgs(o TagOptions) ([]string, error) {
 	if strings.TrimSpace(o.Name) == "" {
 		return nil, errors.New("tag name is empty")
 	}

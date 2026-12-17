@@ -1,6 +1,8 @@
-package git
+package gittests
 
 import (
+	. "consen-scribble/internal/git"
+
 	"context"
 	"os"
 	"path/filepath"
@@ -75,8 +77,8 @@ func TestRemoteManage(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Remote{
-		{"my.fork", "git@example.com:me/a.git", "git@example.com:me/a.git"},
-		{"origin", "https://example.com/a.git", "ssh://example.com/push.git"},
+		{Name: "my.fork", FetchURL: "git@example.com:me/a.git", PushURL: "git@example.com:me/a.git"},
+		{Name: "origin", FetchURL: "https://example.com/a.git", PushURL: "ssh://example.com/push.git"},
 	}
 	if !reflect.DeepEqual(l, want) {
 		t.Fatalf("got %+v", l)
@@ -237,11 +239,11 @@ func TestPullRebaseConfigDetection(t *testing.T) {
 	r := newTestRepo(t)
 	commitFile(t, r, "a.txt", "a\n", "init")
 	ctx := context.Background()
-	if r.pullRebaseConfigured(ctx) {
+	if r.PullRebaseConfigured(ctx) {
 		t.Fatal("nothing configured yet")
 	}
 	mustGit(t, r, "config", "branch.main.rebase", "true")
-	if !r.pullRebaseConfigured(ctx) {
+	if !r.PullRebaseConfigured(ctx) {
 		t.Fatal("branch.main.rebase should be detected")
 	}
 }
@@ -287,10 +289,10 @@ func TestDeleteRemoteBranch(t *testing.T) {
 	if out := mustGit(t, &Runner{Dir: bare}, "branch", "--list", "feat/x", "other"); out != "" {
 		t.Fatalf("remote still has branches: %q", out)
 	}
-	if a.refExists(ctx, "refs/remotes/origin/feat/x") || a.refExists(ctx, "refs/remotes/origin/other") {
+	if a.RefExists(ctx, "refs/remotes/origin/feat/x") || a.RefExists(ctx, "refs/remotes/origin/other") {
 		t.Fatal("remote-tracking ref not removed")
 	}
-	if !a.refExists(ctx, "refs/remotes/origin/main") {
+	if !a.RefExists(ctx, "refs/remotes/origin/main") {
 		t.Fatal("origin/main should remain")
 	}
 	for _, bad := range []string{"origin/HEAD", "nosuch/main", "main"} {

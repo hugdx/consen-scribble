@@ -1,6 +1,8 @@
-package git
+package gittests
 
 import (
+	. "consen-scribble/internal/git"
+
 	"context"
 	"reflect"
 	"strings"
@@ -201,7 +203,7 @@ func TestTagArgs(t *testing.T) {
 		{TagOptions{Name: "v1", Kind: TagSignedKey, KeyID: " ABCD ", Message: "m"}, []string{"tag", "-u", "ABCD", "-m", "m", "--", "v1"}},
 	}
 	for _, c := range cases {
-		got, err := tagArgs(c.o)
+		got, err := TagArgs(c.o)
 		if err != nil || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%+v: got %q %v, want %q", c.o, got, err, c.want)
 		}

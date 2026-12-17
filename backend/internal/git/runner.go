@@ -57,7 +57,7 @@ func (r *Runner) gitPath() (string, error) {
 	if p, err := exec.LookPath("git"); err == nil {
 		return p, nil
 	}
-	if p := findGitFallback(); p != "" { // GUI apps often get a minimal PATH
+	if p := FindGitFallback(); p != "" { // GUI apps often get a minimal PATH
 		return p, nil
 	}
 	return "", ErrGitNotFound
@@ -162,7 +162,7 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 	go func() {
 		defer close(done)
 		sc := bufio.NewScanner(pr)
-		sc.Split(scanLinesCR)
+		sc.Split(ScanLinesCR)
 		for sc.Scan() {
 			if line := strings.TrimSpace(sc.Text()); line != "" && onLine != nil {
 				onLine(line)
@@ -184,8 +184,8 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 	return nil
 }
 
-// scanLinesCR splits on '\n', '\r\n' or a lone '\r'.
-func scanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
+// ScanLinesCR splits on '\n', '\r\n' or a lone '\r'.
+func ScanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
 	if atEOF && len(data) == 0 {
 		return 0, nil, nil
 	}
