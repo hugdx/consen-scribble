@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ageText, countsSummary, formatBytes, gcCancelledText, gcConfirmText, processLabel } from '../src/features/maintenance/maintenanceText'
+import { ageText, countsSummary, formatBytes, gcCancelledText, gcConfirmText, lostObjectsView, processLabel, recoverName, reflogKind } from '../src/features/maintenance/maintenanceText'
 
 describe('formatBytes', () => {
   it('uses binary units with one decimal above bytes', () => {
@@ -55,5 +55,37 @@ describe('countsSummary', () => {
   it('summarises loose and packed objects', () => {
     const c = { loose: 3, looseSize: 2048, inPack: 9, packs: 1, packSize: 1048576, garbage: 0, garbageSize: 0 }
     expect(countsSummary(c)).toBe('3 loose (2.0 KiB), 1 packs (1.0 MiB)')
+  })
+})
+
+describe('reflogKind', () => {
+  it('takes the word before the first colon or parenthesis', () => {
+    const cases: [string, string][] = [
+      ['commit: x', 'commit'], ['commit (amend): x', 'commit'], ['commit (initial): x', 'commit'],
+      ['checkout: moving from a to b', 'checkout'], ['reset: moving to HEAD~1', 'reset'],
+      ['merge feat: Fast-forward', 'merge'], ['rebase -i (finish): returning to refs/heads/main', 'rebase'],
+      ['rebase -i (start): checkout abc', 'rebase'], ['pull: Fast-forward', 'pull'], ['cherry-pick: x', 'cherry-pick'],
+      ['branch: Created from HEAD', 'branch'], ['stash: x', 'other'], ['', 'other'],
+    ]
+    for (const [action, kind] of cases) expect(reflogKind(action), action).toBe(kind)
+  })
+})
+
+describe('lostObjectsView', () => {
+  const list = [
+    { hash: 'a', type: 'commit', date: 1, author: '', subject: '' },
+    { hash: 'b', type: 'blob', date: 0, author: '', subject: '' },
+    { hash: 'c', type: 'tree', date: 0, author: '', subject: '' },
+    { hash: 'd', type: 'tag', date: 0, author: '', subject: '' },
+  ] as const
+  it('hides blobs and trees unless showAll, keeping the order', () => {
+    expect(lostObjectsView([...list], false).map(o => o.hash)).toEqual(['a', 'd'])
+    expect(lostObjectsView([...list], true).map(o => o.hash)).toEqual(['a', 'b', 'c', 'd'])
+  })
+})
+
+describe('recoverName', () => {
+  it('uses the first 7 characters of the hash', () => {
+    expect(recoverName({ hash: 'abcdef0123', type: 'commit', date: 0, author: '', subject: '' })).toBe('recovered-abcdef0')
   })
 })

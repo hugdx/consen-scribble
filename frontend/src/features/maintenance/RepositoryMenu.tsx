@@ -4,6 +4,8 @@ import { DatabaseRegular, WrenchRegular } from '@fluentui/react-icons'
 import { GcDialog } from './GcDialog'
 import { IndexLockDialog } from './IndexLockDialog'
 import { KillProcessesDialog } from './KillProcessesDialog'
+import { LostObjectsDialog } from './LostObjectsDialog'
+import { ReflogDialog } from './ReflogDialog'
 import type { RepoDialog } from './maintenanceText'
 
 /** Toolbar "Repository" menu (ruling 19). Tasks 7, 8 and 14 add their items and dialogs to the same switch. */
@@ -31,11 +33,17 @@ export function RepositoryMenu() {
               </MenuList>
             </MenuPopover>
           </Menu>
+          <MenuItem onClick={() => setDlg('lost')}>Recover lost objects…</MenuItem>
+          <Tooltip content="Unreachable commits appear only with View › Reflog" relationship="description">
+            <MenuItem onClick={() => setDlg('reflog')}>Reflog…</MenuItem>
+          </Tooltip>
         </MenuList>
       </MenuPopover>
     </Menu>
     {dlg === 'gc' && <GcDialog onClose={close} />}
     {dlg === 'indexLock' && <IndexLockDialog onClose={close} onKill={() => setDlg('kill')} />}
+    {dlg === 'lost' && <LostObjectsDialog onClose={close} />}
+    {dlg === 'reflog' && <ReflogDialog onClose={close} />}
     {dlg === 'kill' && <KillProcessesDialog onClose={close} onLockFound={() => setDlg('indexLock')} />}
   </>
 }

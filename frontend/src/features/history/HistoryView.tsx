@@ -746,7 +746,7 @@ const RESET_MODES = [
   ['keep', '— keep local changes; refuse if a changed file differs between HEAD and the target'],
 ] as const satisfies readonly (readonly [ResetMode, string])[]
 
-function ResetDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
+export function ResetDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
   const { run } = useRepo()
   const [mode, setMode] = useState<ResetMode>('mixed')
   const [confirm, setConfirm] = useState(false)

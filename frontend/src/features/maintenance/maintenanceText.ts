@@ -1,4 +1,4 @@
-import type { GcOptions, GitProcess, ObjectCounts, RepoFileKind } from '../../api/types'
+import type { GcOptions, GitProcess, LostObject, ObjectCounts, RepoFileKind } from '../../api/types'
 
 export type RepoDialog = 'gc' | 'indexLock' | 'kill' | 'lost' | 'reflog' | { file: RepoFileKind } | 'sparse' | 'lfs'
 
@@ -49,3 +49,19 @@ export const killConfirmText = 'Every git command the app started in this window
   + 'Interrupted commands may leave index.lock or refs/*.lock files behind. Git commands started by other programs are not touched.'
 
 export const indexLockWarning = 'If another program (an IDE, a terminal) is running git in this repository, wait for it instead: deleting its lock can corrupt the index.'
+
+export type ReflogKind = 'commit' | 'checkout' | 'reset' | 'merge' | 'rebase' | 'pull' | 'cherry-pick' | 'branch' | 'other'
+const REFLOG_KINDS: readonly ReflogKind[] = ['commit', 'checkout', 'reset', 'merge', 'rebase', 'pull', 'cherry-pick', 'branch']
+
+/** Kind of a reflog entry: the word before the first ':' or ' (' ("rebase -i (start)" is a rebase). */
+export function reflogKind(action: string): ReflogKind {
+  const word = action.split(':')[0].split(' ')[0]
+  return REFLOG_KINDS.find(k => k === word) ?? 'other'
+}
+
+/** Commits and tags, or every dangling object with showAll. The order is kept. */
+export const lostObjectsView = (list: LostObject[], showAll: boolean): LostObject[] =>
+  showAll ? list : list.filter(o => o.type === 'commit' || o.type === 'tag')
+
+/** Default branch or tag name for a recovered object. */
+export const recoverName = (o: Pick<LostObject, 'hash'>): string => 'recovered-' + o.hash.slice(0, 7)
