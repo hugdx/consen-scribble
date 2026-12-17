@@ -1,4 +1,4 @@
-import type { ApplyPatchOptions, RepoState } from '../../api/types'
+import type { ApplyPatchOptions, FormatPatchOptions, RepoState } from '../../api/types'
 
 export interface ApplyForm { files: string[]; am: boolean; signOff: boolean; threeWay: boolean; ignoreWhitespace: boolean }
 
@@ -38,4 +38,37 @@ export function fileName(path: string): string {
 export function dropCoverLetters(paths: string[]): { files: string[]; dropped: number } {
   const files = paths.filter(p => !/^0000-cover-letter\.patch$/i.test(fileName(p)))
   return { files, dropped: paths.length - files.length }
+}
+
+export interface FormatForm {
+  from: string; to: string; single: boolean
+  output: 'folder' | 'file'; folder: string; file: string
+  coverLetter: boolean; signOff: boolean
+}
+
+/** Options for FormatPatch: a single commit has no `from`; only the chosen output kind is filled in. */
+export function formatOptions(f: FormatForm): FormatPatchOptions {
+  const folder = f.output === 'folder'
+  return {
+    from: f.single ? '' : f.from, to: f.to, single: f.single,
+    outDir: folder ? f.folder.trim() : '', outFile: folder ? '' : f.file.trim(),
+    coverLetter: f.coverLetter, signOff: f.signOff,
+  }
+}
+
+export function formatFormError(f: FormatForm): string | null {
+  if (f.output === 'folder' && !f.folder.trim()) return 'Choose an output folder'
+  if (f.output === 'file' && !f.file.trim()) return 'Choose an output file'
+  return null
+}
+
+/** Range of commits picked in the graph (newest first): the oldest is `from`, the newest `to`. */
+export function pickedRange(picked: { hash: string }[]): { from: string; to: string } {
+  return { from: picked[picked.length - 1].hash, to: picked[0].hash }
+}
+
+/** Archive prefix: backslashes become '/', exactly one trailing '/', '' stays ''. */
+export function archivePrefix(text: string): string {
+  const t = text.trim().replace(/\\/g, '/').replace(/\/+$/, '')
+  return t ? t + '/' : ''
 }

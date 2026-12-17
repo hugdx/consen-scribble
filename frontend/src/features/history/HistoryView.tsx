@@ -35,12 +35,16 @@ import { rangeHashes } from './selection'
 import { keyName, useCommand } from '../../state/hotkeys'
 import { useSettings, viewPrefs } from '../../state/settings'
 import { ComparePanel } from './ComparePanel'
+import { FormatPatchDialog } from '../patch/FormatPatchDialog'
+import { pickedRange } from '../patch/patchForm'
+import { ArchiveDialog } from './FileTreeDialogs'
 import { RangeDiffDialog } from './RangeDiffDialog'
 import { HistoryFilterBar } from './HistoryFilterBar'
 import { buildLogOptions, EMPTY_ADVANCED, EMPTY_QUICK, type AdvancedFilter, type QuickFilter } from './logFilter'
 import { findRow, relativesOf } from './quickSearch'
 import './history.css'
 
+const short8 = (h: string) => h.slice(0, 8)
 const PAGE = 500
 const OVERSCAN = 10
 
@@ -63,6 +67,8 @@ type Dlg =
   | { kind: 'dropStash'; index: number; ref: string }
   | { kind: 'goto' }
   | { kind: 'rangeDiff'; a: string; b: string }
+  | { kind: 'formatPatch'; from: string; to: string; single: boolean; label: string }
+  | { kind: 'archive'; rev: string }
   | null
 
 function relDate(sec: number): string {
@@ -417,6 +423,10 @@ export function HistoryView() {
     const multiItems: MenuItem[] = picked.length > 1 ? [
       { label: `Cherry-pick ${picked.length} commits…`, icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: picked }) },
       { label: `Revert ${picked.length} commits…`, icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: picked }) },
+      { label: `Format patches ${short8(pickedRange(picked).from)}..${short8(pickedRange(picked).to)}…`, onClick: () => {
+        const { from, to } = pickedRange(picked)
+        setDlg({ kind: 'formatPatch', from, to, single: false, label: `${short8(from)}..${short8(to)} (range, inclusive)` })
+      } },
       sep,
     ] : []
     return [
@@ -434,6 +444,8 @@ export function HistoryView() {
       { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
       { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
       { label: 'Push to remote branch…', icon: <ArrowUpRegular />, onClick: () => setDlg({ kind: 'push', hash: h }) },
+      { label: 'Format patch…', onClick: () => setDlg({ kind: 'formatPatch', from: '', to: h, single: true, label: `${s} ${row.commit.subject}` }) },
+      { label: 'Archive revision…', onClick: () => setDlg({ kind: 'archive', rev: h }) },
       sep,
       { label: `Checkout this commit (${s})…`, icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => setDlg({ kind: 'checkoutCommit', hash: h }) },
       { label: 'Revert this commit…', icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
@@ -678,6 +690,8 @@ export function HistoryView() {
       )}
       {dlg?.kind === 'rangeDiff' && <RangeDiffDialog a={dlg.a} b={dlg.b} onClose={() => setDlg(null)}
         onSelectCommit={h => { setCmp(null); void goTo(h) }} />}
+      {dlg?.kind === 'formatPatch' && <FormatPatchDialog from={dlg.from} to={dlg.to} single={dlg.single} label={dlg.label} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'archive' && <ArchiveDialog rev={dlg.rev} path="" onClose={() => setDlg(null)} />}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
     </div>
   )

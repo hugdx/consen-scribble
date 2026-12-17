@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_APPLY_FORM, applyErrorHint, applyFormError, applyOptions, dropCoverLetters, fileName, mergeFiles,
+  DEFAULT_APPLY_FORM, applyErrorHint, applyFormError, applyOptions, archivePrefix, dropCoverLetters, fileName, formatFormError, formatOptions, mergeFiles, pickedRange, type FormatForm,
 } from '../src/features/patch/patchForm'
 
 const HINT = '\nTip: patches saved with Windows line endings (CRLF) apply with git am, or with "Ignore whitespace" (added lines then keep CRLF endings).'
@@ -53,4 +53,33 @@ describe('dropCoverLetters', () => {
     expect(r).toEqual({ files: ['/o/0001-a.patch', '/o/0002-cover-letter.patch'], dropped: 2 })
   })
   it('nothing to drop', () => expect(dropCoverLetters(['/o/1.patch'])).toEqual({ files: ['/o/1.patch'], dropped: 0 }))
+})
+
+describe('formatOptions', () => {
+  const base: FormatForm = { from: 'a', to: 'b', single: true, output: 'folder', folder: ' /x ', file: '/y.patch', coverLetter: true, signOff: false }
+  it('folder mode, single', () => expect(formatOptions(base)).toEqual({ from: '', to: 'b', single: true, outDir: '/x', outFile: '', coverLetter: true, signOff: false }))
+  it('file mode, range', () => expect(formatOptions({ ...base, output: 'file', single: false })).toEqual({ from: 'a', to: 'b', single: false, outDir: '', outFile: '/y.patch', coverLetter: true, signOff: false }))
+})
+
+describe('formatFormError', () => {
+  const base: FormatForm = { from: '', to: 'b', single: true, output: 'folder', folder: '/x', file: '', coverLetter: false, signOff: false }
+  it('folder mode', () => {
+    expect(formatFormError({ ...base, folder: '  ' })).toBe('Choose an output folder')
+    expect(formatFormError(base)).toBeNull()
+  })
+  it('file mode', () => {
+    expect(formatFormError({ ...base, output: 'file', file: ' ' })).toBe('Choose an output file')
+    expect(formatFormError({ ...base, output: 'file', file: '/y.patch' })).toBeNull()
+  })
+})
+
+describe('pickedRange', () => {
+  it('newest first: to is first, from is last', () => expect(pickedRange([{ hash: 'n' }, { hash: 'm' }, { hash: 'o' }])).toEqual({ from: 'o', to: 'n' }))
+})
+
+describe('archivePrefix', () => {
+  it('trims and adds one trailing slash', () => expect(archivePrefix('  my proj ')).toBe('my proj/'))
+  it('backslashes become slashes', () => expect(archivePrefix('a\\b\\')).toBe('a/b/'))
+  it('empty stays empty', () => { expect(archivePrefix('')).toBe(''); expect(archivePrefix('  ')).toBe('') })
+  it('one trailing slash only', () => expect(archivePrefix('p//')).toBe('p/'))
 })

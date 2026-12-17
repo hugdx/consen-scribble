@@ -6,6 +6,7 @@ import { DocumentRegular, FolderOpenRegular, SearchRegular } from '@fluentui/rea
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { archivePrefix } from '../patch/patchForm'
 
 /** Yes/No question (Git Extensions' MessageBox confirmations). */
 export function ConfirmDialog({ title, text, okLabel = 'OK', danger, onOk, onClose }: {
@@ -33,23 +34,24 @@ export function ArchiveDialog({ rev, path, onClose }: { rev: string; path: strin
   const [format, setFormat] = useState<(typeof FORMATS)[number]['id']>('zip')
   const [restrict, setRestrict] = useState(path !== '')
   const [restrictPath, setRestrictPath] = useState(path)
+  const [prefix, setPrefix] = useState('')
   const [busy, setBusy] = useState(false)
+  const repoName = root.split(/[\\/]/).pop() || 'archive'
 
   const save = async () => {
     const f = FORMATS.find(x => x.id === format)!
-    const repoName = root.split(/[\\/]/).pop() || 'archive'
     const what = restrict && restrictPath ? `-${restrictPath.replace(/[\\/]+$/, '').split('/').pop()}` : ''
     const out = await api.pickSaveFile('Save archive as', `${repoName}${what}-${rev.slice(0, 8)}.${f.ext}`, `${f.label} archive`, `*.${f.ext}`).catch(() => '')
     if (!out) return
     setBusy(true)
-    const ok = await run(() => api.archive({ revision: rev, path: restrict ? restrictPath.trim() : '', format, output: out, prefix: '' }).then(() => true), false)
+    const ok = await run(() => api.archive({ revision: rev, path: restrict ? restrictPath.trim() : '', format, output: out, prefix: archivePrefix(prefix) }).then(() => true), false)
     setBusy(false)
     if (ok) { notify(`Archive saved to ${out}`); onClose() }
   }
 
   return (
-    <Dialog title="Archive" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
+    <Dialog ignoreBackdropClick title="Archive" onClose={busy ? () => {} : onClose} actions={<>
+      <Button disabled={busy} onClick={onClose}>Cancel</Button>
       <Button appearance="primary" disabled={busy || (restrict && !restrictPath.trim())} onClick={save}>
         {busy ? <Spinner size="extra-tiny" /> : 'Save as…'}
       </Button></>}>
@@ -61,6 +63,9 @@ export function ArchiveDialog({ rev, path, onClose }: { rev: string; path: strin
       </Field>
       <Checkbox label="Restrict to path" checked={restrict} onChange={(_, d) => setRestrict(!!d.checked)} />
       <Input disabled={!restrict} value={restrictPath} onChange={(_, d) => setRestrictPath(d.value)} placeholder="path/in/repository" />
+      <Field label="Prefix (folder inside the archive)">
+        <Input value={prefix} onChange={(_, d) => setPrefix(d.value)} placeholder={`${repoName}/`} />
+      </Field>
     </Dialog>
   )
 }
