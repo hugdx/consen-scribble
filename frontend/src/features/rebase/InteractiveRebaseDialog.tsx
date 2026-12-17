@@ -5,6 +5,7 @@ import { api } from '../../api'
 import type { RebaseOptions, TodoAction, TodoItem } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { useOp } from '../branches/useOp'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import {
   COMMIT_ACTIONS, insertRow, keyAction, moveRows, moveTo, removeRows, setAction, toItems, toRows, todoSummary,
   validateRows, type TodoRow,
@@ -73,6 +74,8 @@ export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set())
   const [dropAt, setDropAt] = useState<number | null>(null) // insertion position 0..n while dragging
   const [confirmDrop, setConfirmDrop] = useState(false)
+  const askDrop = useConfirm('dropCommits')
+  const dontAskDrop = useDontAskAgain('dropCommits')
   const rowsRef = useRef(rows); rowsRef.current = rows
   const selRef = useRef(sel); selRef.current = sel
   const anchor = useRef<string | null>(null)
@@ -200,7 +203,7 @@ export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose
     onClose()
     void op(() => api.startInteractiveRebase(opts, items), 'Interactive rebase')
   }
-  const onStart = () => { if (!error) { if (summary.dropped > 0) setConfirmDrop(true); else start() } }
+  const onStart = () => { if (!error) { if (summary.dropped > 0) askDrop(() => setConfirmDrop(true), start); else start() } }
 
   const dragging = dropAt !== null
   return (
@@ -240,9 +243,10 @@ export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose
       {confirmDrop && (
         <Dialog title="Drop commits" onClose={() => setConfirmDrop(false)} actions={<>
           <Button onClick={() => setConfirmDrop(false)}>Cancel</Button>
-          <Button appearance="primary" className="btn-danger" onClick={() => { setConfirmDrop(false); start() }}>Drop and rebase</Button>
+          <Button appearance="primary" className="btn-danger" onClick={() => { dontAskDrop.commit(); setConfirmDrop(false); start() }}>Drop and rebase</Button>
         </>}>
-          {summary.dropped} commit(s) will be dropped from the branch. Continue?
+          <div>{summary.dropped} commit(s) will be dropped from the branch. Continue?</div>
+          {dontAskDrop.checkbox && <div style={{ marginTop: 10 }}>{dontAskDrop.checkbox}</div>}
         </Dialog>
       )}
     </>

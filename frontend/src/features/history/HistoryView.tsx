@@ -9,8 +9,9 @@ import {
 import { api, errorMessage, type Commit, type GitFeatures, type ResetMode, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
 import { useRepo } from '../../state/repo'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { Dialog } from '../../components/Dialog'
-import { CheckoutCommitDialog, ResetDialog } from './CommitActionDialogs'
+import { CheckoutCommitDialog, ResetDialog, useCheckoutCommit } from './CommitActionDialogs'
 import { RebaseDialog } from '../rebase/RebaseDialog'
 import { InteractiveRebaseDialog } from '../rebase/InteractiveRebaseDialog'
 import { RewordDialog } from '../rebase/RewordDialog'
@@ -19,7 +20,7 @@ import { rewriteBase } from '../rebase/rebaseForm'
 import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
-import { DeleteBranchDialog } from '../branches/DeleteBranchDialog'
+import { DeleteBranchDialog, useDeleteBranchOpener } from '../branches/DeleteBranchDialog'
 import { CreateBranchDialog } from '../branches/CreateBranchDialog'
 import { useCheckout } from '../branches/checkoutStore'
 import { CreateTagDialog } from './CreateTagDialog'
@@ -61,7 +62,7 @@ type Dlg =
   | { kind: 'cherryPick'; commits: Commit[] }
   | { kind: 'revert'; commits: Commit[] }
   | { kind: 'merge'; target: string; label: string }
-  | { kind: 'deleteBranch'; name: string; remote: boolean }
+  | { kind: 'deleteBranch'; name: string; remote: boolean; autoStart: boolean }
   | { kind: 'deleteTag'; tag: string }
   | { kind: 'renameBranch'; branch: string }
   | { kind: 'verifyTag'; tag: string }
@@ -126,6 +127,11 @@ export function HistoryView() {
   const bisect = useBisectInfo()
   const markBisect = useBisectMark()
   const stopBisect = useStopBisect()
+  const askCheckoutCommit = useCheckoutCommit()
+  const askDropStash = useConfirm('dropStash')
+  const dontAskDrop = useDontAskAgain('dropStash')
+  const openDeleteBranch = useDeleteBranchOpener((name, remote, autoStart) => setDlg({ kind: 'deleteBranch', name, remote, autoStart }))
+  const dropStash = (index: number, ref: string) => { void run(async () => { await api.stashDrop(index); notify(`Dropped ${ref}`) }) }
   const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false, ort: false })
   // Quick search: typed text in the focused grid selects the next matching loaded row.
   const [qs, setQs] = useState('')
@@ -328,7 +334,7 @@ export function HistoryView() {
   const deleteRef = () => {
     const refs = cur?.commit.refs ?? []
     const b = refs.find(r => (r.kind === 'branch' && r.name !== curBranch) || (r.kind === 'remote' && !r.name.endsWith('/HEAD')))
-    if (b) { setDlg({ kind: 'deleteBranch', name: b.name, remote: b.kind === 'remote' }); return }
+    if (b) { openDeleteBranch(b.name, b.kind === 'remote'); return }
     const t = refs.find(r => r.kind === 'tag')
     if (t) setDlg({ kind: 'deleteTag', tag: t.name })
   }
@@ -453,7 +459,7 @@ export function HistoryView() {
     const stashItems: MenuItem[] = stash ? [
       { label: 'Apply stash', onClick: () => { void op(() => api.stashApply(sn, false, false), 'Apply stash') } },
       { label: 'Pop stash', onClick: () => { void op(() => api.stashApply(sn, true, false), 'Pop stash') } },
-      { label: 'Drop stash…', icon: <DeleteRegular />, danger: true, onClick: () => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }) },
+      { label: 'Drop stash…', icon: <DeleteRegular />, danger: true, onClick: () => askDropStash(() => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }), () => dropStash(sn, stash.name)) },
       sep,
     ] : []
     const normal = status?.state === 'normal'
@@ -487,7 +493,7 @@ export function HistoryView() {
       { label: 'Format patch…', onClick: () => setDlg({ kind: 'formatPatch', from: '', to: h, single: true, label: `${s} ${row.commit.subject}` }) },
       { label: 'Archive revision…', onClick: () => setDlg({ kind: 'archive', rev: h }) },
       sep,
-      { label: `Checkout this commit (${s})…`, icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => setDlg({ kind: 'checkoutCommit', hash: h }) },
+      { label: `Checkout this commit (${s})…`, icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => askCheckoutCommit(h, () => setDlg({ kind: 'checkoutCommit', hash: h })) },
       { label: 'Revert this commit…', icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
       { label: 'Cherry-pick this commit…', icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: [row.commit] }) },
       sep,
@@ -549,7 +555,7 @@ export function HistoryView() {
       label: 'Delete branch', icon: <DeleteRegular />, danger: true, onClick: () => {},
       children: refs.map(r => ({
         label: r.name, icon: r.kind === 'remote' ? <CloudRegular /> : <BranchRegular />,
-        onClick: () => setDlg({ kind: 'deleteBranch', name: r.name, remote: r.kind === 'remote' }),
+        onClick: () => openDeleteBranch(r.name, r.kind === 'remote'),
       })),
     }]
   }
@@ -701,7 +707,7 @@ export function HistoryView() {
       {dlg?.kind === 'cherryPick' && <CherryPickDialog commits={dlg.commits} onClose={() => setDlg(null)} onDone={() => setMulti([])} />}
       {dlg?.kind === 'revert' && <RevertDialog commits={dlg.commits} onClose={() => setDlg(null)} onDone={() => setMulti([])} />}
       {dlg?.kind === 'reset' && <ResetDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} autoStart={dlg.autoStart} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'renameBranch' && <RenameBranchDialog branch={dlg.branch} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'verifyTag' && <VerifyTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
@@ -716,9 +722,11 @@ export function HistoryView() {
           <Button onClick={() => setDlg(null)}>Cancel</Button>
           <Button appearance="primary" className="btn-danger" onClick={() => {
             const { index, ref } = dlg; setDlg(null)
-            void run(async () => { await api.stashDrop(index); notify(`Dropped ${ref}`) })
+            dontAskDrop.commit()
+            dropStash(index, ref)
           }}>Drop</Button></>}>
-          <Text>Drop {dlg.ref}? This cannot be undone.</Text>
+          <Text block>Drop {dlg.ref}? This cannot be undone.</Text>
+          {dontAskDrop.checkbox && <div style={{ marginTop: 10 }}>{dontAskDrop.checkbox}</div>}
         </Dialog>
       )}
       {dlg?.kind === 'rangeDiff' && <RangeDiffDialog a={dlg.a} b={dlg.b} onClose={() => setDlg(null)}

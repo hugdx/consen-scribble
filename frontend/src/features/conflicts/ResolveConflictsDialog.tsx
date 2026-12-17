@@ -8,6 +8,7 @@ import { api, errorMessage, type Conflict, type ConflictFile, type ConflictSideN
 import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { opOutcome } from '../branches/opOutcome'
 import { FileHistoryDialog } from '../history/FileHistoryDialog'
 import './conflicts.css'
@@ -46,6 +47,8 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [preview, setPreview] = useState<ConflictFile | null>(null)
   const hadConflicts = useRef(false)
+  const askReset = useConfirm('resetHard')
+  const dontAskReset = useDontAskAgain('resetHard')
 
   // GE swaps the ours/theirs names while rebasing: "local" is the branch being rebased onto.
   const ours = rebasing ? 'theirs' : 'ours', theirs = rebasing ? 'ours' : 'theirs'
@@ -211,6 +214,15 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
   }
 
   const closeSub = () => setSub(null)
+  const doReset = async () => {
+    // Abort the merge / rebase / cherry-pick / revert in progress, else reset --hard.
+    const ok = await run(async () => {
+      if (status && status.state !== 'normal') await api.abortOperation()
+      else await api.resetTo('HEAD', 'hard')
+      return true
+    })
+    if (ok) { notify('Conflict resolution aborted'); onClose() }
+  }
   let subDialog: React.ReactNode = null
   switch (sub?.kind) {
     case 'deleted': {
@@ -263,17 +275,9 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
       subDialog = (
         <Dialog title="WARNING!" onClose={closeSub} actions={<>
           <Button onClick={closeSub}>No</Button>
-          <Button appearance="primary" className="btn-danger" onClick={async () => {
-            closeSub()
-            // Abort the merge / rebase / cherry-pick / revert in progress, else reset --hard.
-            const ok = await run(async () => {
-              if (status && status.state !== 'normal') await api.abortOperation()
-              else await api.resetTo('HEAD', 'hard')
-              return true
-            })
-            if (ok) { notify('Conflict resolution aborted'); onClose() }
-          }}>Yes, delete all changes</Button></>}>
-          <Text className="pre-wrap">{'Are you sure you want to DELETE all changes?\n\nThis action cannot be made undone.'}</Text>
+          <Button appearance="primary" className="btn-danger" onClick={() => { dontAskReset.commit(); closeSub(); void doReset() }}>Yes, delete all changes</Button></>}>
+          <Text block className="pre-wrap">{'Are you sure you want to DELETE all changes?\n\nThis action cannot be made undone.'}</Text>
+          {dontAskReset.checkbox && <div style={{ marginTop: 10 }}>{dontAskReset.checkbox}</div>}
         </Dialog>
       )
       break
@@ -312,7 +316,9 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
       <Button icon={<MergeRegular />} disabled={busy || !single} onClick={() => merge(single)}>{tool ? `Open in ${tool}` : 'Open in mergetool'}</Button>
       <Button icon={<MergeRegular />} disabled={busy || list.length === 0} onClick={() => runTool([])}>Start mergetool</Button>
       <Button icon={<ArrowSyncRegular />} disabled={busy} title="F5" onClick={() => { void load() }}>Rescan merge conflicts</Button>
-      <Button icon={<ArrowCounterclockwiseRegular />} className="btn-danger-text" disabled={busy} onClick={() => setSub({ kind: 'reset' })}>Reset</Button>
+      <Button icon={<ArrowCounterclockwiseRegular />} className="btn-danger-text" disabled={busy}
+              // Unresolved conflicts are uncommitted changes, so the dirty lock of resetHard always asks here (the two steps stay).
+              onClick={() => askReset(() => setSub({ kind: 'reset' }), () => { void doReset() }, true)}>Reset</Button>
       <Button appearance="primary" onClick={onClose}>Close</Button></>}>
       <div className="rc">
         <div className="rc-left">

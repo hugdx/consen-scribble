@@ -8,7 +8,7 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { requestHistoryJump } from '../../state/historyJump'
 import { CreateBranchDialog } from '../branches/CreateBranchDialog'
-import { CheckoutCommitDialog, ResetDialog } from '../history/CommitActionDialogs'
+import { CheckoutCommitDialog, ResetDialog, useCheckoutCommit } from '../history/CommitActionDialogs'
 import { reflogKey, reflogKind, reflogPage, reflogReloadLimit } from './maintenanceText'
 import './maintenance.css'
 
@@ -62,8 +62,9 @@ export function ReflogDialog({ onClose }: { onClose: () => void }) {
   const sel = entries.find(e => reflogKey(e) === selected) ?? null
   const locked = sub !== null
   const normal = status?.state === 'normal'
+  const askCheckout = useCheckoutCommit()
   const items = (e: ReflogEntry): MenuItem[] => [
-    { label: 'Checkout this commit…', disabled: !normal || locked, onClick: () => setSub({ kind: 'checkout', hash: e.hash }) },
+    { label: 'Checkout this commit…', disabled: !normal || locked, onClick: () => askCheckout(e.hash, () => setSub({ kind: 'checkout', hash: e.hash })) },
     { label: 'Reset current branch to here…', disabled: !normal || locked, onClick: () => setSub({ kind: 'reset', hash: e.hash }) },
     { label: 'Create branch here…', disabled: locked, onClick: () => setSub({ kind: 'branch', hash: e.hash }) },
     SEP,

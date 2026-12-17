@@ -3,6 +3,7 @@ import { Button, Checkbox, MessageBar, MessageBarBody, Spinner } from '@fluentui
 import { api, errorMessage, type BranchDeleteFailure } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import './branches.css'
 
 /**
@@ -21,6 +22,8 @@ export function DeleteBranchesDialog({ initial, onClose }: { initial: string[]; 
   const [busy, setBusy] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [failed, setFailed] = useState<BranchDeleteFailure[]>([])
+  const askForce = useConfirm('forceDeleteBranch')
+  const dontAskForce = useDontAskAgain('forceDeleteBranch')
 
   useEffect(() => {
     let alive = true
@@ -73,7 +76,7 @@ export function DeleteBranchesDialog({ initial, onClose }: { initial: string[]; 
     <Dialog title="Delete branches" wide ignoreBackdropClick onClose={close}
       actions={<>
         <Button disabled={busy} onClick={() => setConfirm(false)}>Back</Button>
-        <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => void submit()}>Force delete</Button>
+        <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => { dontAskForce.commit(); void submit() }}>Force delete</Button>
       </>}>
       {unmerged.length > 0
         ? <>
@@ -81,6 +84,7 @@ export function DeleteBranchesDialog({ initial, onClose }: { initial: string[]; 
             <ul className="delete-branches-list">{unmerged.map(n => <li key={n}>{n}</li>)}</ul>
           </>
         : <div>Force delete {selected.length} branch{selected.length === 1 ? '' : 'es'} (-D)?</div>}
+      {dontAskForce.checkbox && <div style={{ marginTop: 10 }}>{dontAskForce.checkbox}</div>}
     </Dialog>)
 
   return (
@@ -88,7 +92,7 @@ export function DeleteBranchesDialog({ initial, onClose }: { initial: string[]; 
       actions={<>
         <Button disabled={busy} onClick={close}>Cancel</Button>
         <Button appearance="primary" className="btn-danger" disabled={!valid || busy}
-                onClick={() => force ? setConfirm(true) : void submit()}>Delete</Button>
+                onClick={() => force ? askForce(() => setConfirm(true), () => void submit()) : void submit()}>Delete</Button>
       </>}>
       {names === null && <Spinner size="small" label="Loading branches…" />}
       {loadError && <MessageBar intent="error"><MessageBarBody className="remote-error">{loadError}</MessageBarBody></MessageBar>}

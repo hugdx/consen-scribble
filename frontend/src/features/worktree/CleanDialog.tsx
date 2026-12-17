@@ -4,6 +4,7 @@ import { DeleteRegular } from '@fluentui/react-icons'
 import { api, errorMessage, type CleanOptions } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useDontAskAgain } from '../../state/useConfirm'
 
 type Mode = 'untracked' | 'ignoredToo' | 'onlyIgnored'
 
@@ -17,6 +18,8 @@ export function CleanDialog({ onClose }: { onClose: () => void }) {
   const [preview, setPreview] = useState<{ flags: Omit<CleanOptions, 'paths'>; items: string[] } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  // 'cleanWorkingTree' is locked: always asked, so this renders no checkbox; commit() is a no-op kept for the day the lock changes.
+  const dontAsk = useDontAskAgain('cleanWorkingTree')
 
   useEffect(() => {
     setPreview(null)
@@ -33,6 +36,7 @@ export function CleanDialog({ onClose }: { onClose: () => void }) {
   const n = preview?.items.length ?? 0
   const deleteAll = async () => {
     if (!preview) return
+    dontAsk.commit()
     setBusy(true)
     const ok = await run(async () => { await api.clean({ ...preview.flags, paths: preview.items }); return true })
     setBusy(false)
@@ -41,6 +45,7 @@ export function CleanDialog({ onClose }: { onClose: () => void }) {
 
   const actions = confirming ? (<>
     <Text className="clean-confirm">Delete {n} item(s) permanently? This cannot be undone.</Text>
+    {dontAsk.checkbox}
     <span className="spacer" />
     <Button disabled={busy} onClick={() => setConfirming(false)}>Back</Button>
     <Button appearance="primary" className="branches-danger-btn" icon={<DeleteRegular />} disabled={busy}

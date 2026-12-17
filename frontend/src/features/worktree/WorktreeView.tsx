@@ -13,6 +13,7 @@ import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { treeRows, type TreeRow } from '../../components/fileGroups'
 import { useRepo } from '../../state/repo'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { setSettings, useSettings } from '../../state/settings'
 import { messageProblems, stripTemplateComments, wrapBody } from './commitMessage'
 import { Dialog } from '../../components/Dialog'
@@ -181,6 +182,10 @@ export function WorktreeView() {
   const [extras, setExtras] = useState<CommitExtras>(NO_EXTRAS)
   const [busy, setBusy] = useState(false)
   const [undo, setUndo] = useState<string | null>(null)
+  const askUndo2 = useConfirm('undoCommit')
+  const dontAskUndo = useDontAskAgain('undoCommit')
+  // 'discardChanges' is locked: always asked, so this renders no checkbox and the Discard handler needs no commit().
+  const dontAskDiscard = useDontAskAgain('discardChanges')
   const [recent, setRecent] = useState<string[]>([])
   // Ctrl+Up/Down history: the cached list, the position in it (-1 = the draft) and the draft.
   const histCache = useRef<string[] | null>(null)
@@ -505,7 +510,13 @@ export function WorktreeView() {
   const askUndo = async () => {
     let m = ''
     try { m = await api.lastCommitMessage() } catch (err) { notify(errorMessage(err), 'error'); return }
-    setUndo(m.split('\n')[0])
+    const first = m.split('\n')[0]
+    // A published commit always asks: the force-push warning must be seen. The status is read fresh (not the
+    // state copy, which can be stale); when it cannot be read, ask.
+    let published = true
+    try { const st = await api.getStatus(); published = !!st.upstream && st.ahead === 0 } catch { /* ask */ }
+    if (published) setUndo(first)
+    else askUndo2(() => setUndo(first), () => { void doUndo() })
   }
   const doUndo = async () => {
     setUndo(null)
@@ -725,7 +736,7 @@ export function WorktreeView() {
         <Dialog title="Undo last commit" onClose={() => setUndo(null)}
           actions={<>
             <Button appearance="secondary" onClick={() => setUndo(null)}>Cancel</Button>
-            <Button appearance="primary" className="worktree-danger-btn" onClick={() => void doUndo()}>Undo commit</Button>
+            <Button appearance="primary" className="worktree-danger-btn" onClick={() => { dontAskUndo.commit(); void doUndo() }}>Undo commit</Button>
           </>}>
           <div>
             <Text block>Undo the last commit "{undo}"?</Text>
@@ -735,6 +746,7 @@ export function WorktreeView() {
                 This commit is already on {status.upstream}. Undoing it rewrites published history; you will have to force-push.
               </Text>
             )}
+            {dontAskUndo.checkbox && <div style={{ marginTop: 10 }}>{dontAskUndo.checkbox}</div>}
           </div>
         </Dialog>
       )}
@@ -745,6 +757,7 @@ export function WorktreeView() {
             <Button appearance="secondary" onClick={() => setConfirm(null)}>Cancel</Button>
             <Button appearance="primary" className="worktree-danger-btn" onClick={async () => {
               const c = confirm
+              dontAskDiscard.commit()
               setConfirm(null)
               if (c.kind === 'files') await run(() => api.discard(c.paths))
               else if (c.kind === 'lines') await lineAction('reset')
@@ -760,6 +773,7 @@ export function WorktreeView() {
             </div>
           ) : confirm.kind === 'lines' ? <Text block>Reset {confirm.count} selected line(s) in the working tree? This cannot be undone.</Text>
           : <Text block>Discard this hunk from the working tree? This cannot be undone.</Text>}
+          {dontAskDiscard.checkbox}
         </Dialog>
       )}
     </div>

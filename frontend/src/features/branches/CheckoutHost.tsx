@@ -4,6 +4,7 @@ import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
 import { useRepo } from '../../state/repo'
+import { useDontAskAgain } from '../../state/useConfirm'
 import { opOutcome } from './opOutcome'
 import { checkoutWhat, needsCheckoutConfirm, parseSavedMode } from './checkoutForm'
 import { closeCheckoutRequest, useCheckoutRequest, type CheckoutRequest } from './checkoutStore'
@@ -33,9 +34,12 @@ function CheckoutDialog({ req }: { req: CheckoutRequest }) {
   const [popStash, setPopStash] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  // 'discardChanges' is locked: always asked, so this renders no checkbox and the OK handler needs no commit().
+  const dontAsk = useDontAskAgain('discardChanges')
 
   const close = () => { if (!busy) closeCheckoutRequest() }
   const go = async () => {
+    if (confirm) dontAsk.commit()
     setBusy(true)
     const before = status?.headHash ?? ''
     try {
@@ -55,7 +59,8 @@ function CheckoutDialog({ req }: { req: CheckoutRequest }) {
     <Dialog title={`Checkout ${req.ref}`} ignoreBackdropClick onClose={close} actions={<>
       <Button disabled={busy} onClick={() => setConfirm(false)}>Back</Button>
       <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => void go()}>Discard and checkout</Button></>}>
-      <Text>Local changes to tracked files will be lost. Continue?</Text>
+      <Text block>Local changes to tracked files will be lost. Continue?</Text>
+      {dontAsk.checkbox}
     </Dialog>
   )
   return (

@@ -5,6 +5,7 @@ import {
 import { api, errorMessage, newOpId, type Branch, type PushOptions, type Tag } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { ProgressDialog } from './ProgressDialog'
 import { useDefaultRemote } from './useDefaultRemote'
 import {
@@ -29,6 +30,8 @@ export function PushDialog({ initial, onClose }: {
   onClose: () => void
 }) {
   const { status } = useRepo()
+  const askForce = useConfirm('forcePush')
+  const dontAskForce = useDontAskAgain('forcePush')
   const { remotes, defaultRemote } = useDefaultRemote()
   const [remote, setRemote] = useState(initial?.remote ?? '')
   const remoteTouched = useRef(!!initial?.remote)
@@ -112,17 +115,18 @@ export function PushDialog({ initial, onClose }: {
     } finally { setHeadsBusy(false); headsOp.current = '' }
   }
 
-  const submit = () => (lines.length > 0 ? setConfirm(opts) : setJob(opts))
+  const submit = () => (lines.length > 0 ? askForce(() => setConfirm(opts), () => setJob(opts)) : setJob(opts))
 
   if (job) return <ProgressDialog title="Push" start={id => api.push(id, job)} onClose={onClose} />
   if (confirm) {
     return (
       <Dialog title="Push" ignoreBackdropClick onClose={() => setConfirm(null)} actions={<>
         <Button onClick={() => setConfirm(null)}>Cancel</Button>
-        <Button appearance="primary" className="btn-danger" onClick={() => { setJob(confirm); setConfirm(null) }}>Push anyway</Button></>}>
+        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskForce.commit(); setJob(confirm); setConfirm(null) }}>Push anyway</Button></>}>
         <div className="remote-form">
           <div>This rewrites or deletes branches on {remoteName}:</div>
           <ul className="push-danger">{dangerLines(confirm, remoteName).map(l => <li key={l}>{l}</li>)}</ul>
+          {dontAskForce.checkbox}
         </div>
       </Dialog>
     )

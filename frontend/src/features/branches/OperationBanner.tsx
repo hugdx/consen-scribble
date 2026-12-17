@@ -6,6 +6,7 @@ import { ArrowSyncRegular, DismissCircleRegular, DocumentTextRegular, NextRegula
 import { api, type OpResult } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirmFresh, useDontAskAgain } from '../../state/useConfirm'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { useOp } from './useOp'
 import { opOutcome } from './opOutcome'
@@ -23,6 +24,8 @@ export function OperationBanner() {
   const [busy, setBusy] = useState(false)
   const [viewPatch, setViewPatch] = useState(false)
   const [lastConflicts, setLastConflicts] = useState<string[] | null>(null)
+  const askAbort = useConfirmFresh('abortOperation')
+  const dontAskAbort = useDontAskAgain('abortOperation')
 
   if (!status) return null
   const state = status.state
@@ -96,7 +99,7 @@ export function OperationBanner() {
           <Button size="small" appearance="subtle" icon={<DocumentTextRegular />} disabled={busy} onClick={() => setViewPatch(true)}>View patch</Button>
         )}
         <Button size="small" icon={<DismissCircleRegular />} className="branches-danger-text" disabled={busy}
-                onClick={() => setConfirmAbort(true)}>Abort</Button>
+                onClick={() => askAbort(() => setConfirmAbort(true), () => { void abort() })}>Abort</Button>
         <Tooltip content="Refresh" relationship="label">
           <Button size="small" appearance="subtle" icon={<ArrowSyncRegular />} onClick={refresh} />
         </Tooltip>
@@ -105,12 +108,13 @@ export function OperationBanner() {
         <Dialog title="Abort operation" onClose={() => setConfirmAbort(false)}
           actions={<>
             <Button onClick={() => setConfirmAbort(false)}>Cancel</Button>
-            <Button appearance="primary" className="branches-danger-btn" onClick={abort}>Abort</Button>
+            <Button appearance="primary" className="branches-danger-btn" onClick={() => { dontAskAbort.commit(); void abort() }}>Abort</Button>
           </>}>
           <div>
             {operationTitle(status.operation)}. {abortText(state)} Continue?
             {state === 'rebasing' && ` ${FIXUP_KEPT_NOTE}`}
           </div>
+          {dontAskAbort.checkbox && <div style={{ marginTop: 10 }}>{dontAskAbort.checkbox}</div>}
         </Dialog>
       )}
       {viewPatch && <ViewPatchDialog source={{ kind: 'current' }} onClose={() => setViewPatch(false)} />}

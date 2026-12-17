@@ -6,6 +6,7 @@ import { AddRegular } from '@fluentui/react-icons'
 import { api, errorMessage, onBgWaiting, type Branch, type Remote } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { ProgressDialog } from './ProgressDialog'
 import { useRemotesState } from './remoteControls'
 import { formFromRemote, mergeStoredIntoForm, planRemoteSave } from './remoteForm'
@@ -89,6 +90,10 @@ function RemoteDetail({ remote, busy, act, onRenamed }: {
   const [form, setForm] = useState(() => formFromRemote(remote))
   const [confirm, setConfirm] = useState<'' | 'remove' | 'prune'>('')
   const [pruning, setPruning] = useState(false)
+  const askRemove = useConfirm('removeRemote')
+  const askPrune = useConfirm('pruneRemote')
+  const dontAskRemove = useDontAskAgain('removeRemote')
+  const dontAskPrune = useDontAskAgain('pruneRemote')
   const stored = useRef(remote)
 
   // Reload: take a new stored value only for fields the user has not edited (unsaved edits survive).
@@ -101,6 +106,9 @@ function RemoteDetail({ remote, busy, act, onRenamed }: {
 
   const plan = planRemoteSave(remote, form)
   const trimmed = name.trim()
+
+  const removeIt = () => { void act(() => api.removeRemote(remote.name)) }
+  const dontAsk = confirm === 'remove' ? dontAskRemove : dontAskPrune
 
   const save = () => act(async () => {
     for (const s of plan) {
@@ -137,19 +145,21 @@ function RemoteDetail({ remote, busy, act, onRenamed }: {
             ? `Remove remote “${remote.name}”? Its remote-tracking branches are deleted.`
             : `Delete remote-tracking branches of “${remote.name}” that no longer exist on the remote?`}</span>
           <Button appearance="primary" className="btn-danger" disabled={busy}
-            onClick={async () => {
+            onClick={() => {
               const c = confirm
+              dontAsk.commit()
               setConfirm('')
-              if (c === 'remove') await act(() => api.removeRemote(remote.name))
+              if (c === 'remove') removeIt()
               else setPruning(true)
             }}>{confirm === 'remove' ? 'Remove' : 'Prune'}</Button>
           <Button disabled={busy} onClick={() => setConfirm('')}>Cancel</Button>
+          {dontAsk.checkbox}
         </div>
       ) : (
         <div className="remote-row">
           <Button appearance="primary" disabled={busy || plan.length === 0} onClick={save}>Save</Button>
-          <Button disabled={busy} onClick={() => setConfirm('prune')}>Prune stale branches</Button>
-          <Button disabled={busy} onClick={() => setConfirm('remove')}>Remove…</Button>
+          <Button disabled={busy} onClick={() => askPrune(() => setConfirm('prune'), () => setPruning(true))}>Prune stale branches</Button>
+          <Button disabled={busy} onClick={() => askRemove(() => setConfirm('remove'), removeIt)}>Remove…</Button>
         </div>
       )}
       {pruning && (

@@ -7,6 +7,7 @@ import { Splitter, useSplitSize } from '../../components/Splitter'
 import { CommitDiff } from '../history/CommitDetails'
 import { keyName, useCommand } from '../../state/hotkeys'
 import { useRepo } from '../../state/repo'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { askResolveConflicts } from '../conflicts/conflictsStore'
 import './stash.css'
 
@@ -94,6 +95,10 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
   const [detail, setDetail] = useState<CommitDetail | null>(null)
   const [confirmDrop, setConfirmDrop] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
+  const askDrop = useConfirm('dropStash')
+  const askClear = useConfirm('clearStashes')
+  const dontAskDrop = useDontAskAgain('dropStash')
+  const dontAskClear = useDontAskAgain('clearStashes')
   const [restoreIndex, setRestoreIndex] = useState(false)
   const [sub, setSub] = useState<{ kind: 'rename' | 'branch'; stash: Stash } | null>(null)
   const [listW, setListW, listInit] = useSplitSize('layout.stashListWidth', 280)
@@ -132,18 +137,20 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
       {confirmClear ? <>
         <Text>Delete all {stashes?.length ?? 0} stashes? This cannot be undone.</Text>
         <Button onClick={() => setConfirmClear(false)}>Cancel</Button>
-        <Button appearance="primary" className="btn-danger" onClick={() => { setConfirmClear(false); void act.clear() }}>Clear all</Button>
+        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskClear.commit(); setConfirmClear(false); void act.clear() }}>Clear all</Button>
+        {dontAskClear.checkbox}
       </> : confirmDrop && cur ? <>
         <Text>Drop {cur.ref}? This cannot be undone.</Text>
         <Button onClick={() => setConfirmDrop(false)}>Cancel</Button>
-        <Button appearance="primary" className="btn-danger" onClick={() => { setConfirmDrop(false); void act.drop(cur.index) }}>Drop</Button>
+        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskDrop.commit(); setConfirmDrop(false); void act.drop(cur.index) }}>Drop</Button>
+        {dontAskDrop.checkbox}
       </> : <>
         <Checkbox label="Restore index" checked={restoreIndex} onChange={(_, d) => setRestoreIndex(!!d.checked)} />
         <Button icon={<RenameRegular />} disabled={!cur} onClick={() => cur && setSub({ kind: 'rename', stash: cur })}>Rename…</Button>
         <Button icon={<BranchRegular />} disabled={!cur} onClick={() => cur && setSub({ kind: 'branch', stash: cur })}>Create branch…</Button>
-        <Button icon={<DeleteDismissRegular />} className="stash-danger-text" disabled={!stashes?.length} onClick={() => setConfirmClear(true)}>Clear all…</Button>
+        <Button icon={<DeleteDismissRegular />} className="stash-danger-text" disabled={!stashes?.length} onClick={() => askClear(() => setConfirmClear(true), () => { void act.clear() })}>Clear all…</Button>
         <span className="spacer" />
-        <Button icon={<DeleteRegular />} disabled={!cur} onClick={() => setConfirmDrop(true)}>Drop</Button>
+        <Button icon={<DeleteRegular />} disabled={!cur} onClick={() => { if (cur) askDrop(() => setConfirmDrop(true), () => { void act.drop(cur.index) }) }}>Drop</Button>
         <Button icon={<ArchiveArrowBackRegular />} disabled={!cur} onClick={() => cur && void act.apply(cur.index, restoreIndex)}>Apply</Button>
         <Button icon={<ArrowExportUpRegular />} appearance="primary" disabled={!cur} onClick={() => cur && void act.pop(cur.index, restoreIndex)}>Pop</Button>
         <Button onClick={onClose}>Close</Button>

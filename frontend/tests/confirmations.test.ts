@@ -79,3 +79,11 @@ describe('sites', () => {
     }
   })
 })
+
+describe('catalogue covers every danger site', () => {
+  it('every catalogue key has at least one wired site', () => {
+    const wired = new Set(CONFIRM_SITES.map(([, key]) => key as string))
+    const dead = CONFIRMATIONS.map(c => c.key as string).filter(k => !wired.has(k))
+    expect(dead).toEqual([])
+  })
+})

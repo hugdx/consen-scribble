@@ -20,6 +20,7 @@ import { FileTreePanel } from './FileTreePanel'
 import { RefLabel, RefLabels } from './RefLabel'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { keyName, runCommand, useCommand } from '../../state/hotkeys'
 import { FileHistoryDialog } from './FileHistoryDialog'
 
@@ -204,6 +205,8 @@ function CommitInfo({ detail, onSelectHash, onNoteChanged }: {
   const c = detail.commit
   const { status, run, notify } = useRepo()
   const [noteDlg, setNoteDlg] = useState<'edit' | 'remove' | null>(null)
+  const askRemoveNote = useConfirm('removeNote')
+  const dontAskNote = useDontAskAgain('removeNote')
   const saveNote = async (text: string) => {
     setNoteDlg(null)
     const ok = await run(async () => { await api.setNote(c.hash, text); return true })
@@ -244,15 +247,16 @@ function CommitInfo({ detail, onSelectHash, onNoteChanged }: {
           <pre className="history-meta-body history-notes-text">{c.notes}</pre>
         </>}
         <a onClick={() => setNoteDlg('edit')}>{c.notes ? 'Edit note…' : 'Add note…'}</a>
-        {c.notes && <> <a onClick={() => setNoteDlg('remove')}>Remove note…</a></>}
+        {c.notes && <> <a onClick={() => askRemoveNote(() => setNoteDlg('remove'), () => { void removeNote() })}>Remove note…</a></>}
       </div>
       {noteDlg === 'edit' && <NoteDialog initial={c.notes ?? ''} onSave={saveNote} onClose={() => setNoteDlg(null)} />}
       {noteDlg === 'remove' && (
         <Dialog title="Remove note" onClose={() => setNoteDlg(null)} actions={<>
           <Button onClick={() => setNoteDlg(null)}>Cancel</Button>
-          <Button appearance="primary" onClick={removeNote}>Remove</Button>
+          <Button appearance="primary" onClick={() => { dontAskNote.commit(); void removeNote() }}>Remove</Button>
         </>}>
-          Remove the note of {c.hash.slice(0, 8)}? This cannot be undone.
+          <div>Remove the note of {c.hash.slice(0, 8)}? This cannot be undone.</div>
+          {dontAskNote.checkbox && <div style={{ marginTop: 10 }}>{dontAskNote.checkbox}</div>}
         </Dialog>
       )}
     </div>

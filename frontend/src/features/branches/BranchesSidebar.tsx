@@ -19,12 +19,12 @@ import { RebaseDialog } from '../rebase/RebaseDialog'
 import { MergeDialog } from '../../components/MergeDialog'
 import { useOp } from './useOp'
 import { mergeOutcome } from './opOutcome'
-import { DeleteBranchDialog } from './DeleteBranchDialog'
+import { DeleteBranchDialog, useDeleteBranchOpener } from './DeleteBranchDialog'
 import { CreateBranchDialog } from './CreateBranchDialog'
 import { useCheckout } from './checkoutStore'
 import { DeleteTagDialog } from './DeleteTagDialog'
 import { useRepo } from '../../state/repo'
-import { useConfirm } from '../../state/useConfirm'
+import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { AddSubmoduleDialog } from '../submodules/AddSubmoduleDialog'
 import { ManageSubmodulesDialog } from '../submodules/ManageSubmodulesDialog'
 import { RemoveSubmoduleConfirm, useOpenSubmoduleParent, useRemoveSubmodule, useSubmodules, useUpdateSubmodules } from '../submodules/SubmodulesShared'
@@ -57,7 +57,7 @@ type DialogState =
   | { kind: 'merge'; branch: string }
   | { kind: 'rebase'; branch: string }
   | { kind: 'stash' }
-  | { kind: 'delete'; branch: string; remote?: boolean }
+  | { kind: 'delete'; branch: string; remote?: boolean; autoStart?: boolean }
   | { kind: 'dropStash'; stash: Stash }
   | { kind: 'deleteTag'; tag: string }
   | { kind: 'push'; branch: string }
@@ -79,6 +79,9 @@ interface LeafSpec { key: string; layout: ReactNode; title?: string; onDoubleCli
 export function BranchesSidebar() {
   const { root, revision, run, notify, openRepo } = useRepo()
   const askRemoveWorktree = useConfirm('removeWorktree')
+  const askDropStash = useConfirm('dropStash')
+  const dontAskDrop = useDontAskAgain('dropStash')
+  const openDeleteBranch = useDeleteBranchOpener((name, remote, autoStart) => setDlg({ kind: 'delete', branch: name, remote, autoStart }))
   const removeSub = useRemoveSubmodule()
   const { list: submodules } = useSubmodules()
   const updateSubmodules = useUpdateSubmodules()
@@ -158,7 +161,7 @@ export function BranchesSidebar() {
     { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
     { label: 'Rebase current onto…', onClick: () => setDlg({ kind: 'rebase', branch: b.name }) },
     { label: 'Create local branch…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
-    ...(b.name.endsWith('/HEAD') ? [] : [{ label: 'Delete on remote…', danger: true, onClick: () => setDlg({ kind: 'delete', branch: b.name, remote: true }) }]),
+    ...(b.name.endsWith('/HEAD') ? [] : [{ label: 'Delete on remote…', danger: true, onClick: () => openDeleteBranch(b.name, true) }]),
     { label: '', sep: true, onClick: () => {} },
     copyName(b.name),
   ]
@@ -172,7 +175,7 @@ export function BranchesSidebar() {
   const stashMenu = (s: Stash): MenuItem[] => [
     { label: 'Apply', onClick: () => op(() => api.stashApply(s.index, false, false), 'Stash apply') },
     { label: 'Pop', onClick: () => op(() => api.stashApply(s.index, true, false), 'Stash pop') },
-    { label: 'Drop…', danger: true, onClick: () => setDlg({ kind: 'dropStash', stash: s }) },
+    { label: 'Drop…', danger: true, onClick: () => askDropStash(() => setDlg({ kind: 'dropStash', stash: s }), () => { void run(() => api.stashDrop(s.index)) }) },
   ]
 
   const submoduleMenu = (s: Submodule): MenuItem[] => {
@@ -364,14 +367,15 @@ export function BranchesSidebar() {
       {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.branch} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'stash' && <StashDialog onClose={() => setDlg(null)}
         onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave({ message: msg, includeUntracked: u, keepIndex: false, staged: false, paths: [] })) !== undefined) notify('Changes stashed') }} />}
-      {dlg?.kind === 'delete' && <DeleteBranchDialog name={dlg.branch} remote={!!dlg.remote} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'delete' && <DeleteBranchDialog name={dlg.branch} remote={!!dlg.remote} autoStart={dlg.autoStart} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'dropStash' && (
         <Dialog title="Drop stash" onClose={() => setDlg(null)}
           actions={<>
             <Button onClick={() => setDlg(null)}>Cancel</Button>
-            <Button appearance="primary" className="branches-danger-btn" onClick={async () => { const i = dlg.stash.index; setDlg(null); await run(() => api.stashDrop(i)) }}>Drop</Button>
+            <Button appearance="primary" className="branches-danger-btn" onClick={async () => { const i = dlg.stash.index; dontAskDrop.commit(); setDlg(null); await run(() => api.stashDrop(i)) }}>Drop</Button>
           </>}>
           <div>Drop <b>{dlg.stash.ref}</b>: {dlg.stash.message}? This cannot be undone.</div>
+          {dontAskDrop.checkbox && <div style={{ marginTop: 10 }}>{dontAskDrop.checkbox}</div>}
         </Dialog>)}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'push' && <PushDialog initial={{ branch: dlg.branch }} onClose={() => setDlg(null)} />}

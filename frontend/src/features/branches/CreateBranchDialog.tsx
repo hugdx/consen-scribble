@@ -4,6 +4,7 @@ import { api } from '../../api'
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirmFresh, useDontAskAgain } from '../../state/useConfirm'
 
 /** Create a branch at `start`, optionally checking it out, or an orphan branch (no history). */
 export function CreateBranchDialog({ start: initialStart, onClose }: { start: string; onClose: () => void }) {
@@ -15,6 +16,8 @@ export function CreateBranchDialog({ start: initialStart, onClose }: { start: st
   const [clear, setClear] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const askEmpty = useConfirmFresh('createEmptyBranch')
+  const dontAsk = useDontAskAgain('createEmptyBranch')
 
   const ok = name.trim() !== ''
   const close = () => { if (!busy) onClose() }
@@ -33,13 +36,15 @@ export function CreateBranchDialog({ start: initialStart, onClose }: { start: st
       if (done) onClose()
     } finally { setBusy(false) }
   }
-  const onCreate = () => { if (orphan && clear) setConfirm(true); else void submit() }
+  // Clearing the tree loses tracked changes: askEmpty reads a fresh status before it may skip the confirm.
+  const onCreate = () => { if (orphan && clear) askEmpty(() => setConfirm(true), () => void submit()); else void submit() }
 
   if (confirm) return (
     <Dialog title="Create branch" ignoreBackdropClick onClose={close} actions={<>
       <Button disabled={busy} onClick={() => setConfirm(false)}>Back</Button>
-      <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => void submit()}>Create empty branch</Button></>}>
-      <Text>All tracked files are removed from the working directory (untracked files stay). Continue?</Text>
+      <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => { dontAsk.commit(); void submit() }}>Create empty branch</Button></>}>
+      <Text block>All tracked files are removed from the working directory (untracked files stay). Continue?</Text>
+      {dontAsk.checkbox && <div style={{ marginTop: 10 }}>{dontAsk.checkbox}</div>}
     </Dialog>
   )
   return (
