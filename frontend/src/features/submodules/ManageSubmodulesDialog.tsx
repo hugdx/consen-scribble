@@ -6,7 +6,7 @@ import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { AddSubmoduleDialog } from './AddSubmoduleDialog'
 import { RemoveSubmoduleConfirm, useOpenSubmoduleParent, useSubmodules, useUpdateSubmodules } from './SubmodulesShared'
-import { DEFAULT_UPDATE_FORM, baseName, nestingLevel, statusLabel, updateOptions } from './submoduleText'
+import { DEFAULT_UPDATE_FORM, nestingLevel, statusLabel, updateOptions } from './submoduleText'
 import './submodules.css'
 
 /** Lists the submodules (nested ones included) with Add / Open / Initialize / Update / Synchronize / Remove. */
@@ -63,10 +63,10 @@ export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
       <div className="sub-buttons">
         <Button disabled={busy} onClick={() => setAdding(true)}>Add…</Button>
         <Button disabled={busy || !sel || sel.status === 'uninitialized'} onClick={() => { if (sel) void openRepo(sel.fullPath) }}>Open</Button>
-        {nested && <Button disabled={busy || !parent} onClick={() => { if (sel) openParent(sel) }}>Open {baseName(sel.parent)}</Button>}
+        {nested && <Button disabled={busy || !parent} onClick={() => { if (sel) openParent(sel) }}>Open {sel.parent}</Button>}
         <Button disabled={busy || nested || list.length === 0} onClick={() => { void quick(() => api.initSubmodules(paths)) }}>Initialize</Button>
         <Button disabled={busy || nested || list.length === 0} onClick={startUpdate}>{sel ? 'Update' : 'Update all'}</Button>
-        <Button disabled={busy || list.length === 0} onClick={() => { void quick(() => api.syncSubmodules(paths), 'Submodule URLs synchronized') }}>Synchronize</Button>
+        <Button disabled={busy || nested || list.length === 0} onClick={() => { void quick(() => api.syncSubmodules(paths), 'Submodule URLs synchronized') }}>Synchronize</Button>
         <Button disabled={busy || !sel || nested} onClick={() => setRemoving(true)}>Remove…</Button>
       </div>
       <div className="sub-options">
@@ -77,7 +77,7 @@ export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
       </div>
     </Dialog>
     {adding && <AddSubmoduleDialog onClose={() => setAdding(false)} />}
-    {removing && sel && <RemoveSubmoduleConfirm submodule={sel} onClose={() => setRemoving(false)} />}
+    {removing && sel && <RemoveSubmoduleConfirm submodule={sel} onBusy={setBusy} onClose={() => setRemoving(false)} />}
     {confirmForce && <ConfirmDialog danger title="Update submodules" okLabel="Update"
       text="Force discards local changes in the submodules' working trees." onOk={doUpdate} onClose={() => setConfirmForce(false)} />}
   </>

@@ -3,7 +3,7 @@ import { api, errorMessage, type RepoLocation, type Submodule, type UpdateSubmod
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
-import { removeSubmoduleText, submoduleErrorHint } from './submoduleText'
+import { removeSubmoduleText, scopedValue, submoduleErrorHint, type Scoped } from './submoduleText'
 
 export interface SubmodulesLoad { list: Submodule[]; location: RepoLocation | null; loading: boolean }
 const IDLE: SubmodulesLoad = { list: [], location: null, loading: false }
@@ -22,8 +22,8 @@ export function withSubmoduleHint(job: Promise<void>): Promise<void> {
  */
 export function SubmodulesProvider({ children }: { children: ReactNode }) {
   const { root, revision, notify } = useRepo()
-  const [list, setList] = useState<Submodule[]>([])
-  const [location, setLocation] = useState<RepoLocation | null>(null)
+  const [listData, setList] = useState<Scoped<Submodule[]> | null>(null)
+  const [locationData, setLocation] = useState<Scoped<RepoLocation | null> | null>(null)
   const [loading, setLoading] = useState(false)
   const [job, setJob] = useState<{ opts: UpdateSubmodulesOptions; title: string } | null>(null)
   const lastError = useRef('')
@@ -37,22 +37,24 @@ export function SubmodulesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!root) { setLocation(null); return }
     let live = true // ignore responses that arrive after another repository was opened
-    api.repositoryLocation().then(l => { if (live) setLocation(l) })
-      .catch(e => { if (live) { setLocation(null); fail(e) } })
+    api.repositoryLocation().then(l => { if (live) setLocation({ root, value: l }) })
+      .catch(e => { if (live) { setLocation({ root, value: null }); fail(e) } })
     return () => { live = false }
   }, [root, fail])
 
   useEffect(() => {
-    if (!root) { setList([]); setLoading(false); return }
+    if (!root) { setList(null); setLoading(false); return }
     let live = true
     setLoading(true)
-    api.listSubmodules().then(l => { if (live) { lastError.current = ''; setList(l); setLoading(false) } })
-      .catch(e => { if (live) { setLoading(false); fail(e) } })
+    api.listSubmodules().then(l => { if (live) { lastError.current = ''; setList({ root, value: l }); setLoading(false) } })
+      .catch(e => { if (live) { setList({ root, value: [] }); setLoading(false); fail(e) } })
     return () => { live = false }
   }, [root, revision, fail])
 
-  const load = useMemo<SubmodulesLoad>(
-    () => root ? { list, location, loading } : IDLE, [root, list, location, loading])
+  // Data of another repository (a switch in progress) is never exposed.
+  const load = useMemo<SubmodulesLoad>(() => root ? {
+    list: scopedValue(listData, root, IDLE.list), location: scopedValue(locationData, root, null), loading,
+  } : IDLE, [root, listData, locationData, loading])
   const start = useCallback<StartUpdate>((opts, title = 'Update submodules') => {
     if (root) setJob({ opts, title })
   }, [root])
@@ -74,12 +76,18 @@ export const useSubmodules = (): SubmodulesLoad => useContext(LoadContext)
 export const useUpdateSubmodules = (): StartUpdate => useContext(UpdateContext)
 
 /** Danger confirm before removing a direct submodule (folder and repository copy are deleted). */
-export function RemoveSubmoduleConfirm({ submodule, onClose }: { submodule: Submodule; onClose: () => void }) {
+export function RemoveSubmoduleConfirm({ submodule, onBusy, onClose }: {
+  submodule: Submodule; onClose: () => void
+  /** Called with true while git runs and false when it returned, so the host can disable its controls. */
+  onBusy?: (busy: boolean) => void
+}) {
   const { run, notify } = useRepo()
   return <ConfirmDialog danger title="Remove submodule" okLabel="Remove" text={removeSubmoduleText(submodule)}
     onOk={() => {
+      onBusy?.(true)
       void run(() => api.removeSubmodule(submodule.path, submodule.dirty).then(() => true))
         .then(ok => { if (ok) notify(`Removed ${submodule.path}. Commit to finish.`) })
+        .finally(() => onBusy?.(false))
     }} onClose={onClose} />
 }
 

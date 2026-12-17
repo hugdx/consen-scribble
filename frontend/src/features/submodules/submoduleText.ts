@@ -81,3 +81,11 @@ export function nestingLevel(s: Submodule, list: Submodule[]): number {
   }
   return level
 }
+
+/** Data tagged with the repository root it was loaded for. */
+export interface Scoped<T> { root: string; value: T }
+
+/** The value when it belongs to `root`, else `empty` (a repository switch must never show the previous one's data). */
+export function scopedValue<T>(data: Scoped<T> | null, root: string, empty: T): T {
+  return data !== null && data.root === root ? data.value : empty
+}

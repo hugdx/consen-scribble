@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_UPDATE_FORM, nestingLevel, addSubmoduleError, addSubmoduleOptions, attentionCount, baseName, defaultSubmodulePath,
+  DEFAULT_UPDATE_FORM, nestingLevel, scopedValue, addSubmoduleError, addSubmoduleOptions, attentionCount, baseName, defaultSubmodulePath,
   removeSubmoduleText, statusLabel, submoduleErrorHint, submoduleSummary, updateOptions,
 } from '../src/features/submodules/submoduleText'
 import type { Submodule } from '../src/api/types'
@@ -91,5 +91,13 @@ describe('nestingLevel', () => {
     const list = [a, b, c]
     expect([a, b, c].map(s => nestingLevel(s, list))).toEqual([0, 1, 2])
     expect(nestingLevel(sub({ parent: 'gone' }), [])).toBe(1)
+  })
+})
+
+describe('scopedValue', () => {
+  it('hides data that belongs to another repository', () => {
+    expect(scopedValue({ root: '/a', value: [1] }, '/a', [])).toEqual([1])
+    expect(scopedValue({ root: '/a', value: [1] }, '/b', [])).toEqual([])
+    expect(scopedValue(null, '/a', 'none')).toBe('none')
   })
 })
