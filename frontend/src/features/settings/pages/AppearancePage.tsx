@@ -5,6 +5,8 @@ import { api, errorMessage } from '../../../api'
 import type { AvatarCacheInfo, AvatarPrefs } from '../../../api/types'
 import { CodeView } from '../../../components/code/CodeView'
 import { enterToSubmit } from '../../../components/textEntry'
+import { bumpAvatarEpoch } from '../../hosting/Avatar'
+import { avatarShown, avatarUrlChanged } from '../../hosting/avatarModel'
 import { saveIntegrations, useIntegrations } from '../../hosting/integrationsStore'
 import { formatBytes } from '../../maintenance/maintenanceText'
 import { fontFamilyError as fontError } from '../../../state/themePalette'
@@ -37,6 +39,8 @@ function AvatarsSection() {
   const [error, setError] = useState('')
   const [cache, setCache] = useState<AvatarCacheInfo | null>(null)
   const [cacheError, setCacheError] = useState('')
+  const [clearError, setClearError] = useState('')
+  const [clearing, setClearing] = useState(false)
   // Saves are serialised by a synchronous guard and always start from the latest snapshot (the other
   // integrations share the object and must never be overwritten with an older copy).
   const latest = useRef(integrations)
@@ -68,16 +72,19 @@ function AvatarsSection() {
     }
   }
   const clear = async () => {
-    if (readOnly || busy) return
-    setCacheError('')
-    try { await api.clearAvatarCache() } catch (e) { if (alive.current) setCacheError(errorMessage(e)) }
+    if (readOnly || busy || clearing) return
+    setClearing(true); setClearError('')
+    try {
+      await api.clearAvatarCache()
+      bumpAvatarEpoch()
+    } catch (e) { if (alive.current) setClearError(errorMessage(e)) } finally { if (alive.current) setClearing(false) }
     if (alive.current) loadCache()
   }
 
-  const shown: AvatarProvider = pickedCustom ? 'custom' : saved?.provider ?? 'off'
+  const shown = avatarShown(saved, pickedCustom) as AvatarProvider
   const url = urlDraft ?? saved?.customUrl ?? ''
   const locked = readOnly || busy || !integrations
-  const urlChanged = shown === 'custom' && (saved?.provider !== 'custom' || url !== saved.customUrl)
+  const urlChanged = avatarUrlChanged(saved, shown, url)
   const applyUrl = () => { if (urlChanged) void apply({ provider: 'custom', customUrl: url.trim() }) }
   return <>
     <Text as="h3" weight="semibold" size={400} block className="settings-h">Avatars</Text>
@@ -108,7 +115,7 @@ function AvatarsSection() {
     )}
     {shown === 'custom' && url.includes('{email}') && (
       <Text size={200} block className="settings-warning">
-        {'{email}'} sends the full e-mail address to that server. Prefer {'{sha256}'} or {'{md5}'}, which send only a hash.
+        {'{email}'} sends the address itself to that server. Prefer {'{sha256}'} or {'{md5}'}, which send only a hash.
       </Text>
     )}
     {error && <Text className="settings-error" block>{error}</Text>}
@@ -117,10 +124,11 @@ function AvatarsSection() {
     </Text>
     {cache !== null && cache.dir === '' && <Text className="settings-error" size={200} block>Avatars need a cache folder; none is available.</Text>}
     <div className="settings-field">
-      <Text size={200} className="muted">{cache ? `${cache.files} image${cache.files === 1 ? '' : 's'}, ${formatBytes(cache.bytes)}` : ''}</Text>
-      <Button disabled={readOnly || busy || !cache || cache.files === 0} onClick={() => void clear()}>Clear cache</Button>
+      <Text size={200} className="muted">{cache ? `${cache.files} file${cache.files === 1 ? '' : 's'}, ${formatBytes(cache.bytes)}` : ''}</Text>
+      <Button disabled={readOnly || busy || clearing || !cache || cache.files === 0} onClick={() => void clear()}>{clearing ? <Spinner size="extra-tiny" /> : 'Clear cache'}</Button>
     </div>
     {cacheError && <Text className="settings-error" block>{cacheError}</Text>}
+    {clearError && <Text className="settings-error" block>{clearError}</Text>}
   </>
 }
 

@@ -177,10 +177,6 @@
 .pick-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 0; }
 .pick-row code { font-family: var(--mono); color: var(--muted); }
 
-.avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden; border-radius: 50%; color: #fff; font-weight: 600; line-height: 1; user-select: none; vertical-align: middle; }
-.avatar-16 { font-size: 8px; margin-right: 6px; }
-.avatar-48 { font-size: 18px; }
-.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .history-c-author { display: flex; align-items: center; }
 .history-c-author-name { overflow: hidden; text-overflow: ellipsis; }
 .history-meta-author { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
