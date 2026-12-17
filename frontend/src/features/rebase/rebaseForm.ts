@@ -23,11 +23,9 @@ export function rebaseOptions(f: RebaseForm): RebaseOptions {
   }
 }
 
-/** The backend rejects a leading "-" and ".." ranges in a single revision field; say so before submit. */
+/** The backend rejects a leading "-" in a revision; say so before submit. ("a...b" is valid for --onto.) */
 function revError(v: string): string | null {
-  if (v.startsWith('-')) return 'A revision cannot start with "-"'
-  if (v.includes('..')) return 'Enter a single revision, not a range (a..b)'
-  return null
+  return v.startsWith('-') ? 'A revision cannot start with "-"' : null
 }
 
 export function rebaseFormError(f: RebaseForm, features: GitFeatures): string | null {

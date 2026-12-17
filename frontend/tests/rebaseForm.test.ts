@@ -35,11 +35,10 @@ describe('rebaseFormError', () => {
     expect(rebaseFormError(f, { updateRefs: false, fixupAmend: true })).toBe('Update refs needs git 2.38 or newer')
     expect(rebaseFormError(f, ok)).toBeNull()
   })
-  it('rejects values git would read as options or ranges', () => {
+  it('rejects values git would read as options', () => {
     expect(rebaseFormError({ ...DEFAULT_REBASE_FORM, target: '-x' }, ok)).toBe('A revision cannot start with "-"')
-    expect(rebaseFormError({ ...DEFAULT_REBASE_FORM, target: 'a..b' }, ok)).toBe('Enter a single revision, not a range (a..b)')
     expect(rebaseFormError({ ...DEFAULT_REBASE_FORM, range: true, from: 'a', onto: '--x' }, ok)).toBe('A revision cannot start with "-"')
-    expect(rebaseFormError({ ...DEFAULT_REBASE_FORM, range: true, from: 'a...b', onto: 'c' }, ok)).toBe('Enter a single revision, not a range (a..b)')
+    expect(rebaseFormError({ ...DEFAULT_REBASE_FORM, range: true, from: 'a', onto: 'b...c' }, ok)).toBeNull()
   })
   it('accepts a valid form', () => {
     expect(rebaseFormError({ ...DEFAULT_REBASE_FORM, target: 'main' }, ok)).toBeNull()

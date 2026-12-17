@@ -13,11 +13,14 @@ interface Prefs { interactive: boolean; autosquash: boolean; autostash: boolean;
 const DEFAULT_PREFS: Prefs = { interactive: false, autosquash: false, autostash: false, advanced: false }
 
 function loadPrefs(): Prefs {
-  try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') } } catch { return DEFAULT_PREFS }
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') ?? {}
+    return { interactive: p.interactive === true, autosquash: p.autosquash === true, autostash: p.autostash === true, advanced: p.advanced === true }
+  } catch { return DEFAULT_PREFS }
 }
 
 const NO_FEATURES: GitFeatures = { updateRefs: false, fixupAmend: false }
-const shortRev = (s: string) => (/^[0-9a-f]{40}$/.test(s) ? s.slice(0, 10) : s)
+const shortRev = (s: string) => (/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(s) ? s.slice(0, 10) : s)
 
 /**
  * Git Extensions' "Rebase" dialog: the branch / commit to rebase the current branch on, interactive,
@@ -58,14 +61,18 @@ export function RebaseDialog({ initialTarget, onClose }: { initialTarget: string
   // Show every option while the text is the preselected value, otherwise filter by what was typed.
   const match = (s: string) => !q || s.toLowerCase().includes(q) || query === initialTarget
 
-  const error = rebaseFormError(form, features)
+  // A specific range only applies while the advanced section (where it is set) is shown.
+  const eff: RebaseForm = { ...form, range: advanced && form.range }
+  const error = rebaseFormError(eff, features)
 
   const submit = async () => {
     if (error || busy) return
-    localStorage.setItem(PREFS_KEY, JSON.stringify({
-      interactive: form.interactive, autosquash: form.autosquash, autostash: form.autostash, advanced,
-    } satisfies Prefs))
-    const opts = rebaseOptions(form)
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({
+        interactive: form.interactive, autosquash: form.autosquash, autostash: form.autostash, advanced,
+      } satisfies Prefs))
+    } catch { /* preferences are optional */ }
+    const opts = rebaseOptions(eff)
     if (!form.interactive) {
       onClose()
       void op(() => api.rebase(opts), 'Rebase')
@@ -80,12 +87,12 @@ export function RebaseDialog({ initialTarget, onClose }: { initialTarget: string
   if (editor) return <InteractiveRebaseDialog opts={editor.opts} todo={editor.todo} title={editor.title} onClose={onClose} />
 
   return (
-    <Dialog wide title="Rebase" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
+    <Dialog wide title="Rebase" ignoreBackdropClick={busy} onClose={() => { if (!busy) onClose() }} actions={<>
+      <Button disabled={busy} onClick={onClose}>Cancel</Button>
       <Button appearance="primary" disabled={!!error || busy} icon={busy ? <Spinner size="tiny" /> : undefined} onClick={() => void submit()}>Rebase</Button></>}>
       <div className="merge-grid">
         <Field label={<>Rebase <b>{current || 'HEAD (detached)'}</b> on</>}>
-          <Combobox freeform autoFocus={!initialTarget} disabled={form.range} value={query} placeholder="Branch, tag or commit"
+          <Combobox freeform autoFocus={!initialTarget} disabled={eff.range} value={query} placeholder="Branch, tag or commit"
                     onChange={e => { setQuery(e.target.value); set({ target: e.target.value }) }}
                     onOptionSelect={(_, d) => { if (d.optionValue) { set({ target: d.optionValue }); setQuery(d.optionText ?? d.optionValue) } }}>
             {local.some(b => match(b.name)) && <OptionGroup label="Branches">
