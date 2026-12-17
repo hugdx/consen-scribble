@@ -77,8 +77,8 @@ func TestRemoteManage(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Remote{
-		{Name: "my.fork", FetchURL: "git@example.com:me/a.git", PushURL: "git@example.com:me/a.git"},
-		{Name: "origin", FetchURL: "https://example.com/a.git", PushURL: "ssh://example.com/push.git"},
+		{Name: "my.fork", FetchURL: "git@example.com:me/a.git", PushURL: "git@example.com:me/a.git", FetchRefspecs: []string{"+refs/heads/*:refs/remotes/my.fork/*"}},
+		{Name: "origin", FetchURL: "https://example.com/a.git", PushURL: "ssh://example.com/push.git", PushURLSet: true, FetchRefspecs: []string{"+refs/heads/*:refs/remotes/origin/*"}},
 	}
 	if !reflect.DeepEqual(l, want) {
 		t.Fatalf("got %+v", l)

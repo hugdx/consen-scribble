@@ -305,12 +305,24 @@ type Remote struct {
 	Name     string `json:"name"`
 	FetchURL string `json:"fetchUrl"`
 	PushURL  string `json:"pushUrl"`
+	// PushURLSet is true when remote.<name>.pushurl is configured.
+	PushURLSet bool `json:"pushUrlSet"`
+	// FetchRefspecs are the remote.<name>.fetch values in config order; never nil.
+	FetchRefspecs []string `json:"fetchRefspecs"`
+}
+
+// RemoteHead is a branch on a remote as listed by ls-remote.
+type RemoteHead struct {
+	Name string `json:"name"` // branch name without refs/heads/
+	Hash string `json:"hash"`
 }
 
 type FetchOptions struct {
 	Remote string `json:"remote"` // "" = all remotes
 	Prune  bool   `json:"prune"`
 	Tags   bool   `json:"tags"`
+	// Unshallow adds --unshallow (convert a shallow clone to a full one).
+	Unshallow bool `json:"unshallow"`
 }
 
 type PullOptions struct {

@@ -24,7 +24,7 @@ func cancelled(ctx context.Context, err error) error {
 
 // ListRemotes returns configured remotes sorted by name.
 func (r *Runner) ListRemotes(ctx context.Context) ([]Remote, error) {
-	out, err := r.Run(ctx, nil, "config", "-z", "--get-regexp", `^remote\..*\.(url|pushurl)$`)
+	out, err := r.Run(ctx, nil, "config", "-z", "--get-regexp", `^remote\..*\.(url|pushurl|fetch)$`)
 	if err != nil {
 		var ge *Error
 		if errors.As(err, &ge) && ge.ExitCode == 1 { // no match
@@ -33,7 +33,7 @@ func (r *Runner) ListRemotes(ctx context.Context) ([]Remote, error) {
 		return nil, err
 	}
 	byName := map[string]*Remote{}
-	pushSet := map[string]bool{}
+	fetchSpecs := map[string][]string{}
 	for _, rec := range strings.Split(string(out), "\x00") {
 		if rec == "" {
 			continue
@@ -46,6 +46,10 @@ func (r *Runner) ListRemotes(ctx context.Context) ([]Remote, error) {
 			continue
 		}
 		name, variable := key[:i], key[i+1:]
+		if variable == "fetch" { // attached after the loop, only to remotes with a URL
+			fetchSpecs[name] = append(fetchSpecs[name], val)
+			continue
+		}
 		rm := byName[name]
 		if rm == nil {
 			rm = &Remote{Name: name}
@@ -57,9 +61,9 @@ func (r *Runner) ListRemotes(ctx context.Context) ([]Remote, error) {
 				rm.FetchURL = val
 			}
 		case "pushurl":
-			if !pushSet[name] {
+			if !rm.PushURLSet {
 				rm.PushURL = val
-				pushSet[name] = true
+				rm.PushURLSet = true
 			}
 		}
 	}
@@ -68,6 +72,7 @@ func (r *Runner) ListRemotes(ctx context.Context) ([]Remote, error) {
 		if rm.PushURL == "" {
 			rm.PushURL = rm.FetchURL
 		}
+		rm.FetchRefspecs = append([]string{}, fetchSpecs[rm.Name]...)
 		list = append(list, *rm)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
@@ -114,6 +119,111 @@ func (r *Runner) SetRemoteURL(ctx context.Context, name, url string) error {
 	return err
 }
 
+// RenameRemote renames a remote; git also moves its remote-tracking branches
+// and updates branch.<name>.remote.
+func (r *Runner) RenameRemote(ctx context.Context, oldName, newName string) error {
+	if err := requireNonEmpty("remote name", oldName); err != nil {
+		return err
+	}
+	if err := requireNonEmpty("new remote name", newName); err != nil {
+		return err
+	}
+	_, err := r.Run(ctx, nil, "remote", "rename", "--", strings.TrimSpace(oldName), strings.TrimSpace(newName))
+	return err
+}
+
+// unsetAll removes every value of a config key; "nothing to unset" (exit 5) is success.
+func (r *Runner) unsetAll(ctx context.Context, key string) error {
+	_, err := r.Run(ctx, nil, "config", "--unset-all", key)
+	var ge *Error
+	if errors.As(err, &ge) && ge.ExitCode == 5 {
+		return nil
+	}
+	return err
+}
+
+// SetRemotePushURL sets the push URL of a remote, replacing any existing push
+// URLs. An empty url removes every push URL (pushes then use the fetch URL).
+func (r *Runner) SetRemotePushURL(ctx context.Context, name, url string) error {
+	if err := requireNonEmpty("remote name", name); err != nil {
+		return err
+	}
+	if err := r.unsetAll(ctx, "remote."+name+".pushurl"); err != nil {
+		return err
+	}
+	if strings.TrimSpace(url) == "" {
+		return nil
+	}
+	_, err := r.Run(ctx, nil, "remote", "set-url", "--push", "--", name, strings.TrimSpace(url))
+	return err
+}
+
+// SetRemoteFetchRefspecs replaces the remote.<name>.fetch values. Blank
+// entries are dropped; an empty list leaves the remote without fetch refspecs.
+func (r *Runner) SetRemoteFetchRefspecs(ctx context.Context, name string, refspecs []string) error {
+	if err := requireNonEmpty("remote name", name); err != nil {
+		return err
+	}
+	key := "remote." + name + ".fetch"
+	if err := r.unsetAll(ctx, key); err != nil {
+		return err
+	}
+	for _, spec := range refspecs {
+		spec = strings.TrimSpace(spec)
+		if spec == "" {
+			continue
+		}
+		if _, err := r.Run(ctx, nil, "config", "--add", key, spec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PruneRemote deletes remote-tracking branches that no longer exist on the remote.
+func (r *Runner) PruneRemote(ctx context.Context, remote string, onLine func(string)) error {
+	if err := ctx.Err(); err != nil {
+		return ErrCancelled
+	}
+	if err := requireNonEmpty("remote name", remote); err != nil {
+		return err
+	}
+	return cancelled(ctx, r.RunStream(ctx, onLine, "remote", "prune", "--", remote))
+}
+
+// IsShallow reports whether the repository is a shallow clone.
+func (r *Runner) IsShallow(ctx context.Context) (bool, error) {
+	out, err := r.RunString(ctx, "rev-parse", "--is-shallow-repository")
+	if err != nil {
+		return false, err
+	}
+	return out == "true", nil
+}
+
+// ListRemoteBranches lists the branches of a remote (a name or URL) with
+// `git ls-remote --heads`. The result is never nil.
+func (r *Runner) ListRemoteBranches(ctx context.Context, remote string) ([]RemoteHead, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, ErrCancelled
+	}
+	if err := requireNonEmpty("remote", remote); err != nil {
+		return nil, err
+	}
+	out, err := r.Run(ctx, nil, "ls-remote", "--heads", "--", remote)
+	if err != nil {
+		return nil, cancelled(ctx, err)
+	}
+	heads := []RemoteHead{}
+	for _, line := range strings.Split(string(out), "\n") {
+		hash, ref, ok := strings.Cut(strings.TrimRight(line, "\r"), "\t")
+		if !ok || !strings.HasPrefix(ref, "refs/heads/") {
+			continue
+		}
+		heads = append(heads, RemoteHead{Name: strings.TrimPrefix(ref, "refs/heads/"), Hash: hash})
+	}
+	return heads, nil
+}
+
 // Fetch runs `git fetch --progress`.
 func (r *Runner) Fetch(ctx context.Context, opts FetchOptions, onLine func(string)) error {
 	if err := ctx.Err(); err != nil {
@@ -126,10 +236,13 @@ func (r *Runner) Fetch(ctx context.Context, opts FetchOptions, onLine func(strin
 	if opts.Tags {
 		args = append(args, "--tags")
 	}
+	if opts.Unshallow {
+		args = append(args, "--unshallow")
+	}
 	if opts.Remote == "" {
 		args = append(args, "--all")
 	} else {
-		args = append(args, opts.Remote)
+		args = append(args, "--", opts.Remote)
 	}
 	return cancelled(ctx, r.RunStream(ctx, onLine, args...))
 }

@@ -50,6 +50,60 @@ func (a *App) SetRemoteURL(name, url string) error {
 	return r.SetRemoteURL(a.ctx, name, url)
 }
 
+func (a *App) RenameRemote(oldName, newName string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.RenameRemote(a.ctx, oldName, newName)
+}
+
+// SetRemotePushURL sets the push URL; "" removes it.
+func (a *App) SetRemotePushURL(name, url string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.SetRemotePushURL(a.ctx, name, url)
+}
+
+func (a *App) SetRemoteFetchRefspecs(name string, refspecs []string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.SetRemoteFetchRefspecs(a.ctx, name, refspecs)
+}
+
+// PruneRemote deletes stale remote-tracking branches of remote.
+func (a *App) PruneRemote(opID, remote string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	return finish(r.PruneRemote(ctx, remote, onLine))
+}
+
+func (a *App) IsShallowRepository() (bool, error) {
+	r, err := a.repo()
+	if err != nil {
+		return false, err
+	}
+	return r.IsShallow(a.ctx)
+}
+
+// ListRemoteBranches lists the branches of a remote name or URL.
+func (a *App) ListRemoteBranches(opID, remote string) ([]git.RemoteHead, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	ctx, _, finish := a.beginOp(opID)
+	heads, err := r.ListRemoteBranches(ctx, remote)
+	return heads, finish(err)
+}
+
 // beginOp registers a cancellable context for opID and returns the progress
 // callback (throttled) and a finish func that flushes and emits the Done event.
 func (a *App) beginOp(opID string) (ctx context.Context, onLine func(string), finish func(error) error) {

@@ -45,7 +45,7 @@ function RemoteSelect({ value, onChange, remotes, emptyLabel }: {
 
 function FetchOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: FetchOptions) => void }) {
   const remotes = useRemotes()
-  const [o, setO] = useState<FetchOptions>({ remote: '', prune: true, tags: false })
+  const [o, setO] = useState<FetchOptions>({ remote: '', prune: true, tags: false, unshallow: false })
   return (
     <Dialog title="Fetch" onClose={onClose} actions={<>
       <Button onClick={onClose}>Cancel</Button>
@@ -140,7 +140,7 @@ export function RemoteToolbar() {
   const free = !job && !panel
   useCommand('pull', free ? () => setPanel('pull') : null)
   useCommand('push', free ? () => setPanel('push') : null)
-  useCommand('quickFetch', free ? () => fetch({ remote: '', prune: true, tags: false }) : null)
+  useCommand('quickFetch', free ? () => fetch({ remote: '', prune: true, tags: false, unshallow: false }) : null)
   useCommand('quickPull', free ? quickPull : null)
   // Git Extensions' default for the F8 "pull or fetch" button is pull.
   useCommand('quickPullOrFetch', free ? quickPull : null)
@@ -148,7 +148,7 @@ export function RemoteToolbar() {
 
   return (
     <div className="remote-toolbar">
-      <Split label="Fetch" icon={<ArrowSyncRegular />} title="Fetch all remotes (prune) — Ctrl+Shift+Down" onMain={() => fetch({ remote: '', prune: true, tags: false })} onOptions={() => setPanel('fetch')} />
+      <Split label="Fetch" icon={<ArrowSyncRegular />} title="Fetch all remotes (prune) — Ctrl+Shift+Down" onMain={() => fetch({ remote: '', prune: true, tags: false, unshallow: false })} onOptions={() => setPanel('fetch')} />
       <Split label="Pull" icon={<ArrowDownRegular />} title="Pull from upstream — Ctrl+Shift+P / F8 (options: Ctrl+Down)" onMain={quickPull} onOptions={() => setPanel('pull')} />
       <Split label="Push" icon={<ArrowUpRegular />} title={`${status?.upstream ? `Push to ${status.upstream}` : 'Push and set upstream on origin'} — Ctrl+Shift+Up (options: Ctrl+Up)`}
         onMain={quickPush}
