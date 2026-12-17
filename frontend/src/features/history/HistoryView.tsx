@@ -4,7 +4,7 @@ import {
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
-  CloudRegular, CopyRegular, DeleteRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular,
+  BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
 import { useRepo } from '../../state/repo'
@@ -21,6 +21,8 @@ import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { askResolveConflicts } from '../conflicts/conflictsStore'
 import { keyName, useCommand } from '../../state/hotkeys'
 import { useSettings, viewPrefs } from '../../state/settings'
+import { ComparePanel } from './ComparePanel'
+import { RangeDiffDialog } from './RangeDiffDialog'
 import { HistoryFilterBar } from './HistoryFilterBar'
 import { buildLogOptions, EMPTY_ADVANCED, EMPTY_QUICK, type AdvancedFilter, type QuickFilter } from './logFilter'
 import { findRow, relativesOf } from './quickSearch'
@@ -40,6 +42,7 @@ type Dlg =
   | { kind: 'checkoutCommit'; hash: string }
   | { kind: 'dropStash'; index: number; ref: string }
   | { kind: 'goto' }
+  | { kind: 'rangeDiff'; a: string; b: string }
   | null
 
 function relDate(sec: number): string {
@@ -72,7 +75,11 @@ export function HistoryView() {
   const [maxLanes, setMaxLanes] = useState(1)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewH, setViewH] = useState(400)
-  const [menu, setMenu] = useState<{ x: number; y: number; row: GraphRow } | null>(null)
+  // `prev`: the commit that was selected before the right-click moved the selection.
+  const [menu, setMenu] = useState<{ x: number; y: number; row: GraphRow; prev: string | null } | null>(null)
+  const ctxPrev = useRef<string | null>(null)
+  // Compare mode: two revisions (target '' = working tree) shown instead of the commit details.
+  const [compare, setCompare] = useState<{ base: string; target: string } | null>(null)
   const [dlg, setDlg] = useState<Dlg>(null)
   // Quick search: typed text in the focused grid selects the next matching loaded row.
   const [qs, setQs] = useState('')
@@ -280,6 +287,7 @@ export function HistoryView() {
       return
     }
     if (e.key === 'Escape' && qsRef.current) { e.preventDefault(); setQuery(''); return }
+    if (e.key === 'Escape' && compare) { e.preventDefault(); setCompare(null); return }
     if (e.key === 'Backspace' && qsRef.current) {
       e.preventDefault()
       const v = qsRef.current.slice(0, -1)
@@ -310,7 +318,21 @@ export function HistoryView() {
     }
   }
 
-  const menuItems = (row: GraphRow): MenuItem[] => {
+  const compareItem = (row: GraphRow, prev: string | null): MenuItem => {
+    const h = row.commit.hash
+    const other = prev && prev !== h ? prev : null
+    const items: MenuItem[] = [
+      { label: 'Compare with working directory', onClick: () => setCompare({ base: h, target: '' }) },
+    ]
+    if (other) items.push({ label: `Compare with selected commit (${other.slice(0, 8)})`, onClick: () => setCompare({ base: other, target: h }) })
+    items.push({ label: 'Diff from merge base with HEAD', onClick: () => {
+      api.mergeBase(h, 'HEAD').then(mb => setCompare({ base: mb, target: h }), e => notify(errorMessage(e), 'error'))
+    } })
+    if (other) items.push({ label: 'Range diff with selected commit…', onClick: () => setDlg({ kind: 'rangeDiff', a: other, b: h }) })
+    return { label: 'Compare', icon: <BranchCompareRegular />, onClick: () => {}, children: items }
+  }
+
+  const menuItems = (row: GraphRow, prev: string | null): MenuItem[] => {
     const h = row.commit.hash, s = row.commit.shortHash
     const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
     // Git Extensions' order: "Checkout branch…" right after Copy when branches
@@ -326,6 +348,7 @@ export function HistoryView() {
     return [
       ...stashItems,
       copyItem(row),
+      compareItem(row, prev),
       ...checkoutBranchItem(row),
       sep,
       mergeItem(row),
@@ -455,7 +478,12 @@ export function HistoryView() {
     <div className="history">
       <HistoryFilterBar quick={quick} onQuick={setQuick} adv={adv} onAdv={setAdv} allRefs={allRefs} onAllRefs={setAllRefs}
                         pathFilter={pathFilter} onPathFilter={setPathFilter} onClearPath={() => setPathFilter('')}
-                        loading={loading} inputRef={searchRef} />
+                        loading={loading} inputRef={searchRef}
+                        compareChip={compare && (
+                          <span className="history-compare-chip" title="Comparing two revisions (Esc to dismiss)">
+                            <BranchCompareRegular /> Comparing {compare.base.slice(0, 8)} → {compare.target ? compare.target.slice(0, 8) : 'Working directory'}
+                            <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label="Dismiss comparison" onClick={() => setCompare(null)} />
+                          </span>)} />
       <div className="history-list" tabIndex={0} onKeyDown={onKeyDown} ref={listRef}>
         <div className="history-header">
           <div style={{ width: graphW }}>Graph</div><div className="history-c-subject">Message</div>
@@ -468,10 +496,17 @@ export function HistoryView() {
             {rows.slice(first, last).map((r, k) => {
               const i = first + k, c = r.commit
               return (
-                <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}${own(r) ? ' own' : ''}${relatives && !relatives.has(c.hash) ? ' nonrel' : ''}${c.unreachable ? ' unreachable' : ''}`}
+                <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}${compare && c.hash === compare.target ? ' compare' : ''}${own(r) ? ' own' : ''}${relatives && !relatives.has(c.hash) ? ' nonrel' : ''}${c.unreachable ? ' unreachable' : ''}`}
                      style={{ top: i * ROW_H, height: ROW_H }}
-                     onMouseDown={e => { if (e.button === 0 || e.button === 2) choose(c.hash) }}
-                     onContextMenu={e => { e.preventDefault(); choose(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r }) }}>
+                     onMouseDown={e => {
+                       if (e.button === 2) ctxPrev.current = selectedRef.current
+                       if (e.button === 0 && (e.ctrlKey || e.metaKey) && selectedRef.current && selectedRef.current !== c.hash) {
+                         setCompare({ base: selectedRef.current, target: c.hash }); return
+                       }
+                       if (e.button === 0) setCompare(null)
+                       if (e.button === 0 || e.button === 2) choose(c.hash)
+                     }}
+                     onContextMenu={e => { e.preventDefault(); choose(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r, prev: ctxPrev.current }) }}>
                   <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} dim={c.unreachable} /></div>
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
                     <RefLabels refs={c.refs} currentBranch={status && !status.detached ? status.branch : undefined} />
@@ -489,9 +524,13 @@ export function HistoryView() {
         {qs && <div className={`history-quicksearch${qsMiss ? ' miss' : ''}`}>Search: {qs}</div>}
       </div>
       <Splitter dir="row" size={bottomH} onChange={setBottomH} initial={bottomInit} min={120} minRest={140} after />
-      <div className="history-bottom" style={{ height: bottomH }}><CommitDetails hash={selected} onSelectHash={select} onFilterPath={setPathFilter} /></div>
+      <div className="history-bottom" style={{ height: bottomH }}>{compare
+        ? <ComparePanel base={compare.base} target={compare.target} onSelectHash={select} onClose={() => setCompare(null)}
+                        onSwap={() => setCompare({ base: compare.target, target: compare.base })}
+                        onRangeDiff={() => setDlg({ kind: 'rangeDiff', a: compare.base, b: compare.target })} />
+        : <CommitDetails hash={selected} onSelectHash={select} onFilterPath={setPathFilter} />}</div>
 
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row)} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row, menu.prev)} onClose={() => setMenu(null)} />}
       {dlg?.kind === 'branch' && <BranchDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.target} label={dlg.label} current={status?.detached ? undefined : status?.branch}
@@ -525,6 +564,8 @@ export function HistoryView() {
           <Text>Drop {dlg.ref}? This cannot be undone.</Text>
         </Dialog>
       )}
+      {dlg?.kind === 'rangeDiff' && <RangeDiffDialog a={dlg.a} b={dlg.b} onClose={() => setDlg(null)}
+        onSelectCommit={h => { setCompare(null); void goTo(h) }} />}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
     </div>
   )

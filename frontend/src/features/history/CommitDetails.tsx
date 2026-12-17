@@ -129,7 +129,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
   onFilterPath?: (pathspec: string) => void
   onSelectHash?: (hash: string) => void
 }) {
-  const { notify } = useRepo()
+  const { notify, revision } = useRepo()
   const hash = source.kind === 'commit' ? source.hash : ''
   const parents = source.kind === 'commit' ? source.parents : []
   const isMerge = parents.length > 1
@@ -165,6 +165,8 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
   // otherwise default to the first file on screen.
   const file = files.find(f => f.path === path) ?? shown[0] ?? files[0] ?? null
 
+  // A compare against the working tree must follow repository refreshes.
+  const srcKey = source.kind === 'compare' ? `${source.base}\0${source.target}\0${source.target ? 0 : revision}` : hash
   useEffect(() => {
     setDiff(null); setErr('')
     if (!file) return
@@ -172,7 +174,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
     loadFileDiff({ ...source, parent } as DiffSource, file, toDiffOptions(prefs, parent))
       .then(d => live && setDiff(d)).catch(e => live && setErr(errorMessage(e)))
     return () => { live = false }
-  }, [hash, file?.path, optsKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [srcKey, file?.path, optsKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (dir: string) => setCollapsed(prev => {
     const s = new Set(prev)
@@ -183,8 +185,8 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
   const onKeyDown = (e: React.KeyboardEvent) => {
     const k = keyName(e)
     if (file && k === 'F' && onFilterPath) { e.preventDefault(); onFilterPath(file.path); return }
-    if (file && k === 'H') { e.preventDefault(); setHistory(file.path); return }
-    if (file && k === 'Ctrl+F3') {
+    if (file && source.kind === 'commit' && k === 'H') { e.preventDefault(); setHistory(file.path); return }
+    if (file && source.kind === 'commit' && k === 'Ctrl+F3') {
       e.preventDefault()
       // A deleted file only exists in the parent.
       void api.openRevisionFile(file.state === 'deleted' ? `${hash}^` : hash, file.path)
@@ -259,7 +261,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
         </div>}
         {err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}
       </div>
-      {history && <FileHistoryDialog path={history} isDir={false} rev={hash} onSelectCommit={onSelectHash} onClose={() => setHistory(null)} />}
+      {history && source.kind === 'commit' && <FileHistoryDialog path={history} isDir={false} rev={hash} onSelectCommit={onSelectHash} onClose={() => setHistory(null)} />}
     </div>
   )
 }

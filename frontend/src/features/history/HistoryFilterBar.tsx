@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Badge, Button, Checkbox, Dropdown, Input, Option, Spinner, ToggleButton, Tooltip } from '@fluentui/react-components'
 import { DismissRegular, FilterRegular } from '@fluentui/react-icons'
 import { isAdvancedActive, type AdvancedFilter, type QuickField, type QuickFilter } from './logFilter'
@@ -13,12 +13,13 @@ const FIELDS: { value: QuickField; label: string }[] = [
   { value: 'pickaxe', label: 'Diff contains' },
 ]
 
-export function HistoryFilterBar({ quick, onQuick, adv, onAdv, allRefs, onAllRefs, pathFilter, onPathFilter, onClearPath, loading, inputRef }: {
+export function HistoryFilterBar({ quick, onQuick, adv, onAdv, allRefs, onAllRefs, pathFilter, onPathFilter, onClearPath, loading, inputRef, compareChip }: {
   quick: QuickFilter; onQuick: (q: QuickFilter) => void
   adv: AdvancedFilter; onAdv: (a: AdvancedFilter) => void
   allRefs: boolean; onAllRefs: (v: boolean) => void
   pathFilter: string; onPathFilter: (p: string) => void; onClearPath: () => void
   loading: boolean; inputRef: RefObject<HTMLInputElement | null>
+  compareChip?: ReactNode
 }) {
   const [dlg, setDlg] = useState(false)
   const raw = quick.text.trimStart().startsWith('--')
@@ -46,6 +47,7 @@ export function HistoryFilterBar({ quick, onQuick, adv, onAdv, allRefs, onAllRef
           <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label="Clear path filter" onClick={onClearPath} />
         </span>
       )}
+      {compareChip}
       <ViewMenu />
       {loading && <Spinner size="extra-tiny" label="Loading…" />}
       {dlg && <AdvancedFilterDialog value={adv} path={pathFilter} onClose={() => setDlg(false)}
