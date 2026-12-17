@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -358,7 +357,7 @@ func (r *Runner) Pull(ctx context.Context, opts PullOptions, onLine func(string)
 	}
 	// Unmerged files that were there before make git refuse to pull: that is
 	// git's error, not a conflict this pull caused.
-	if err != nil && pre == RepoClean && len(preConflicts) > 0 && reflect.DeepEqual(preConflicts, r.conflictPaths(ctx)) {
+	if err != nil && pre == RepoClean && r.sameConflicts(ctx, preConflicts) {
 		return OpResult{Conflicts: []string{}, Output: sb.String()}, err
 	}
 	res, cerr := r.classifyOpResult(ctx, sb.String(), err, pre)

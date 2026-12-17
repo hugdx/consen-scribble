@@ -95,6 +95,8 @@ func (r *Runner) UndoLastCommit(ctx context.Context) (string, error) {
 			word = "a merge"
 		case RepoRebasing:
 			word = "a rebase"
+		case RepoApplying:
+			word = "a patch application"
 		case RepoCherryPick:
 			word = "a cherry-pick"
 		case RepoReverting:

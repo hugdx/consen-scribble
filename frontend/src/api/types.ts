@@ -38,7 +38,7 @@ export interface FileChange {
   binary: boolean; added: number; deleted: number
 }
 
-export type RepoState = 'normal' | 'merging' | 'rebasing' | 'cherry-picking' | 'reverting'
+export type RepoState = 'normal' | 'merging' | 'rebasing' | 'cherry-picking' | 'reverting' | 'applying'
 
 export interface Status {
   branch: string; upstream: string; ahead: number; behind: number
@@ -53,7 +53,7 @@ export interface Status {
 export interface OperationInfo {
   kind: RepoState; step: number; total: number; headName: string; onto: string
   action: string; hash: string; subject: string; arg: string
-  stopped: 'conflict' | 'edit' | 'exec' | 'break' | ''; remaining: number
+  stopped: 'conflict' | 'edit' | 'exec' | 'break' | 'patch' | ''; remaining: number
 }
 
 export interface RebaseOptions {
@@ -187,6 +187,7 @@ export interface Blame {
   lines: BlameLine[]; commits: Record<string, BlameCommit>
 }
 
+export interface ApplyPatchOptions { am: boolean; signOff: boolean; threeWay: boolean; ignoreWhitespace: boolean }
 export interface ArchiveOptions { revision: string; path: string; format: 'zip' | 'tar' | 'tar.gz'; output: string }
 
 export type ConflictSideName = 'local' | 'remote' | 'base'

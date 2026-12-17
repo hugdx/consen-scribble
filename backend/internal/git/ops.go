@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 )
@@ -63,6 +64,13 @@ func (r *Runner) classifyOpResult(ctx context.Context, output string, err error,
 		return OpResult{Success: false, InProgress: true, Conflicts: []string{}, Output: output}, nil
 	}
 	return OpResult{}, err
+}
+
+// sameConflicts reports whether the unmerged paths are still exactly pre (not
+// empty): a failed command that did not change them was refused by git because
+// of the files that were already unmerged, so git's error is the answer.
+func (r *Runner) sameConflicts(ctx context.Context, pre []string) bool {
+	return len(pre) > 0 && reflect.DeepEqual(pre, r.conflictPaths(ctx))
 }
 
 // runOp runs a git command that may stop on conflicts.
@@ -127,7 +135,7 @@ func (r *Runner) Rebase(ctx context.Context, onto string) (OpResult, error) {
 	return r.RebaseWith(ctx, RebaseOptions{Upstream: onto})
 }
 
-// requireNoOperation errors when a merge, rebase, cherry-pick or revert is in progress.
+// requireNoOperation errors when a merge, rebase, patch application, cherry-pick or revert is in progress.
 func (r *Runner) requireNoOperation(ctx context.Context, what string) error {
 	st, err := r.RepoState(ctx)
 	if err != nil {
@@ -139,6 +147,8 @@ func (r *Runner) requireNoOperation(ctx context.Context, what string) error {
 		in = "a merge"
 	case RepoRebasing:
 		in = "a rebase"
+	case RepoApplying:
+		in = "a patch application"
 	case RepoCherryPick:
 		in = "a cherry-pick"
 	case RepoReverting:
@@ -217,12 +227,14 @@ func opCommand(state RepoState) (string, error) {
 		return "merge", nil
 	case RepoRebasing:
 		return "rebase", nil
+	case RepoApplying:
+		return "am", nil
 	case RepoCherryPick:
 		return "cherry-pick", nil
 	case RepoReverting:
 		return "revert", nil
 	}
-	return "", errors.New("no merge, rebase, cherry-pick or revert is in progress")
+	return "", errors.New("no merge, rebase, patch application, cherry-pick or revert is in progress")
 }
 
 // ContinueOperation continues the operation in progress once conflicts are resolved.
@@ -261,7 +273,7 @@ func (r *Runner) AbortOperation(ctx context.Context) error {
 	return err
 }
 
-// SkipOperation skips the current commit of a rebase / cherry-pick / revert.
+// SkipOperation skips the current commit of a rebase / am / cherry-pick / revert.
 func (r *Runner) SkipOperation(ctx context.Context) (OpResult, error) {
 	st, err := r.RepoState(ctx)
 	if err != nil {

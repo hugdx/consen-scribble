@@ -35,7 +35,7 @@ func pathExists(p string) bool {
 	return err == nil
 }
 
-// RepoState detects an in-progress merge / rebase / cherry-pick / revert by
+// RepoState detects an in-progress merge / rebase / am / cherry-pick / revert by
 // looking for git's marker files. A multi-commit cherry-pick or revert that
 // stopped and was committed by hand has no CHERRY_PICK_HEAD / REVERT_HEAD any
 // more; the remaining sequencer/todo still identifies it.
@@ -58,6 +58,8 @@ func (r *Runner) stateAndPaths(ctx context.Context) (RepoState, []string, error)
 		return RepoClean, nil, nil
 	}
 	switch {
+	case pathExists(filepath.Join(p[1], "applying")):
+		return RepoApplying, p, nil
 	case pathExists(p[0]) || pathExists(p[1]):
 		return RepoRebasing, p, nil
 	case pathExists(p[2]):
@@ -170,6 +172,8 @@ func (r *Runner) operationFrom(ctx context.Context, st RepoState, p []string, co
 	switch st {
 	case RepoRebasing:
 		r.fillRebase(&op, p[0], p[1])
+	case RepoApplying:
+		r.fillAm(&op, p[1])
 	case RepoMerging:
 		op.Action = "merge"
 		op.Hash = firstLine(readTrim(p[2]))
@@ -196,6 +200,8 @@ func (r *Runner) operationFrom(ctx context.Context, st RepoState, p []string, co
 		op.Stopped = "edit"
 	} else if op.Action == "exec" || op.Action == "break" {
 		op.Stopped = op.Action
+	} else if st == RepoApplying {
+		op.Stopped = "patch" // the patch did not apply
 	}
 	return op
 }
@@ -203,6 +209,20 @@ func (r *Runner) operationFrom(ctx context.Context, st RepoState, p []string, co
 func firstLine(s string) string {
 	l, _, _ := strings.Cut(s, "\n")
 	return strings.TrimSpace(l)
+}
+
+// fillAm reads rebase-apply/ of a stopped `git am`. The patch's hash belongs to
+// another repository, so Hash stays empty and the subject comes from info.
+func (r *Runner) fillAm(op *OperationInfo, applyDir string) {
+	op.Step = atoi(readTrim(filepath.Join(applyDir, "next")))
+	op.Total = atoi(readTrim(filepath.Join(applyDir, "last")))
+	op.Action = "apply"
+	for _, l := range strings.Split(strings.ReplaceAll(readTrim(filepath.Join(applyDir, "info")), "\r\n", "\n"), "\n") {
+		if s, ok := strings.CutPrefix(l, "Subject: "); ok {
+			op.Subject = strings.TrimSpace(s)
+			break
+		}
+	}
 }
 
 // fillRebase reads rebase-merge/ (or rebase-apply/) state files.

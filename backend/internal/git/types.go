@@ -156,6 +156,7 @@ const (
 	RepoRebasing   RepoState = "rebasing"
 	RepoCherryPick RepoState = "cherry-picking"
 	RepoReverting  RepoState = "reverting"
+	RepoApplying   RepoState = "applying" // git am stopped (rebase-apply/applying exists)
 )
 
 type DiffLineKind string
@@ -298,19 +299,27 @@ type CheckoutOptions struct {
 	PopStash     bool   `json:"popStash"` // stash only: apply the stash again after switching
 }
 
-// OperationInfo describes the merge / rebase / cherry-pick / revert in progress.
+// OperationInfo describes the merge / rebase / cherry-pick / revert / am in progress.
 type OperationInfo struct {
 	Kind      RepoState `json:"kind"`      // RepoClean when nothing is in progress
-	Step      int       `json:"step"`      // rebase: rebase-merge/msgnum (rebase-apply/next); 0 unknown
-	Total     int       `json:"total"`     // rebase: rebase-merge/end (rebase-apply/last)
+	Step      int       `json:"step"`      // rebase: rebase-merge/msgnum (rebase-apply/next); am: rebase-apply/next; 0 unknown
+	Total     int       `json:"total"`     // rebase: rebase-merge/end (rebase-apply/last); am: rebase-apply/last
 	HeadName  string    `json:"headName"`  // rebase: short branch from head-name; "" when detached
 	Onto      string    `json:"onto"`      // rebase: full hash from onto
-	Action    string    `json:"action"`    // rebase: last done command word; "pick" / "revert" / "merge" otherwise
+	Action    string    `json:"action"`    // rebase: last done command word; "apply" for am; "pick" / "revert" / "merge" otherwise
 	Hash      string    `json:"hash"`      // that command's commit / CHERRY_PICK_HEAD / REVERT_HEAD / first MERGE_HEAD; "" if none
 	Subject   string    `json:"subject"`   // subject of Hash ("" if none)
 	Arg       string    `json:"arg"`       // exec command / update-ref ref / fixup flag
-	Stopped   string    `json:"stopped"`   // "conflict" | "edit" | "exec" | "break" | ""
+	Stopped   string    `json:"stopped"`   // "conflict" | "edit" | "exec" | "break" | "patch" | ""
 	Remaining int       `json:"remaining"` // non-comment lines left in the rebase / sequencer todo
+}
+
+// ApplyPatchOptions are the options of ApplyPatches.
+type ApplyPatchOptions struct {
+	Am               bool `json:"am"`      // git am (one commit per patch); false = git apply
+	SignOff          bool `json:"signOff"` // am only
+	ThreeWay         bool `json:"threeWay"`
+	IgnoreWhitespace bool `json:"ignoreWhitespace"`
 }
 
 // ---------- Remotes ----------

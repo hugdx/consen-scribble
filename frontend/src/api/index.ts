@@ -87,6 +87,12 @@ export const api = {
     call<string>('PickSaveFile', title, defaultName, filterName, pattern),
   archive: (opts: T.ArchiveOptions) => call<void>('Archive', opts),
 
+  // patches (app_patch.go)
+  applyPatches: (paths: string[], opts: T.ApplyPatchOptions) => call<T.OpResult>('ApplyPatches', paths, opts),
+  listPatchFiles: (dir: string) => call<string[]>('ListPatchFiles', dir),
+  pickFiles: (title: string, filterName: string, pattern: string) =>
+    call<string[]>('PickFiles', title, filterName, pattern),
+
   // merge conflicts (app_conflicts.go)
   listConflicts: () => call<T.Conflict[]>('ListConflicts'),
   resolveCommit: (rev: string) => call<string>('ResolveCommit', rev),

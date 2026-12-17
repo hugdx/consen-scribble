@@ -120,6 +120,16 @@ func TestBackgroundFetchSkipsDuringOperation(t *testing.T) {
 	}
 }
 
+// Review focus: a background fetch never runs while git am is stopped.
+func TestBackgroundFetchSkipsDuringAm(t *testing.T) {
+	b, _ := amStopped(t)
+	mustGit(t, b, "remote", "add", "origin", newBare(t))
+	changed, err := b.BackgroundFetch(context.Background(), false)
+	if err != ErrOperationInProgress || changed {
+		t.Fatalf("BackgroundFetch = %v, %v; want ErrOperationInProgress", changed, err)
+	}
+}
+
 // Review focus: the quiet askpass and GCM_INTERACTIVE=never are used only for
 // commands run WithoutPrompts.
 func TestBackgroundFetchNoPromptEnv(t *testing.T) {

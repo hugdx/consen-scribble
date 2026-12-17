@@ -1,0 +1,144 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+const cleanIndexMessage = "git am needs a clean index: commit, stash or unstage your staged changes first"
+
+// absPatchPaths makes every path absolute (relative paths are taken relative to
+// the repository), so none can start with "-".
+func (r *Runner) absPatchPaths(paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, errors.New("no patch files")
+	}
+	res := make([]string, len(paths))
+	for i, p := range paths {
+		if p == "" {
+			return nil, errors.New("empty patch path")
+		}
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(r.Dir, p)
+		}
+		res[i] = p
+	}
+	return res, nil
+}
+
+// indexIsClean reports whether git am can start: the index equals HEAD and has
+// no unmerged paths (git am's own rule). An unborn HEAD passes.
+func (r *Runner) indexIsClean(ctx context.Context) (bool, error) {
+	if !r.hasHead(ctx) {
+		return true, nil
+	}
+	_, err := r.Run(ctx, nil, "diff-index", "--cached", "--quiet", "HEAD", "--")
+	var ge *Error
+	if errors.As(err, &ge) && ge.ExitCode == 1 {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return len(r.conflictPaths(ctx)) == 0, nil
+}
+
+// ApplyPatches applies patch files: with Am as commits (`git am`, which can stop
+// and be continued, skipped or aborted), otherwise to the working tree
+// (`git apply`). A stop is a result, not an error.
+func (r *Runner) ApplyPatches(ctx context.Context, paths []string, o ApplyPatchOptions) (OpResult, error) {
+	abs, err := r.absPatchPaths(paths)
+	if err != nil {
+		return OpResult{}, err
+	}
+	if o.SignOff && !o.Am {
+		return OpResult{}, errors.New("sign-off needs git am")
+	}
+	var args []string
+	if o.Am {
+		if err := r.requireNoOperation(ctx, "apply patches"); err != nil {
+			return OpResult{}, err
+		}
+		if ok, err := r.indexIsClean(ctx); err != nil {
+			return OpResult{}, err
+		} else if !ok {
+			return OpResult{}, errors.New(cleanIndexMessage)
+		}
+		args = []string{"am", "--no-3way"}
+		if o.ThreeWay {
+			args[1] = "--3way"
+		}
+		if o.SignOff {
+			args = append(args, "--signoff")
+		}
+	} else {
+		args = []string{"apply"}
+		if o.ThreeWay {
+			args = append(args, "--3way")
+		}
+	}
+	if o.IgnoreWhitespace {
+		args = append(args, "--ignore-whitespace")
+	}
+	args = append(append(args, "--"), abs...)
+
+	pre, _ := r.RepoState(ctx)
+	preConflicts := r.conflictPaths(ctx)
+	out, err := r.Run(ctx, nil, args...)
+	if err != nil && ctx.Err() != nil {
+		return OpResult{}, ErrCancelled
+	}
+	// Unmerged files that were already there: git's refusal is the answer.
+	if err != nil && pre == RepoClean && r.sameConflicts(ctx, preConflicts) {
+		return OpResult{}, err
+	}
+	res, err := r.classifyOpResult(ctx, opOutput(out, err), err, pre)
+	if err != nil {
+		return OpResult{}, err
+	}
+	if len(preConflicts) > 0 {
+		old := map[string]bool{}
+		for _, p := range preConflicts {
+			old[p] = true
+		}
+		kept := []string{}
+		for _, p := range res.Conflicts {
+			if !old[p] {
+				kept = append(kept, p)
+			}
+		}
+		res.Conflicts = kept
+	}
+	return res, nil
+}
+
+var patchExtensions = map[string]bool{".patch": true, ".diff": true, ".eml": true, ".mbox": true}
+
+// ListPatchFiles lists the patch files directly in dir (extension .patch, .diff,
+// .eml or .mbox, any case) as absolute paths sorted by file name. Never nil.
+func ListPatchFiles(dir string) ([]string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(abs)
+	if err != nil {
+		return nil, err
+	}
+	res := []string{}
+	for _, e := range entries {
+		if !patchExtensions[strings.ToLower(filepath.Ext(e.Name()))] {
+			continue
+		}
+		p := filepath.Join(abs, e.Name())
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			res = append(res, p)
+		}
+	}
+	sort.Strings(res)
+	return res, nil
+}
