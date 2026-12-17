@@ -30,7 +30,19 @@ export function BisectBanner() {
     return () => { live = false }
   }, [shown])
 
-  if (!status?.bisecting || !b) return null
+  if (!status?.bisecting) return null
+  // The session info failed to load: still offer a way out.
+  if (!b) {
+    return (
+      <MessageBar intent="info" layout="multiline" className="branches-banner">
+        <MessageBarBody><MessageBarTitle>Bisecting</MessageBarTitle>The bisect state could not be read.</MessageBarBody>
+        <MessageBarActions>
+          <Button size="small" onClick={() => setStopOpen(true)}>Stop bisect…</Button>
+        </MessageBarActions>
+        {stopOpen && <BisectResetConfirm start="" onClose={() => setStopOpen(false)} />}
+      </MessageBar>
+    )
+  }
   const canRun = !bisectMenuModel(true, b, status.state).find(i => i.id === 'run')!.disabled
   const verdict = async (v: 'good' | 'bad' | 'skip') => {
     setBusy(true)
@@ -53,7 +65,7 @@ export function BisectBanner() {
         <Button size="small" appearance="subtle" disabled={busy} onClick={() => setLogOpen(true)}>Log</Button>
         <Button size="small" disabled={busy} onClick={() => setStopOpen(true)}>Stop bisect…</Button>
       </MessageBarActions>
-      {runOpen && <BisectRunDialog onClose={() => setRunOpen(false)} />}
+      {runOpen && <BisectRunDialog termBad={b.termBad} termGood={b.termGood} onClose={() => setRunOpen(false)} />}
       {logOpen && (
         <Dialog wide title="Bisect log" onClose={() => setLogOpen(false)} actions={<Button onClick={() => setLogOpen(false)}>Close</Button>}>
           <pre className="bisect-log">{b.log}</pre>

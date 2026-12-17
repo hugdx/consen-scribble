@@ -729,7 +729,7 @@ export function HistoryView() {
         onSelectCommit={h => { setCmp(null); void goTo(h) }} />}
       {dlg?.kind === 'formatPatch' && <FormatPatchDialog from={dlg.from} to={dlg.to} single={dlg.single} label={dlg.label} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'bisectStart' && <BisectStartDialog bad={dlg.bad} good={dlg.good} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'bisectRun' && <BisectRunDialog onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'bisectRun' && <BisectRunDialog termBad={bisect?.termBad ?? 'bad'} termGood={bisect?.termGood ?? 'good'} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'bisectReset' && <BisectResetConfirm start={bisect?.start ?? ''} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'archive' && <ArchiveDialog rev={dlg.rev} path="" onClose={() => setDlg(null)} />}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}

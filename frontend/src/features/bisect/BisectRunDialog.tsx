@@ -5,14 +5,11 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { isInsideRepo, splitArgs } from './bisectText'
-import { useBisectInfo } from './BisectShared'
 import './bisect.css'
 
 /** `git bisect run <script> [args]`, streamed through a ProgressDialog (cancel keeps the bisect active). */
-export function BisectRunDialog({ onClose }: { onClose: () => void }) {
+export function BisectRunDialog({ termBad, termGood, onClose }: { termBad: string; termGood: string; onClose: () => void }) {
   const { root, notify } = useRepo()
-  const info = useBisectInfo()
-  const termBad = info?.termBad ?? 'bad', termGood = info?.termGood ?? 'good'
   const [script, setScript] = useState('')
   const [args, setArgs] = useState('')
   const [running, setRunning] = useState(false)

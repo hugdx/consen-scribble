@@ -26,6 +26,9 @@ describe('bisectTitle', () => {
   it('waiting for good, with custom terms', () => {
     expect(bisectTitle(info({ good: [], termGood: 'fine' }))).toBe('Bisecting: mark a fine commit')
   })
+  it('unknown remaining count is not shown as a negative number', () => {
+    expect(bisectTitle(info({ remaining: -1, steps: -1 }))).toBe('Bisecting: mark the current commit')
+  })
   it('remaining revisions', () => {
     expect(bisectTitle(info())).toBe('Bisecting: about 3 revision(s) left to test (roughly 2 step(s))')
   })
@@ -55,6 +58,9 @@ describe('bisectMenuModel', () => {
     const m = bisectMenuModel(true, info({ termBad: 'broken', termGood: 'fine' }), 'normal')
     expect(m.find(i => i.id === 'run')!.disabled).toBe(false)
     expect(m.map(i => i.label).slice(0, 3)).toEqual(['Mark as fine', 'Mark as broken', 'Skip'])
+  })
+  it('run is disabled once the first bad commit is found', () => {
+    expect(bisectMenuModel(true, info({ firstBad: 'abc' }), 'normal').find(i => i.id === 'run')!.disabled).toBe(true)
   })
   it('defaults when the info is not loaded yet', () => {
     expect(bisectMenuModel(true, null, 'normal').map(i => i.label).slice(0, 2)).toEqual(['Mark as good', 'Mark as bad'])
@@ -103,6 +109,16 @@ describe('isInsideRepo', () => {
     expect(isInsideRepo('/r/repo/t.sh', '/r/repo')).toBe(true)
     expect(isInsideRepo('/r/repo2/t.sh', '/r/repo')).toBe(false)
     expect(isInsideRepo('/R/repo/t.sh', '/r/repo')).toBe(false)
+  })
+  it('a relative path is joined with the repository, so it is inside', () => {
+    expect(isInsideRepo('t.sh', '/r/repo')).toBe(true)
+    expect(isInsideRepo('./x/t.sh', 'C:\\r')).toBe(true)
+    expect(isInsideRepo('', '/r/repo')).toBe(false)
+  })
+  it('absolute paths: POSIX, UNC-style and drive letters are not relative', () => {
+    expect(isInsideRepo('/other/t.sh', '/r/repo')).toBe(false)
+    expect(isInsideRepo('\\\\srv\\x.sh', 'C:/r')).toBe(false)
+    expect(isInsideRepo('D:/x.sh', 'C:/r')).toBe(false)
   })
   it('Windows paths: separators and case', () => {
     expect(isInsideRepo('c:\\R\\x.sh', 'C:/r')).toBe(true)

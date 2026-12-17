@@ -9,6 +9,7 @@ export function bisectTitle(b: BisectInfo): string {
   if (!b.bad && noGood) return `Bisecting: mark a ${b.termBad} and a ${b.termGood} commit`
   if (!b.bad) return `Bisecting: mark a ${b.termBad} commit`
   if (noGood) return `Bisecting: mark a ${b.termGood} commit`
+  if (b.remaining < 0) return 'Bisecting: mark the current commit'
   return `Bisecting: about ${b.remaining} revision(s) left to test (roughly ${b.steps} step(s))`
 }
 
@@ -28,7 +29,7 @@ export function bisectMenuModel(bisecting: boolean, b: BisectInfo | null, state:
     { id: 'good', label: verdictLabel(terms, 'good'), disabled: false },
     { id: 'bad', label: verdictLabel(terms, 'bad'), disabled: false },
     { id: 'skip', label: verdictLabel(terms, 'skip'), disabled: false },
-    { id: 'run', label: 'Run script…', disabled: !b?.bad || !b?.good.length },
+    { id: 'run', label: 'Run script…', disabled: !b?.bad || !b?.good.length || !!b?.firstBad },
     { id: 'reset', label: 'Stop bisect (reset)…', disabled: false },
   ]
 }
@@ -57,8 +58,9 @@ export function bisectStartError(f: BisectStartForm): string | null {
   return null
 }
 
-/** Whether `path` is under `root` (whole segments; case-insensitive for Windows roots). */
+/** Whether the script runs from inside `root`: a relative path is joined with the repository by the backend, so it counts as inside. Otherwise whole segments are compared (case-insensitive for Windows roots). */
 export function isInsideRepo(path: string, root: string): boolean {
+  if (!/^([\\/]|[A-Za-z]:[\\/])/.test(path.trim())) return path.trim() !== ''
   const norm = (p: string) => p.trim().replace(/\\/g, '/').replace(/\/+$/, '')
   let p = norm(path), r = norm(root)
   if (!r) return false
