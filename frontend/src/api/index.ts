@@ -89,7 +89,7 @@ export const api = {
   // build status (app_buildserver.go)
   buildServerInfo: () => call<T.BuildServerInfo>('BuildServerInfo'),
   buildStatuses: (root: string, hashes: string[], force: boolean) => call<T.BuildStatusPage>('BuildStatuses', root, hashes, force),
-  buildReport: (opId: string, hash: string) => call<T.Build[]>('BuildReport', opId, hash),
+  buildReport: (opId: string, root: string, hash: string) => call<T.Build[]>('BuildReport', opId, root, hash),
 
   setWindowBackground: (dark: boolean) => call<void>('SetWindowBackground', dark),
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"consen-scribble/internal/netclient"
 )
@@ -28,6 +29,7 @@ type glPipeline struct {
 	ID        int64  `json:"id"`
 	SHA       string `json:"sha"`
 	Ref       string `json:"ref"`
+	Source    string `json:"source"`
 	Status    string `json:"status"`
 	WebURL    string `json:"web_url"`
 	CreatedAt string `json:"created_at"`
@@ -57,7 +59,7 @@ func (g *gitlabCI) pipelines(ctx context.Context, sha string) ([]Build, error) {
 		}
 		out = append(out, Build{
 			ID: "pipeline-" + strconv.FormatInt(p.ID, 10), Name: fmt.Sprintf("Pipeline #%d (%s)", p.ID, p.Ref),
-			Hash: hash, State: st, Description: p.Status, URL: safeURL(p.WebURL),
+			Hash: hash, Group: p.Ref + "\x00" + p.Source, State: st, Description: p.Status, URL: safeURL(p.WebURL),
 			Started: unix(p.CreatedAt), Finished: finished,
 		})
 	}
@@ -70,7 +72,7 @@ func (g *gitlabCI) ForCommit(ctx context.Context, hash string) ([]Build, error) 
 	if !hexHash.MatchString(hash) {
 		return nil, fmt.Errorf("invalid commit %q", hash)
 	}
-	return g.pipelines(ctx, hash)
+	return g.pipelines(ctx, strings.ToLower(hash))
 }
 
 func gitlabState(s string) State {

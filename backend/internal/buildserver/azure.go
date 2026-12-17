@@ -37,6 +37,7 @@ type azBuild struct {
 	StartTime     string `json:"startTime"`
 	FinishTime    string `json:"finishTime"`
 	Definition    struct {
+		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	} `json:"definition"`
 	Links struct {
@@ -83,7 +84,7 @@ func (a *azurePipelines) Recent(ctx context.Context) ([]Build, error) {
 		}
 		out = append(out, Build{
 			ID: "build-" + strconv.FormatInt(b.ID, 10), Name: b.Definition.Name + " " + b.BuildNumber,
-			Hash: hash, State: st, Description: desc, URL: safeURL(b.Links.Web.Href),
+			Hash: hash, Group: "definition-" + strconv.FormatInt(b.Definition.ID, 10), State: st, Description: desc, URL: safeURL(b.Links.Web.Href),
 			Started: started, Finished: finished,
 		})
 	}

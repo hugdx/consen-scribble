@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -329,5 +330,111 @@ func TestGateDisabledBuildsNothing(t *testing.T) {
 	pg, err = run(true, Spec{Type: "github-actions", Owner: "o", Repo: "r"})
 	if err != nil || resolves != 2 || builds != 1 || p.calls() != 1 {
 		t.Fatalf("enabled: %+v %v r=%d b=%d c=%d", pg, err, resolves, builds, p.calls())
+	}
+}
+
+func TestReportGate(t *testing.T) {
+	ctx := context.Background()
+	resolves, builds := 0, 0
+	p := &reportProvider{}
+	run := func(enabled bool, spec Spec, hash string) ([]Build, error) {
+		return Report(ctx, enabled,
+			func() (Spec, error) { resolves++; return spec, nil },
+			func(Spec) (Provider, error) { builds++; return p, nil }, hash)
+	}
+	bs, err := run(false, Spec{Type: "jenkins"}, "abcdef1")
+	if err != nil || bs == nil || len(bs) != 0 || resolves != 0 || builds != 0 || p.n != 0 {
+		t.Fatalf("disabled: %v %v r=%d b=%d c=%d", bs, err, resolves, builds, p.n)
+	}
+	bs, err = run(true, Spec{Type: "none"}, "abcdef1")
+	if err != nil || bs == nil || len(bs) != 0 || resolves != 1 || builds != 0 || p.n != 0 {
+		t.Fatalf("none: %v %v r=%d b=%d c=%d", bs, err, resolves, builds, p.n)
+	}
+	bs, err = run(true, Spec{Type: "jenkins"}, "not-a-hash")
+	if err == nil || resolves != 1 || builds != 0 {
+		t.Fatalf("bad hash must fail before anything runs: %v r=%d b=%d", err, resolves, builds)
+	}
+	bs, err = run(true, Spec{Type: "jenkins"}, "abcdef1")
+	if err != nil || len(bs) != 1 || resolves != 2 || builds != 1 || p.n != 1 || p.hash != "abcdef1" {
+		t.Fatalf("enabled: %v %v r=%d b=%d c=%d", bs, err, resolves, builds, p.n)
+	}
+}
+
+type reportProvider struct {
+	n    int
+	hash string
+}
+
+func (r *reportProvider) Label() string                           { return "r" }
+func (r *reportProvider) Recent(context.Context) ([]Build, error) { return nil, nil }
+func (r *reportProvider) ForCommit(_ context.Context, h string) ([]Build, error) {
+	r.n++
+	r.hash = h
+	return []Build{{ID: "x"}}, nil
+}
+
+func TestCheckHashes(t *testing.T) {
+	if err := CheckHashes([]string{"abcdef1", strings.Repeat("a", 64)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckHashes(nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"abcdef", "ABCDEF1", "abcdef1/../x", "", strings.Repeat("a", 65), "ghijklm"} {
+		if err := CheckHashes([]string{"abcdef1", bad}); err == nil || err.Error() != "invalid commit hash" {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	many := make([]string, 201)
+	for i := range many {
+		many[i] = "abcdef1"
+	}
+	if CheckHashes(many) == nil || CheckHashes(many[:200]) != nil {
+		t.Fatal("cap is 200")
+	}
+}
+
+func TestPickBuildRemote(t *testing.T) {
+	gh := hosting.HostedRemote{Remote: "origin", Repo: hosting.Repo{Kind: hosting.GitHub, Owner: "o", Name: "r"}}
+	gl := hosting.HostedRemote{Remote: "up", Repo: hosting.Repo{Kind: hosting.GitLab, Owner: "g", Name: "p"}}
+	list := []hosting.HostedRemote{gh, gl}
+	r, err := PickBuildRemote(list, "up", "origin")
+	if err != nil || r == nil || r.Kind != hosting.GitLab {
+		t.Fatalf("configured: %+v %v", r, err)
+	}
+	r, err = PickBuildRemote(list, "", "up")
+	if err != nil || r == nil || r.Kind != hosting.GitLab {
+		t.Fatalf("default: %+v %v", r, err)
+	}
+	r, err = PickBuildRemote(nil, "", "origin")
+	if err != nil || r != nil {
+		t.Fatalf("none hosted: %+v %v", r, err)
+	}
+	r, err = PickBuildRemote(list, "gone", "origin")
+	if r != nil || err == nil || !strings.Contains(err.Error(), `"gone"`) {
+		t.Fatalf("missing configured remote: %+v %v", r, err)
+	}
+	r, err = PickBuildRemote([]hosting.HostedRemote{gh}, "fork", "origin")
+	if r != nil || err == nil {
+		t.Fatalf("non-hosted configured remote must not fall back to the default: %+v %v", r, err)
+	}
+}
+
+// A Reset between building the provider and the lookup must not let that
+// lookup's (stale-credential) answer into the cache.
+func TestGateResetWindow(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc()
+	p := &fakeProvider{}
+	_, err := Gate(ctx, s, true,
+		func() (Spec, error) { return Spec{Type: "github-actions", Owner: "o", Repo: "r"}, nil },
+		func(Spec) (Provider, error) { s.Reset(); return p, nil }, []string{"h"}, false)
+	if err != nil || p.calls() != 1 {
+		t.Fatalf("first: %v calls=%d", err, p.calls())
+	}
+	if _, err := Gate(ctx, s, true,
+		func() (Spec, error) { return Spec{Type: "github-actions", Owner: "o", Repo: "r"}, nil },
+		func(Spec) (Provider, error) { return p, nil }, []string{"h"}, false); err != nil || p.calls() != 2 {
+		t.Fatalf("second call must fetch again: %v calls=%d", err, p.calls())
 	}
 }

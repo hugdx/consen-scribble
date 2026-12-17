@@ -2,6 +2,8 @@ package buildserver
 
 import (
 	"context"
+	"errors"
+	"regexp"
 	"sync"
 	"time"
 )
@@ -53,7 +55,20 @@ func (s *Service) now() time.Time {
 
 // Statuses returns the status of each requested hash that has builds.
 func (s *Service) Statuses(ctx context.Context, key string, p Provider, hashes []string, force bool) (StatusPage, error) {
-	e, err := s.entryFor(ctx, key, p, force)
+	return s.statuses(ctx, s.generation(), key, p, hashes, force)
+}
+
+// generation counts the Resets so far.
+func (s *Service) generation() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen
+}
+
+// statuses is Statuses for a lookup that began at generation gen: a Reset
+// since then keeps its answer out of the cache.
+func (s *Service) statuses(ctx context.Context, gen int, key string, p Provider, hashes []string, force bool) (StatusPage, error) {
+	e, err := s.entryFor(ctx, gen, key, p, force)
 	if err != nil {
 		return StatusPage{Statuses: map[string]Status{}}, err
 	}
@@ -66,7 +81,7 @@ func (s *Service) Statuses(ctx context.Context, key string, p Provider, hashes [
 	return page, nil
 }
 
-func (s *Service) entryFor(ctx context.Context, key string, p Provider, force bool) (entry, error) {
+func (s *Service) entryFor(ctx context.Context, gen int, key string, p Provider, force bool) (entry, error) {
 	for {
 		s.mu.Lock()
 		if s.entries == nil {
@@ -91,7 +106,6 @@ func (s *Service) entryFor(ctx context.Context, key string, p Provider, force bo
 		}
 		c := &call{done: make(chan struct{})}
 		s.inflight[key] = c
-		gen := s.gen
 		s.mu.Unlock()
 
 		builds, err := p.Recent(ctx)
@@ -133,31 +147,79 @@ func (s *Service) store(key string, e *entry) {
 	s.entries[key] = e
 }
 
+// prepare is the shared gate: nil, nil when build status is off or the
+// repository has none; resolve and build run only when it is on.
+func prepare(enabled bool, resolve func() (Spec, error), build func(Spec) (Provider, error)) (Spec, Provider, error) {
+	if !enabled {
+		return Spec{}, nil, nil
+	}
+	spec, err := resolve()
+	if err != nil {
+		return spec, nil, err
+	}
+	if spec.Type == "none" || spec.Type == "" {
+		return spec, nil, nil
+	}
+	p, err := build(spec)
+	return spec, p, err
+}
+
 // Gate runs the status lookup only when enabled. resolve and build are not
-// called at all when enabled is false.
+// called at all when enabled is false. A Reset after Gate started (a token
+// changed while the provider was being built) keeps the answer out of the cache.
 func Gate(ctx context.Context, s *Service, enabled bool,
 	resolve func() (Spec, error), build func(Spec) (Provider, error),
 	hashes []string, force bool) (StatusPage, error) {
 	empty := StatusPage{Statuses: map[string]Status{}}
-	if !enabled {
-		return empty, nil
-	}
-	spec, err := resolve()
-	if err != nil {
+	gen := s.generation()
+	spec, p, err := prepare(enabled, resolve, build)
+	if err != nil || p == nil {
 		return empty, err
 	}
-	if spec.Type == "none" || spec.Type == "" {
-		return empty, nil
+	return s.statuses(ctx, gen, spec.Key(), p, hashes, force)
+}
+
+// Report lists the builds of one commit (a full lower-case hash), under the
+// same gate as Gate: off or none gives an empty list and calls nothing else.
+func Report(ctx context.Context, enabled bool, resolve func() (Spec, error),
+	build func(Spec) (Provider, error), hash string) ([]Build, error) {
+	if err := CheckHashes([]string{hash}); err != nil {
+		return nil, err
 	}
-	p, err := build(spec)
+	_, p, err := prepare(enabled, resolve, build)
+	if err != nil || p == nil {
+		return []Build{}, err
+	}
+	builds, err := p.ForCommit(ctx, hash)
 	if err != nil {
-		return empty, err
+		return nil, err
 	}
-	return s.Statuses(ctx, spec.Key(), p, hashes, force)
+	if builds == nil {
+		builds = []Build{}
+	}
+	return builds, nil
+}
+
+// MaxHashes is the most commits one status request may name.
+const MaxHashes = 200
+
+var commitHash = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// CheckHashes accepts at most MaxHashes full lower-case hashes.
+func CheckHashes(hashes []string) error {
+	if len(hashes) > MaxHashes {
+		return errors.New("too many commits")
+	}
+	for _, h := range hashes {
+		if !commitHash.MatchString(h) {
+			return errors.New("invalid commit hash")
+		}
+	}
+	return nil
 }
 
 // Reset drops every cached list, for example after a token changed. A lookup
-// already running does not store its (older) answer.
+// that began before the Reset does not store its (older) answer.
 func (s *Service) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

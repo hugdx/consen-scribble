@@ -3,6 +3,7 @@ package buildserver
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -54,6 +55,9 @@ func Resolve(cfg settings.BuildServerConfig, remote *hosting.Repo) (Spec, error)
 		default:
 			return none, nil
 		}
+	}
+	if err := checkBaseURL(cfg.URL); err != nil {
+		return none, err
 	}
 	defs, err := parseDefinitions(cfg.Definitions)
 	if err != nil {
@@ -152,4 +156,38 @@ func New(spec Spec, c *netclient.Client, auth netclient.Auth) (Provider, error) 
 		return nil, errors.New("no build server is configured")
 	}
 	return nil, fmt.Errorf("unknown build server type %q", spec.Type)
+}
+
+// checkBaseURL accepts an empty address or one with a path only: a query, a
+// fragment or credentials in the setting would reach every request.
+func checkBaseURL(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || strings.ContainsAny(raw, "?#") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("the build server address must be a plain address without credentials, query or fragment")
+	}
+	return nil
+}
+
+// PickBuildRemote chooses the hosted remote a build setting refers to: the
+// configured one, which must be a hosted remote, else the default one. With
+// nothing hosted the result is nil and no error. A configured remote that is
+// missing or not hosted is an error and never falls back to the default, so
+// build status stays off with that reason.
+func PickBuildRemote(list []hosting.HostedRemote, configured, defaultRemote string) (*hosting.Repo, error) {
+	if configured != "" {
+		for i := range list {
+			if list[i].Remote == configured {
+				return &list[i].Repo, nil
+			}
+		}
+		return nil, fmt.Errorf("the remote %q is not on a known host", configured)
+	}
+	if h, ok := hosting.PickDefault(list, defaultRemote); ok {
+		return &h.Repo, nil
+	}
+	return nil, nil
 }

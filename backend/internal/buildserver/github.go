@@ -95,7 +95,7 @@ func (g *githubActions) runs(ctx context.Context, sha string) ([]Build, error) {
 			desc = r.Status
 		}
 		out = append(out, Build{
-			ID: "run-" + strconv.FormatInt(r.ID, 10), Name: r.Name, Hash: strings.ToLower(r.HeadSHA),
+			ID: "run-" + strconv.FormatInt(r.ID, 10), Name: r.Name, Group: r.Name, Hash: strings.ToLower(r.HeadSHA),
 			State: state, Description: strings.ReplaceAll(desc, "_", " "), URL: safeURL(r.HTMLURL),
 			Started: started, Finished: finished,
 		})
@@ -134,7 +134,7 @@ func (g *githubActions) ForCommit(ctx context.Context, hash string) ([]Build, er
 			finished = unix(s.UpdatedAt)
 		}
 		builds = append(builds, Build{
-			ID: "status-" + strconv.Itoa(i), Name: s.Context, Hash: strings.ToLower(hash), State: st,
+			ID: "status-" + strconv.Itoa(i), Name: s.Context, Group: s.Context, Hash: strings.ToLower(hash), State: st,
 			Description: s.Description, URL: safeURL(s.TargetURL), Started: unix(s.CreatedAt), Finished: finished,
 		})
 	}

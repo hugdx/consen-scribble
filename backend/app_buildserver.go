@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"regexp"
 	"time"
 
 	"consen-scribble/internal/buildserver"
@@ -12,12 +10,7 @@ import (
 	"consen-scribble/internal/settings"
 )
 
-const (
-	maxBuildHashes = 200
-	buildTimeout   = 30 * time.Second
-)
-
-var buildHash = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+const buildTimeout = 30 * time.Second
 
 // BuildServerInfo says whether build status is on for the open repository and
 // where it comes from.
@@ -36,6 +29,7 @@ func (a *App) buildEnabled() bool {
 
 // buildSpec resolves the repository's setting and its hosted remote. It only
 // reads: a damaged consen.json is never moved aside (PeekRepoIntegrations).
+// A configured remote that is not hosted turns build status off with that reason.
 func (a *App) buildSpec(r *git.Runner) (buildserver.Spec, error) {
 	loc, err := r.Location(a.ctx)
 	if err != nil {
@@ -46,16 +40,9 @@ func (a *App) buildSpec(r *git.Runner) (buildserver.Spec, error) {
 	if err != nil {
 		return buildserver.Spec{}, err
 	}
-	list := hosting.DescribeRemotes(remotes, a.hostServers())
-	var remote *hosting.Repo
-	if cfg.Remote != "" {
-		for i := range list {
-			if list[i].Remote == cfg.Remote {
-				remote = &list[i].Repo
-			}
-		}
-	} else if h, ok := hosting.PickDefault(list, r.DefaultRemote(a.ctx)); ok {
-		remote = &h.Repo
+	remote, err := buildserver.PickBuildRemote(hosting.DescribeRemotes(remotes, a.hostServers()), cfg.Remote, r.DefaultRemote(a.ctx))
+	if err != nil {
+		return buildserver.Spec{}, err
 	}
 	return buildserver.Resolve(cfg, remote)
 }
@@ -85,31 +72,16 @@ func (a *App) BuildServerInfo() (BuildServerInfo, error) {
 	return BuildServerInfo{Enabled: spec.Type != "none", Type: spec.Type, Label: spec.Label}, nil
 }
 
-func checkBuildHashes(hashes []string) error {
-	if len(hashes) > maxBuildHashes {
-		return errors.New("too many commits")
-	}
-	for _, h := range hashes {
-		if !buildHash.MatchString(h) {
-			return errors.New("invalid commit hash")
-		}
-	}
-	return nil
-}
-
-// BuildStatuses gives the build status of the visible commits of the
-// repository the grid loaded for (root). Off or another repository: an empty
-// page, and no provider is built.
+// BuildStatuses gives the build status of the visible commits (full lower-case
+// hashes) of the repository the grid loaded for (root). Off, no repository or
+// another repository: an empty page, and no provider is built.
 func (a *App) BuildStatuses(root string, hashes []string, force bool) (buildserver.StatusPage, error) {
 	empty := buildserver.StatusPage{Statuses: map[string]buildserver.Status{}}
-	if err := checkBuildHashes(hashes); err != nil {
+	if err := buildserver.CheckHashes(hashes); err != nil {
 		return empty, err
 	}
 	r, err := a.repo()
-	if err != nil {
-		return empty, err
-	}
-	if !git.SamePath(root, r.Dir) {
+	if err != nil || !git.SamePath(root, r.Dir) {
 		return empty, nil
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, buildTimeout)
@@ -118,38 +90,26 @@ func (a *App) BuildStatuses(root string, hashes []string, force bool) (buildserv
 		func() (buildserver.Spec, error) { return a.buildSpec(r) }, a.buildProvider, hashes, force)
 }
 
-// BuildReport lists the builds of one commit for the Build report tab.
-func (a *App) BuildReport(opID, hash string) ([]buildserver.Build, error) {
-	if !buildHash.MatchString(hash) {
-		return nil, errors.New("invalid commit hash")
+// BuildReport lists the builds of one commit (a full lower-case hash) for the
+// Build report tab of the repository the tab loaded for (root).
+func (a *App) BuildReport(opID, root, hash string) ([]buildserver.Build, error) {
+	if err := buildserver.CheckHashes([]string{hash}); err != nil {
+		return nil, err
 	}
 	r, err := a.repo()
 	if err != nil {
 		return nil, err
 	}
-	if !a.buildEnabled() {
+	if !git.SamePath(root, r.Dir) {
 		return []buildserver.Build{}, nil
-	}
-	spec, err := a.buildSpec(r)
-	if err != nil {
-		return nil, err
-	}
-	if spec.Type == "none" || spec.Type == "" {
-		return []buildserver.Build{}, nil
-	}
-	p, err := a.buildProvider(spec)
-	if err != nil {
-		return nil, err
 	}
 	ctx, finish := a.beginNetOp(opID)
 	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
-	builds, err := p.ForCommit(ctx, hash)
+	builds, err := buildserver.Report(ctx, a.buildEnabled(),
+		func() (buildserver.Spec, error) { return a.buildSpec(r) }, a.buildProvider, hash)
 	if err = finish(err); err != nil {
 		return nil, err
-	}
-	if builds == nil {
-		builds = []buildserver.Build{}
 	}
 	return builds, nil
 }

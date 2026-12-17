@@ -3,6 +3,7 @@ package buildservertests
 import (
 	. "consen-scribble/internal/buildserver"
 	"consen-scribble/internal/netclient"
+	"consen-scribble/internal/settings"
 
 	"context"
 	"net/http"
@@ -254,7 +255,7 @@ func TestJenkinsBuilds(t *testing.T) {
 	}
 	r := f.last(t)
 	tree := r.query.Get("tree")
-	if tree != "builds[number,url,result,inProgress,timestamp,duration,displayName,actions[lastBuiltRevision[SHA1]]]{0,100}" {
+	if tree != "builds[number,url,result,inProgress,building,timestamp,duration,displayName,actions[lastBuiltRevision[SHA1]]]{0,100}" {
 		t.Fatalf("tree %q", tree)
 	}
 	if r.hdr.Get("Authorization") != "Basic dXNlcjp0b2s=" { // user:tok
@@ -340,4 +341,134 @@ func (c countingProvider) Recent(context.Context) ([]Build, error) {
 }
 func (c countingProvider) ForCommit(context.Context, string) ([]Build, error) { return nil, nil }
 
-var _ = strings.TrimSpace
+// ---- fix round 1 ----
+
+func TestRerunSupersedesGitLab(t *testing.T) {
+	f := newProvFake(t, "/api/v4/projects/g%2Fp/pipelines", `[
+	 {"id":9,"sha":"abcdef1","ref":"main","source":"push","status":"success","created_at":"2026-01-02T04:00:00Z"},
+	 {"id":8,"sha":"abcdef1","ref":"main","source":"push","status":"failed","created_at":"2026-01-02T03:00:00Z"},
+	 {"id":7,"sha":"abcdef1","ref":"main","source":"schedule","status":"failed","created_at":"2026-01-02T02:00:00Z"}]`)
+	bs, err := NewGitLab(testClient(t), f.srv.URL+"/api/v4", "g/p", netclient.Auth{}).Recent(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := StatusesFrom(bs, []string{"abcdef1"})["abcdef1"]
+	// push: the rerun passed; schedule is another pipeline and still failed.
+	if st.State != Failure || st.Count != 2 || st.Summary != "1 succeeded, 1 failed" {
+		t.Fatalf("got %+v", st)
+	}
+	if bs[0].Name != "Pipeline #9 (main)" {
+		t.Fatalf("display name changed: %q", bs[0].Name)
+	}
+	st = Aggregate(bs[:2])
+	if st.State != Success || st.Count != 1 {
+		t.Fatalf("failed run then newer pass must be success: %+v", st)
+	}
+}
+
+func TestRerunSupersedesAzure(t *testing.T) {
+	f := newProvFake(t, "/org/p/_apis/build/builds", `{"value":[
+	 {"id":2,"buildNumber":"2","status":"completed","result":"succeeded","sourceVersion":"abcdef1","queueTime":"2026-01-02T04:00:00Z","definition":{"id":12,"name":"CI"}},
+	 {"id":1,"buildNumber":"1","status":"completed","result":"failed","sourceVersion":"abcdef1","queueTime":"2026-01-02T03:00:00Z","definition":{"id":12,"name":"CI"}}]}`)
+	bs, err := NewAzure(testClient(t), f.srv.URL+"/org", "p", nil, netclient.Auth{}).Recent(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := Aggregate(bs)
+	if st.State != Success || st.Count != 1 {
+		t.Fatalf("got %+v", st)
+	}
+}
+
+func TestRerunSupersedesJenkinsAndGitHub(t *testing.T) {
+	f := newProvFake(t, "/job/a/api/json", `{"builds":[
+	 {"number":2,"url":"https://j/2/","result":"SUCCESS","timestamp":2000,"actions":[{"lastBuiltRevision":{"SHA1":"abcdef1"}}]},
+	 {"number":1,"url":"https://j/1/","result":"FAILURE","timestamp":1000,"actions":[{"lastBuiltRevision":{"SHA1":"abcdef1"}}]}]}`)
+	bs, err := NewJenkins(testClient(t), f.srv.URL, "a", netclient.Auth{}).Recent(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := Aggregate(bs); st.State != Success || st.Count != 1 {
+		t.Fatalf("got %+v", st)
+	}
+}
+
+func TestAggregateGroupFallsBackToName(t *testing.T) {
+	st := Aggregate([]Build{
+		{Name: "A", Group: "g", Hash: "h", State: Failure, Started: 1},
+		{Name: "B", Group: "g", Hash: "h", State: Success, Started: 2},
+	})
+	if st.State != Success || st.Count != 1 {
+		t.Fatalf("same Group, different Name: %+v", st)
+	}
+	st = Aggregate([]Build{
+		{Name: "A", Hash: "h", State: Failure, Started: 1},
+		{Name: "A", Hash: "h", State: Success, Started: 2},
+	})
+	if st.State != Success || st.Count != 1 {
+		t.Fatalf("empty Group uses Name: %+v", st)
+	}
+}
+
+func TestResolveRejectsDecoratedURL(t *testing.T) {
+	for _, u := range []string{
+		"https://ci.example/?x=1", "https://ci.example#frag", "https://user:pw@ci.example", "https://user@ci.example/jenkins",
+		"https://ci.example/jenkins?", "https://ci.example/a#",
+	} {
+		for _, typ := range []string{"jenkins", "gitlab", "azure"} {
+			cfg := settings.BuildServerConfig{Type: typ, URL: u, Job: "j", Project: "p"}
+			if _, err := Resolve(cfg, nil); err == nil {
+				t.Errorf("%s %q accepted", typ, u)
+			}
+		}
+	}
+	cfg := settings.BuildServerConfig{Type: "jenkins", URL: "https://ci.example/jenkins/", Job: "j"}
+	if s, err := Resolve(cfg, nil); err != nil || s.APIURL != "https://ci.example/jenkins" {
+		t.Fatalf("plain path: %+v %v", s, err)
+	}
+}
+
+func TestForCommitExactHash(t *testing.T) {
+	full1 := "abcdef1" + strings.Repeat("0", 33)
+	full2 := "abcdef1" + strings.Repeat("1", 33)
+	f := newProvFake(t, "/org/p/_apis/build/builds", `{"value":[
+	 {"id":1,"buildNumber":"1","status":"completed","result":"succeeded","sourceVersion":"`+strings.ToUpper(full1)+`","definition":{"id":1,"name":"CI"}},
+	 {"id":2,"buildNumber":"2","status":"completed","result":"failed","sourceVersion":"`+full2+`","definition":{"id":1,"name":"CI"}},
+	 {"id":3,"buildNumber":"3","status":"completed","result":"failed","sourceVersion":"abcdef1","definition":{"id":1,"name":"CI"}}]}`)
+	p := NewAzure(testClient(t), f.srv.URL+"/org", "p", nil, netclient.Auth{})
+	got, err := p.ForCommit(context.Background(), full1)
+	if err != nil || len(got) != 1 || got[0].ID != "build-1" {
+		t.Fatalf("full hash, any case: %+v %v", got, err)
+	}
+	got, _ = p.ForCommit(context.Background(), "abcdef1")
+	if len(got) != 1 || got[0].ID != "build-3" {
+		t.Fatalf("a short hash matches only itself: %+v", got)
+	}
+	got, _ = p.ForCommit(context.Background(), full2)
+	if len(got) != 1 || got[0].ID != "build-2" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestGitLabForCommitLowerCases(t *testing.T) {
+	f := newProvFake(t, "/api/v4/projects/g%2Fp/pipelines", `[]`)
+	p := NewGitLab(testClient(t), f.srv.URL+"/api/v4", "g/p", netclient.Auth{})
+	if _, err := p.ForCommit(context.Background(), "ABCDEF1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.last(t).query.Get("sha"); got != "abcdef1" {
+		t.Fatalf("sha %q", got)
+	}
+}
+
+func TestJenkinsBuildingFlag(t *testing.T) {
+	f := newProvFake(t, "/job/a/api/json", `{"builds":[
+	 {"number":2,"url":"https://j/2/","result":null,"building":true,"inProgress":false,"timestamp":2000,"actions":[{"lastBuiltRevision":{"SHA1":"abcdef1"}}]}]}`)
+	bs, err := NewJenkins(testClient(t), f.srv.URL, "a", netclient.Auth{}).Recent(context.Background())
+	if err != nil || len(bs) != 1 || bs[0].State != Running || bs[0].Finished != 0 {
+		t.Fatalf("%+v %v", bs, err)
+	}
+	if tree := f.last(t).query.Get("tree"); !strings.Contains(tree, "inProgress,building,") {
+		t.Fatalf("tree %q", tree)
+	}
+}

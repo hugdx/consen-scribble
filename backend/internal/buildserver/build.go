@@ -39,6 +39,9 @@ type Build struct {
 	URL         string `json:"url"`
 	Started     int64  `json:"started"`
 	Finished    int64  `json:"finished"`
+	// Group names the pipeline a run belongs to: a newer run of the same
+	// Group supersedes an older one. Empty means Name.
+	Group string `json:"-"`
 }
 
 // Status is the combined state of the builds of one commit.
@@ -71,15 +74,20 @@ var summaryOrder = []struct {
 	{Cancelled, "cancelled"}, {Skipped, "skipped"}, {Unknown, "unknown"},
 }
 
-// Aggregate combines the builds of one commit. Per (hash, name) only the
+// Aggregate combines the builds of one commit. Per (hash, Group, or Name when
+// the Group is empty) only the
 // newest build counts: the largest Started, and among equal ones the later in
 // the list.
 func Aggregate(builds []Build) Status {
-	type key struct{ hash, name string }
+	type key struct{ hash, group string }
 	newest := map[key]int{}
 	order := []key{}
 	for i, b := range builds {
-		k := key{strings.ToLower(b.Hash), b.Name}
+		g := b.Group
+		if g == "" {
+			g = b.Name
+		}
+		k := key{strings.ToLower(b.Hash), g}
 		j, ok := newest[k]
 		if !ok {
 			order = append(order, k)
@@ -156,12 +164,13 @@ func cleanHash(h string) string {
 	return strings.ToLower(h)
 }
 
-// forHash keeps the builds of one commit; a short hash matches by prefix.
+// forHash keeps the builds of one commit. The comparison is the exact hash,
+// lower-case: callers pass full hashes, and a prefix could match two commits.
 func forHash(builds []Build, hash string) []Build {
 	h := strings.ToLower(hash)
 	out := []Build{}
 	for _, b := range builds {
-		if b.Hash == h || strings.HasPrefix(b.Hash, h) || strings.HasPrefix(h, b.Hash) {
+		if b.Hash == h {
 			out = append(out, b)
 		}
 	}

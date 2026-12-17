@@ -10,7 +10,7 @@ import (
 	"consen-scribble/internal/netclient"
 )
 
-const jenkinsTree = "builds[number,url,result,inProgress,timestamp,duration,displayName,actions[lastBuiltRevision[SHA1]]]{0,100}"
+const jenkinsTree = "builds[number,url,result,inProgress,building,timestamp,duration,displayName,actions[lastBuiltRevision[SHA1]]]{0,100}"
 
 type jenkinsJob struct {
 	c    *netclient.Client
@@ -44,6 +44,7 @@ type jkBuild struct {
 	URL        string  `json:"url"`
 	Result     *string `json:"result"`
 	InProgress bool    `json:"inProgress"`
+	Building   bool    `json:"building"`
 	Timestamp  int64   `json:"timestamp"` // milliseconds
 	Duration   int64   `json:"duration"`  // milliseconds
 	Actions    []struct {
@@ -73,17 +74,18 @@ func (j *jenkinsJob) Recent(ctx context.Context) ([]Build, error) {
 		if hash == "" {
 			continue
 		}
+		running := b.InProgress || b.Building
 		result := ""
 		if b.Result != nil {
 			result = *b.Result
 		}
-		st, desc := jenkinsState(result, b.InProgress)
+		st, desc := jenkinsState(result, running)
 		var finished int64
-		if !b.InProgress && b.Timestamp > 0 && b.Duration > 0 {
+		if !running && b.Timestamp > 0 && b.Duration > 0 {
 			finished = (b.Timestamp + b.Duration) / 1000
 		}
 		out = append(out, Build{
-			ID: "build-" + strconv.FormatInt(b.Number, 10), Name: j.job, Hash: hash, State: st,
+			ID: "build-" + strconv.FormatInt(b.Number, 10), Name: j.job, Group: j.job, Hash: hash, State: st,
 			Description: desc, URL: safeURL(b.URL), Started: b.Timestamp / 1000, Finished: finished,
 		})
 	}

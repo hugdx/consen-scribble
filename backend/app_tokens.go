@@ -74,7 +74,10 @@ func (a *App) RemoveHostToken(kind, origin string) (string, error) {
 }
 
 // RetryKeyring forgets a remembered keyring failure (the Hosting page's Refresh).
-func (a *App) RetryKeyring() { a.tokens.Retry() }
+func (a *App) RetryKeyring() {
+	a.tokens.Retry()
+	a.builds.Reset() // a cached answer may have been fetched without the token
+}
 
 // authFor is the credential for a request to apiURL of the given kind; the
 // zero Auth (anonymous) when there is none or it cannot be read.
