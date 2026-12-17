@@ -180,3 +180,39 @@ func TestFeatures(t *testing.T) {
 		}
 	}
 }
+
+func TestStashApplyConflictNotInProgress(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "a.txt", "1\n", "c1")
+	writeFile(t, r, "a.txt", "stashed\n")
+	mustGit(t, r, "stash", "push", "-q")
+	commitFile(t, r, "a.txt", "other\n", "c2")
+	res, err := r.StashApply(bctx, 0, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Success || len(res.Conflicts) == 0 || res.InProgress {
+		t.Fatalf("result = %+v, want conflicts and !InProgress", res)
+	}
+	if st, _ := r.RepoState(bctx); st != RepoClean {
+		t.Fatalf("state = %q", st)
+	}
+}
+
+func TestOperationExecStop(t *testing.T) {
+	// A failing exec stops the rebase; Arg carries the command.
+	r := newTestRepo(t)
+	commitFile(t, r, "a.txt", "1", "c1")
+	mustGit(t, r, "switch", "-q", "-c", "side")
+	commitFile(t, r, "b.txt", "b", "sb")
+	mustGit(t, r, "switch", "-q", "main")
+	commitFile(t, r, "c.txt", "c", "mc")
+	// Stop a rebase at a failing exec to inspect Arg/Stopped.
+	if _, err := r.Run(bctx, nil, "rebase", "-q", "--exec", "false", "side"); err == nil {
+		t.Fatal("exec should fail")
+	}
+	op, _ := r.Operation(bctx)
+	if op.Kind != RepoRebasing || op.Action != "exec" || op.Arg != "false" || op.Stopped != "exec" || op.Hash != "" {
+		t.Fatalf("op = %+v", op)
+	}
+}

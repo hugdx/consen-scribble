@@ -48,10 +48,13 @@ func (r *Runner) runOp(ctx context.Context, args ...string) (OpResult, error) {
 	if !errors.As(err, &ge) {
 		return OpResult{}, err
 	}
+	st, _ := r.RepoState(ctx)
+	inProgress := st != RepoClean
+	// A conflicting stash apply leaves conflicts but no state file.
 	if c := r.conflictPaths(ctx); len(c) > 0 {
-		return OpResult{Success: false, InProgress: true, Conflicts: c, Output: opOutput(out, err)}, nil
+		return OpResult{Success: false, InProgress: inProgress, Conflicts: c, Output: opOutput(out, err)}, nil
 	}
-	if st, _ := r.RepoState(ctx); st != RepoClean {
+	if inProgress {
 		return OpResult{Success: false, InProgress: true, Conflicts: []string{}, Output: opOutput(out, err)}, nil
 	}
 	return OpResult{}, err

@@ -28,14 +28,12 @@ func ParseGitVersion(s string) (major, minor, patch int, ok bool) {
 // `git --version` fails or cannot be parsed.
 func (r *Runner) VersionAtLeast(ctx context.Context, major, minor int) bool {
 	out, err := r.Version(ctx)
-	if err != nil {
-		return false
-	}
+	return err == nil && versionAtLeast(out, major, minor)
+}
+
+func versionAtLeast(out string, major, minor int) bool {
 	ma, mi, _, ok := ParseGitVersion(out)
-	if !ok {
-		return false
-	}
-	return ma > major || (ma == major && mi >= minor)
+	return ok && (ma > major || (ma == major && mi >= minor))
 }
 
 // Features lists git capabilities that depend on the installed version.
@@ -46,8 +44,12 @@ type Features struct {
 
 // Features detects the capabilities of the installed git.
 func (r *Runner) Features(ctx context.Context) Features {
+	out, err := r.Version(ctx)
+	if err != nil {
+		return Features{}
+	}
 	return Features{
-		UpdateRefs: r.VersionAtLeast(ctx, 2, 38),
-		FixupAmend: r.VersionAtLeast(ctx, 2, 32),
+		UpdateRefs: versionAtLeast(out, 2, 38),
+		FixupAmend: versionAtLeast(out, 2, 32),
 	}
 }

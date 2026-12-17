@@ -22,12 +22,14 @@ func (r *Runner) Status(ctx context.Context) (Status, error) {
 	if len(st.Unstaged) > 0 {
 		applyNumstat(r.numstat(ctx), st.Unstaged)
 	}
-	if state, err := r.RepoState(ctx); err == nil {
+	if state, p, err := r.stateAndPaths(ctx); err == nil {
 		st.State = state
 		if state != RepoClean {
-			if op, err := r.Operation(ctx); err == nil {
-				st.Operation = op
+			conflicts := make([]string, 0, len(st.Conflicts))
+			for _, c := range st.Conflicts {
+				conflicts = append(conflicts, c.Path)
 			}
+			st.Operation = r.operationFrom(ctx, state, p, conflicts)
 		}
 	}
 	return st, nil
