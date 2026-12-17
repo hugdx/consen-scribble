@@ -797,7 +797,7 @@ function GoToCommitDialog({ onClose, onGo }: { onClose: () => void; onGo: (hash:
  * existing local branch to it, or check it out detached.
  */
 function CheckoutRemoteDialog({ remoteRef, onClose }: { remoteRef: string; onClose: () => void }) {
-  const { run, notify } = useRepo()
+  const { run, notify, status } = useRepo()
   const checkout = useCheckout()
   const defName = remoteRef.slice(remoteRef.indexOf('/') + 1)
   const [locals, setLocals] = useState<string[] | null>(null)
@@ -818,9 +818,10 @@ function CheckoutRemoteDialog({ remoteRef, onClose }: { remoteRef: string; onClo
     onClose()
     const n = name.trim()
     if (mode === 'switch') { checkout(defName, () => notify(`Switched to ${defName}`)); return }
+    const before = status?.headHash ?? ''
     void run(async () => {
       await api.checkoutRemoteBranch(remoteRef, n, mode)
-      requestSubmoduleAutoUpdate()
+      requestSubmoduleAutoUpdate(before)
       notify(mode === 'detach' ? `HEAD is now at ${remoteRef} (detached)` : `Switched to ${n}`)
     })
   }

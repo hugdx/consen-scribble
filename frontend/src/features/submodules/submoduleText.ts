@@ -66,6 +66,18 @@ export function autoUpdatePaths(list: Submodule[]): string[] {
   return out
 }
 
+/** True when HEAD is known on both sides and moved (a checkout or pull that changed nothing needs no update). */
+export const headMoved = (before: string | undefined, after: string | undefined): boolean =>
+  !!before && !!after && before !== after
+
+/**
+ * Submodules to update after an operation: out of date AND with a gitlink that changed during it.
+ * One the user moved on purpose (not staged in the superproject) is out of date too, but its gitlink
+ * did not change, so it is never rewound.
+ */
+export const autoUpdateTargets = (list: Submodule[], changed: string[]): string[] =>
+  autoUpdatePaths(list).filter(p => changed.includes(p))
+
 export function removeSubmoduleText(s: Submodule): string {
   return `Remove submodule ${s.path}? Its folder and its repository copy (including commits that were not pushed) are deleted. The removal is staged: commit to finish.`
     + (s.dirty ? '\nIt has local changes, which are lost.' : '')

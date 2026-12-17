@@ -7,7 +7,7 @@ import { useRepo } from '../../state/repo'
 
 /** Create a branch at `start`, optionally checking it out, or an orphan branch (no history). */
 export function CreateBranchDialog({ start: initialStart, onClose }: { start: string; onClose: () => void }) {
-  const { run } = useRepo()
+  const { run, status } = useRepo()
   const [name, setName] = useState('')
   const [start, setStart] = useState(initialStart)
   const [checkout, setCheckout] = useState(true)
@@ -23,9 +23,10 @@ export function CreateBranchDialog({ start: initialStart, onClose }: { start: st
     setBusy(true)
     try {
       const n = name.trim(), s = start.trim()
+      const before = status?.headHash ?? ''
       const done = await run(async () => {
         if (orphan) await api.createOrphanBranch(n, clear ? '' : s, clear)
-        else { await api.createBranch(n, s, checkout); if (checkout) requestSubmoduleAutoUpdate() }
+        else { await api.createBranch(n, s, checkout); if (checkout) requestSubmoduleAutoUpdate(before) }
         return true
       })
       // On error the toast is shown and the dialog stays open.

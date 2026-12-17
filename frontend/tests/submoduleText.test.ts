@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  autoUpdatePaths, DEFAULT_UPDATE_FORM, nestingLevel, scopedValue, addSubmoduleError, addSubmoduleOptions, attentionCount, baseName, defaultSubmodulePath,
+  autoUpdatePaths, autoUpdateTargets, headMoved, DEFAULT_UPDATE_FORM, nestingLevel, scopedValue, addSubmoduleError, addSubmoduleOptions, attentionCount, baseName, defaultSubmodulePath,
   removeSubmoduleText, statusLabel, submoduleErrorHint, submoduleSummary, updateOptions,
 } from '../src/features/submodules/submoduleText'
 import type { Submodule } from '../src/api/types'
@@ -120,5 +120,28 @@ describe('autoUpdatePaths', () => {
   it('is empty when nothing is out of date', () => {
     expect(autoUpdatePaths([sub(), sub({ path: 'x', status: 'modified' }), sub({ path: 'y', status: 'uninitialized' })])).toEqual([])
     expect(autoUpdatePaths([])).toEqual([])
+  })
+})
+
+describe('headMoved', () => {
+  it('is true only when both hashes are known and differ', () => {
+    expect(headMoved('a', 'b')).toBe(true)
+    expect(headMoved('a', 'a')).toBe(false)
+    expect(headMoved('', 'b')).toBe(false)
+    expect(headMoved('a', '')).toBe(false)
+    expect(headMoved(undefined, 'b')).toBe(false)
+  })
+})
+
+describe('autoUpdateTargets', () => {
+  const list = [
+    sub({ path: 'a', parent: '', status: 'outofdate' }), sub({ path: 'b', parent: '', status: 'outofdate' }),
+    sub({ path: 'c', parent: '', status: 'clean' }), sub({ path: 'b/n', parent: 'b', status: 'outofdate' }),
+  ]
+  it('keeps only out-of-date submodules whose gitlink changed', () => {
+    expect(autoUpdateTargets(list, ['b', 'c'])).toEqual(['b'])
+  })
+  it('leaves submodules the user moved on purpose alone', () => {
+    expect(autoUpdateTargets(list, [])).toEqual([])
   })
 })

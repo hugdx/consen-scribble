@@ -3,6 +3,7 @@ import { Button, Checkbox, Radio, RadioGroup, Text } from '@fluentui/react-compo
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
+import { useRepo } from '../../state/repo'
 import { opOutcome } from './opOutcome'
 import { checkoutWhat, needsCheckoutConfirm, parseSavedMode } from './checkoutForm'
 import { closeCheckoutRequest, useCheckoutRequest, type CheckoutRequest } from './checkoutStore'
@@ -27,6 +28,7 @@ export function CheckoutHost() {
 
 function CheckoutDialog({ req }: { req: CheckoutRequest }) {
   const op = useOp()
+  const { status } = useRepo()
   const [mode, setMode] = useState<LocalChangesMode>(loadMode)
   const [popStash, setPopStash] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -35,6 +37,7 @@ function CheckoutDialog({ req }: { req: CheckoutRequest }) {
   const close = () => { if (!busy) closeCheckoutRequest() }
   const go = async () => {
     setBusy(true)
+    const before = status?.headHash ?? ''
     try {
       saveMode(mode)
       const res = await op(() => api.checkoutWith({ ref: req.ref, localChanges: mode, popStash: mode === 'stash' && popStash }), checkoutWhat(req.ref),
@@ -43,7 +46,7 @@ function CheckoutDialog({ req }: { req: CheckoutRequest }) {
       // A git refusal comes back as an error (undefined here): keep the dialog so another choice can be made.
       if (res === undefined) return
       closeCheckoutRequest()
-      requestSubmoduleAutoUpdate() // also with a warning: the switch happened
+      requestSubmoduleAutoUpdate(before) // also with a warning: the switch happened
       req.after?.()
     } finally { setBusy(false) }
   }

@@ -27,6 +27,7 @@ export function useCheckout(): (ref: string, after?: () => void) => void {
   const { status, run } = useRepo()
   return useCallback((ref, after) => {
     if (status && hasTrackedChanges(status)) { requestCheckout(ref, after); return }
-    void run(async () => { await api.checkout(ref); return true }).then(ok => { if (ok) { requestSubmoduleAutoUpdate(); after?.() } })
+    const before = status?.headHash ?? ''
+    void run(async () => { await api.checkout(ref); return true }).then(ok => { if (ok) { requestSubmoduleAutoUpdate(before); after?.() } })
   }, [status, run])
 }

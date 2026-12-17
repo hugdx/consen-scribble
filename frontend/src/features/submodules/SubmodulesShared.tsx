@@ -4,13 +4,14 @@ import { useRepo } from '../../state/repo'
 import { getSettings } from '../../state/settings'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
-import { autoUpdatePaths, removeSubmoduleText, scopedValue, submoduleErrorHint, type Scoped } from './submoduleText'
+import { autoUpdateTargets, headMoved, removeSubmoduleText, scopedValue, submoduleErrorHint, type Scoped } from './submoduleText'
 
 export interface SubmodulesLoad { list: Submodule[]; location: RepoLocation | null; loading: boolean }
 const IDLE: SubmodulesLoad = { list: [], location: null, loading: false }
 const LoadContext = createContext<SubmodulesLoad>(IDLE)
 type StartUpdate = (opts: UpdateSubmodulesOptions, title?: string) => void
 const UpdateContext = createContext<StartUpdate>(() => {})
+const BusyContext = createContext(false)
 
 /** Adds the protocol.file.allow tip to a failed submodule job (ProgressDialog shows the rejection text as is). */
 export function withSubmoduleHint(job: Promise<void>): Promise<void> {
@@ -62,11 +63,11 @@ export function SubmodulesProvider({ children }: { children: ReactNode }) {
 
   return (
     <LoadContext.Provider value={load}>
-      <UpdateContext.Provider value={start}>
+      <UpdateContext.Provider value={start}><BusyContext.Provider value={job !== null}>
         {children}
         {job && <ProgressDialog title={job.title} start={id => withSubmoduleHint(api.updateSubmodules(id, job.opts))}
           onClose={() => setJob(null)} />}
-      </UpdateContext.Provider>
+      </BusyContext.Provider></UpdateContext.Provider>
     </LoadContext.Provider>
   )
 }
@@ -74,6 +75,9 @@ export function SubmodulesProvider({ children }: { children: ReactNode }) {
 export const useSubmodules = (): SubmodulesLoad => useContext(LoadContext)
 
 /** Starts `git submodule update` in the provider's progress dialog (no-op without a repository). */
+/** True while the provider's update dialog is open (a new job would replace it). */
+export const useSubmoduleJobBusy = (): boolean => useContext(BusyContext)
+
 export const useUpdateSubmodules = (): StartUpdate => useContext(UpdateContext)
 
 /** Danger confirm before removing a direct submodule (folder and repository copy are deleted). */
@@ -102,31 +106,37 @@ export function useOpenSubmoduleParent(): (s: Submodule) => void {
   }, [list, openRepo])
 }
 
-const autoUpdateListeners = new Set<() => void>()
+const autoUpdateListeners = new Set<(beforeHead: string) => void>()
 
 /**
- * Call after a successful checkout or pull. When the "update submodules" setting is on, the host
- * (<SubmoduleAutoUpdateHost/>) updates the initialized submodules that are now out of date.
+ * Call after a successful checkout or pull with the HEAD hash from before the operation ('' when
+ * unknown). When the "update submodules" setting is on, the host (<SubmoduleAutoUpdateHost/>) updates
+ * the initialized submodules whose recorded commit changed between that HEAD and the current one.
  */
-export function requestSubmoduleAutoUpdate(): void { autoUpdateListeners.forEach(l => l()) }
+export function requestSubmoduleAutoUpdate(beforeHead: string): void { autoUpdateListeners.forEach(l => l(beforeHead)) }
 
 /** Runs the requested automatic submodule update (cancellable job, no `--init`). Mount once, inside the providers. */
 export function SubmoduleAutoUpdateHost() {
   const { root } = useRepo()
   const update = useUpdateSubmodules()
-  const current = useRef({ root, update })
-  current.current = { root, update }
+  const busy = useSubmoduleJobBusy()
+  const current = useRef({ root, update, busy })
+  current.current = { root, update, busy }
   useEffect(() => {
-    const onRequest = () => {
-      if (!getSettings().updateSubmodulesOnCheckout) return
+    const onRequest = (beforeHead: string) => {
+      if (!getSettings().updateSubmodulesOnCheckout || !beforeHead) return
       const requested = current.current.root
-      if (!requested) return
-      // Read the list now: the provider's copy may still be the one from before the checkout.
-      api.listSubmodules().then(list => {
-        if (current.current.root !== requested) return // another repository was opened meanwhile
-        const paths = autoUpdatePaths(list)
+      if (!requested || current.current.busy) return // a running job keeps its dialog
+      void (async () => {
+        const afterHead = await api.resolveCommit('HEAD')
+        if (!headMoved(beforeHead, afterHead)) return
+        const changed = await api.changedSubmodules(beforeHead, afterHead)
+        if (changed.length === 0) return
+        // Read the list now: the provider's copy may still be the one from before the operation.
+        const paths = autoUpdateTargets(await api.listSubmodules(), changed)
+        if (current.current.root !== requested || current.current.busy) return // another repository or job meanwhile
         if (paths.length > 0) current.current.update({ recursive: true, init: false, remote: false, force: false, paths })
-      }).catch(() => { /* the checkout itself succeeded: stay silent */ })
+      })().catch(() => { /* the operation itself succeeded: stay silent */ })
     }
     autoUpdateListeners.add(onRequest)
     return () => { autoUpdateListeners.delete(onRequest) }

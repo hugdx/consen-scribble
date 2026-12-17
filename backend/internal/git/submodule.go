@@ -304,6 +304,32 @@ func checkPaths(paths []string) error {
 	return nil
 }
 
+// ChangedSubmodules lists the direct submodule paths (relative to the repository
+// root) whose recorded gitlink differs between two revisions, including gitlinks
+// that were added or deleted. Never nil.
+func (r *Runner) ChangedSubmodules(ctx context.Context, from, to string) ([]string, error) {
+	if err := checkRev(from); err != nil {
+		return nil, err
+	}
+	if err := checkRev(to); err != nil {
+		return nil, err
+	}
+	out, err := r.Run(ctx, nil, literal, "diff", "--raw", "--no-renames", "-z", from, to, "--")
+	if err != nil {
+		return nil, err
+	}
+	res := []string{}
+	// -z --raw: ":<old mode> <new mode> <old sha> <new sha> <status>" NUL path NUL, repeated.
+	f := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(f); i += 2 {
+		meta := strings.Fields(strings.TrimPrefix(f[i], ":"))
+		if len(meta) >= 2 && (meta[0] == "160000" || meta[1] == "160000") {
+			res = append(res, f[i+1])
+		}
+	}
+	return res, nil
+}
+
 // InitSubmodules copies the .gitmodules settings of the given submodules (all
 // when paths is empty) into the repository's config. It does not clone.
 func (r *Runner) InitSubmodules(ctx context.Context, paths []string) error {

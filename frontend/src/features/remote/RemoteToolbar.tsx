@@ -48,10 +48,11 @@ export function RemoteToolbar() {
   const fetch = (o: FetchOptions) => setJob({ title: 'Fetch', start: id => api.fetch(id, o) })
   const pull = (opts: PullOptions) => {
     const what = pullTitle(opts.mode)
+    const before = status?.headHash ?? ''
     setJob({ title: what, start: id => api.pull(id, opts), onSuccess: (r: OpResult) => {
       const o = opOutcome(r, what)
       reportOutcome(notify, o)
-      if (o.kind === 'ok' && opts.mode !== 'fetch') requestSubmoduleAutoUpdate()
+      if (o.kind === 'ok' && opts.mode !== 'fetch') requestSubmoduleAutoUpdate(before)
       return o.kind
     } })
   }

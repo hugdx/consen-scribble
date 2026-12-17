@@ -216,6 +216,7 @@ export const api = {
   lockWorktree: (path: string, reason: string) => call<void>('LockWorktree', path, reason),
   unlockWorktree: (path: string) => call<void>('UnlockWorktree', path),
   pruneWorktrees: (dryRun: boolean) => call<string[]>('PruneWorktrees', dryRun),
+  changedSubmodules: (from: string, to: string) => call<string[]>('ChangedSubmodules', from, to),
   listSubmodules: () => call<T.Submodule[]>('ListSubmodules'),
   initSubmodules: (paths: string[]) => call<void>('InitSubmodules', paths),
   syncSubmodules: (paths: string[]) => call<void>('SyncSubmodules', paths),
