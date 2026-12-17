@@ -47,6 +47,7 @@ export interface FileDiff {
 }
 
 export interface CommitDetail { commit: Commit; files: FileChange[] }
+export interface FlaggedFile { path: string; assumeUnchanged: boolean; skipWorktree: boolean }
 export interface TreeEntry { path: string; submodule: boolean }
 export interface FileContent { path: string; size: number; binary: boolean; tooLarge: boolean; text: string }
 export interface CommitOptions {

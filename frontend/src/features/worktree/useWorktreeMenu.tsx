@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Field, Spinner, Text, Textarea } from '@fluentui/react-components'
 import {
   AddRegular, ArrowCounterclockwiseRegular, ArrowMaximizeVerticalRegular, ArrowMinimizeVerticalRegular, SelectAllOnRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
-  CopyRegular, DeleteRegular, DocumentDismissRegular, EyeOffRegular, FolderOpenRegular, HistoryRegular,
+  CopyRegular, DeleteRegular, DocumentDismissRegular, EyeOffRegular, WrenchRegular, FolderOpenRegular, HistoryRegular,
   OpenRegular, PersonBoardRegular, SearchRegular, TextBulletListSquareEditRegular, WarningRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type DiffHunk, type FileChange, type FileDiff, type WorktreePathInfo } from '../../api'
@@ -16,6 +16,7 @@ import { ConfirmDialog, FindFileDialog } from '../history/FileTreeDialogs'
 import { driveToUnix } from '../history/useFileTreeMenu'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { buildHunkPatch } from './hunkPatch'
+import { FlaggedFilesDialog } from './FlaggedFilesDialog'
 
 export type Area = 'unstaged' | 'staged' | 'conflicts'
 
@@ -26,6 +27,7 @@ type Dlg =
   | { kind: 'blame'; path: string }
   | { kind: 'ignore'; paths: string[]; exclude: boolean }
   | { kind: 'find' }
+  | { kind: 'flagged' }
   | null
 
 interface Target {
@@ -93,6 +95,14 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
   const blameable = (f: FileChange | null, wt: WorktreePathInfo | null) =>
     !!f && !!wt?.exists && f.state !== 'untracked' && f.state !== 'added' && f.state !== 'conflicted'
   const hunkable = (f: FileChange | null) => !!f && f.state !== 'untracked' && f.state !== 'conflicted'
+
+  /** Index flags apply to tracked files only. */
+  const taggable = (t: Target) => t.files.length > 0 && !t.files.some(f => f.state === 'untracked')
+  const flag = (t: Target, kind: 'assume' | 'skip') => {
+    const ps = paths(t)
+    void run(() => (kind === 'assume' ? api.setAssumeUnchanged(ps, true) : api.setSkipWorktree(ps, true))
+      .then(() => notify(`Marked ${ps.length} file(s) ${kind === 'assume' ? 'assume-unchanged' : 'skip-worktree'}`)))
+  }
 
   const items = (t: Target, wt: WorktreePathInfo | null): MenuItem[] => {
     const dir = t.dir
@@ -164,6 +174,18 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       { label: 'File history', icon: <HistoryRegular />, shortcut: 'H', disabled: !where, onClick: () => where && history(where, dir !== undefined) },
       { label: 'Blame', icon: <PersonBoardRegular />, shortcut: 'B', disabled: !blameable(f, wt), onClick: () => f && act.blame(f) },
       { label: 'Find file…', icon: <SearchRegular />, shortcut: 'Ctrl+F', onClick: act.find },
+      ...show(t.area !== 'conflicts', [
+        SEP,
+        {
+          label: 'Advanced', icon: <WrenchRegular />, onClick: () => {},
+          children: [
+            { label: 'Assume unchanged', disabled: !taggable(t), onClick: () => flag(t, 'assume') },
+            { label: 'Skip worktree', disabled: !taggable(t), onClick: () => flag(t, 'skip') },
+          ],
+        },
+        SEP,
+        { label: 'Assumed-unchanged / skip-worktree files…', icon: <EyeOffRegular />, onClick: () => setDlg({ kind: 'flagged' }) },
+      ]),
       ...show(t.area === 'unstaged', [
         SEP,
         { label: 'Add file to .gitignore', icon: <DocumentDismissRegular />, onClick: () => setDlg({ kind: 'ignore', paths: ignorePaths, exclude: false }) },
@@ -223,6 +245,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
         </Dialog>
       )
       break
+    case 'flagged': dialog = <FlaggedFilesDialog onClose={close} />; break
     case 'ignore': dialog = <IgnoreDialog paths={dlg.paths} exclude={dlg.exclude} onClose={close} />; break
     case 'find': {
       const all = [...new Set([...lists.unstaged, ...lists.staged, ...lists.conflicts].map(f => f.path))]

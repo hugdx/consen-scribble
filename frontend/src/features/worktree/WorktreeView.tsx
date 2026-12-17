@@ -7,7 +7,7 @@ import {
 import {
   AddRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
   ChevronDoubleDownRegular, ChevronDoubleUpRegular, SubtractRegular,
-  ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled, WarningRegular,
+  EyeOffRegular, ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled, WarningRegular,
 } from '@fluentui/react-icons'
 import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -22,6 +22,8 @@ import { FileHistoryDialog } from '../history/FileHistoryDialog'
 import { buildHunkPatch, buildLinePatch } from './hunkPatch'
 import { nextLineSelection } from '../../components/lineSelection'
 import { useWorktreeMenu, type Area } from './useWorktreeMenu'
+import { MoreMenu } from './MoreMenu'
+import { FlaggedFilesDialog } from './FlaggedFilesDialog'
 import './worktree.css'
 
 interface Focus { area: Area; path: string }
@@ -286,6 +288,7 @@ export function WorktreeView() {
     setCollapsed(prev => ({ ...prev, [area]: new Set([...prev[area]].filter(d => !path.startsWith(d + '/'))) }))
     requestAnimationFrame(() => focusList(area))
   }
+  const [flaggedOpen, setFlaggedOpen] = useState(false)
   const menu = useWorktreeMenu({
     lists, stage: p => void stagePaths(p), unstage: p => void unstagePaths(p), discard: discardPaths,
     history: (path, isDir) => setHistory({ path, isDir }), reveal,
@@ -470,6 +473,9 @@ export function WorktreeView() {
         onClick={() => run(() => api.stageAll())} />
       <IconBtn label="Discard selected" icon={<ArrowUndoRegular />} disabled={sel.unstaged.size === 0}
         onClick={askDiscard} />
+      <MoreMenu items={[
+        { label: 'Assumed-unchanged / skip-worktree files…', icon: <EyeOffRegular />, onClick: () => setFlaggedOpen(true) },
+      ]} />
     </>
   )
   const unstageBtns = (
@@ -554,6 +560,7 @@ export function WorktreeView() {
       </div>
 
       {menu.elements}
+      {flaggedOpen && <FlaggedFilesDialog onClose={() => setFlaggedOpen(false)} />}
       {undo !== null && (
         <Dialog title="Undo last commit" onClose={() => setUndo(null)}
           actions={<>

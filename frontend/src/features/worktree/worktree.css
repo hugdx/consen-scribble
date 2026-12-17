@@ -47,3 +47,7 @@
 .wt-dlg-pane { height: min(72vh, 860px); min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); overflow: hidden; }
 .wt-dlg-pane > .diff, .wt-dlg-pane > .blame, .wt-dlg-pane > .code-host { flex: 1; min-height: 0; }
 .wt-dlg-pane > .diff-empty { flex: 1; }
+
+.flagged-list { max-height: 50vh; overflow: auto; }
+.flagged-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.flagged-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

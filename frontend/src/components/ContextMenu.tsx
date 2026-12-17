@@ -27,7 +27,7 @@ function tidy(items: MenuItem[]): MenuItem[] {
   return out
 }
 
-function renderItems(items: MenuItem[], onClose: () => void) {
+export function renderItems(items: MenuItem[], onClose: () => void) {
   return tidy(items).map((it, i) => {
     if (it.sep) return <MenuDivider key={i} />
     const icon = it.checked ? <CheckmarkRegular /> : it.icon

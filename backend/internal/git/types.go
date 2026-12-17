@@ -296,3 +296,11 @@ type FileContent struct {
 	TooLarge bool   `json:"tooLarge"` // Text is empty when the file exceeds the size cap
 	Text     string `json:"text"`
 }
+
+// FlaggedFile is a tracked file whose index entry carries the assume-unchanged
+// and/or skip-worktree flag.
+type FlaggedFile struct {
+	Path            string `json:"path"`
+	AssumeUnchanged bool   `json:"assumeUnchanged"`
+	SkipWorktree    bool   `json:"skipWorktree"`
+}

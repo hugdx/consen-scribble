@@ -127,3 +127,30 @@ func (a *App) AddIgnorePatterns(patterns []string, exclude bool) error {
 	}
 	return r.AddIgnorePatterns(a.ctx, patterns, exclude)
 }
+
+// SetAssumeUnchanged sets or clears the assume-unchanged flag of tracked files.
+func (a *App) SetAssumeUnchanged(paths []string, on bool) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.SetAssumeUnchanged(a.ctx, paths, on)
+}
+
+// SetSkipWorktree sets or clears the skip-worktree flag of tracked files.
+func (a *App) SetSkipWorktree(paths []string, on bool) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.SetSkipWorktree(a.ctx, paths, on)
+}
+
+// ListFlaggedFiles lists files marked assume-unchanged or skip-worktree.
+func (a *App) ListFlaggedFiles() ([]git.FlaggedFile, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.ListFlaggedFiles(a.ctx)
+}
