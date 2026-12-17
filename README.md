@@ -38,11 +38,18 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Diff: tùy chọn hiện log commit của submodule (--submodule=log)
 - Worktree: danh sách trong sidebar, thêm (branch có sẵn, branch mới, detached HEAD), mở, di chuyển, khóa / mở khóa, xóa (hỏi lại nếu còn thay đổi; worktree đang khóa phải mở khóa trước; worktree có chứa submodule chỉ xóa được sau khi xác nhận xóa bằng force), prune; không xóa / di chuyển được worktree đang mở; không di chuyển được worktree chính, worktree đang khóa và worktree có chứa submodule; mở app từ thư mục con của worktree phụ hoặc submodule vẫn tìm đúng repo
 - Menu Repository trên toolbar: sửa .gitignore (có template theo ngôn ngữ/IDE/hệ điều hành), .git/info/exclude, .gitattributes, .mailmap, .git/config (config được kiểm bằng git trước khi ghi; mọi file ghi kiểu atomic, giữ CRLF, báo nếu file bị sửa từ bên ngoài trong lúc mở; không mở file không phải UTF-8 hoặc lớn hơn 1 MiB)
-- Maintenance: nén database (git gc, aggressive, prune ngay — có xác nhận — hoặc không prune; hiện số object trước/sau; có tiến trình, hủy được); xóa index.lock (chỉ khi app không còn lệnh git nào đang chạy, hiện tuổi file, luôn hỏi xác nhận; không bao giờ tự xóa); xem và dừng các tiến trình git do app khởi chạy (không đụng git của chương trình khác)
+- Maintenance: nén database (git gc, aggressive, prune ngay — có xác nhận — hoặc không prune; hiện số object rời, số pack và dung lượng trước/sau; có tiến trình, hủy được); xóa index.lock (chỉ khi app không còn lệnh git nào đang chạy, hiện tuổi file, luôn hỏi xác nhận; không bao giờ tự xóa); xem và dừng các tiến trình git do app khởi chạy (không đụng git của chương trình khác)
 - Khôi phục object bị mất (git fsck --no-reflogs): commit mất do reset --hard, stash đã drop, blob; xem nội dung, tạo branch / tag, lưu blob ra file
 - Reflog của HEAD và từng branch (phân trang): checkout, reset, tạo branch, xem trong lịch sử
 - Menu Tools: xóa branch cũ đã merge (lọc theo branch đích, số ngày, regex bảo vệ main/master/develop…; không bao giờ đưa vào branch hiện tại, branch đang checkout ở worktree khác hay branch chưa merge; tùy chọn xóa cả trên remote, mặc định tắt), tạo branch local tracking cho mọi branch của một remote, tìm file lớn trong toàn bộ lịch sử (theo ngưỡng MB, có tiến trình, hủy được; xem các commit chứa file)
-- URL có user/mật khẩu không hiện trong thông báo lỗi, tiến trình và danh sách tiến trình (thay bằng ***)
+- Mật khẩu / token trong URL không hiện trong thông báo lỗi, tiến trình và danh sách tiến trình (thay bằng ***)
+- Thống kê (Tools › Statistics): số commit theo tác giả (có .mailmap, tùy chọn mọi branch / bỏ merge), số dòng code theo ngôn ngữ (bỏ qua thư mục chỉ định, tách dòng test); biểu đồ có chế độ bảng
+- Impact graph: commit hoặc số dòng thay đổi theo tuần / tháng cho từng tác giả (tối đa 8 series: 7 tác giả nhiều nhất + Other khi có hơn 8 tác giả), đọc lịch sử dạng stream, có tiến trình, hủy được, tối đa 200 000 commit mới nhất
+- Release notes: danh sách commit giữa hai revision, copy dạng text / Markdown / HTML
+- Git-flow không cần cài git-flow: init (dùng các key gitflow.* như git-flow AVH), start / finish feature, release, hotfix (merge --no-ff, tag cho release/hotfix, xóa branch); finish dừng vì conflict thì giải quyết, commit rồi chạy Finish lần nữa
+- Git LFS (chỉ hiện khi đã cài git-lfs): cài hook cho repo, track / untrack pattern (có lockable; chỉ untrack được pattern khai báo trong .gitattributes ở thư mục gốc), lock / unlock (cả force), fetch, pull
+- Sparse checkout: chế độ cone (thư mục) hoặc pattern, sửa danh sách, tắt
+- Gource: chạy gource cho repo nếu đã cài (có tham số thêm)
 - Remote: thêm / xóa / đổi tên, URL push riêng, fetch refspec, prune; tab Default pull đặt upstream cho từng branch
 - Fetch: một hoặc mọi remote, tags, prune, unshallow; fetch nền định kỳ (không bao giờ hỏi mật khẩu; các prompt app không chặn được như mở khóa keyring của OS, keychain macOS, xác nhận của ssh-agent là giới hạn đã biết; remote cần mật khẩu làm fetch nền thất bại, lỗi hiện ở nút Fetch)
 - Pull: merge / rebase / chỉ fast-forward / chỉ fetch, từ remote hoặc URL, auto stash (báo rõ khi stash bị conflict), prune
@@ -112,6 +119,8 @@ Xem nội dung từng stash, apply / pop / drop.
 ## Yêu cầu
 
 Chung: **git >= 2.30** đã cài đặt (ứng dụng tự tìm ở các vị trí cài đặt phổ biến nếu PATH thiếu).
+
+- Tùy chọn: git-lfs (tính năng Git LFS), gource (Tools › Gource).
 
 | OS | Chạy ứng dụng | Build từ mã nguồn |
 |---|---|---|
