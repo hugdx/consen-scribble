@@ -97,3 +97,15 @@ func TestGraphPagination(t *testing.T) {
 		}
 	}
 }
+
+func TestLinearRows(t *testing.T) {
+	rows := LinearRows([]Commit{mk("b", "a"), mk("a")})
+	if len(rows) != 2 {
+		t.Fatalf("rows: %d", len(rows))
+	}
+	for _, r := range rows {
+		if r.Lane != 0 || r.Lanes != 1 || len(r.Edges) != 0 || r.Edges == nil {
+			t.Fatalf("row: %+v", r)
+		}
+	}
+}

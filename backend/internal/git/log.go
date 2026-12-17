@@ -26,7 +26,13 @@ func (r *Runner) LogWithState(ctx context.Context, opts LogOptions, state *Graph
 	if err != nil {
 		return LogPage{}, err
 	}
-	return LogPage{Rows: LayoutGraph(commits, state), HasMore: hasMore}, nil
+	var rows []GraphRow
+	if opts.Filtered() {
+		rows = LinearRows(commits)
+	} else {
+		rows = LayoutGraph(commits, state)
+	}
+	return LogPage{Rows: rows, HasMore: hasMore}, nil
 }
 
 // LogCommits returns commits (with decorations) and whether more exist.
@@ -44,8 +50,30 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 	if strings.HasPrefix(opts.Revision, "-") {
 		return nil, false, fmt.Errorf("invalid revision %q", opts.Revision)
 	}
-	args := []string{"log", "--date-order", "--no-color", "--format=" + logFormat,
+	if opts.NoMerges && opts.MergesOnly {
+		return nil, false, errors.New("cannot combine --no-merges and --merges")
+	}
+	orderFlag, err := logOrderFlag(opts.Order)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := ValidateLogArgs(opts.RawArgs); err != nil {
+		return nil, false, err
+	}
+	if opts.MaxCount > 0 {
+		if skip >= opts.MaxCount {
+			return nil, false, nil
+		}
+		limit = min(limit, opts.MaxCount-skip)
+	}
+	args := []string{"log", "--no-color", "--format=" + logFormat,
 		"--skip=" + strconv.Itoa(skip), "-n", strconv.Itoa(limit + 1)}
+	if orderFlag != "" {
+		args = append(args, orderFlag)
+	}
+	if !opts.Filtered() {
+		args = append(args, "--parents") // enables parent rewriting for path-limited logs
+	}
 	if s := strings.TrimSpace(opts.Search); s != "" {
 		if rest, ok := strings.CutPrefix(s, "author:"); ok {
 			args = append(args, "-i", "--author="+strings.TrimSpace(rest))
@@ -53,9 +81,54 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 			args = append(args, "-i", "-F", "--grep="+s)
 		}
 	}
+	if opts.Author != "" || opts.Committer != "" || opts.Message != "" {
+		args = append(args, "--regexp-ignore-case")
+		if opts.Regex {
+			args = append(args, "--extended-regexp")
+		} else {
+			args = append(args, "--fixed-strings")
+		}
+	}
+	if opts.Author != "" {
+		args = append(args, "--author="+opts.Author)
+	}
+	if opts.Committer != "" {
+		args = append(args, "--committer="+opts.Committer)
+	}
+	if opts.Message != "" {
+		args = append(args, "--grep="+opts.Message)
+	}
+	if opts.Since != "" {
+		args = append(args, "--since="+opts.Since)
+	}
+	if opts.Until != "" {
+		args = append(args, "--until="+opts.Until)
+	}
+	if opts.Pickaxe != "" {
+		if opts.PickaxeRegex {
+			args = append(args, "-G"+opts.Pickaxe)
+		} else {
+			args = append(args, "-S"+opts.Pickaxe)
+		}
+	}
+	if opts.FirstParent {
+		args = append(args, "--first-parent")
+	}
+	if opts.SimplifyByDecoration {
+		args = append(args, "--simplify-by-decoration")
+	}
+	if opts.NoMerges {
+		args = append(args, "--no-merges")
+	}
+	if opts.MergesOnly {
+		args = append(args, "--merges")
+	}
+	args = append(args, opts.RawArgs...)
 	switch {
 	case opts.Revision != "":
 		args = append(args, opts.Revision)
+	case opts.AllRefs && opts.BranchFilter != "":
+		args = append(args, "--branches="+opts.BranchFilter)
 	case opts.AllRefs:
 		args = append(args, "--all")
 		// --all only reaches the newest stash (refs/stash); list every stash
@@ -83,6 +156,16 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 		commits = commits[:limit]
 		hasMore = true
 	}
+	if opts.MaxCount > 0 && skip+len(commits) >= opts.MaxCount {
+		hasMore = false
+	}
+	if opts.FirstParent {
+		for i := range commits {
+			if len(commits[i].Parents) > 1 {
+				commits[i].Parents = commits[i].Parents[:1]
+			}
+		}
+	}
 	if len(commits) > 0 {
 		refs, err := r.refsByHash(ctx)
 		if err == nil {
@@ -92,6 +175,56 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 		}
 	}
 	return commits, hasMore, nil
+}
+
+func logOrderFlag(order string) (string, error) {
+	switch order {
+	case "", "date":
+		return "--date-order", nil
+	case "author-date":
+		return "--author-date-order", nil
+	case "topo":
+		return "--topo-order", nil
+	case "default":
+		return "", nil
+	}
+	return "", fmt.Errorf("unsupported log order %q", order)
+}
+
+var allowedLogFlags = map[string]bool{}
+
+func init() {
+	for _, f := range strings.Fields(`--all --branches --tags --remotes --reflog --first-parent --merges --no-merges
+		--no-min-parents --no-max-parents --simplify-by-decoration --full-history --dense --sparse --simplify-merges
+		--ancestry-path --topo-order --date-order --author-date-order --regexp-ignore-case --extended-regexp
+		--fixed-strings --perl-regexp --basic-regexp --all-match --invert-grep --cherry-pick --cherry-mark
+		--left-only --right-only --cherry --boundary --pickaxe-all --pickaxe-regex`) {
+		allowedLogFlags[f] = true
+	}
+}
+
+var allowedLogPrefixes = strings.Fields(`--author= --committer= --grep= --since= --after= --until= --before=
+	--max-age= --min-age= --branches= --tags= --remotes= --glob= --exclude= --min-parents= --max-parents= --ancestry-path=`)
+
+// ValidateLogArgs accepts only whitelisted `git log` options (no output,
+// format, exec, revision or path arguments).
+func ValidateLogArgs(args []string) error {
+	for _, a := range args {
+		if allowedLogFlags[a] {
+			continue
+		}
+		ok := false
+		for _, p := range allowedLogPrefixes {
+			if len(a) > len(p) && strings.HasPrefix(a, p) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return fmt.Errorf("unsupported git log option %q", a)
+		}
+	}
+	return nil
 }
 
 func isEmptyRepoError(stderr string) bool {

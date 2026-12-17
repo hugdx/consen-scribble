@@ -133,3 +133,13 @@ func LayoutGraph(commits []Commit, state *GraphState) []GraphRow {
 	}
 	return rows
 }
+
+// LinearRows lays commits out in a single lane without edges (used for
+// filtered history, where parent links are not contiguous).
+func LinearRows(commits []Commit) []GraphRow {
+	rows := make([]GraphRow, 0, len(commits))
+	for _, c := range commits {
+		rows = append(rows, GraphRow{Commit: c, Edges: []GraphEdge{}, Lanes: 1})
+	}
+	return rows
+}

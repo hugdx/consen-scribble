@@ -1,7 +1,7 @@
 package main
 
 import (
-	"fmt"
+	"encoding/json"
 	"sync"
 
 	"consen-scribble/internal/git"
@@ -15,7 +15,9 @@ var (
 )
 
 func graphKey(root string, o git.LogOptions) string {
-	return fmt.Sprintf("%s\x00%v\x00%s\x00%s\x00%s\x00%d", root, o.AllRefs, o.Revision, o.Path, o.Search, o.Limit)
+	o.Skip, o.Limit = 0, 0
+	b, _ := json.Marshal(o)
+	return root + "\x00" + string(b)
 }
 
 // GetLog returns one page of commits with graph layout.

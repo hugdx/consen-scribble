@@ -7,7 +7,7 @@ import {
   CloudRegular, CopyRegular, DeleteRegular, MergeRegular, SearchRegular, TagRegular, CheckmarkRegular,
   DismissRegular, FilterRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
+import { api, EMPTY_LOG_FILTERS, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { MergeDialog } from '../../components/MergeDialog'
@@ -96,7 +96,7 @@ export function HistoryView() {
     try {
       const skip = reset ? 0 : rowsRef.current.length
       const limit = reset ? Math.min(Math.max(PAGE, keepRows), 5000) : PAGE
-      const page = await api.getLog({ skip, limit, allRefs, revision: '', path: pathFilter, search: query })
+      const page = await api.getLog({ ...EMPTY_LOG_FILTERS, skip, limit, allRefs, revision: '', path: pathFilter, search: query })
       if (g !== gen.current) return
       setError('')
       setHasMore(page.hasMore)

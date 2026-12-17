@@ -18,6 +18,14 @@ export function errorMessage(e: unknown): string {
   return JSON.stringify(e)
 }
 
+/** Empty values for the optional LogOptions filter fields. */
+export const EMPTY_LOG_FILTERS = {
+  author: '', committer: '', message: '', regex: false, since: '', until: '',
+  firstParent: false, simplifyByDecoration: false, noMerges: false, mergesOnly: false,
+  pickaxe: '', pickaxeRegex: false, order: '' as T.LogOrder, maxCount: 0, branchFilter: '',
+  rawArgs: [] as string[],
+}
+
 export const api = {
   // repository (app.go)
   appInfo: () => call<T.AppInfo>('GetAppInfo'),

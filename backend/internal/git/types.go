@@ -60,6 +60,32 @@ type LogOptions struct {
 	Revision string `json:"revision"` // optional rev/range, overrides AllRefs
 	Path     string `json:"path"`     // optional path filter
 	Search   string `json:"search"`   // optional --grep / author filter
+
+	Author    string `json:"author"`    // --author=
+	Committer string `json:"committer"` // --committer=
+	Message   string `json:"message"`   // --grep=
+	// Regex: false matches Author/Committer/Message as fixed strings, true as
+	// extended regular expressions (always case-insensitive).
+	Regex                bool     `json:"regex"`
+	Since                string   `json:"since"`                // --since= (git date syntax)
+	Until                string   `json:"until"`                // --until=
+	FirstParent          bool     `json:"firstParent"`          // --first-parent; Parents truncated to the first
+	SimplifyByDecoration bool     `json:"simplifyByDecoration"` // --simplify-by-decoration
+	NoMerges             bool     `json:"noMerges"`             // --no-merges
+	MergesOnly           bool     `json:"mergesOnly"`           // --merges
+	Pickaxe              string   `json:"pickaxe"`              // -S<v>, or -G<v> when PickaxeRegex
+	PickaxeRegex         bool     `json:"pickaxeRegex"`
+	Order                string   `json:"order"`        // "", "date", "author-date", "topo", "default"
+	MaxCount             int      `json:"maxCount"`     // 0 = unlimited; total cap across pages
+	BranchFilter         string   `json:"branchFilter"` // with AllRefs: --branches=<v> replaces the ref set
+	RawArgs              []string `json:"rawArgs"`      // validated by ValidateLogArgs
+}
+
+// Filtered reports whether the query restricts commits in a way that makes
+// the graph meaningless (rows are then laid out linearly).
+func (o LogOptions) Filtered() bool {
+	return o.Search != "" || o.Author != "" || o.Committer != "" || o.Message != "" ||
+		o.Pickaxe != "" || o.NoMerges || o.MergesOnly || len(o.RawArgs) > 0
 }
 
 type LogPage struct {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Spinner, Tab, TabList } from '@fluentui/react-components'
-import { api, errorMessage, type CommitDetail, type FileContent, type FileDiff, type GraphRow } from '../../api'
+import { api, EMPTY_LOG_FILTERS, errorMessage, type CommitDetail, type FileContent, type FileDiff, type GraphRow } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { DiffView, DiffWrapToggle } from '../../components/DiffView'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -35,7 +35,7 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
     const g = reset ? ++gen.current : gen.current
     setLoading(true)
     try {
-      const page = await api.getLog({ skip, limit: PAGE, allRefs, revision: '', path: pathspec, search: '' })
+      const page = await api.getLog({ ...EMPTY_LOG_FILTERS, skip, limit: PAGE, allRefs, revision: '', path: pathspec, search: '' })
       if (g !== gen.current) return
       setRows(prev => reset ? page.rows : [...prev, ...page.rows])
       setHasMore(page.hasMore)

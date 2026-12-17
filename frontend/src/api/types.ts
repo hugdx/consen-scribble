@@ -15,7 +15,15 @@ export interface GraphRow { commit: Commit; lane: number; color: number; edges: 
 export interface LogOptions {
   skip: number; limit: number; allRefs: boolean
   revision: string; path: string; search: string
+  author: string; committer: string; message: string; regex: boolean
+  since: string; until: string
+  firstParent: boolean; simplifyByDecoration: boolean
+  noMerges: boolean; mergesOnly: boolean
+  pickaxe: string; pickaxeRegex: boolean
+  order: LogOrder; maxCount: number; branchFilter: string
+  rawArgs: string[]
 }
+export type LogOrder = '' | 'date' | 'author-date' | 'topo' | 'default'
 export interface LogPage { rows: GraphRow[]; hasMore: boolean }
 
 export type FileState =
