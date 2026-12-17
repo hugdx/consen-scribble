@@ -58,6 +58,9 @@ export const api = {
   mergeBase: (a: string, b: string) => call<string>('MergeBase', a, b),
   rangeDiff: (a: string, b: string) => call<T.RangeDiffEntry[]>('RangeDiff', a, b),
   getTree: (rev: string) => call<T.TreeEntry[]>('GetTree', rev),
+  getBlob: (rev: string, path: string, withData: boolean) => call<T.Blob>('GetBlob', rev, path, withData),
+  listDifftools: () => call<string[]>('ListDifftools'),
+  runDifftool: (opts: T.DifftoolOptions) => call<void>('RunDifftool', opts),
   getFileContent: (rev: string, path: string) => call<T.FileContent>('GetFileContent', rev, path),
 
   // file tree context menu (app_filetree.go)

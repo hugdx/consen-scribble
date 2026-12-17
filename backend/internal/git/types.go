@@ -376,3 +376,22 @@ type RangeDiffEntry struct {
 	Subject  string `json:"subject"`
 	Patch    string `json:"patch"` // the indented interdiff of "!" entries, 4-space indent removed
 }
+
+// Blob describes one side of a file for image/binary previews.
+type Blob struct {
+	Path     string `json:"path"`
+	Exists   bool   `json:"exists"`
+	Size     int64  `json:"size"`
+	TooLarge bool   `json:"tooLarge"` // > MaxBlobData: no data
+	Base64   string `json:"base64"`   // only when withData
+}
+
+// DifftoolOptions selects what an external diff tool opens.
+type DifftoolOptions struct {
+	Base    string `json:"base"`    // "" with Target "" = index vs working tree
+	Target  string `json:"target"`  // "" = working tree
+	Cached  bool   `json:"cached"`  // --cached (staged changes vs HEAD); Base/Target ignored
+	Path    string `json:"path"`    // "" = whole diff with --dir-diff
+	OldPath string `json:"oldPath"` // added as a second pathspec for renames
+	Tool    string `json:"tool"`    // "" = --gui (configured default)
+}

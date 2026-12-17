@@ -17,6 +17,8 @@ import { setSettings, useSettings } from '../../state/settings'
 import { messageProblems, stripTemplateComments, wrapBody } from './commitMessage'
 import { Dialog } from '../../components/Dialog'
 import { DiffView } from '../../components/DiffView'
+import { BinaryView } from '../../components/BinaryView'
+import { isImagePath } from '../history/diffSource'
 import { DiffToolbar } from '../../components/DiffToolbar'
 import { toDiffOptions } from '../../components/diffOptions'
 import { useDiffPrefs } from '../../components/useDiffPrefs'
@@ -416,6 +418,9 @@ export function WorktreeView() {
   }
   const lineN = `${lineSel.size} line${lineSel.size === 1 ? '' : 's'}`
   const ignoredFolder = !!focus && focus.path.endsWith('/') && lists[focus.area].some(f => f.path === focus.path && f.state === 'ignored')
+  // Images and binary files get a preview / size summary instead of a text diff.
+  const focusFile = focus && focus.area !== 'conflicts' ? (focus.area === 'staged' ? status?.staged : status?.unstaged)?.find(f => f.path === focus.path) : undefined
+  const binaryFile = focusFile && !ignoredFolder && (isImagePath(focusFile.path) || diff?.binary) ? focusFile : null
   const canResetLines = focus?.area === 'unstaged' && diff?.state !== 'untracked'
 
   const onRightKey = (e: React.KeyboardEvent) => {
@@ -646,6 +651,7 @@ export function WorktreeView() {
           </div>}
           {ignoredFolder
             ? <div className="diff-empty">Ignored folder — its files are not listed</div>
+            : binaryFile ? <BinaryView source={{ kind: 'worktree', staged: focus!.area === 'staged' }} file={binaryFile} />
             : <DiffView diff={diff} renderHunkActions={hunkActions}
                 selectedLines={canLines ? lineSel : undefined} onLineClick={canLines ? onLineClick : undefined} />}
         </div>

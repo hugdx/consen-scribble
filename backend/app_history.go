@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"sync"
+	"time"
 
 	"consen-scribble/internal/git"
 )
@@ -142,4 +143,41 @@ func (a *App) RangeDiff(x, y string) ([]git.RangeDiffEntry, error) {
 		return nil, err
 	}
 	return r.RangeDiff(a.ctx, x, y)
+}
+
+// GetBlob reads one side of a file for image/binary previews (rev "" = working
+// tree, ":" = index). Data is only returned for files up to git.MaxBlobData.
+func (a *App) GetBlob(rev, path string, withData bool) (git.Blob, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.Blob{}, err
+	}
+	return r.Blob(a.ctx, rev, path, withData)
+}
+
+// ListDifftools returns the configured and available external diff tools.
+func (a *App) ListDifftools() ([]string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.ListDifftools(a.ctx)
+}
+
+// RunDifftool starts the external diff tool. It does not wait for the tool to
+// be closed: failures within the first moments (no tool configured, tool not
+// found, no terminal) are returned, a tool that keeps running is left alone.
+func (a *App) RunDifftool(opts git.DifftoolOptions) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- r.RunDifftool(a.ctx, opts) }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(3 * time.Second):
+		return nil
+	}
 }

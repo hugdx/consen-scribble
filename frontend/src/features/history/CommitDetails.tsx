@@ -6,10 +6,12 @@ import {
 } from '@fluentui/react-icons'
 import { api, errorMessage, type CommitDetail, type FileChange, type FileDiff } from '../../api'
 import { DiffView } from '../../components/DiffView'
+import { BinaryView } from '../../components/BinaryView'
+import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
 import { DiffToolbar } from '../../components/DiffToolbar'
 import { toDiffOptions } from '../../components/diffOptions'
 import { useDiffPrefs } from '../../components/useDiffPrefs'
-import { loadFileDiff, type DiffSource } from './diffSource'
+import { difftoolOptions, isImagePath, loadFileDiff, type DiffSource } from './diffSource'
 import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { treeRows } from '../../components/fileGroups'
 import { Splitter, useSplitSize } from '../../components/Splitter'
@@ -153,6 +155,8 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
   const [path, setPath] = useState<string | null>(null)
   const [diff, setDiff] = useState<FileDiff | null>(null)
   const [err, setErr] = useState('')
+  const [menu, setMenu] = useState<{ x: number; y: number; f: FileChange } | null>(null)
+  const [tools, setTools] = useState<string[] | null>(null)
   const [view, setView] = useFileView('history.diffFileView')
   const [listW, setListW, listInit] = useSplitSize('layout.diffFileListWidth', 360)
   // Collapsed folders survive commit switches (keyed by folder path).
@@ -182,15 +186,50 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
     return s
   })
 
+  const fail = (e: unknown) => notify(errorMessage(e), 'error')
+  // The source with the parent actually shown (a merge can be diffed against any parent).
+  const effSource = { ...source, parent } as DiffSource
+  const runDifftool = (f: FileChange | null, tool: string) => {
+    const o = difftoolOptions(effSource, f, tool)
+    if (o) api.runDifftool(o).catch(fail)
+  }
+  const openRevision = (f: FileChange) => {
+    // A deleted file only exists in the parent.
+    void api.openRevisionFile(f.state === 'deleted' ? `${hash}^` : hash, f.path).catch(fail)
+  }
+  const openMenu = (e: React.MouseEvent, f: FileChange) => {
+    e.preventDefault()
+    setPath(f.path); setTools(null)
+    setMenu({ x: e.clientX, y: e.clientY, f })
+    api.listDifftools().then(setTools).catch(() => setTools([]))
+  }
+  const menuItems = (f: FileChange): MenuItem[] => {
+    const off = difftoolOptions(effSource, f, '') === null // root commit
+    const commit = source.kind === 'commit'
+    return [
+      { label: 'Open with difftool', shortcut: 'D', bold: true, disabled: off, onClick: () => runDifftool(f, '') },
+      {
+        label: 'Open with', disabled: off, onClick: () => {},
+        children: tools === null ? [{ label: 'Loading…', disabled: true, onClick: () => {} }]
+          : tools.length === 0 ? [{ label: '(no tools found)', disabled: true, onClick: () => {} }]
+          : tools.map(t => ({ label: t, onClick: () => runDifftool(f, t) })),
+      },
+      { label: 'Diff all files with difftool', disabled: off, onClick: () => runDifftool(null, '') },
+      SEP,
+      ...(commit ? [{ label: 'File history', shortcut: 'H', onClick: () => setHistory(f.path) }] : []),
+      ...(onFilterPath ? [{ label: 'Filter file in grid', shortcut: 'F', onClick: () => onFilterPath(f.path) }] : []),
+      ...(commit ? [{ label: 'Open this revision', shortcut: 'Ctrl+F3', onClick: () => openRevision(f) }] : []),
+    ]
+  }
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     const k = keyName(e)
+    if (file && k === 'D') { e.preventDefault(); runDifftool(file, ''); return }
     if (file && k === 'F' && onFilterPath) { e.preventDefault(); onFilterPath(file.path); return }
     if (file && source.kind === 'commit' && k === 'H') { e.preventDefault(); setHistory(file.path); return }
     if (file && source.kind === 'commit' && k === 'Ctrl+F3') {
       e.preventDefault()
-      // A deleted file only exists in the parent.
-      void api.openRevisionFile(file.state === 'deleted' ? `${hash}^` : hash, file.path)
-        .catch(err => notify(errorMessage(err), 'error'))
+      openRevision(file)
       return
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -205,7 +244,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
     return (
       <div key={f.path} className={`history-file${file?.path === f.path ? ' selected' : ''}`}
            style={depth !== undefined ? { paddingLeft: 8 + 16 + depth * INDENT } : undefined}
-           onClick={() => setPath(f.path)} title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
+           onClick={() => setPath(f.path)} onContextMenu={e => openMenu(e, f)} title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
         <Tooltip content={f.state} relationship="description">
           <span className={`history-state history-state-${f.state}`}>{STATE_ICON[f.state] ?? '?'}</span>
         </Tooltip>
@@ -259,8 +298,10 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
           {parentPicker}
           <DiffToolbar />
         </div>}
-        {err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}
+        {file && (isImagePath(file.path) || diff?.binary) ? <BinaryView source={effSource} file={file} />
+          : err ? <div className="diff-empty">{err}</div> : <DiffView diff={diff} />}
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.f)} onClose={() => setMenu(null)} />}
       {history && source.kind === 'commit' && <FileHistoryDialog path={history} isDir={false} rev={hash} onSelectCommit={onSelectHash} onClose={() => setHistory(null)} />}
     </div>
   )

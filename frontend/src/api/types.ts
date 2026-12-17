@@ -71,6 +71,8 @@ export interface FlaggedFile { path: string; assumeUnchanged: boolean; skipWorkt
 export interface CleanOptions { directories: boolean; ignoredToo: boolean; onlyIgnored: boolean; paths: string[] }
 export interface TreeEntry { path: string; submodule: boolean }
 export interface FileContent { path: string; size: number; binary: boolean; tooLarge: boolean; text: string }
+export interface Blob { path: string; exists: boolean; size: number; tooLarge: boolean; base64: string }
+export interface DifftoolOptions { base: string; target: string; cached: boolean; path: string; oldPath: string; tool: string }
 export interface CommitOptions {
   message: string; amend: boolean; signOff: boolean; resetAuthor: boolean
   author: string; date: string; noVerify: boolean; gpgSign: string

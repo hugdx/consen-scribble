@@ -146,3 +146,17 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .window-btn:active { background: var(--colorSubtleBackgroundPressed); }
 .window-close:hover { background: #c42b1c; color: #fff; }
 .window-close:active { background: #a52618; color: #fff; }
+
+/* Image diff (BinaryView) */
+.binary-image { display: flex; gap: 8px; padding: 8px; flex: 1; min-height: 0; overflow: auto; }
+.binary-pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.binary-pane-title { font-weight: 600; font-size: 12px; }
+.binary-caption { font-size: 12px; }
+.binary-checker {
+  flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center; overflow: auto;
+  border: 1px solid var(--border);
+  background-color: #fff;
+  background-image: conic-gradient(#d0d0d0 25%, transparent 0 50%, #d0d0d0 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+.binary-checker img { max-width: 100%; max-height: 100%; object-fit: contain; }

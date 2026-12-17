@@ -97,7 +97,7 @@ export const LOCAL_HOTKEYS: { group: string; items: [string, string][] }[] = [
   { group: 'Diff view (focused)', items: [['Ctrl+F', 'Find in diff'], ['F3 / Shift+F3', 'Next / previous match'], ['Ctrl+G', 'Go to line'], ['Ctrl+A / Ctrl+C', 'Select / copy the whole diff']] },
   {
     group: 'Diff tab (file list)', items: [
-      ['F', 'Filter file in grid'], ['H', 'File history'], ['Ctrl+F3', 'Open this revision (temp file)'],
+      ['F', 'Filter file in grid'], ['H', 'File history'], ['D', 'Open with difftool'], ['Ctrl+F3', 'Open this revision (temp file)'],
     ],
   },
   {

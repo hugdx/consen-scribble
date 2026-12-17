@@ -12,6 +12,7 @@ import { DiffView, DiffWrapToggle } from '../../components/DiffView'
 import { useRepo } from '../../state/repo'
 import { useAppInfo } from '../about/AboutDialog'
 import { BlameView } from '../history/BlameView'
+import { difftoolOptions } from '../history/diffSource'
 import { ConfirmDialog, FindFileDialog } from '../history/FileTreeDialogs'
 import { driveToUnix } from '../history/useFileTreeMenu'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
@@ -94,7 +95,13 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
     history: (f: FileChange) => history(f.path, false),
     blame: (f: FileChange) => setDlg({ kind: 'blame', path: f.path }),
     find: () => setDlg({ kind: 'find' }),
+    difftool: (t: Target, f: FileChange) => {
+      const o = difftoolOptions({ kind: 'worktree', staged: t.area === 'staged' }, f, '')
+      if (o) api.runDifftool(o).catch(fail)
+    },
   }
+  const difftoolable = (t: Target, f: FileChange | null) =>
+    t.area !== 'conflicts' && !!f && f.state !== 'untracked' && f.state !== 'ignored' && f.state !== 'conflicted'
 
   const blameable = (f: FileChange | null, wt: WorktreePathInfo | null) =>
     !!f && !!wt?.exists && f.state !== 'untracked' && f.state !== 'ignored' && f.state !== 'added' && f.state !== 'conflicted'
@@ -175,6 +182,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       ...folder,
       ...head,
       SEP,
+      ...show(dir === undefined && t.area !== 'conflicts', { label: 'Open with difftool', icon: <OpenRegular />, shortcut: 'D', disabled: n !== 1 || !difftoolable(t, f), onClick: () => f && act.difftool(t, f) }),
       { label: 'Open working directory file', icon: <OpenRegular />, shortcut: 'Shift+F4', disabled: !where || !exists, onClick: () => where && api.openWorkingFile(where).catch(fail) },
       ...show(t.area !== 'conflicts', { label: 'Delete file', icon: <DeleteRegular />, shortcut: 'Del', danger: true, disabled: !canDestroy(t.files) || (n > 1 ? false : !exists), onClick: () => act.delete(t) }),
       SEP,
@@ -222,6 +230,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
     const f = t.focus ?? single(t)
     if (k === 'c' && ctrl && !e.shiftKey && !e.altKey) { void copy('Full path', paths(t).map(fullNative).join('\n')); return true }
     if (k === 'Delete' && plain && t.area !== 'conflicts') { act.delete(t); return true }
+    if (k === 'd' && plain && f && t.files.length === 1 && difftoolable(t, f)) { act.difftool(t, f); return true }
     if (k === 'b' && plain && f) {
       void stat(f).then(wt => blameable(f, wt) ? act.blame(f) : notify(`No blame for ${f.path}`, 'error'))
       return true
