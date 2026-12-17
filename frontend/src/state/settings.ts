@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import type { LogOrder } from '../api/types'
+import type { ViewPrefs } from '../features/history/logFilter'
 
 /** User preferences (Settings dialog), persisted in localStorage. */
 export interface Settings {
@@ -24,6 +26,17 @@ export interface Settings {
   commitShowUntracked: boolean
   /** Commit tab: list ignored files. */
   commitShowIgnored: boolean
+  /** Graph View menu. */
+  graphShowRemotes: boolean
+  graphShowTags: boolean
+  graphShowStashes: boolean
+  graphShowReflog: boolean
+  graphShowNotes: boolean
+  graphFirstParent: boolean
+  graphSimplifyByDecoration: boolean
+  graphOrder: LogOrder
+  graphHighlightOwn: boolean
+  graphGrayNonRelatives: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,6 +51,24 @@ export const DEFAULT_SETTINGS: Settings = {
   commitAutoWrap: false,
   commitShowUntracked: true,
   commitShowIgnored: false,
+  graphShowRemotes: true,
+  graphShowTags: true,
+  graphShowStashes: true,
+  graphShowReflog: false,
+  graphShowNotes: false,
+  graphFirstParent: false,
+  graphSimplifyByDecoration: false,
+  graphOrder: '',
+  graphHighlightOwn: false,
+  graphGrayNonRelatives: false,
+}
+
+export function viewPrefs(s: Settings): ViewPrefs {
+  return {
+    showRemotes: s.graphShowRemotes, showTags: s.graphShowTags, showStashes: s.graphShowStashes,
+    showReflog: s.graphShowReflog, showNotes: s.graphShowNotes,
+    firstParent: s.graphFirstParent, simplifyByDecoration: s.graphSimplifyByDecoration, order: s.graphOrder,
+  }
 }
 
 const KEY = 'settings.v1'

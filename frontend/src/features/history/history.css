@@ -126,3 +126,6 @@
 /* File tree dialogs */
 .mono { font-family: var(--mono); }
 .find-list { height: 50vh; max-height: 50vh; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); padding: 2px; }
+.history-field { min-width: 0; width: 140px; }
+.history-adv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.history-adv-dot { margin-left: 4px; vertical-align: middle; }

@@ -4,10 +4,9 @@ import {
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
-  CloudRegular, CopyRegular, DeleteRegular, MergeRegular, SearchRegular, TagRegular, CheckmarkRegular,
-  DismissRegular, FilterRegular,
+  CloudRegular, CopyRegular, DeleteRegular, MergeRegular, TagRegular, CheckmarkRegular,
 } from '@fluentui/react-icons'
-import { api, EMPTY_LOG_FILTERS, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
+import { api, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { MergeDialog } from '../../components/MergeDialog'
@@ -21,6 +20,9 @@ import { Splitter, useSplitSize } from '../../components/Splitter'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { askResolveConflicts } from '../conflicts/conflictsStore'
 import { keyName, useCommand } from '../../state/hotkeys'
+import { useSettings, viewPrefs } from '../../state/settings'
+import { HistoryFilterBar } from './HistoryFilterBar'
+import { buildLogOptions, EMPTY_ADVANCED, EMPTY_QUICK, type AdvancedFilter, type QuickFilter } from './logFilter'
 import './history.css'
 
 const PAGE = 500
@@ -53,8 +55,14 @@ export function HistoryView() {
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
+  const [quick, setQuick] = useState<QuickFilter>(EMPTY_QUICK)
+  // Debounced copy of `quick` that actually drives the query.
+  const [quickApplied, setQuickApplied] = useState<QuickFilter>(EMPTY_QUICK)
+  const [adv, setAdv] = useState<AdvancedFilter>(EMPTY_ADVANCED)
+  const settings = useSettings()
+  // Memoized by value so unrelated settings changes do not reload the graph.
+  const viewJson = JSON.stringify(viewPrefs(settings))
+  const view = useMemo(() => JSON.parse(viewJson) as ReturnType<typeof viewPrefs>, [viewJson])
   const [allRefs, setAllRefs] = useState(true)
   // "Filter file in grid" (File tree tab): only commits touching this path.
   const [pathFilter, setPathFilter] = useState('')
@@ -81,9 +89,9 @@ export function HistoryView() {
   selectedRef.current = selected
 
   useEffect(() => {
-    const t = setTimeout(() => setQuery(search.trim()), 250)
+    const t = setTimeout(() => setQuickApplied(quick), 250)
     return () => clearTimeout(t)
-  }, [search])
+  }, [quick])
 
   // On a plain refresh (same filters) reload as many rows as are already shown
   // so scroll position and loaded pages survive (capped to keep it cheap).
@@ -96,7 +104,14 @@ export function HistoryView() {
     try {
       const skip = reset ? 0 : rowsRef.current.length
       const limit = reset ? Math.min(Math.max(PAGE, keepRows), 5000) : PAGE
-      const page = await api.getLog({ ...EMPTY_LOG_FILTERS, skip, limit, allRefs, revision: '', path: pathFilter, search: query })
+      let opts
+      try {
+        opts = buildLogOptions({ skip, limit, allRefs, path: pathFilter, quick: quickApplied, adv, view })
+      } catch (e) {
+        if (g === gen.current) { setError(errorMessage(e)); setHasMore(false); setRows([]); rowsRef.current = [] }
+        return
+      }
+      const page = await api.getLog(opts)
       if (g !== gen.current) return
       setError('')
       setHasMore(page.hasMore)
@@ -111,13 +126,18 @@ export function HistoryView() {
     } finally {
       if (g === gen.current) { loadingRef.current = false; setLoading(false) }
     }
-  }, [allRefs, query, pathFilter])
+  }, [allRefs, quickApplied, adv, view, pathFilter])
 
   // Reload from scratch on repo refresh / filters.
   useEffect(() => {
     if (!root) return
     loadingRef.current = false
-    const key = `${root}\0${allRefs}\0${query}\0${pathFilter}`
+    let optKey: string
+    try {
+      const { skip: _s, limit: _l, ...rest } = buildLogOptions({ skip: 0, limit: 0, allRefs, path: pathFilter, quick: quickApplied, adv, view })
+      optKey = JSON.stringify(rest)
+    } catch (e) { optKey = String(e) }
+    const key = `${root}\0${optKey}`
     const keep = filterKey.current === key ? rowsRef.current.length : 0
     filterKey.current = key
     fetchPage(true, keep)
@@ -199,7 +219,7 @@ export function HistoryView() {
   useCommand('showAllBranches', () => setAllRefs(true))
   useCommand('showCurrentBranchOnly', () => setAllRefs(false))
   useCommand('resetPathFilter', () => setPathFilter(''))
-  useCommand('resetRevisionFilter', () => setSearch(''))
+  useCommand('resetRevisionFilter', () => { setQuick(EMPTY_QUICK); setAdv(EMPTY_ADVANCED) })
   useCommand('focusFilter', () => { searchRef.current?.focus(); searchRef.current?.select() })
   useCommand('focusPane1', () => listRef.current?.focus())
   const target = () => cur?.commit.hash ?? status?.headHash ?? ''
@@ -365,18 +385,9 @@ export function HistoryView() {
 
   return (
     <div className="history">
-      <div className="history-filter">
-        <Input className="history-search" size="small" contentBefore={<SearchRegular />}
-               placeholder="Search message (or author:name)… (Ctrl+E)" ref={searchRef} value={search} onChange={(_, d) => setSearch(d.value)} />
-        <Checkbox label="All branches" checked={allRefs} onChange={(_, d) => setAllRefs(!!d.checked)} />
-        {pathFilter && (
-          <span className="history-pathfilter" title={`Showing only commits that change ${pathFilter}`}>
-            <FilterRegular /> <span className="history-pathfilter-text">{pathFilter}</span>
-            <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label="Clear path filter" onClick={() => setPathFilter('')} />
-          </span>
-        )}
-        {loading && <Spinner size="extra-tiny" label="Loading…" />}
-      </div>
+      <HistoryFilterBar quick={quick} onQuick={setQuick} adv={adv} onAdv={setAdv} allRefs={allRefs} onAllRefs={setAllRefs}
+                        pathFilter={pathFilter} onPathFilter={setPathFilter} onClearPath={() => setPathFilter('')}
+                        loading={loading} inputRef={searchRef} />
       <div className="history-list" tabIndex={0} onKeyDown={onKeyDown} ref={listRef}>
         <div className="history-header">
           <div style={{ width: graphW }}>Graph</div><div className="history-c-subject">Message</div>
