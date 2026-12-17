@@ -4,6 +4,7 @@ import { api, errorMessage } from '../../api'
 import type { GcOptions, GcResult, ObjectCounts } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirm } from '../../state/useConfirm'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { countsSummary, gcCancelledText, gcConfirmText, isCancelledMessage } from './maintenanceText'
@@ -16,6 +17,7 @@ export function GcDialog({ onClose }: { onClose: () => void }) {
   const [prune, setPrune] = useState<GcOptions['prune']>('')
   const [counts, setCounts] = useState<ObjectCounts | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const askGc = useConfirm('gcPruneNow')
   const [running, setRunning] = useState(false)
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export function GcDialog({ onClose }: { onClose: () => void }) {
   }, [notify])
 
   const opts: GcOptions = { aggressive, prune }
-  const compress = () => { if (gcConfirmText(prune) !== null) setConfirm(true); else setRunning(true) }
+  const compress = () => { if (gcConfirmText(prune) !== null) askGc(() => setConfirm(true), () => setRunning(true)); else setRunning(true) }
 
   if (running) {
     // A cancelled gc is reported by a notification with the lock-file advice; the progress dialog shows git's own error.
@@ -37,7 +39,7 @@ export function GcDialog({ onClose }: { onClose: () => void }) {
       onSuccess={r => notify(`Before: ${countsSummary(r.before)} → After: ${countsSummary(r.after)}`)} onClose={onClose} />
   }
   if (confirm) {
-    return <ConfirmDialog title="Compress database" text={gcConfirmText(prune) ?? ''} okLabel="Compress" danger
+    return <ConfirmDialog confirmKey="gcPruneNow" title="Compress database" text={gcConfirmText(prune) ?? ''} okLabel="Compress" danger
                           onOk={() => setRunning(true)} onClose={() => setConfirm(false)} />
   }
   return (

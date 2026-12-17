@@ -24,9 +24,10 @@ import { CreateBranchDialog } from './CreateBranchDialog'
 import { useCheckout } from './checkoutStore'
 import { DeleteTagDialog } from './DeleteTagDialog'
 import { useRepo } from '../../state/repo'
+import { useConfirm } from '../../state/useConfirm'
 import { AddSubmoduleDialog } from '../submodules/AddSubmoduleDialog'
 import { ManageSubmodulesDialog } from '../submodules/ManageSubmodulesDialog'
-import { RemoveSubmoduleConfirm, useOpenSubmoduleParent, useSubmodules, useUpdateSubmodules } from '../submodules/SubmodulesShared'
+import { RemoveSubmoduleConfirm, useOpenSubmoduleParent, useRemoveSubmodule, useSubmodules, useUpdateSubmodules } from '../submodules/SubmodulesShared'
 import { DEFAULT_UPDATE_FORM, nestingLevel, scopedValue, statusLabel, updateOptions, type Scoped } from '../submodules/submoduleText'
 import { AddWorktreeDialog, LockWorktreeDialog, MoveWorktreeDialog, PruneWorktreesFlow, RemoveWorktreeFlow } from '../worktrees/WorktreeDialogs'
 import { worktreeLabel, worktreeMenuModel } from '../worktrees/worktreeText'
@@ -69,7 +70,7 @@ type DialogState =
   | { kind: 'addWorktree' }
   | { kind: 'moveWorktree'; worktree: Worktree }
   | { kind: 'lockWorktree'; worktree: Worktree }
-  | { kind: 'removeWorktree'; worktree: Worktree }
+  | { kind: 'removeWorktree'; worktree: Worktree; skip: boolean }
   | { kind: 'pruneWorktrees' }
 
 /** A leaf's visual content plus its row handlers; `renderTree` decides whether it becomes a leaf or a branch item. */
@@ -77,6 +78,8 @@ interface LeafSpec { key: string; layout: ReactNode; title?: string; onDoubleCli
 
 export function BranchesSidebar() {
   const { root, revision, run, notify, openRepo } = useRepo()
+  const askRemoveWorktree = useConfirm('removeWorktree')
+  const removeSub = useRemoveSubmodule()
   const { list: submodules } = useSubmodules()
   const updateSubmodules = useUpdateSubmodules()
   const openSubmoduleParent = useOpenSubmoduleParent()
@@ -181,7 +184,7 @@ export function BranchesSidebar() {
       ...(direct ? [
         { label: 'Update', disabled: !initialized, onClick: () => updateSubmodules(updateOptions({ ...DEFAULT_UPDATE_FORM, init: false }, [s.path])) },
         ...(initialized ? [] : [{ label: 'Initialize and update', onClick: () => updateSubmodules(updateOptions(DEFAULT_UPDATE_FORM, [s.path])) }]),
-        { label: 'Remove…', danger: true, onClick: () => setDlg({ kind: 'removeSubmodule', submodule: s }) },
+        { label: 'Remove…', danger: true, onClick: () => removeSub.ask(s, () => setDlg({ kind: 'removeSubmodule', submodule: s })) },
       ] : []),
       { label: '', sep: true, onClick: () => {} },
       { label: 'Manage submodules…', onClick: () => setDlg({ kind: 'manageSubmodules' }) },
@@ -197,7 +200,7 @@ export function BranchesSidebar() {
         case 'lock': setDlg({ kind: 'lockWorktree', worktree: w }); break
         case 'unlock': void run(() => api.unlockWorktree(w.path).then(() => true)).then(ok => { if (ok) notify(`Unlocked ${w.path}`) }); break
         case 'move': setDlg({ kind: 'moveWorktree', worktree: w }); break
-        case 'remove': setDlg({ kind: 'removeWorktree', worktree: w }); break
+        case 'remove': askRemoveWorktree(() => setDlg({ kind: 'removeWorktree', worktree: w, skip: false }), () => setDlg({ kind: 'removeWorktree', worktree: w, skip: true })); break
       }
     },
   }))
@@ -381,7 +384,7 @@ export function BranchesSidebar() {
       {dlg?.kind === 'addWorktree' && <AddWorktreeDialog onClose={() => setDlg(null)} />}
       {dlg?.kind === 'moveWorktree' && <MoveWorktreeDialog worktree={dlg.worktree} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'lockWorktree' && <LockWorktreeDialog worktree={dlg.worktree} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'removeWorktree' && <RemoveWorktreeFlow worktree={dlg.worktree} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'removeWorktree' && <RemoveWorktreeFlow worktree={dlg.worktree} skipConfirm={dlg.skip} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'pruneWorktrees' && <PruneWorktreesFlow onClose={() => setDlg(null)} />}
     </div>
   )

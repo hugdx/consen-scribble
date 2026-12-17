@@ -46,7 +46,7 @@ export function KillProcessesDialog({ onClose, onLockFound }: { onClose: () => v
   }
 
   if (confirm) {
-    return <ConfirmDialog title="Kill git processes" text={killConfirmFor(procs ?? [])} okLabel="Kill" danger
+    return <ConfirmDialog confirmKey="killGitProcesses" title="Kill git processes" text={killConfirmFor(procs ?? [])} okLabel="Kill" danger
                           onOk={() => void kill()} onClose={() => setConfirm(false)} />
   }
   const now = Date.now()

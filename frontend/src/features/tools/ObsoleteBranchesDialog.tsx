@@ -5,6 +5,7 @@ import type { BranchDeleteFailure, ObsoleteBranch } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
+import { useConfirm } from '../../state/useConfirm'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { useRemotesState } from '../remote/remoteControls'
@@ -31,6 +32,7 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const askDelete = useConfirm('deleteObsoleteBranches')
   const [remoteDelete, setRemoteDelete] = useState<string[] | null>(null)
 
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -96,7 +98,7 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
   return <>
     <Dialog title="Delete obsolete branches" xwide ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
       <Button disabled={busy} onClick={onClose}>Close</Button>
-      <Button appearance="primary" className="btn-danger" disabled={busy || chosen.length === 0} onClick={() => setConfirm(true)}>Delete…</Button></>}>
+      <Button appearance="primary" className="btn-danger" disabled={busy || chosen.length === 0} onClick={() => askDelete(() => setConfirm(true), () => { void runDelete() })}>Delete…</Button></>}>
       <div className="maint-split">
         <Text className="maint-current">Lists branches that are merged into the target. Branches checked out in a worktree and protected names are left out.</Text>
         <div className="maint-bar">
@@ -150,7 +152,7 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
         </>}
       </div>
     </Dialog>
-    {confirm && <ConfirmDialog danger title="Delete obsolete branches" okLabel="Delete" text={confirmText}
+    {confirm && <ConfirmDialog confirmKey="deleteObsoleteBranches" danger title="Delete obsolete branches" okLabel="Delete" text={confirmText}
       onOk={() => void runDelete()} onClose={() => setConfirm(false)} />}
     {remoteDelete && <ProgressDialog title="Delete remote branches" start={id => api.deleteRemoteBranches(id, remoteDelete)}
       onClose={() => { setRemoteDelete(null); refresh(); void search(true, true) }} />}

@@ -4,6 +4,7 @@ import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { isTextEntry } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
+import { useConfirm } from '../../state/useConfirm'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { formatFormError, formatOptions, type FormatForm } from './patchForm'
@@ -16,6 +17,7 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
   from: string; to: string; single: boolean; label: string; onClose: () => void
 }) {
   const { notify } = useRepo()
+  const askOverwrite = useConfirm('overwritePatchFiles')
   const [f, setF] = useState<FormatForm>({ from, to, single, output: 'folder', folder: '', file: '', coverLetter: false, signOff: false })
   const [busy, setBusy] = useState(false)
   const [existing, setExisting] = useState(0)
@@ -45,7 +47,7 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
         if (MISSING_FOLDER.test(errorMessage(e))) return [] as string[]
         throw e
       })
-      if (present.length > 0) setExisting(present.length)
+      if (present.length > 0) askOverwrite(() => setExisting(present.length), () => setRunning(true))
       else setRunning(true)
     } catch (e) { notify(errorMessage(e), 'error')
     } finally { setBusy(false) }
@@ -63,7 +65,7 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
 
   if (running) return <ProgressDialog title="Format patch" start={start} onSuccess={done} onClose={onClose} />
   if (existing > 0) {
-    return <ConfirmDialog danger okLabel="Overwrite" title="Format patch"
+    return <ConfirmDialog confirmKey="overwritePatchFiles" danger okLabel="Overwrite" title="Format patch"
       text={`The folder already contains ${existing} patch file(s). Files with the same names are overwritten.`}
       onOk={() => setRunning(true)} onClose={() => setExisting(0)} />
   }

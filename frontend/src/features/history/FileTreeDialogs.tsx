@@ -6,18 +6,24 @@ import { DocumentRegular, FolderOpenRegular, SearchRegular } from '@fluentui/rea
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import type { ConfirmKey } from '../../state/confirmations'
+import { useDontAskAgain } from '../../state/useConfirm'
 import { archivePrefix } from '../patch/patchForm'
 
 /** Yes/No question (Git Extensions' MessageBox confirmations). */
-export function ConfirmDialog({ title, text, okLabel = 'OK', danger, onOk, onClose }: {
-  title: string; text: string; okLabel?: string; danger?: boolean; onOk: () => void; onClose: () => void
+export function ConfirmDialog({ title, text, okLabel = 'OK', danger, confirmKey, onOk, onClose }: {
+  title: string; text: string; okLabel?: string; danger?: boolean; confirmKey?: ConfirmKey; onOk: () => void; onClose: () => void
 }) {
+  const { checkbox, commit } = useDontAskAgain(confirmKey ?? 'discardChanges')
+  const dontAsk = confirmKey ? checkbox : null
   return (
     <Dialog title={title} onClose={onClose} actions={<>
       <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" className={danger ? 'btn-danger' : undefined} onClick={() => { onClose(); onOk() }}>{okLabel}</Button>
+      <Button appearance="primary" className={danger ? 'btn-danger' : undefined}
+              onClick={() => { if (confirmKey) commit(); onClose(); onOk() }}>{okLabel}</Button>
     </>}>
       <Text className="pre-wrap">{text}</Text>
+      {dontAsk && <div style={{ marginTop: 10 }}>{dontAsk}</div>}
     </Dialog>
   )
 }

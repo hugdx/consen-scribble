@@ -5,6 +5,7 @@ import type { LfsInfo, LfsLock } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
+import { useConfirm } from '../../state/useConfirm'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { isCancelledMessage } from '../maintenance/maintenanceText'
 import { ProgressDialog } from '../remote/ProgressDialog'
@@ -26,6 +27,7 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
   const [locksBusy, setLocksBusy] = useState(false)
   const [locksNote, setLocksNote] = useState('')
   const [lockPath, setLockPath] = useState('')
+  const askForceUnlock = useConfirm('lfsForceUnlock')
   const [forceLock, setForceLock] = useState<LfsLock | null>(null)
   const [job, setJob] = useState<Job | null>(null)
 
@@ -93,7 +95,7 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
   }
   if (forceLock) {
     const l = forceLock
-    return <ConfirmDialog title="Force unlock" danger okLabel="Force unlock"
+    return <ConfirmDialog confirmKey="lfsForceUnlock" title="Force unlock" danger okLabel="Force unlock"
       text={`Break the lock on ${l.path}${l.owner ? ` held by ${l.owner}` : ''}?\n\nThe owner may have uncommitted work on this file.`}
       onOk={() => { void lockCall(id => api.lfsUnlock(id, l.path, true), `Unlocked ${l.path}`) }} onClose={() => setForceLock(null)} />
   }
@@ -150,7 +152,7 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
               <div className="maint-row" key={l.id}>
                 <span className="grow"><span className="maint-path">{l.path}</span><br /><Text className="maint-current">{l.owner} {l.lockedAt}</Text></span>
                 <Button size="small" disabled={working} onClick={() => { void lockCall(id => api.lfsUnlock(id, l.path, false), `Unlocked ${l.path}`) }}>Unlock</Button>
-                <Button size="small" disabled={working} onClick={() => setForceLock(l)}>Force unlock…</Button>
+                <Button size="small" disabled={working} onClick={() => askForceUnlock(() => setForceLock(l), () => { void lockCall(id => api.lfsUnlock(id, l.path, true), `Unlocked ${l.path}`) })}>Force unlock…</Button>
               </div>
             ))}
           </div>

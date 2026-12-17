@@ -162,7 +162,7 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
   let dialog: ReactNode = null
   switch (dlg?.kind) {
     case 'reset':
-      dialog = <ConfirmDialog title="Reset" danger okLabel="Reset"
+      dialog = <ConfirmDialog confirmKey="discardChanges" title="Reset" danger okLabel="Reset"
         text={`Are you sure you want to reset this ${dlg.item.kind === 'dir' ? 'directory' : 'file'} to ${rev.slice(0, 7)}?\n\n${dlg.item.path}\n\nUncommitted changes to it will be lost.`}
         onOk={() => run(() => api.resetPathToRevision(rev, dlg.item.path).then(() => notify(`${dlg.item.path} reset to ${rev.slice(0, 7)}`)))} onClose={close} />
       break

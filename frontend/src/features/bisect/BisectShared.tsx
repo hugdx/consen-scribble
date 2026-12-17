@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, errorMessage, type BisectInfo, type BisectVerdict } from '../../api'
 import { useRepo } from '../../state/repo'
+import { useConfirm } from '../../state/useConfirm'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { firstLine } from './bisectText'
 
@@ -44,10 +45,26 @@ export function useBisectMark(): (rev: string, verdict: BisectVerdict) => Promis
   }, [run, notify])
 }
 
+/** `git bisect reset`. */
+function useBisectReset(): () => void {
+  const { run } = useRepo()
+  return useCallback(() => { void run(() => api.bisectReset()) }, [run])
+}
+
+/**
+ * Stop bisecting: `stop(open)` calls `open()` to show the confirm (BisectResetConfirm), or resets at once when
+ * the user switched the confirmation off.
+ */
+export function useStopBisect(): (open: () => void) => void {
+  const ask = useConfirm('stopBisect')
+  const reset = useBisectReset()
+  return useCallback(open => ask(open, reset), [ask, reset])
+}
+
 /** Plain confirm (not a destructive one: nothing is lost) before `git bisect reset`. */
 export function BisectResetConfirm({ start, onClose }: { start: string; onClose: () => void }) {
-  const { run } = useRepo()
-  return <ConfirmDialog title="Stop bisecting" okLabel="Stop bisecting"
+  const reset = useBisectReset()
+  return <ConfirmDialog confirmKey="stopBisect" title="Stop bisecting" okLabel="Stop bisecting"
     text={`The good / bad marks are discarded and HEAD returns to ${start || 'where the bisect started'}.`}
-    onOk={() => { void run(() => api.bisectReset()) }} onClose={onClose} />
+    onOk={reset} onClose={onClose} />
 }

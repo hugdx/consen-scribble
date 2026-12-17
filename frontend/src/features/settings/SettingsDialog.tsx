@@ -1,6 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, CodeRegular, EditRegular, CloudRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, CheckmarkCircleRegular, CodeRegular, EditRegular, CloudRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -9,6 +9,7 @@ import {
 } from '../../state/settings'
 import { useSettingField, type Scope } from './useSettingField'
 import { ShortcutsList } from './ShortcutsList'
+import { ConfirmationsPage } from './pages/ConfirmationsPage'
 import { AboutPanel } from '../about/AboutDialog'
 import { SavedPassphrasesPanel } from '../askpass/SavedPassphrases'
 import './settings.css'
@@ -190,6 +191,7 @@ const PAGES: PageDef[] = [
   { id: 'code', label: 'Code & diff', icon: <CodeRegular />, scoped: true, render: scope => <CodePage scope={scope} /> },
   { id: 'commit', label: 'Commit dialog', icon: <EditRegular />, scoped: true, render: scope => <CommitPage scope={scope} /> },
   { id: 'remote', label: 'Remote', icon: <CloudRegular />, scoped: true, render: scope => <RemotePage scope={scope} /> },
+  { id: 'confirmations', label: 'Confirmations', icon: <CheckmarkCircleRegular />, render: () => <ConfirmationsPage /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: <KeyboardRegular />, render: () => <ShortcutsList /> },
   { id: 'ssh', label: 'SSH passphrases', icon: <KeyRegular />,
     render: () => <><Text as="h3" weight="semibold" size={400} block>Remembered SSH passphrases</Text><SavedPassphrasesPanel /></> },

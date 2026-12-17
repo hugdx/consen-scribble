@@ -5,7 +5,7 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { AddSubmoduleDialog } from './AddSubmoduleDialog'
-import { RemoveSubmoduleConfirm, useOpenSubmoduleParent, useSubmodules, useUpdateSubmodules } from './SubmodulesShared'
+import { RemoveSubmoduleConfirm, useOpenSubmoduleParent, useRemoveSubmodule, useSubmodules, useUpdateSubmodules } from './SubmodulesShared'
 import { DEFAULT_UPDATE_FORM, nestingLevel, statusLabel, updateOptions } from './submoduleText'
 import './submodules.css'
 
@@ -21,6 +21,7 @@ export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
   const [removing, setRemoving] = useState(false)
   const [confirmForce, setConfirmForce] = useState(false)
   const [busy, setBusy] = useState(false)
+  const removeSub = useRemoveSubmodule(setBusy)
   // Open / Open parent switch the repository: the list shown here is then stale, so the dialog closes.
   const openedRoot = useRef(root)
   useEffect(() => { if (root !== openedRoot.current) onClose() }, [root, onClose])
@@ -70,7 +71,7 @@ export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
         <Button disabled={busy || nested || list.length === 0} onClick={() => { void quick(() => api.initSubmodules(paths)) }}>Initialize</Button>
         <Button disabled={busy || nested || list.length === 0} onClick={startUpdate}>{sel ? 'Update' : 'Update all'}</Button>
         <Button disabled={busy || nested || list.length === 0} onClick={() => { void quick(() => api.syncSubmodules(paths), 'Submodule URLs synchronized') }}>Synchronize</Button>
-        <Button disabled={busy || !sel || nested} onClick={() => setRemoving(true)}>Remove…</Button>
+        <Button disabled={busy || !sel || nested} onClick={() => { if (sel) removeSub.ask(sel, () => setRemoving(true)) }}>Remove…</Button>
       </div>
       <div className="sub-options">
         <Checkbox label="Recursive" checked={form.recursive} onChange={toggle('recursive')} />
@@ -81,7 +82,7 @@ export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
     </Dialog>
     {adding && <AddSubmoduleDialog onClose={() => setAdding(false)} />}
     {removing && sel && <RemoveSubmoduleConfirm submodule={sel} onBusy={setBusy} onClose={() => setRemoving(false)} />}
-    {confirmForce && <ConfirmDialog danger title="Update submodules" okLabel="Update"
+    {confirmForce && <ConfirmDialog confirmKey="discardChanges" danger title="Update submodules" okLabel="Update"
       text="Force discards local changes in the submodules' working trees." onOk={doUpdate} onClose={() => setConfirmForce(false)} />}
   </>
 }

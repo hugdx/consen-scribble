@@ -243,14 +243,14 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
   switch (dlg?.kind) {
     case 'resetHead': {
       const d = dlg
-      dialog = <ConfirmDialog title="Reset to HEAD" danger okLabel="Reset"
+      dialog = <ConfirmDialog confirmKey="discardChanges" title="Reset to HEAD" danger okLabel="Reset"
         text={`Reset ${d.paths.length === 1 ? d.paths[0] : `${d.paths.length} files`} to HEAD?\n\nAll staged and unstaged changes will be lost.${d.removed ? `\n${d.removed} file(s) not in HEAD will be deleted from disk.` : ''}`}
         onOk={() => void run(() => api.resetToHead(d.paths))} onClose={close} />
       break
     }
     case 'delete': {
       const d = dlg
-      dialog = <ConfirmDialog title="Delete file" danger okLabel="Delete"
+      dialog = <ConfirmDialog confirmKey="discardChanges" title="Delete file" danger okLabel="Delete"
         text={`Delete ${d.paths.length === 1 ? d.paths[0] : `${d.paths.length} files`} from the working directory?\n\nThis cannot be undone.`}
         onOk={() => void run(() => api.deleteFiles(d.paths))} onClose={close} />
       break

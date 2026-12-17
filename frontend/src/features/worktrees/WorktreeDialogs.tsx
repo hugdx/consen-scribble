@@ -4,6 +4,8 @@ import { api, errorMessage, type Branch, type Worktree } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
+import { getSettings } from '../../state/settings'
+import { needsConfirm } from '../../state/confirmations'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import {
   addWorktreeError, addWorktreeOptions, defaultWorktreePath, needsForceRemove, needsForceRemoveSubmodules, pruneText, worktreeLabel,
@@ -193,9 +195,13 @@ type RemoveStage = 'confirm' | 'busy' | 'force' | 'forceSubmodules' | 'done'
  * Danger confirm, then `git worktree remove`; when git refuses a dirty worktree, or one that contains
  * submodules, a second danger confirm retries with force. A locked worktree is refused with git's own message (unlock first).
  */
-export function RemoveWorktreeFlow({ worktree, onClose }: { worktree: Worktree; onClose: () => void }) {
+export function RemoveWorktreeFlow({ worktree, skipConfirm, onClose }: {
+  worktree: Worktree; onClose: () => void
+  /** The opener already found `removeWorktree` switched off: remove at once, without the first confirm. */
+  skipConfirm?: boolean
+}) {
   const { run, notify } = useRepo()
-  const [stage, setStage] = useState<RemoveStage>('confirm')
+  const [stage, setStage] = useState<RemoveStage>(skipConfirm ? 'busy' : 'confirm')
   // ConfirmDialog calls onClose before onOk: only a close that no OK follows ends the flow.
   const closed = () => setStage(s => s === 'confirm' || s === 'force' || s === 'forceSubmodules' ? 'done' : s)
   useEffect(() => { if (stage === 'done') onClose() }, [stage, onClose])
@@ -217,15 +223,23 @@ export function RemoveWorktreeFlow({ worktree, onClose }: { worktree: Worktree; 
     setStage(res === 'dirty' ? 'force' : res === 'submodules' ? 'forceSubmodules' : 'done')
   }
 
+  const started = useRef(false) // StrictMode runs mount effects twice: remove once
+  useEffect(() => {
+    if (!skipConfirm || started.current) return
+    started.current = true
+    void remove(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const kept = worktree.branch !== '' && !worktree.detached ? ` Branch ${worktree.branch} is kept.` : ''
   if (stage === 'confirm') return (
-    <ConfirmDialog danger title="Remove worktree" okLabel="Remove" onClose={closed} onOk={() => { void remove(false) }}
+    <ConfirmDialog confirmKey="removeWorktree" danger title="Remove worktree" okLabel="Remove" onClose={closed} onOk={() => { void remove(false) }}
       text={`Remove worktree ${worktree.path}? Its folder is deleted.${kept}`} />)
   if (stage === 'force') return (
-    <ConfirmDialog danger title="Remove worktree" okLabel="Delete anyway" onClose={closed} onOk={() => { void remove(true) }}
+    <ConfirmDialog confirmKey="discardChanges" danger title="Remove worktree" okLabel="Delete anyway" onClose={closed} onOk={() => { void remove(true) }}
       text={`${worktree.path} has modified or untracked files. Delete them with the worktree?`} />)
   if (stage === 'forceSubmodules') return (
-    <ConfirmDialog danger title="Remove worktree" okLabel="Delete anyway" onClose={closed} onOk={() => { void remove(true) }}
+    <ConfirmDialog confirmKey="discardChanges" danger title="Remove worktree" okLabel="Delete anyway" onClose={closed} onOk={() => { void remove(true) }}
       text={`${worktree.path} contains submodules. Their checkouts and their repository copies in this worktree, including commits that were not pushed, are deleted. Retry with force?`} />)
   return null
 }
@@ -236,6 +250,7 @@ export function PruneWorktreesFlow({ onClose }: { onClose: () => void }) {
   const [lines, setLines] = useState<string[] | null>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose // the dry run starts once, whatever identity the caller's onClose has
+  const prune = () => { void run(() => api.pruneWorktrees(false)).then(l => { if (l !== undefined) notify('Pruned worktrees') }) }
 
   useEffect(() => {
     let alive = true
@@ -243,12 +258,14 @@ export function PruneWorktreesFlow({ onClose }: { onClose: () => void }) {
       if (!alive) return
       if (l === undefined) closeRef.current() // the error is shown
       else if (l.length === 0) { notify('Nothing to prune'); closeRef.current() }
-      else setLines(l)
+      else if (needsConfirm('pruneWorktrees', getSettings().confirmations)) setLines(l)
+      else { prune(); closeRef.current() } // switched off: prune after the dry run found something
     })
     return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run, notify])
 
   if (!lines) return null
-  return <ConfirmDialog danger title="Prune worktrees" okLabel="Prune" text={pruneText(lines)} onClose={onClose}
-    onOk={() => { void run(() => api.pruneWorktrees(false)).then(l => { if (l !== undefined) notify('Pruned worktrees') }) }} />
+  return <ConfirmDialog confirmKey="pruneWorktrees" danger title="Prune worktrees" okLabel="Prune" text={pruneText(lines)} onClose={onClose}
+    onOk={prune} />
 }

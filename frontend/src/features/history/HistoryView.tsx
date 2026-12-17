@@ -42,7 +42,7 @@ import { pickedRange } from '../patch/patchForm'
 import { ArchiveDialog } from './FileTreeDialogs'
 import { BisectStartDialog } from '../bisect/BisectStartDialog'
 import { BisectRunDialog } from '../bisect/BisectRunDialog'
-import { BisectResetConfirm, useBisectInfo, useBisectMark } from '../bisect/BisectShared'
+import { BisectResetConfirm, useBisectInfo, useBisectMark, useStopBisect } from '../bisect/BisectShared'
 import { bisectMenuModel } from '../bisect/bisectText'
 import { useHistoryJump } from '../../state/historyJump'
 import { RangeDiffDialog } from './RangeDiffDialog'
@@ -125,6 +125,7 @@ export function HistoryView() {
   const [dlg, setDlg] = useState<Dlg>(null)
   const bisect = useBisectInfo()
   const markBisect = useBisectMark()
+  const stopBisect = useStopBisect()
   const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false, ort: false })
   // Quick search: typed text in the focused grid selects the next matching loaded row.
   const [qs, setQs] = useState('')
@@ -433,7 +434,7 @@ export function HistoryView() {
       bad: () => { void markBisect(h, 'bad') },
       skip: () => { void markBisect(h, 'skip') },
       run: () => setDlg({ kind: 'bisectRun' }),
-      reset: () => setDlg({ kind: 'bisectReset' }),
+      reset: () => stopBisect(() => setDlg({ kind: 'bisectReset' })),
     }
     return {
       label: 'Bisect', onClick: () => {},

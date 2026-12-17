@@ -3,6 +3,7 @@ import { Button, Field, MessageBar, MessageBarBody, Switch, Text, Textarea } fro
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { useConfirm } from '../../state/useConfirm'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { conePatternWarning, parseSparseLines } from './sparseForm'
 import '../maintenance/maintenance.css'
@@ -10,6 +11,7 @@ import '../maintenance/maintenance.css'
 /** Repository › Sparse checkout: one folder (cone mode) or pattern per line. */
 export function SparseDialog({ onClose }: { onClose: () => void }) {
   const { notify, refresh } = useRepo()
+  const askDisable = useConfirm('disableSparse')
   const alive = useRef(true)
   const [enabled, setEnabled] = useState(false)
   const [cone, setCone] = useState(true)
@@ -64,14 +66,15 @@ export function SparseDialog({ onClose }: { onClose: () => void }) {
   }
   const apply = () => { void call(() => api.sparseSet(parseSparseLines(text, cone), cone), 'Sparse checkout updated') }
 
+  const disable = () => { void call(() => api.sparseDisable(), 'Sparse checkout disabled') }
   if (confirmOff) {
-    return <ConfirmDialog title="Disable sparse checkout" text="Every file will be checked out again." okLabel="Disable"
-      onOk={() => { void call(() => api.sparseDisable(), 'Sparse checkout disabled') }} onClose={() => setConfirmOff(false)} />
+    return <ConfirmDialog confirmKey="disableSparse" title="Disable sparse checkout" text="Every file will be checked out again." okLabel="Disable"
+      onOk={disable} onClose={() => setConfirmOff(false)} />
   }
   const offending = cone ? parseSparseLines(text, true).map(l => ({ l, w: conePatternWarning(l) })).filter(x => x.w !== '') : []
   return (
     <Dialog title="Sparse checkout" wide ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
-      {enabled && <Button disabled={busy} onClick={() => setConfirmOff(true)}>Disable sparse checkout</Button>}
+      {enabled && <Button disabled={busy} onClick={() => askDisable(() => setConfirmOff(true), disable)}>Disable sparse checkout</Button>}
       <Button onClick={onClose} disabled={busy}>Close</Button>
       <Button appearance="primary" disabled={busy || !loaded} onClick={apply}>Apply</Button></>}>
       <div className="maint-form">

@@ -1,5 +1,6 @@
 import type { LogOrder } from '../api/types'
 import type { ViewPrefs } from '../features/history/logFilter'
+import { isConfirmKey } from './confirmations'
 
 export type ThemeMode = 'dark' | 'light' | 'system'
 /** Task 6 narrows the colour keys. */
@@ -177,7 +178,11 @@ const NORMALIZERS: { [K in keyof Settings]: Norm<Settings[K]> } = {
     }
     return out
   },
-  confirmations: recordOf(bool),
+  confirmations: v => {
+    const m = recordOf(bool)(v)
+    if (!m) return undefined
+    return Object.fromEntries(Object.entries(m).filter(([k]) => isConfirmKey(k)))
+  },
   hotkeys: hotkeyNorm,
   checkSetupAtStartup: bool,
 }

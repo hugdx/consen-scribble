@@ -37,7 +37,7 @@ export function IndexLockDialog({ onClose, onKill }: { onClose: () => void; onKi
   const present = info?.exists === true
   const modified = present ? `Modified ${ageText(info.modified, Date.now())}` : ''
   if (confirm && info) {
-    return <ConfirmDialog title="Delete index.lock" okLabel="Delete" danger
+    return <ConfirmDialog confirmKey="deleteIndexLock" title="Delete index.lock" okLabel="Delete" danger
                           text={`${info.path}\n${modified}\n\n${indexLockWarning}`}
                           onOk={() => void del()} onClose={() => setConfirm(false)} />
   }

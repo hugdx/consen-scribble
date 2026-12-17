@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, errorMessage, type RepoLocation, type Submodule, type UpdateSubmodulesOptions } from '../../api'
 import { useRepo } from '../../state/repo'
 import { getSettings } from '../../state/settings'
+import { useConfirm } from '../../state/useConfirm'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { autoUpdateTargets, headMoved, removeSubmoduleText, scopedValue, submoduleErrorHint, type Scoped } from './submoduleText'
@@ -80,20 +81,34 @@ export const useSubmoduleJobBusy = (): boolean => useContext(BusyContext)
 /** Starts `git submodule update` in the provider's progress dialog (no-op without a repository). */
 export const useUpdateSubmodules = (): StartUpdate => useContext(UpdateContext)
 
-/** Danger confirm before removing a direct submodule (folder and repository copy are deleted). */
+/**
+ * Removing a direct submodule (folder and repository copy are deleted). `ask(submodule, show)` calls `show()` to open
+ * the RemoveSubmoduleConfirm, or removes at once when the user switched the confirmation off.
+ */
+export function useRemoveSubmodule(onBusy?: (busy: boolean) => void): {
+  ask: (submodule: Submodule, show: () => void) => void; remove: (submodule: Submodule) => void
+} {
+  const { run, notify } = useRepo()
+  const askConfirm = useConfirm('removeSubmodule')
+  const remove = useCallback((submodule: Submodule) => {
+    onBusy?.(true)
+    void run(() => api.removeSubmodule(submodule.path, submodule.dirty).then(() => true))
+      .then(ok => { if (ok) notify(`Removed ${submodule.path}. Commit to finish.`) })
+      .finally(() => onBusy?.(false))
+  }, [run, notify, onBusy])
+  const ask = useCallback((s: Submodule, show: () => void) => askConfirm(show, () => remove(s)), [askConfirm, remove])
+  return { ask, remove }
+}
+
+/** Danger confirm before removing a direct submodule. */
 export function RemoveSubmoduleConfirm({ submodule, onBusy, onClose }: {
   submodule: Submodule; onClose: () => void
   /** Called with true while git runs and false when it returned, so the host can disable its controls. */
   onBusy?: (busy: boolean) => void
 }) {
-  const { run, notify } = useRepo()
-  return <ConfirmDialog danger title="Remove submodule" okLabel="Remove" text={removeSubmoduleText(submodule)}
-    onOk={() => {
-      onBusy?.(true)
-      void run(() => api.removeSubmodule(submodule.path, submodule.dirty).then(() => true))
-        .then(ok => { if (ok) notify(`Removed ${submodule.path}. Commit to finish.`) })
-        .finally(() => onBusy?.(false))
-    }} onClose={onClose} />
+  const { remove } = useRemoveSubmodule(onBusy)
+  return <ConfirmDialog confirmKey="removeSubmodule" danger title="Remove submodule" okLabel="Remove" text={removeSubmoduleText(submodule)}
+    onOk={() => remove(submodule)} onClose={onClose} />
 }
 
 /** Opens the submodule that contains a nested one (nested ones are removed / updated from their parent). */

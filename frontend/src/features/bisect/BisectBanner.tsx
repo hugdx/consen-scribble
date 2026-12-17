@@ -5,7 +5,7 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { requestHistoryJump } from '../../state/historyJump'
 import { BisectRunDialog } from './BisectRunDialog'
-import { BisectResetConfirm, useBisectLoad, useBisectMark } from './BisectShared'
+import { BisectResetConfirm, useBisectLoad, useBisectMark, useStopBisect } from './BisectShared'
 import { bisectMenuModel, bisectTitle, verdictLabel } from './bisectText'
 import './bisect.css'
 
@@ -14,6 +14,7 @@ export function BisectBanner() {
   const { status } = useRepo()
   const { info: b, loading, error } = useBisectLoad()
   const mark = useBisectMark()
+  const stop = useStopBisect()
   const [busy, setBusy] = useState(false)
   const [runOpen, setRunOpen] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -37,7 +38,7 @@ export function BisectBanner() {
       <MessageBar intent="info" layout="multiline" className="branches-banner">
         <MessageBarBody><MessageBarTitle>Bisecting</MessageBarTitle>{error && !loading && 'The bisect state could not be read.'}</MessageBarBody>
         <MessageBarActions>
-          <Button size="small" onClick={() => setStopOpen(true)}>Stop bisect…</Button>
+          <Button size="small" onClick={() => stop(() => setStopOpen(true))}>Stop bisect…</Button>
         </MessageBarActions>
         {stopOpen && <BisectResetConfirm start="" onClose={() => setStopOpen(false)} />}
       </MessageBar>
@@ -63,7 +64,7 @@ export function BisectBanner() {
         <Button size="small" disabled={busy || !canRun} onClick={() => setRunOpen(true)}>Run script…</Button>
         {b.firstBad && <Button size="small" disabled={busy} onClick={() => requestHistoryJump(b.firstBad)}>Show in history</Button>}
         <Button size="small" appearance="subtle" disabled={busy} onClick={() => setLogOpen(true)}>Log</Button>
-        <Button size="small" disabled={busy} onClick={() => setStopOpen(true)}>Stop bisect…</Button>
+        <Button size="small" disabled={busy} onClick={() => stop(() => setStopOpen(true))}>Stop bisect…</Button>
       </MessageBarActions>
       {runOpen && <BisectRunDialog termBad={b.termBad} termGood={b.termGood} onClose={() => setRunOpen(false)} />}
       {logOpen && (
