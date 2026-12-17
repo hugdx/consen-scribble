@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"consen-scribble/internal/git"
-
 	"golang.org/x/net/http/httpproxy"
 )
 
@@ -24,7 +22,7 @@ func ProxyFunc(gitProxy string) (func(*http.Request) (*url.URL, error), error) {
 	}
 	u, err := parseGitProxy(gitProxy)
 	if err != nil {
-		return nil, fmt.Errorf("invalid http.proxy %q", git.RedactURL(gitProxy))
+		return nil, fmt.Errorf(`invalid http.proxy "<redacted>"`) // never echo the value: it may hold a password
 	}
 	noProxy := os.Getenv("NO_PROXY")
 	if noProxy == "" {

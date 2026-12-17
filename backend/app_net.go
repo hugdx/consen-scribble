@@ -46,6 +46,9 @@ func (a *App) netClient() (*netclient.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.net.client != nil {
+		a.net.client.Close() // the old transport's idle connections would linger
+	}
 	a.net.client, a.net.proxy, a.net.root, a.net.at = c, proxy, root, time.Now()
 	return c, nil
 }

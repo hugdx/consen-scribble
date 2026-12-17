@@ -134,6 +134,9 @@ type Config struct {
 // Client is safe for concurrent use.
 type Client struct{ hc *http.Client }
 
+// Close drops idle connections; call it when the client is replaced.
+func (c *Client) Close() { c.hc.CloseIdleConnections() }
+
 // New builds a client with a transport of its own.
 func New(cfg Config) (*Client, error) {
 	proxy, err := ProxyFunc(cfg.Proxy)
@@ -254,14 +257,19 @@ func (c *Client) Do(ctx context.Context, r Request) (Response, error) {
 	status := -1
 	resp, err := c.do(ctx, method, u, r, secrets, &status)
 	if logID >= 0 {
+		// A 2xx whose body then failed is a failure; a non-2xx keeps its status.
+		var he *HTTPError
+		if err != nil && !errors.As(err, &he) {
+			status = -1
+		}
 		out := ""
 		if err != nil {
 			out = err.Error()
 		}
 		cmdlog.Finish(logID, status, errors.Is(err, context.Canceled), out)
 	}
-	if status > 0 {
-		noteLimit(origin, status, resp.Header, time.Now())
+	if resp.Status > 0 {
+		noteLimit(origin, resp.Status, resp.Header, time.Now())
 	}
 	return resp, err
 }
@@ -372,4 +380,11 @@ func sizeText(n int64) string {
 		return fmt.Sprintf("%d KiB", n>>10)
 	}
 	return fmt.Sprintf("%d bytes", n)
+}
+
+// CloseIdleConnections lets http.Client reach the wrapped transport.
+func (g *guardTransport) CloseIdleConnections() {
+	if c, ok := g.base.(interface{ CloseIdleConnections() }); ok {
+		c.CloseIdleConnections()
+	}
 }

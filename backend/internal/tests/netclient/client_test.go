@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -125,8 +126,9 @@ func TestAuthAttachedToOwnOrigin(t *testing.T) {
 func TestCallerHeadersCannotCarryCredentials(t *testing.T) {
 	clean(t)
 	srv, hits := serve(t, func(w http.ResponseWriter, r *http.Request) {})
-	for _, h := range []string{"Authorization", "authorization", "Cookie", "Proxy-Authorization"} {
-		_, err := newClient(t, Config{}).Do(context.Background(), Request{Method: "GET", URL: srv.URL, Header: map[string]string{h: "x"}})
+	for _, h := range []string{"Authorization", "authorization", "Cookie", "Proxy-Authorization", "User-Agent", "user-agent", "PRIVATE-TOKEN", "private-token"} {
+		_, err := newClient(t, Config{}).Do(context.Background(), Request{Method: "GET", URL: srv.URL,
+			Auth: HeaderAuth(srv.URL, "PRIVATE-TOKEN", "tok-1234"), Header: map[string]string{h: "x"}})
 		if err == nil {
 			t.Errorf("%s accepted", h)
 		}
@@ -224,6 +226,25 @@ func TestDowngradeRefused(t *testing.T) {
 	}
 	if plainHits.Load() != 0 {
 		t.Fatal("http server was contacted")
+	}
+}
+
+func TestDowngradeAfterSameOriginHop(t *testing.T) {
+	clean(t)
+	plain, plainHits := serve(t, func(w http.ResponseWriter, r *http.Request) {})
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/a" {
+			http.Redirect(w, r, "/b", http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, plain.URL+"/x", http.StatusFound)
+	}))
+	t.Cleanup(secure.Close)
+	pool := x509.NewCertPool()
+	pool.AddCert(secure.Certificate())
+	_, err := get(newClient(t, Config{RootCAs: pool}), secure.URL+"/a", Auth{})
+	if err == nil || !strings.Contains(err.Error(), "insecure redirect") || plainHits.Load() != 0 {
+		t.Fatalf("err %v, http hits %d", err, plainHits.Load())
 	}
 }
 
@@ -470,9 +491,14 @@ func TestProxyFunc(t *testing.T) {
 
 func TestInvalidProxyHidesCredentials(t *testing.T) {
 	clean(t)
-	_, err := New(Config{Proxy: "ftp://user:hunter2@h:1"})
-	if err == nil || !strings.Contains(err.Error(), "invalid http.proxy") || strings.Contains(err.Error(), "hunter2") {
-		t.Fatalf("err = %v", err)
+	for _, v := range []string{"ftp://user:hunter2@h:1", "user:hunter2@proxy.local:99999", "user:hunter2@proxy local"} {
+		_, err := New(Config{Proxy: v})
+		if err == nil || err.Error() != `invalid http.proxy "<redacted>"` {
+			t.Fatalf("%q: err = %v", v, err)
+		}
+		if _, err := ProxyFunc(v); err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Fatalf("%q: ProxyFunc err = %v", v, err)
+		}
 	}
 }
 
@@ -546,6 +572,41 @@ func TestRateLimitGate(t *testing.T) {
 			}
 		})
 	}
+	t.Run("reset in the past falls back to a minute", func(t *testing.T) {
+		srv, hits := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10))
+			w.WriteHeader(403)
+		})
+		c := newClient(t, Config{})
+		get(c, srv.URL, Auth{})
+		_, err := get(c, srv.URL, Auth{})
+		var rl *RateLimitError
+		if !errors.As(err, &rl) || hits.Load() != 1 {
+			t.Fatalf("err %v hits %d", err, hits.Load())
+		}
+		if d := time.Until(rl.Until); d < 30*time.Second || d > 70*time.Second {
+			t.Fatalf("until in %v", d)
+		}
+	})
+	for name, ra := range map[string]string{"one day": "86400", "overflow": "9223372036854775807"} {
+		t.Run("Retry-After "+name+" is capped at an hour", func(t *testing.T) {
+			srv, hits := serve(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Retry-After", ra)
+				w.WriteHeader(429)
+			})
+			c := newClient(t, Config{})
+			get(c, srv.URL, Auth{})
+			_, err := get(c, srv.URL, Auth{})
+			var rl *RateLimitError
+			if !errors.As(err, &rl) || hits.Load() != 1 {
+				t.Fatalf("err %v hits %d", err, hits.Load())
+			}
+			if d := time.Until(rl.Until); d <= 0 || d > time.Hour+time.Minute {
+				t.Fatalf("until in %v", d)
+			}
+		})
+	}
 	t.Run("an ordinary 403 does not gate", func(t *testing.T) {
 		srv, hits := serve(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(403) })
 		c := newClient(t, Config{})
@@ -596,6 +657,20 @@ func TestCommandLogHasNoSecret(t *testing.T) {
 	}
 }
 
+func TestCommandLogFailedBodyReadIsFailure(t *testing.T) {
+	clean(t)
+	srv, _ := serve(t, func(w http.ResponseWriter, r *http.Request) { w.Write(bytes.Repeat([]byte("x"), 2048)) })
+	cmdlog.Clear()
+	_, err := newClient(t, Config{}).Do(context.Background(), Request{Method: "GET", URL: srv.URL, MaxBytes: 1024})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	es := cmdlog.Since(0).Entries
+	if len(es) != 1 || es[0].ExitCode != -1 || es[0].Output == "" {
+		t.Fatalf("entries %+v", es)
+	}
+}
+
 func TestCommandLogRecordsTransportFailure(t *testing.T) {
 	clean(t)
 	srv := hang(t)
@@ -615,8 +690,7 @@ func TestJSON(t *testing.T) {
 	var body []byte
 	srv, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		accept, ctype = r.Header.Get("Accept"), r.Header.Get("Content-Type")
-		body = make([]byte, r.ContentLength)
-		r.Body.Read(body)
+		body, _ = io.ReadAll(r.Body)
 		if r.URL.Path == "/bad" {
 			w.Write([]byte("<html>s3cret</html>"))
 			return

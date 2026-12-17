@@ -12,6 +12,9 @@ import (
 // header cannot disable a feature for the rest of the session.
 const maxLimit = time.Hour
 
+// The gate is package-level on purpose: the app rebuilds its Client whenever
+// the proxy setting changes, and a rebuilt client must not forget that an
+// origin is limited. Tests rely on every httptest server having a fresh port.
 var (
 	limitMu sync.Mutex
 	limited = map[string]time.Time{} // origin -> until
@@ -45,11 +48,14 @@ func noteLimit(origin string, status int, h http.Header, now time.Time) {
 		if secs, err := strconv.ParseInt(strings.TrimSpace(h.Get("X-RateLimit-Reset")), 10, 64); err == nil {
 			until = time.Unix(secs, 0)
 		}
+		if !until.After(now) { // clock skew: a reset already past would disable the gate
+			until = now.Add(time.Minute)
+		}
 	}
 	if ra := strings.TrimSpace(h.Get("Retry-After")); ra != "" {
 		var t time.Time
 		if secs, err := strconv.ParseInt(ra, 10, 64); err == nil && secs >= 0 {
-			t = now.Add(time.Duration(secs) * time.Second)
+			t = now.Add(time.Duration(min(secs, int64(maxLimit/time.Second))) * time.Second)
 		} else if d, err := http.ParseTime(ra); err == nil {
 			t = d
 		}
