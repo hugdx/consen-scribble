@@ -123,8 +123,8 @@ export function BranchesSidebar() {
     copyName(t.name),
   ]
   const stashMenu = (s: Stash): MenuItem[] => [
-    { label: 'Apply', onClick: async () => reportOp(await run(() => api.stashApply(s.index, false)), 'Stash applied') },
-    { label: 'Pop', onClick: async () => reportOp(await run(() => api.stashApply(s.index, true)), 'Stash popped') },
+    { label: 'Apply', onClick: async () => reportOp(await run(() => api.stashApply(s.index, false, false)), 'Stash applied') },
+    { label: 'Pop', onClick: async () => reportOp(await run(() => api.stashApply(s.index, true, false)), 'Stash popped') },
     { label: 'Drop…', danger: true, onClick: () => setDlg({ kind: 'dropStash', stash: s }) },
   ]
 
@@ -258,7 +258,7 @@ export function BranchesSidebar() {
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.branch} current={current} onClose={() => setDlg(null)}
         onSubmit={async opts => { setDlg(null); reportOp(await run(() => api.merge(opts)), `Merged ${opts.branch}`) }} />}
       {dlg?.kind === 'stash' && <StashDialog onClose={() => setDlg(null)}
-        onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave(msg, u)) !== undefined) notify('Changes stashed') }} />}
+        onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave({ message: msg, includeUntracked: u, keepIndex: false, staged: false, paths: [] })) !== undefined) notify('Changes stashed') }} />}
       {dlg?.kind === 'delete' && <DeleteBranchDialog name={dlg.branch} remote={!!dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'dropStash' && (
         <Dialog title="Drop stash" onClose={() => setDlg(null)}

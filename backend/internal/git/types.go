@@ -193,6 +193,15 @@ type Stash struct {
 	Date    int64  `json:"date"`
 }
 
+// StashOptions mirrors Git Extensions' Stash changes dialog.
+type StashOptions struct {
+	Message          string   `json:"message"`
+	IncludeUntracked bool     `json:"includeUntracked"` // -u
+	KeepIndex        bool     `json:"keepIndex"`        // --keep-index
+	Staged           bool     `json:"staged"`           // --staged (git 2.35+)
+	Paths            []string `json:"paths"`            // only these paths
+}
+
 // MergeOptions mirrors Git Extensions' Merge branches dialog.
 type MergeOptions struct {
 	Branch         string `json:"branch"`

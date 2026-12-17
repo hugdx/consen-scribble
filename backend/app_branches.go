@@ -143,29 +143,45 @@ func (a *App) ListStashes() ([]git.Stash, error) {
 	return r.ListStashes(a.ctx)
 }
 
-func (a *App) StashSave(message string, includeUntracked bool) error {
+func (a *App) StashSave(opts git.StashOptions) error {
 	r, err := a.repo()
 	if err != nil {
 		return err
 	}
-	return r.StashSave(a.ctx, message, includeUntracked)
+	return r.StashSave(a.ctx, opts)
 }
 
-// StashStaged stashes only the staged changes.
-func (a *App) StashStaged(message string) error {
-	r, err := a.repo()
-	if err != nil {
-		return err
-	}
-	return r.StashStaged(a.ctx, message)
-}
-
-func (a *App) StashApply(index int, pop bool) (git.OpResult, error) {
+func (a *App) StashApply(index int, pop, restoreIndex bool) (git.OpResult, error) {
 	r, err := a.repo()
 	if err != nil {
 		return git.OpResult{}, err
 	}
-	return r.StashApply(a.ctx, index, pop)
+	return r.StashApply(a.ctx, index, pop, restoreIndex)
+}
+
+// StashBranch creates a branch from a stash and drops the stash.
+func (a *App) StashBranch(index int, name string) (git.OpResult, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.OpResult{}, err
+	}
+	return r.StashBranch(a.ctx, index, name)
+}
+
+func (a *App) StashRename(index int, message string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.StashRename(a.ctx, index, message)
+}
+
+func (a *App) StashClear() error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.StashClear(a.ctx)
 }
 
 func (a *App) StashDrop(index int) error {

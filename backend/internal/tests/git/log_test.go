@@ -84,7 +84,7 @@ func TestLogShowsEveryStash(t *testing.T) {
 	mustGit(t, r, "stash", "push", "-q", "-m", "first")
 	writeFile(t, r, "a.txt", "3\n")
 	mustGit(t, r, "add", "a.txt")
-	if err := r.StashStaged(ctx, "second"); err != nil {
+	if err := r.StashSave(ctx, StashOptions{Staged: true, Message: "second"}); err != nil {
 		t.Fatal(err)
 	}
 	page, err := r.Log(ctx, LogOptions{Limit: 50, AllRefs: true})
@@ -102,7 +102,7 @@ func TestLogShowsEveryStash(t *testing.T) {
 	if !labels["stash@{0}"] || !labels["stash@{1}"] || len(labels) != 2 {
 		t.Fatalf("stash refs = %v", labels)
 	}
-	if err := r.StashStaged(ctx, ""); err == nil {
+	if err := r.StashSave(ctx, StashOptions{Staged: true}); err == nil {
 		t.Fatal("want error with nothing staged")
 	}
 }

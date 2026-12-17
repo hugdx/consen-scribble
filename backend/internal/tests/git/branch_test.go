@@ -397,19 +397,19 @@ func TestResetTo(t *testing.T) {
 func TestStashUntrackedPop(t *testing.T) {
 	r := newTestRepo(t)
 	commitFile(t, r, "a.txt", "1", "one")
-	if err := r.StashSave(bctx, "", false); err == nil {
+	if err := r.StashSave(bctx, StashOptions{}); err == nil {
 		t.Fatal("expected nothing-to-stash error")
 	}
 	writeFile(t, r, "a.txt", "changed")
 	writeFile(t, r, "new.txt", "untracked")
-	if err := r.StashSave(bctx, "my stash", true); err != nil {
+	if err := r.StashSave(bctx, StashOptions{Message: "my stash", IncludeUntracked: true}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := r.ListStashes(bctx)
 	if err != nil || len(list) != 1 || list[0].Index != 0 || list[0].Ref != "stash@{0}" || !strings.Contains(list[0].Message, "my stash") || list[0].Hash == "" {
 		t.Fatalf("%+v %v", list, err)
 	}
-	res, err := r.StashApply(bctx, 0, true)
+	res, err := r.StashApply(bctx, 0, true, false)
 	if err != nil || !res.Success {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -425,11 +425,11 @@ func TestStashApplyConflictAndDrop(t *testing.T) {
 	r := newTestRepo(t)
 	commitFile(t, r, "f.txt", "base\n", "base")
 	writeFile(t, r, "f.txt", "stashed\n")
-	if err := r.StashSave(bctx, "s", false); err != nil {
+	if err := r.StashSave(bctx, StashOptions{Message: "s"}); err != nil {
 		t.Fatal(err)
 	}
 	commitFile(t, r, "f.txt", "other\n", "other")
-	res, err := r.StashApply(bctx, 0, false)
+	res, err := r.StashApply(bctx, 0, false, false)
 	if err != nil || res.Success || len(res.Conflicts) != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}

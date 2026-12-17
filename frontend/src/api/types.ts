@@ -65,6 +65,7 @@ export interface Tag { name: string; hash: string; subject: string }
 export type TagKind = 'lightweight' | 'annotated' | 'signed' | 'signedKey'
 /** message is required unless kind is lightweight; keyId only for signedKey. ref "" = HEAD. */
 export interface TagOptions { name: string; ref: string; kind: TagKind; keyId: string; message: string }
+export interface StashOptions { message: string; includeUntracked: boolean; keepIndex: boolean; staged: boolean; paths: string[] }
 export interface Stash { index: number; ref: string; hash: string; message: string; date: number }
 
 export interface MergeOptions {

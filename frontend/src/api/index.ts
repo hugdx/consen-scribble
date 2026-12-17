@@ -105,9 +105,11 @@ export const api = {
   createTag: (opts: T.TagOptions) => call<void>('CreateTag', opts),
   deleteTag: (name: string) => call<void>('DeleteTag', name),
   listStashes: () => call<T.Stash[]>('ListStashes'),
-  stashSave: (message: string, includeUntracked: boolean) => call<void>('StashSave', message, includeUntracked),
-  stashStaged: (message: string) => call<void>('StashStaged', message),
-  stashApply: (index: number, pop: boolean) => call<T.OpResult>('StashApply', index, pop),
+  stashSave: (opts: T.StashOptions) => call<void>('StashSave', opts),
+  stashApply: (index: number, pop: boolean, restoreIndex: boolean) => call<T.OpResult>('StashApply', index, pop, restoreIndex),
+  stashBranch: (index: number, name: string) => call<T.OpResult>('StashBranch', index, name),
+  stashRename: (index: number, message: string) => call<void>('StashRename', index, message),
+  stashClear: () => call<void>('StashClear'),
   stashDrop: (index: number) => call<void>('StashDrop', index),
 
   // remotes (app_remote.go)

@@ -20,10 +20,10 @@ function useStashActions() {
     else notify(res.output || 'Stash failed', 'error')
   }, [notify])
   return {
-    stash: (msg = '', untracked = true) => run(async () => { await api.stashSave(msg, untracked); notify('Changes stashed') }),
-    stashStaged: (msg = '') => run(async () => { await api.stashStaged(msg); notify('Staged changes stashed') }),
-    pop: async (index = 0) => report(await run(() => api.stashApply(index, true)), `Popped stash@{${index}}`),
-    apply: async (index: number) => report(await run(() => api.stashApply(index, false)), `Applied stash@{${index}}`),
+    stash: (msg = '', untracked = true) => run(async () => { await api.stashSave({ message: msg, includeUntracked: untracked, keepIndex: false, staged: false, paths: [] }); notify('Changes stashed') }),
+    stashStaged: (msg = '') => run(async () => { await api.stashSave({ message: msg, includeUntracked: false, keepIndex: false, staged: true, paths: [] }); notify('Staged changes stashed') }),
+    pop: async (index = 0) => report(await run(() => api.stashApply(index, true, false)), `Popped stash@{${index}}`),
+    apply: async (index: number) => report(await run(() => api.stashApply(index, false, false)), `Applied stash@{${index}}`),
     drop: (index: number) => run(async () => { await api.stashDrop(index); notify(`Dropped stash@{${index}}`) }),
   }
 }
