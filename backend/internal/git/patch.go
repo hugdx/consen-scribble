@@ -86,19 +86,28 @@ func (r *Runner) ApplyPatches(ctx context.Context, paths []string, o ApplyPatchO
 	}
 	args = append(append(args, "--"), abs...)
 
-	pre, _ := r.RepoState(ctx)
+	pre, err := r.RepoState(ctx)
+	if err != nil {
+		return OpResult{}, err
+	}
 	preConflicts := r.conflictPaths(ctx)
 	out, err := r.Run(ctx, nil, args...)
 	if err != nil && ctx.Err() != nil {
 		return OpResult{}, ErrCancelled
 	}
 	// Unmerged files that were already there: git's refusal is the answer.
-	if err != nil && pre == RepoClean && r.sameConflicts(ctx, preConflicts) {
+	if err != nil && r.sameConflicts(ctx, preConflicts) {
 		return OpResult{}, err
 	}
 	res, err := r.classifyOpResult(ctx, opOutput(out, err), err, pre)
 	if err != nil {
 		return OpResult{}, err
+	}
+	if !o.Am {
+		// git apply never starts an operation: one that was already running
+		// is not a stop of this call.
+		post, _ := r.RepoState(ctx)
+		res.InProgress = post != pre
 	}
 	if len(preConflicts) > 0 {
 		old := map[string]bool{}

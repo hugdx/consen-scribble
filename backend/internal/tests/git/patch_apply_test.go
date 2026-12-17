@@ -104,8 +104,9 @@ func TestApplyPatchesAmConflictContinueSkipAbort(t *testing.T) {
 	})
 	t.Run("abort", func(t *testing.T) {
 		b, ps, head := setup(t)
-		if _, err := b.ApplyPatches(bctx, ps, ApplyPatchOptions{Am: true, ThreeWay: true}); err != nil {
-			t.Fatal(err)
+		res, err := b.ApplyPatches(bctx, ps, ApplyPatchOptions{Am: true, ThreeWay: true})
+		if err != nil || !res.InProgress {
+			t.Fatalf("ApplyPatches = %+v, %v; want a stop", res, err)
 		}
 		if err := b.AbortOperation(bctx); err != nil {
 			t.Fatal(err)
@@ -159,8 +160,8 @@ func TestApplyPatchesApplyMode(t *testing.T) {
 	t.Run("conflict without 3-way then with", func(t *testing.T) {
 		b := conflictTarget(t)
 		before := mustStatus(t, b)
-		if _, err := b.ApplyPatches(bctx, ps[:1], ApplyPatchOptions{}); err == nil {
-			t.Fatal("want git's error")
+		if _, err := b.ApplyPatches(bctx, ps[:1], ApplyPatchOptions{}); err == nil || !strings.Contains(err.Error(), "patch does not apply") {
+			t.Fatalf("err = %v; want git's patch does not apply", err)
 		}
 		if after := mustStatus(t, b); !reflect.DeepEqual(before, after) {
 			t.Fatalf("status changed: %+v -> %+v", before, after)
@@ -322,5 +323,49 @@ func TestListPatchFiles(t *testing.T) {
 	}
 	if _, err := ListPatchFiles(filepath.Join(dir, "missing")); err == nil {
 		t.Fatal("missing dir should fail")
+	}
+}
+
+// Apply mode is allowed during another operation; its result is about the
+// apply, not about the merge that is still stopped.
+func TestApplyPatchesApplyModeDuringMerge(t *testing.T) {
+	r := setupConflict(t)
+	res, err := r.Merge(bctx, MergeOptions{Branch: "feature"})
+	if err != nil || res.Success || !res.InProgress {
+		t.Fatalf("Merge = %+v, %v; want a conflict stop", res, err)
+	}
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.patch")
+	if err := os.WriteFile(good, []byte("diff --git a/g.txt b/g.txt\nnew file mode 100644\n--- /dev/null\n+++ b/g.txt\n@@ -0,0 +1 @@\n+y\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err = r.ApplyPatches(bctx, []string{good}, ApplyPatchOptions{})
+	if err != nil || !res.Success || res.InProgress || len(res.Conflicts) != 0 {
+		t.Fatalf("ApplyPatches = %+v, %v; want a plain success", res, err)
+	}
+	bad := filepath.Join(dir, "bad.patch")
+	if err := os.WriteFile(bad, []byte("diff --git a/h.txt b/h.txt\n--- a/h.txt\n+++ b/h.txt\n@@ -1 +1 @@\n-nope\n+yes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ApplyPatches(bctx, []string{bad}, ApplyPatchOptions{}); err == nil || !strings.Contains(err.Error(), "h.txt") {
+		t.Fatalf("err = %v; want git's error", err)
+	}
+	if st, _ := r.RepoState(bctx); st != RepoMerging {
+		t.Fatalf("RepoState = %v", st)
+	}
+}
+
+// The explicit --no-3way wins over am.threeWay=true.
+func TestApplyPatchesNoThreeWayBeatsConfig(t *testing.T) {
+	a, h := fiveCommits(t)
+	ps := makePatches(t, a, h[0]+".."+h[4])
+	b := conflictTarget(t)
+	mustGit(t, b, "config", "am.threeWay", "true")
+	res, err := b.ApplyPatches(bctx, ps[:1], ApplyPatchOptions{Am: true})
+	if err != nil || res.Success || !res.InProgress || len(res.Conflicts) != 0 {
+		t.Fatalf("ApplyPatches = %+v, %v; want a plain no-3-way stop", res, err)
+	}
+	if op, _ := b.Operation(bctx); op.Stopped != "patch" {
+		t.Fatalf("Stopped = %q", op.Stopped)
 	}
 }
