@@ -20,6 +20,10 @@ type Commit struct {
 	Subject     string   `json:"subject"`
 	Body        string   `json:"body"`
 	Refs        []Ref    `json:"refs"` // decorations pointing at this commit
+
+	Unreachable bool   `json:"unreachable,omitempty"` // reflog-only commit (no branch, tag, remote or stash reaches it)
+	Notes       string `json:"notes,omitempty"`       // git notes text (only with LogOptions.ShowNotes / CommitDetail)
+	Path        string `json:"path,omitempty"`        // followed file's path in this commit (LogOptions.Follow)
 }
 
 type RefKind string
@@ -81,13 +85,21 @@ type LogOptions struct {
 	MaxCount             int      `json:"maxCount"`     // 0 = unlimited; total cap across pages
 	BranchFilter         string   `json:"branchFilter"` // with AllRefs: --branches=<v> replaces the ref set
 	RawArgs              []string `json:"rawArgs"`      // validated by ValidateLogArgs
+
+	HideRemotes bool `json:"hideRemotes"` // AllRefs without remote branches (labels and commits)
+	HideTags    bool `json:"hideTags"`    // AllRefs without tags (labels and commits)
+	HideStashes bool `json:"hideStashes"` // no stash entries (labels and commits)
+	Reflog      bool `json:"reflog"`      // add --reflog; reflog-only commits are marked Unreachable
+	ShowNotes   bool `json:"showNotes"`   // fill Commit.Notes
+	Follow      bool `json:"follow"`      // --follow Path (single file, across renames)
+	FollowExact bool `json:"followExact"` // with Follow: only exact (100%) renames
 }
 
 // Filtered reports whether the query restricts commits in a way that makes
 // the graph meaningless (rows are then laid out linearly).
 func (o LogOptions) Filtered() bool {
 	return strings.TrimSpace(o.Search) != "" || o.Author != "" || o.Committer != "" || o.Message != "" ||
-		o.Pickaxe != "" || o.NoMerges || o.MergesOnly || len(o.RawArgs) > 0
+		o.Pickaxe != "" || o.Follow || o.NoMerges || o.MergesOnly || len(o.RawArgs) > 0
 }
 
 type LogPage struct {

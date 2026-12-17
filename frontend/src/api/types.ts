@@ -7,6 +7,7 @@ export interface Commit {
   authorName: string; authorEmail: string; authorDate: number
   committer: string; commitDate: number
   subject: string; body: string; refs: Ref[]
+  unreachable?: boolean; notes?: string; path?: string
 }
 
 export interface GraphEdge { fromLane: number; toLane: number; color: number }
@@ -22,6 +23,8 @@ export interface LogOptions {
   pickaxe: string; pickaxeRegex: boolean
   order: LogOrder; maxCount: number; branchFilter: string
   rawArgs: string[]
+  hideRemotes: boolean; hideTags: boolean; hideStashes: boolean
+  reflog: boolean; showNotes: boolean; follow: boolean; followExact: boolean
 }
 export type LogOrder = '' | 'date' | 'author-date' | 'topo' | 'default'
 export interface LogPage { rows: GraphRow[]; hasMore: boolean }

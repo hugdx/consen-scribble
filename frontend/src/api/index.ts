@@ -24,6 +24,8 @@ export const EMPTY_LOG_FILTERS = {
   firstParent: false, simplifyByDecoration: false, noMerges: false, mergesOnly: false,
   pickaxe: '', pickaxeRegex: false, order: '' as T.LogOrder, maxCount: 0, branchFilter: '',
   rawArgs: [] as string[],
+  hideRemotes: false, hideTags: false, hideStashes: false,
+  reflog: false, showNotes: false, follow: false, followExact: false,
 }
 
 export const api = {

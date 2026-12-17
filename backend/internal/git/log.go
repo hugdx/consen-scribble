@@ -13,6 +13,13 @@ const defaultLogLimit = 500
 // logFormat: fields separated by NUL (%x00), records terminated by %x1e.
 const logFormat = "%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ct%x00%s%x00%b%x1e"
 
+// logFormatNotes is logFormat plus the commit's notes (%N) as a 10th field.
+const logFormatNotes = "%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ct%x00%s%x00%b%x00%N%x1e"
+
+// logFormatFollow lists the same 9 fields as logFormat; --name-status -z
+// output follows the final NUL of each record.
+const logFormatFollow = "%x1e%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ct%x00%s%x00%b%x00"
+
 // Log returns one page of commits (without graph layout rows' lane data
 // continuing across pages; use LayoutGraph via LogCommits for that).
 // Rows are laid out with a fresh graph state; see LogWithState for paging.
@@ -72,10 +79,27 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 		}
 		limit = min(limit, opts.MaxCount-skip)
 	}
-	args := []string{"log", "--no-color", "--format=" + logFormat,
+	if opts.Follow && (opts.Path == "" || strings.HasSuffix(opts.Path, "/")) {
+		return nil, false, errors.New("follow needs a single file path")
+	}
+	format := logFormat
+	switch {
+	case opts.Follow:
+		format = logFormatFollow
+	case opts.ShowNotes:
+		format = logFormatNotes
+	}
+	args := []string{"log", "--no-color", "--format=" + format,
 		"--skip=" + strconv.Itoa(skip), "-n", strconv.Itoa(limit + 1)}
 	if orderFlag != "" {
 		args = append(args, orderFlag)
+	}
+	if opts.Follow {
+		args = append(args, "--follow")
+		if opts.FollowExact {
+			args = append(args, "--find-renames=100%")
+		}
+		args = append(args, "--name-status", "-z")
 	}
 	if !opts.Filtered() {
 		args = append(args, "--parents") // enables parent rewriting for path-limited logs
@@ -130,21 +154,51 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 		args = append(args, "--merges")
 	}
 	args = append(args, opts.RawArgs...)
-	switch {
-	case opts.Revision != "":
-		args = append(args, opts.Revision)
-	case opts.AllRefs && opts.BranchFilter != "":
-		args = append(args, "--branches="+opts.BranchFilter)
-	case opts.AllRefs:
-		args = append(args, "--all")
-		// --all only reaches the newest stash (refs/stash); list every stash
-		// entry so each one shows in the graph, like Git Extensions.
+	var stashHashes []string
+	if !opts.HideStashes || opts.Reflog {
 		if entries, err := r.stashEntries(ctx); err == nil {
 			for _, e := range entries {
-				args = append(args, e.hash)
+				stashHashes = append(stashHashes, e.hash)
 			}
 		}
 	}
+	headOK := false
+	if h, err := r.RunString(ctx, "rev-parse", "--verify", "-q", "HEAD"); err == nil && h != "" {
+		headOK = true
+	}
+	var starts []string
+	switch {
+	case opts.Revision != "":
+		starts = append(starts, opts.Revision)
+	case opts.AllRefs && opts.BranchFilter != "":
+		starts = append(starts, "--branches="+opts.BranchFilter)
+	case opts.AllRefs:
+		starts = append(starts, "--branches")
+		if !opts.HideRemotes {
+			starts = append(starts, "--remotes")
+		}
+		if !opts.HideTags {
+			starts = append(starts, "--tags")
+		}
+		if headOK {
+			starts = append(starts, "HEAD")
+		}
+	case headOK:
+		starts = append(starts, "HEAD")
+	default:
+		return nil, false, nil
+	}
+	if opts.Revision == "" {
+		// Every stash entry shows in the graph, like Git Extensions (--all
+		// would reach only the newest one).
+		if !opts.HideStashes {
+			starts = append(starts, stashHashes...)
+		}
+		if opts.Reflog {
+			starts = append(starts, "--reflog", "--not", "--glob=refs/notes/*")
+		}
+	}
+	args = append(args, starts...)
 	if opts.Path != "" {
 		args = append(args, "--", opts.Path)
 	}
@@ -156,7 +210,12 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 		}
 		return nil, false, err
 	}
-	commits := parseLog(string(out))
+	var commits []Commit
+	if opts.Follow {
+		commits = parseFollowLog(string(out), opts.Path)
+	} else {
+		commits = parseLog(string(out))
+	}
 	hasMore := false
 	if len(commits) > limit {
 		commits = commits[:limit]
@@ -176,11 +235,77 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 		refs, err := r.refsByHash(ctx)
 		if err == nil {
 			for i := range commits {
-				commits[i].Refs = refs[commits[i].Hash]
+				commits[i].Refs = filterRefs(refs[commits[i].Hash], opts)
+			}
+		}
+		if opts.Reflog {
+			if un, err := r.unreachableSet(ctx, headOK, stashHashes); err == nil {
+				for i := range commits {
+					commits[i].Unreachable = un[commits[i].Hash]
+				}
 			}
 		}
 	}
 	return commits, hasMore, nil
+}
+
+func filterRefs(refs []Ref, opts LogOptions) []Ref {
+	if !opts.HideRemotes && !opts.HideTags && !opts.HideStashes {
+		return refs
+	}
+	var out []Ref
+	for _, ref := range refs {
+		if opts.HideRemotes && ref.Kind == RefRemoteBranch || opts.HideTags && ref.Kind == RefTag ||
+			opts.HideStashes && ref.Kind == RefStash {
+			continue
+		}
+		out = append(out, ref)
+	}
+	return out
+}
+
+// unreachableSet returns commits reachable only through the reflog.
+func (r *Runner) unreachableSet(ctx context.Context, headOK bool, stashHashes []string) (map[string]bool, error) {
+	args := []string{"rev-list", "--reflog", "--not", "--branches", "--tags", "--remotes", "--glob=refs/notes/*"}
+	if headOK {
+		args = append(args, "HEAD")
+	}
+	args = append(args, stashHashes...)
+	out, err := r.RunString(ctx, args...)
+	if err != nil {
+		return nil, err
+	}
+	set := map[string]bool{}
+	for _, h := range strings.Fields(out) {
+		set[h] = true
+	}
+	return set, nil
+}
+
+// parseFollowLog parses `git log --follow --name-status -z` output using
+// logFormatFollow. Commit.Path is the file's path in each commit; merges
+// (no name-status entry) inherit the previous row's path.
+func parseFollowLog(out, startPath string) []Commit {
+	var commits []Commit
+	prev := startPath
+	for _, rec := range strings.Split(out, "\x1e") {
+		if strings.TrimSpace(rec) == "" {
+			continue
+		}
+		f := strings.SplitN(rec, "\x00", 10)
+		if len(f) < 9 {
+			continue
+		}
+		c := commitFromFields(f)
+		if len(f) == 10 {
+			if files := parseNameStatusZ(strings.TrimLeft(f[9], "\x00\n")); len(files) > 0 {
+				prev = files[len(files)-1].Path
+			}
+		}
+		c.Path = prev
+		commits = append(commits, c)
+	}
+	return commits
 }
 
 func logOrderFlag(order string) (string, error) {
@@ -250,27 +375,35 @@ func parseLog(out string) []Commit {
 		if len(f) < 9 {
 			continue
 		}
-		c := Commit{
-			Hash:        f[0],
-			Parents:     strings.Fields(f[1]),
-			AuthorName:  f[2],
-			AuthorEmail: f[3],
-			Committer:   f[5],
-			Subject:     strings.TrimRight(f[7], "\r"),
-			Body:        strings.TrimSpace(strings.ReplaceAll(f[8], "\r", "")),
-		}
-		if c.Parents == nil {
-			c.Parents = []string{}
-		}
-		c.AuthorDate, _ = strconv.ParseInt(f[4], 10, 64)
-		c.CommitDate, _ = strconv.ParseInt(f[6], 10, 64)
-		c.ShortHash = c.Hash
-		if len(c.ShortHash) > 7 {
-			c.ShortHash = c.ShortHash[:7]
+		c := commitFromFields(f)
+		if len(f) > 9 {
+			c.Notes = strings.TrimRight(f[9], "\r\n")
 		}
 		commits = append(commits, c)
 	}
 	return commits
+}
+
+func commitFromFields(f []string) Commit {
+	c := Commit{
+		Hash:        f[0],
+		Parents:     strings.Fields(f[1]),
+		AuthorName:  f[2],
+		AuthorEmail: f[3],
+		Committer:   f[5],
+		Subject:     strings.TrimRight(f[7], "\r"),
+		Body:        strings.TrimSpace(strings.ReplaceAll(f[8], "\r", "")),
+	}
+	if c.Parents == nil {
+		c.Parents = []string{}
+	}
+	c.AuthorDate, _ = strconv.ParseInt(f[4], 10, 64)
+	c.CommitDate, _ = strconv.ParseInt(f[6], 10, 64)
+	c.ShortHash = c.Hash
+	if len(c.ShortHash) > 7 {
+		c.ShortHash = c.ShortHash[:7]
+	}
+	return c
 }
 
 // refsByHash maps commit hash -> refs (annotated tags peeled), plus HEAD.

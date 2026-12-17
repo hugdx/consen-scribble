@@ -10,7 +10,8 @@ import (
 
 func TestLogEmptyRepo(t *testing.T) {
 	r := newTestRepo(t)
-	for _, o := range []LogOptions{{}, {AllRefs: true}} {
+	for _, o := range []LogOptions{{}, {AllRefs: true}, {AllRefs: true, Reflog: true}, {ShowNotes: true},
+		{AllRefs: true, BranchFilter: "x"}, {Author: "x"}} {
 		p, err := r.Log(context.Background(), o)
 		if err != nil || len(p.Rows) != 0 || p.HasMore {
 			t.Fatalf("%+v: %v %+v", o, err, p)

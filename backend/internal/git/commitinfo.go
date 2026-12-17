@@ -13,7 +13,7 @@ func (r *Runner) CommitDetail(ctx context.Context, hash string) (CommitDetail, e
 	if err := checkRev(hash); err != nil {
 		return CommitDetail{}, err
 	}
-	out, err := r.Run(ctx, nil, "show", "-s", "--no-color", "--format="+logFormat, hash, "--")
+	out, err := r.Run(ctx, nil, "show", "-s", "--no-color", "--format="+logFormatNotes, hash, "--")
 	if err != nil {
 		return CommitDetail{}, err
 	}
