@@ -66,6 +66,8 @@ export interface DiffOptions {
   parent: number
 }
 
+export interface Signature { status: string; signer: string; key: string; fingerprint: string; trust: string; output: string }
+export interface Containment { branches: string[]; remotes: string[]; tags: string[]; nearestTag: string; distance: number }
 export interface CommitDetail { commit: Commit; files: FileChange[] }
 export interface FlaggedFile { path: string; assumeUnchanged: boolean; skipWorktree: boolean }
 export interface CleanOptions { directories: boolean; ignoredToo: boolean; onlyIgnored: boolean; paths: string[] }

@@ -181,3 +181,48 @@ func (a *App) RunDifftool(opts git.DifftoolOptions) error {
 		return nil
 	}
 }
+
+// GetSignature returns the GPG verification of a commit.
+func (a *App) GetSignature(hash string) (git.Signature, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.Signature{}, err
+	}
+	return r.Signature(a.ctx, hash)
+}
+
+// GetNotes returns the git note of a commit ("" when none).
+func (a *App) GetNotes(hash string) (string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return "", err
+	}
+	return r.Notes(a.ctx, hash)
+}
+
+// SetNote adds or replaces the git note of a commit.
+func (a *App) SetNote(hash, text string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.SetNote(a.ctx, hash, text)
+}
+
+// RemoveNote deletes the git note of a commit.
+func (a *App) RemoveNote(hash string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.RemoveNote(a.ctx, hash)
+}
+
+// ContainedIn lists the refs containing a commit and its nearest tag.
+func (a *App) ContainedIn(hash string) (git.Containment, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.Containment{}, err
+	}
+	return r.ContainedIn(a.ctx, hash)
+}

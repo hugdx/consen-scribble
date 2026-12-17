@@ -395,3 +395,22 @@ type DifftoolOptions struct {
 	OldPath string `json:"oldPath"` // added as a second pathspec for renames
 	Tool    string `json:"tool"`    // "" = --gui (configured default)
 }
+
+// Signature is the GPG verification result of a commit (`%G?` and friends).
+type Signature struct {
+	Status      string `json:"status"`      // %G?: G B U X Y R E N
+	Signer      string `json:"signer"`      // %GS
+	Key         string `json:"key"`         // %GK
+	Fingerprint string `json:"fingerprint"` // %GF
+	Trust       string `json:"trust"`       // %GT ("undefined" when unsigned)
+	Output      string `json:"output"`      // %GG, trailing newlines trimmed
+}
+
+// Containment lists the refs that contain a commit and its nearest tag.
+type Containment struct {
+	Branches   []string `json:"branches"` // local short names
+	Remotes    []string `json:"remotes"`  // e.g. origin/main, */HEAD skipped
+	Tags       []string `json:"tags"`
+	NearestTag string   `json:"nearestTag"` // describe --tags --long; "" when none
+	Distance   int      `json:"distance"`   // commits since NearestTag
+}

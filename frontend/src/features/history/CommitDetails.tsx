@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CounterBadge, Dropdown, Option, Spinner, Tab, TabList, Text, Tooltip } from '@fluentui/react-components'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button, CounterBadge, Dropdown, Option, Spinner, Tab, TabList, Text, Textarea, Tooltip } from '@fluentui/react-components'
 import {
-  DocumentTextRegular, BranchCompareRegular, FolderListRegular,
+  DocumentTextRegular, BranchCompareRegular, FolderListRegular, ShieldKeyholeRegular,
   ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type CommitDetail, type FileChange, type FileDiff } from '../../api'
+import { api, errorMessage, type CommitDetail, type Containment, type FileChange, type FileDiff, type Signature } from '../../api'
 import { DiffView } from '../../components/DiffView'
 import { BinaryView } from '../../components/BinaryView'
 import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
@@ -16,7 +16,8 @@ import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { treeRows } from '../../components/fileGroups'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { FileTreePanel } from './FileTreePanel'
-import { RefLabels } from './RefLabel'
+import { RefLabel, RefLabels } from './RefLabel'
+import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { keyName, runCommand, useCommand } from '../../state/hotkeys'
 import { FileHistoryDialog } from './FileHistoryDialog'
@@ -25,17 +26,18 @@ const STATE_ICON: Record<string, string> = {
   modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C', untracked: 'U', conflicted: '!', typechange: 'T',
 }
 
-type DetailTab = 'commit' | 'diff' | 'tree'
+type DetailTab = 'commit' | 'diff' | 'tree' | 'gpg'
 const TABS: { id: DetailTab; label: string; icon: React.ReactElement }[] = [
   { id: 'commit', label: 'Commit', icon: <DocumentTextRegular /> },
   { id: 'diff', label: 'Diff', icon: <BranchCompareRegular /> },
   { id: 'tree', label: 'File tree', icon: <FolderListRegular /> },
+  { id: 'gpg', label: 'GPG', icon: <ShieldKeyholeRegular /> },
 ]
 const TAB_KEY = 'history.detailTab'
 
 function initialTab(): DetailTab {
   const t = localStorage.getItem(TAB_KEY)
-  return t === 'diff' || t === 'tree' ? t : 'commit'
+  return t === 'diff' || t === 'tree' || t === 'gpg' ? t : 'commit'
 }
 
 /** Bottom panel of the history view: Commit / Diff / File tree tabs for the selected commit. */
@@ -47,6 +49,9 @@ export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
   const [tab, setTabState] = useState<DetailTab>(initialTab)
   const [detail, setDetail] = useState<CommitDetail | null>(null)
   const [err, setErr] = useState('')
+  // Bumped after a note changes so the detail (and its notes) are fetched again.
+  const [reload, setReload] = useState(0)
+  const loadedHash = useRef<string | null>(null)
 
   const setTab = (t: DetailTab) => { setTabState(t); localStorage.setItem(TAB_KEY, t) }
   const later = (fn: () => void) => setTimeout(fn, 0)
@@ -60,12 +65,14 @@ export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
   useCommand('findFileInCommit', hash ? () => { setTab('tree'); later(() => runCommand('fileTreeFind')) } : null)
 
   useEffect(() => {
-    setDetail(null); setErr('')
+    // A reload of the same commit keeps showing the old detail until the new one arrives.
+    if (loadedHash.current !== hash) { setDetail(null); loadedHash.current = hash }
+    setErr('')
     if (!hash) return
     let live = true
     api.getCommitDetail(hash).then(d => live && setDetail(d)).catch(e => live && setErr(errorMessage(e)))
     return () => { live = false }
-  }, [hash])
+  }, [hash, reload])
 
   const placeholder = !hash ? 'Select a commit' : err || (!detail ? 'Loading…' : '')
   return (
@@ -82,19 +89,124 @@ export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
         <div className="history-dpane" hidden={tab !== 'tree'}>
           {hash ? <FileTreePanel hash={hash} active={tab === 'tree'} onSelectHash={onSelectHash} onFilterPath={onFilterPath} /> : <div className="history-details-empty">Select a commit</div>}
         </div>
-        {tab !== 'tree' && (placeholder
+        {tab !== 'tree' && (tab === 'gpg' && hash ? <SignaturePane hash={hash} /> : placeholder
           ? <div className="history-details-empty">{hash && !err && !detail ? <Spinner size="tiny" label={placeholder} /> : placeholder}</div>
           : tab === 'commit'
-            ? <CommitInfo detail={detail!} onSelectHash={onSelectHash} />
+            ? <CommitInfo detail={detail!} onSelectHash={onSelectHash} onNoteChanged={() => setReload(n => n + 1)} />
             : <CommitDiff source={{ kind: 'commit', hash: hash!, parents: detail!.commit.parents ?? [], parent: 0 }} files={detail!.files ?? []} onFilterPath={onFilterPath} onSelectHash={onSelectHash} />)}
       </div>
     </div>
   )
 }
 
-function CommitInfo({ detail, onSelectHash }: { detail: CommitDetail; onSelectHash: (h: string) => void }) {
+const STATUS_TEXT: Record<string, string> = {
+  G: 'Good signature',
+  U: 'Good signature, unknown validity',
+  X: 'Good signature, signature expired',
+  Y: 'Good signature, key expired',
+  R: 'Good signature, key revoked',
+  B: 'Bad signature',
+  E: 'Cannot check the signature (missing key or gpg)',
+  N: 'This commit is not signed',
+}
+
+/** GPG tab body: loads the signature of the selected commit lazily (only while the tab is shown). */
+function SignaturePane({ hash }: { hash: string }) {
+  const [sig, setSig] = useState<{ hash: string; sig: Signature } | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setErr('')
+    let live = true
+    api.getSignature(hash).then(s => live && setSig({ hash, sig: s })).catch(e => live && setErr(errorMessage(e)))
+    return () => { live = false }
+  }, [hash])
+  if (err) return <div className="history-details-empty">{err}</div>
+  if (sig?.hash !== hash) return <div className="history-details-empty"><Spinner size="tiny" label="Loading…" /></div>
+  const s = sig.sig
+  const good = 'GUXYR'.includes(s.status) && s.status !== ''
+  const cls = s.status === 'G' ? 'sig-good' : good ? 'sig-warn' : s.status === 'B' ? 'sig-bad' : 'muted'
+  return (
+    <div className="history-meta" tabIndex={-1}>
+      <div className={`history-meta-line history-sig-status ${cls}`}>
+        <ShieldKeyholeRegular /> <b>{STATUS_TEXT[s.status] ?? `Unknown status (${s.status})`}</b>
+      </div>
+      {s.signer && <div className="history-meta-line"><span className="muted">Signer</span> {s.signer}</div>}
+      {s.key && <div className="history-meta-line"><span className="muted">Key</span> <code>{s.key}</code></div>}
+      {s.fingerprint && <div className="history-meta-line"><span className="muted">Fingerprint</span> <code>{s.fingerprint}</code></div>}
+      {s.trust && s.trust !== 'undefined' && <div className="history-meta-line"><span className="muted">Trust</span> {s.trust}</div>}
+      {s.output && <pre className="history-meta-body">{s.output}</pre>}
+    </div>
+  )
+}
+
+const CHIP_LIMIT = 20
+
+/** Local then remote branches (or tags) as ref chips; first 20, the rest behind "+N more". */
+function ChipList({ items, empty }: { items: { name: string; kind: 'branch' | 'remote' | 'tag' }[]; empty: string }) {
+  const [all, setAll] = useState(false)
+  if (items.length === 0) return <span className="muted">{empty}</span>
+  const shown = all ? items : items.slice(0, CHIP_LIMIT)
+  return (
+    <span className="ref-list">
+      {shown.map(i => <RefLabel key={`${i.kind}:${i.name}`} r={{ name: i.name, fullName: i.name, kind: i.kind }} />)}
+      {!all && items.length > CHIP_LIMIT && <a onClick={() => setAll(true)}>+{items.length - CHIP_LIMIT} more</a>}
+    </span>
+  )
+}
+
+/** Contained-in lines; fetched lazily for the one selected commit. */
+function ContainedLines({ hash }: { hash: string }) {
+  const [res, setRes] = useState<{ hash: string; c: Containment } | null>(null)
+  useEffect(() => {
+    let live = true
+    api.containedIn(hash).then(c => live && setRes({ hash, c })).catch(() => {})
+    return () => { live = false }
+  }, [hash])
+  if (res?.hash !== hash) return null
+  const c = res.c
+  const branches = [
+    ...(c.branches ?? []).map(name => ({ name, kind: 'branch' as const })),
+    ...(c.remotes ?? []).map(name => ({ name, kind: 'remote' as const })),
+  ]
+  const tags = (c.tags ?? []).map(name => ({ name, kind: 'tag' as const }))
+  return <>
+    <div className="history-meta-line"><span className="muted">Contained in branches</span>{' '}<ChipList key={`b${hash}`} items={branches} empty="No branches" /></div>
+    <div className="history-meta-line"><span className="muted">Contained in tags</span>{' '}<ChipList key={`t${hash}`} items={tags} empty="No tags" /></div>
+    {c.nearestTag && <div className="history-meta-line"><span className="muted">Derives from tag</span>{' '}
+      <RefLabel r={{ name: c.nearestTag, fullName: c.nearestTag, kind: 'tag' }} />
+      {c.distance > 0 && <> + {c.distance} commit{c.distance === 1 ? '' : 's'}</>}
+    </div>}
+  </>
+}
+
+function NoteDialog({ initial, onSave, onClose }: { initial: string; onSave: (text: string) => void; onClose: () => void }) {
+  const [text, setText] = useState(initial)
+  return (
+    <Dialog wide title={initial ? 'Edit note' : 'Add note'} onClose={onClose} actions={<>
+      <Button onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" disabled={!text.trim()} onClick={() => onSave(text)}>Save</Button>
+    </>}>
+      <Textarea rows={8} autoFocus style={{ width: '100%' }} value={text} onChange={(_, d) => setText(d.value)} />
+    </Dialog>
+  )
+}
+
+function CommitInfo({ detail, onSelectHash, onNoteChanged }: {
+  detail: CommitDetail; onSelectHash: (h: string) => void; onNoteChanged: () => void
+}) {
   const c = detail.commit
-  const { status } = useRepo()
+  const { status, run, notify } = useRepo()
+  const [noteDlg, setNoteDlg] = useState<'edit' | 'remove' | null>(null)
+  const saveNote = async (text: string) => {
+    setNoteDlg(null)
+    const ok = await run(async () => { await api.setNote(c.hash, text); return true })
+    if (ok) { notify('Note saved'); onNoteChanged() }
+  }
+  const removeNote = async () => {
+    setNoteDlg(null)
+    const ok = await run(async () => { await api.removeNote(c.hash); return true })
+    if (ok) { notify('Note removed'); onNoteChanged() }
+  }
   const files = detail.files ?? []
   const added = files.reduce((n, f) => n + Math.max(0, f.added), 0)
   const deleted = files.reduce((n, f) => n + Math.max(0, f.deleted), 0)
@@ -117,7 +229,25 @@ function CommitInfo({ detail, onSelectHash }: { detail: CommitDetail; onSelectHa
         </div>}
       <div className="history-meta-line"><span className="muted">Changes</span> {files.length} file{files.length === 1 ? '' : 's'},{' '}
         <span className="plus">+{added}</span> <span className="minus">-{deleted}</span></div>
+      <ContainedLines hash={c.hash} />
       <pre className="history-meta-body">{c.subject}{c.body ? `\n\n${c.body}` : ''}</pre>
+      <div className="history-notes">
+        {c.notes && <>
+          <Text as="h4" size={300} weight="semibold" block>Notes</Text>
+          <pre className="history-meta-body history-notes-text">{c.notes}</pre>
+        </>}
+        <a onClick={() => setNoteDlg('edit')}>{c.notes ? 'Edit note…' : 'Add note…'}</a>
+        {c.notes && <> <a onClick={() => setNoteDlg('remove')}>Remove note…</a></>}
+      </div>
+      {noteDlg === 'edit' && <NoteDialog initial={c.notes ?? ''} onSave={saveNote} onClose={() => setNoteDlg(null)} />}
+      {noteDlg === 'remove' && (
+        <Dialog title="Remove note" onClose={() => setNoteDlg(null)} actions={<>
+          <Button onClick={() => setNoteDlg(null)}>Cancel</Button>
+          <Button appearance="primary" onClick={removeNote}>Remove</Button>
+        </>}>
+          Remove the note of {c.hash.slice(0, 8)}? This cannot be undone.
+        </Dialog>
+      )}
     </div>
   )
 }

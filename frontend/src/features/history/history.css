@@ -157,3 +157,11 @@
 .rd-status { font-family: var(--mono); font-weight: 700; width: 12px; text-align: center; flex: none; }
 .rd-eq { color: var(--muted); } .rd-ne { color: var(--warn); } .rd-lt { color: var(--danger); } .rd-gt { color: var(--ok); }
 .rd-subject { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.history-notes { margin-top: 10px; }
+.history-notes a { margin-right: 12px; }
+.history-notes-text { margin-top: 2px; border-top: none; padding-top: 0; }
+.history-sig-status { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.history-sig-status.sig-good { color: var(--ok); }
+.history-sig-status.sig-warn { color: var(--colorPaletteYellowForeground2); }
+.history-sig-status.sig-bad { color: var(--danger); }
