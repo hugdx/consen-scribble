@@ -112,11 +112,9 @@ func (r *Runner) Merge(ctx context.Context, opts MergeOptions) (OpResult, error)
 	return r.runOp(ctx, args...)
 }
 
+// Rebase rebases the current branch onto onto.
 func (r *Runner) Rebase(ctx context.Context, onto string) (OpResult, error) {
-	if onto == "" {
-		return OpResult{}, errors.New("rebase target is empty")
-	}
-	return r.runOp(ctx, "rebase", onto)
+	return r.RebaseWith(ctx, RebaseOptions{Upstream: onto})
 }
 
 // requireNoOperation errors when a merge, rebase, cherry-pick or revert is in progress.
@@ -233,6 +231,9 @@ func (r *Runner) ContinueOperation(ctx context.Context) (OpResult, error) {
 	if st == RepoMerging {
 		return r.runOp(ctx, "commit", "--no-edit")
 	}
+	if st == RepoRebasing {
+		return r.rebaseStep(ctx, "--continue")
+	}
 	return r.runOp(ctx, cmd, "--continue")
 }
 
@@ -262,6 +263,9 @@ func (r *Runner) SkipOperation(ctx context.Context) (OpResult, error) {
 	}
 	if st == RepoMerging {
 		return OpResult{}, errors.New("a merge cannot be skipped; abort it instead")
+	}
+	if st == RepoRebasing {
+		return r.rebaseStep(ctx, "--skip")
 	}
 	return r.runOp(ctx, cmd, "--skip")
 }

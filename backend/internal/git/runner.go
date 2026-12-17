@@ -83,6 +83,15 @@ func OpIDFrom(ctx context.Context) string {
 	return id
 }
 
+type envKey struct{}
+
+// withEnv returns ctx carrying extra environment for every git child process
+// started with it; entries are appended after command's defaults, so they win.
+func withEnv(ctx context.Context, env ...string) context.Context {
+	prev, _ := ctx.Value(envKey{}).([]string)
+	return context.WithValue(ctx, envKey{}, append(append([]string{}, prev...), env...))
+}
+
 // command builds the git process. The returned release must be called once
 // after the process has finished (it is never nil when err is nil).
 func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, release func(), err error) {
@@ -107,6 +116,9 @@ func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, rel
 		if rel != nil {
 			release = rel
 		}
+	}
+	if extra, _ := ctx.Value(envKey{}).([]string); len(extra) > 0 {
+		cmd.Env = append(cmd.Env, extra...)
 	}
 	hideWindow(cmd) // OS-specific: no console flash on Windows
 	// If a grandchild (ssh, git-remote-https) keeps our pipes open after git

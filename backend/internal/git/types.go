@@ -468,3 +468,23 @@ type GrepResult struct {
 	Hits      []GrepHit `json:"hits"`
 	Truncated bool      `json:"truncated"`
 }
+
+// RebaseOptions are the options of a rebase.
+type RebaseOptions struct {
+	Upstream                  string `json:"upstream"` // rebase onto / exclusive start of a range; "" only with Root
+	Onto                      string `json:"onto"`     // --onto=<v>
+	Root                      bool   `json:"root"`     // --root
+	Autosquash                bool   `json:"autosquash"`
+	Autostash                 bool   `json:"autostash"`
+	IgnoreDate                bool   `json:"ignoreDate"`                // --ignore-date
+	CommitterDateIsAuthorDate bool   `json:"committerDateIsAuthorDate"` // --committer-date-is-author-date
+	UpdateRefs                bool   `json:"updateRefs"`                // --update-refs (git >= 2.38)
+}
+
+// TodoItem is one line of an interactive rebase todo list.
+type TodoItem struct {
+	Action  string `json:"action"`  // pick reword edit squash fixup drop exec break update-ref
+	Hash    string `json:"hash"`    // commit actions only
+	Subject string `json:"subject"` // display only, never written
+	Arg     string `json:"arg"`     // fixup: "" | "-C" | "-c"; exec: command; update-ref: ref
+}

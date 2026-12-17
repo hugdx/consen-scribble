@@ -1,6 +1,7 @@
 package gittests
 
 import (
+	"consen-scribble/internal/editor"
 	. "consen-scribble/internal/git"
 
 	"context"
@@ -15,6 +16,10 @@ import (
 // Windows runners default to autocrlf=true: a clone would check files out
 // with CRLF, and setting autocrlf=false afterwards makes them look modified.
 func TestMain(m *testing.M) {
+	if editor.IsHelperInvocation(os.Args[1:]) {
+		os.Exit(editor.RunHelper(os.Args[2:]))
+	}
+	HelperExe, _ = os.Executable()
 	os.Setenv("GIT_CONFIG_COUNT", "1")
 	os.Setenv("GIT_CONFIG_KEY_0", "core.autocrlf")
 	os.Setenv("GIT_CONFIG_VALUE_0", "false")
