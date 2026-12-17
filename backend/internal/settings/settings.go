@@ -130,6 +130,12 @@ func (s *Store) read() (File, readState, error) {
 	}
 	if head.Version > Version {
 		// Written by a newer version: never damaged, never rewritten.
+		var full File
+		if json.Unmarshal(data, &full) == nil {
+			normalize(&full)
+			full.Version = head.Version
+			return full, stateOK, nil
+		}
 		f := defaults()
 		f.Version = head.Version
 		var body struct {

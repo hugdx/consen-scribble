@@ -206,7 +206,7 @@ func TestSaveOverCorruptKeepsBackup(t *testing.T) {
 
 func TestNewerVersionIsReadOnly(t *testing.T) {
 	s, p := newStore(t)
-	orig := `{"version": 2, "values": {"a": 1}}`
+	orig := `{"version": 2, "values": {"a": 1}, "scripts": [{"id":"s","name":"S"}], "dashboard": {"pinned": ["/r"]}}`
 	mustWrite(t, p, []byte(orig), 0o600)
 	res, err := s.Load()
 	if err != nil || !res.ReadOnly || string(res.File.Values["a"]) != "1" {
@@ -215,6 +215,12 @@ func TestNewerVersionIsReadOnly(t *testing.T) {
 	pf, err := s.Peek()
 	if err != nil || string(pf.Values["a"]) != "1" {
 		t.Fatalf("Peek = %+v, %v", pf, err)
+	}
+	if len(res.File.Scripts) != 1 || len(res.File.Dashboard.Pinned) != 1 || res.File.Dashboard.Pinned[0] != "/r" {
+		t.Fatalf("Load lost sections: %+v", res.File)
+	}
+	if len(pf.Scripts) != 1 || len(pf.Dashboard.Pinned) != 1 || pf.Dashboard.Pinned[0] != "/r" {
+		t.Fatalf("Peek lost sections: %+v", pf)
 	}
 	for _, e := range []error{
 		s.SaveValues(map[string]json.RawMessage{"a": raw("2")}),
