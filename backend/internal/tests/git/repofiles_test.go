@@ -190,3 +190,71 @@ func TestRepoFilesLinkedWorktree(t *testing.T) {
 		t.Errorf("main repository does not ignore x.tmp: %v", err)
 	}
 }
+
+func TestRepoFilesConfigChangedBeforeSave(t *testing.T) {
+	r := oneCommit(t)
+	ctx := context.Background()
+	f, _ := r.ReadRepoFile(ctx, "config")
+	mustGit(t, r, "config", "other.key", "v") // another program edits the file
+	err := r.WriteRepoFile(ctx, "config", f.Content+"[consen]\n\tx = 1\n", f.Content)
+	if err == nil || !strings.Contains(err.Error(), "the file changed on disk") {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := os.Stat(f.Path + ".lock"); !os.IsNotExist(err) {
+		t.Error("our config.lock was not removed after the refusal")
+	}
+	if got := mustGit(t, r, "config", "--get", "other.key"); got != "v" {
+		t.Errorf("other.key = %q", got)
+	}
+	if out, _ := r.Run(ctx, nil, "config", "--get", "consen.x"); len(out) != 0 {
+		t.Error("refused write was applied")
+	}
+}
+
+func TestRepoFilesNotUTF8(t *testing.T) {
+	r := oneCommit(t)
+	if err := os.WriteFile(filepath.Join(r.Dir, ".gitattributes"), []byte("caf\xe9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.ReadRepoFile(context.Background(), "gitattributes")
+	if err == nil || !strings.Contains(err.Error(), "not UTF-8") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestRepoFilesDanglingSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks")
+	}
+	r := oneCommit(t)
+	ctx := context.Background()
+	target := filepath.Join(t.TempDir(), "later")
+	link := filepath.Join(r.Dir, ".gitignore")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := r.ReadRepoFile(ctx, "gitignore"); err != nil || f.Exists {
+		t.Fatalf("read = %+v, %v", f, err)
+	}
+	if err := r.WriteRepoFile(ctx, "gitignore", "n\n", ""); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("link replaced: %v %v", st, err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "n\n" {
+		t.Errorf("target = %q", b)
+	}
+}
+
+func TestRepoFilesWriteSizeCap(t *testing.T) {
+	r := oneCommit(t)
+	err := r.WriteRepoFile(context.Background(), "gitignore", strings.Repeat("a", 1<<20+1), "")
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(r.Dir, ".gitignore")); !os.IsNotExist(err) {
+		t.Error("file created despite the cap")
+	}
+	noTmp(t, r.Dir)
+}

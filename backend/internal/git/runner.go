@@ -158,7 +158,7 @@ func (r *Runner) Run(ctx context.Context, stdin io.Reader, args ...string) ([]by
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := startCmd(cmd, ent); err != nil {
-		return nil, err
+		return nil, cancelled(ctx, err)
 	}
 	if err := cmd.Wait(); err != nil {
 		if ent.wasKilled() {
@@ -193,7 +193,7 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 	cmd.Stderr = io.MultiWriter(pw, stderr)
 	if err := startCmd(cmd, ent); err != nil {
 		ent.release()
-		return err
+		return cancelled(ctx, err)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -330,7 +330,7 @@ func (r *Runner) runCapped(ctx context.Context, maxBytes int, ok1 bool, args ...
 		return nil, false, err
 	}
 	if err := startCmd(cmd, ent); err != nil {
-		return nil, false, err
+		return nil, false, cancelled(ctx, err)
 	}
 	out, readErr := io.ReadAll(io.LimitReader(pipe, int64(maxBytes)+1))
 	if len(out) > maxBytes {
@@ -394,7 +394,7 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 	cmd.Stdout = outW
 	cmd.Stderr = errW
 	if err := startCmd(cmd, ent); err != nil {
-		return err
+		return cancelled(ctx, err)
 	}
 	errDone := make(chan struct{})
 	go func() {

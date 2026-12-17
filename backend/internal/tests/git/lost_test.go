@@ -154,3 +154,66 @@ func TestLostObjectsCancel(t *testing.T) {
 	}
 	noProcs(t, r.Dir)
 }
+
+func TestSaveLostBlobDestination(t *testing.T) {
+	r := oneCommit(t)
+	ctx := context.Background()
+	h, err := r.Run(ctx, strings.NewReader("new\n"), "hash-object", "-w", "--stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := strings.TrimSpace(string(h))
+	dir := t.TempDir()
+
+	for _, bad := range []string{"", "rel.txt"} {
+		if err := r.SaveLostBlob(ctx, hash, bad); err == nil {
+			t.Errorf("dest %q accepted", bad)
+		}
+	}
+
+	dest := filepath.Join(dir, "out.txt")
+	if err := os.WriteFile(dest, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A failing save (the destination is a non-empty directory) keeps it.
+	d := filepath.Join(dir, "d")
+	if err := os.MkdirAll(filepath.Join(d, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SaveLostBlob(ctx, hash, d); err == nil {
+		t.Error("saving over a directory should fail")
+	}
+	if _, err := os.Stat(filepath.Join(d, "x")); err != nil {
+		t.Errorf("directory damaged: %v", err)
+	}
+	// A cancelled save leaves the existing file intact.
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := r.SaveLostBlob(cctx, hash, dest); !errors.Is(err, ErrCancelled) {
+		t.Errorf("cancelled err = %v", err)
+	}
+	if b, _ := os.ReadFile(dest); string(b) != "old\n" {
+		t.Errorf("dest after failures = %q", b)
+	}
+	if err := r.SaveLostBlob(ctx, hash, dest); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dest); string(b) != "new\n" {
+		t.Errorf("overwritten = %q", b)
+	}
+	noTmp(t, dir)
+}
+
+func TestStreamLinesPreCancelled(t *testing.T) {
+	r := oneCommit(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := r.StreamLines(ctx, nil, func(string) error { return nil }, nil, "status")
+	if !errors.Is(err, ErrCancelled) {
+		t.Errorf("StreamLines err = %v", err)
+	}
+	if _, err := r.Run(ctx, nil, "status"); !errors.Is(err, ErrCancelled) {
+		t.Errorf("Run err = %v", err)
+	}
+	noProcs(t, r.Dir)
+}

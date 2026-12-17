@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,7 +45,7 @@ func (r *Runner) LostObjects(ctx context.Context, onLine func(string)) ([]LostOb
 		return nil
 	}, onLine, "fsck", "--connectivity-only", "--no-reflogs", "--progress")
 	if err != nil {
-		return nil, cancelled(ctx, err)
+		return nil, err
 	}
 	var commits, tags, rest []LostObject
 	for _, o := range found {
@@ -218,8 +219,12 @@ func (r *Runner) RecoverObject(ctx context.Context, hash, kind, name string) err
 	return fmt.Errorf("unknown recover kind %q", kind)
 }
 
-// SaveLostBlob streams the blob's raw content to dest.
+// SaveLostBlob streams the blob's raw content to dest through a temp file in
+// the same directory, so a failure leaves an existing dest intact.
 func (r *Runner) SaveLostBlob(ctx context.Context, hash, dest string) error {
+	if dest == "" || !filepath.IsAbs(dest) {
+		return errors.New("the destination must be an absolute file path")
+	}
 	if err := checkRev(hash); err != nil {
 		return err
 	}
@@ -230,7 +235,7 @@ func (r *Runner) SaveLostBlob(ctx context.Context, hash, dest string) error {
 	if typ != "blob" {
 		return fmt.Errorf("not a blob: %s", hash)
 	}
-	f, err := os.Create(dest)
+	f, err := os.CreateTemp(filepath.Dir(dest), "."+filepath.Base(dest)+".consen-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -238,8 +243,11 @@ func (r *Runner) SaveLostBlob(ctx context.Context, hash, dest string) error {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	if err == nil {
+		err = os.Rename(f.Name(), dest)
+	}
 	if err != nil {
-		_ = os.Remove(dest)
+		_ = os.Remove(f.Name())
 	}
 	return err
 }
@@ -255,7 +263,7 @@ func (r *Runner) catBlobTo(ctx context.Context, hash string, f *os.File) error {
 	cmd.Stdout = f
 	cmd.Stderr = &stderr
 	if err := startCmd(cmd, ent); err != nil {
-		return err
+		return cancelled(ctx, err)
 	}
 	if err := cmd.Wait(); err != nil {
 		if ent.wasKilled() || ctx.Err() != nil {

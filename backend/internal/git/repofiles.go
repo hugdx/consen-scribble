@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 )
 
 // RepoFile is a text file the repository editors work on.
@@ -71,36 +72,49 @@ func (r *Runner) ReadRepoFile(ctx context.Context, kind string) (RepoFile, error
 	if err != nil {
 		return RepoFile{}, err
 	}
+	if !utf8.Valid(b) {
+		return RepoFile{}, fmt.Errorf("%s is not UTF-8 text; edit it in an external editor", filepath.Base(p))
+	}
 	return RepoFile{Kind: kind, Path: p, Exists: exists, Content: string(b)}, nil
+}
+
+// resolveLinks follows symlinks at p up to a fixed depth and returns the path
+// the write must go to. A dangling link resolves to its (missing) target.
+func resolveLinks(p string) (string, error) {
+	for i := 0; i < 32; i++ {
+		st, err := os.Lstat(p)
+		if err != nil || st.Mode()&os.ModeSymlink == 0 {
+			return p, nil
+		}
+		to, err := os.Readlink(p)
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(filepath.Dir(p), to)
+		}
+		p = to
+	}
+	return "", errors.New("too many levels of symbolic links")
 }
 
 // WriteRepoFile replaces the file with content when the bytes on disk still
 // equal original. The write is atomic (temp file + rename). The config file
-// goes through git's own config.lock and is validated by git first.
+// goes through git's own config.lock, taken before the comparison so that a
+// concurrent git command cannot slip a change in between, and is validated by
+// git first.
 func (r *Runner) WriteRepoFile(ctx context.Context, kind, content, original string) error {
+	if len(content) > maxRepoFile {
+		return errors.New("content is too large to save here (over 1 MiB)")
+	}
 	p, err := r.repoFilePath(ctx, kind)
 	if err != nil {
 		return err
 	}
-	cur, exists, err := readCapped(p)
+	// Write through a symlink: the link stays, its target gets the content.
+	target, err := resolveLinks(p)
 	if err != nil {
 		return err
-	}
-	if string(cur) != original {
-		return errors.New("the file changed on disk since it was opened; reload it")
-	}
-	if strings.Contains(original, "\r\n") && !strings.Contains(content, "\r") {
-		content = strings.ReplaceAll(content, "\n", "\r\n")
-	}
-	if content == "" && !exists {
-		return nil
-	}
-	// Write through a symlink: the link stays, its target gets the content.
-	target := p
-	if exists {
-		if t, err := filepath.EvalSymlinks(p); err == nil {
-			target = t
-		}
 	}
 	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -130,6 +144,22 @@ func (r *Runner) WriteRepoFile(ctx context.Context, kind, content, original stri
 		_ = os.Remove(tmpName)
 		return err
 	}
+
+	// Compare while holding the lock (config) or the temp file (others).
+	cur, exists, err := readCapped(target)
+	if err != nil {
+		return fail(err)
+	}
+	if string(cur) != original {
+		return fail(errors.New("the file changed on disk since it was opened; reload it"))
+	}
+	if strings.Contains(original, "\r\n") && !strings.Contains(content, "\r") {
+		content = strings.ReplaceAll(content, "\n", "\r\n")
+	}
+	if content == "" && !exists {
+		return fail(nil)
+	}
+
 	if _, err := tmp.WriteString(content); err != nil {
 		return fail(err)
 	}
