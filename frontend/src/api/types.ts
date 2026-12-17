@@ -188,7 +188,8 @@ export interface Blame {
 }
 
 export interface ApplyPatchOptions { am: boolean; signOff: boolean; threeWay: boolean; ignoreWhitespace: boolean }
-export interface ArchiveOptions { revision: string; path: string; format: 'zip' | 'tar' | 'tar.gz'; output: string }
+export interface ArchiveOptions { revision: string; path: string; format: 'zip' | 'tar' | 'tar.gz'; output: string; prefix: string }
+export interface FormatPatchOptions { from: string; to: string; single: boolean; outDir: string; outFile: string; coverLetter: boolean; signOff: boolean }
 
 export type ConflictSideName = 'local' | 'remote' | 'base'
 export interface ConflictSide { exists: boolean; hash: string; mode: string }

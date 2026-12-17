@@ -40,3 +40,14 @@ func (a *App) PickFiles(title, filterName, pattern string) ([]string, error) {
 	}
 	return files, nil
 }
+
+// FormatPatch writes commits as patch files (a folder of files, or one file).
+func (a *App) FormatPatch(opID string, opts git.FormatPatchOptions) ([]string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	files, err := r.FormatPatch(ctx, opts, onLine)
+	return files, finish(err)
+}

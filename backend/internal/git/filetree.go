@@ -243,6 +243,7 @@ type ArchiveOptions struct {
 	Path     string `json:"path"`   // optional: restrict the archive to this file or directory
 	Format   string `json:"format"` // zip, tar, tar.gz
 	Output   string `json:"output"` // destination file
+	Prefix   string `json:"prefix"` // --prefix=<Prefix>; "" = none
 }
 
 // Archive writes an archive of the tree at Revision (optionally one path of it).
@@ -258,7 +259,11 @@ func (r *Runner) Archive(ctx context.Context, o ArchiveOptions) error {
 	if o.Output == "" {
 		return fmt.Errorf("no output file")
 	}
-	args := []string{"--literal-pathspecs", "archive", "--format=" + o.Format, "-o", o.Output, o.Revision}
+	args := []string{"--literal-pathspecs", "archive", "--format=" + o.Format}
+	if o.Prefix != "" {
+		args = append(args, "--prefix="+o.Prefix)
+	}
+	args = append(args, "-o", o.Output, o.Revision)
 	if o.Path != "" {
 		if err := checkPath(o.Path); err != nil {
 			return err

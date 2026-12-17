@@ -42,7 +42,7 @@ export function ArchiveDialog({ rev, path, onClose }: { rev: string; path: strin
     const out = await api.pickSaveFile('Save archive as', `${repoName}${what}-${rev.slice(0, 8)}.${f.ext}`, `${f.label} archive`, `*.${f.ext}`).catch(() => '')
     if (!out) return
     setBusy(true)
-    const ok = await run(() => api.archive({ revision: rev, path: restrict ? restrictPath.trim() : '', format, output: out }).then(() => true), false)
+    const ok = await run(() => api.archive({ revision: rev, path: restrict ? restrictPath.trim() : '', format, output: out, prefix: '' }).then(() => true), false)
     setBusy(false)
     if (ok) { notify(`Archive saved to ${out}`); onClose() }
   }

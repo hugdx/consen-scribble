@@ -151,3 +151,100 @@ func ListPatchFiles(dir string) ([]string, error) {
 	sort.Strings(res)
 	return res, nil
 }
+
+func (r *Runner) absPath(p string) string {
+	if filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(r.Dir, p)
+}
+
+// FormatPatch writes the commits as patch files (`git format-patch`): To alone
+// (Single) or the inclusive range From..To (From "" = from the root), one file
+// per commit in OutDir or all in the one file OutFile. Returns the written
+// paths in commit order (never nil on success).
+func (r *Runner) FormatPatch(ctx context.Context, o FormatPatchOptions, onLine func(string)) ([]string, error) {
+	if err := checkRev(o.To); err != nil {
+		return nil, err
+	}
+	if o.From != "" {
+		if err := checkRev(o.From); err != nil {
+			return nil, err
+		}
+	}
+	if o.Single && o.From != "" {
+		return nil, errors.New("choose either a single commit or a range")
+	}
+	if (o.OutDir == "") == (o.OutFile == "") {
+		return nil, errors.New("choose either an output folder or an output file")
+	}
+	if ctx.Err() != nil {
+		return nil, ErrCancelled
+	}
+	var rng []string
+	switch {
+	case o.Single:
+		rng = []string{"-1", o.To}
+	case o.From == "":
+		rng = []string{"--root", o.To}
+	default:
+		ok, err := r.IsAncestor(ctx, o.From, o.To)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ErrCancelled
+			}
+			return nil, err
+		}
+		if !ok {
+			return nil, errors.New("From must be an ancestor of To")
+		}
+		out, err := r.RunString(ctx, "rev-list", "--parents", "-n", "1", o.From, "--")
+		if err != nil {
+			return nil, cancelled(ctx, err)
+		}
+		if len(strings.Fields(out)) < 2 { // From is a root commit
+			rng = []string{"--root", o.To}
+		} else {
+			rng = []string{o.From + "^.." + o.To}
+		}
+	}
+	args := []string{"format-patch", "--no-show-signature"}
+	if o.CoverLetter {
+		args = append(args, "--cover-letter")
+	}
+	if o.SignOff {
+		args = append(args, "--signoff")
+	}
+	var dir, file string
+	if o.OutDir != "" {
+		dir = r.absPath(o.OutDir)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+		args = append(args, "--output-directory="+dir)
+	} else {
+		file = r.absPath(o.OutFile)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return nil, err
+		}
+		args = append(args, "--output="+file)
+	}
+	args = append(args, rng...)
+
+	files := []string{}
+	err := r.RunStream(ctx, func(line string) {
+		if dir != "" && filepath.Dir(line) == filepath.Clean(dir) && strings.HasSuffix(line, ".patch") {
+			files = append(files, line)
+		}
+		if onLine != nil {
+			onLine(line)
+		}
+	}, args...)
+	if err != nil {
+		return nil, cancelled(ctx, err)
+	}
+	if file != "" {
+		return []string{file}, nil
+	}
+	return files, nil
+}

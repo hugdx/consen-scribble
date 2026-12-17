@@ -322,6 +322,17 @@ type ApplyPatchOptions struct {
 	IgnoreWhitespace bool `json:"ignoreWhitespace"`
 }
 
+// FormatPatchOptions are the options of FormatPatch.
+type FormatPatchOptions struct {
+	From        string `json:"from"`        // oldest commit included; "" = from the root; must be "" with Single
+	To          string `json:"to"`          // newest commit; required
+	Single      bool   `json:"single"`      // only To (-1)
+	OutDir      string `json:"outDir"`      // one file per commit in this folder (created if missing)
+	OutFile     string `json:"outFile"`     // all patches in this one file
+	CoverLetter bool   `json:"coverLetter"` // --cover-letter
+	SignOff     bool   `json:"signOff"`     // --signoff
+}
+
 // ---------- Remotes ----------
 
 type Remote struct {

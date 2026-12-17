@@ -89,6 +89,7 @@ export const api = {
 
   // patches (app_patch.go)
   applyPatches: (paths: string[], opts: T.ApplyPatchOptions) => call<T.OpResult>('ApplyPatches', paths, opts),
+  formatPatch: (opId: string, opts: T.FormatPatchOptions) => call<string[]>('FormatPatch', opId, opts),
   listPatchFiles: (dir: string) => call<string[]>('ListPatchFiles', dir),
   pickFiles: (title: string, filterName: string, pattern: string) =>
     call<string[]>('PickFiles', title, filterName, pattern),
