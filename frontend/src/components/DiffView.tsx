@@ -42,7 +42,9 @@ const signOf = (l: DiffLine) => l.prefix ?? (l.kind === 'add' ? '+' : l.kind ===
 /** Plain text, with whitespace markers (tab arrow, middle dot) in a muted span when `np` is set. */
 function plainText(text: string, np: boolean): React.ReactNode {
   if (!np) return text
-  return visibleWhitespace(text).split(/([→·])/).map((p, k) => p === '→' || p === '·' ? <span key={k} className="np-ws">{p}</span> : p)
+  return text.split(/([\t ])/).map((p, k) => p === '\t' || p === ' '
+    ? <Fragment key={k}><span className="np-ws">{visibleWhitespace(p).replace('\t', '')}</span>{p === '\t' ? '\t' : null}</Fragment>
+    : p)
 }
 
 /** Old- and new-side texts of a diff (for highlighting) and where every diff line sits in them. */
@@ -133,7 +135,9 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
     if (!segs) {
       const l = diff.hunks[i].lines[j], pj = Number(partner.split(':')[1]), p = diff.hunks[i].lines[pj]
       const r = l.kind === 'delete' ? wordDiff(l.text, p.text) : wordDiff(p.text, l.text)
-      segCache.set(key, segs = l.kind === 'delete' ? r.old : r.new)
+      const mine = l.kind === 'delete' ? r.old : r.new, theirs = l.kind === 'delete' ? r.new : r.old
+      segCache.set(key, segs = mine)
+      segCache.set(partner, theirs)
     }
     return segs
   }
@@ -175,9 +179,9 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const sbsHalf = (i: number, side: 'old' | 'new', c: SbsRow['left']) => {
     if (!c) return [<td key="ln" className="ln diff-blank" />, <td key="sign" className="sign diff-blank" />, <td key="code" className="code diff-blank" />]
     const l = c.line, pick = pickOf(c.key, l), pickCls = pick ? ' diff-pick' : ''
-    const cls = `diff-${l.kind}${selectedLines?.has(c.key) ? ' diff-line-selected' : ''}`
+    const cls = `diff-${l.kind}${selectedLines?.has(c.key) ? ' diff-sel' : ''}`
     const j = Number(c.key.split(':')[1])
-        return [
+    return [
       <td key="ln" className={`ln ${cls}${pickCls}`} onClick={pick}>{(side === 'old' ? l.oldLine : l.newLine) || ''}</td>,
       <td key="sign" className={`sign ${cls}${pickCls}`} onClick={pick}>{signOf(l)}</td>,
       <Fragment key="code">{codeCell(i, j, l, c.key, ` ${cls}`)}</Fragment>,

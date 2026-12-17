@@ -39,7 +39,7 @@ function merge(tokens: string[], flags: boolean[]): Seg[] {
 export function wordDiff(oldText: string, newText: string): { old: Seg[]; new: Seg[] } {
   const a = oldText.match(TOKEN) ?? [], b = newText.match(TOKEN) ?? []
   const n = a.length, m = b.length
-  if (n * m > MAX_CELLS) {
+  if (n === 0 || m === 0 || n * m > MAX_CELLS) {
     return { old: n ? [{ text: oldText, changed: true }] : [], new: m ? [{ text: newText, changed: true }] : [] }
   }
   // dp[i][j] = LCS length of a[i:] and b[j:].
