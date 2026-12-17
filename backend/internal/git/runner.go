@@ -387,21 +387,19 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 		return err
 	}
 	stderr := &tailWriter{max: maxStderrTail}
-	errPipe, err := cmd.StderrPipe()
-	if err != nil {
-		return err
-	}
-	outPipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
+	// Non-file writers make exec run its own copy goroutines, which Wait bounds
+	// with WaitDelay even when a grandchild keeps the pipes open.
+	outR, outW := io.Pipe()
+	errR, errW := io.Pipe()
+	cmd.Stdout = outW
+	cmd.Stderr = errW
 	if err := startCmd(cmd, ent); err != nil {
 		return err
 	}
 	errDone := make(chan struct{})
 	go func() {
 		defer close(errDone)
-		sc := bufio.NewScanner(errPipe)
+		sc := bufio.NewScanner(errR)
 		sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 		sc.Split(ScanLinesCR)
 		for sc.Scan() {
@@ -411,25 +409,32 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 				onProgress(t)
 			}
 		}
-		_, _ = io.Copy(io.Discard, errPipe)
+		_, _ = io.Copy(io.Discard, errR)
 	}()
 
 	var cbErr error // set when onLine asked to stop or failed
-	sc := bufio.NewScanner(outPipe)
-	sc.Buffer(make([]byte, 0, 64<<10), maxStdoutLine)
-	sc.Split(scanLinesLF)
-	for sc.Scan() {
-		if cbErr != nil {
-			continue // drain
+	outDone := make(chan struct{})
+	go func() {
+		defer close(outDone)
+		sc := bufio.NewScanner(outR)
+		sc.Buffer(make([]byte, 0, 64<<10), maxStdoutLine)
+		sc.Split(scanLinesLF)
+		for sc.Scan() {
+			if cbErr != nil {
+				continue // drain
+			}
+			if e := onLine(strings.TrimSuffix(sc.Text(), "\r")); e != nil {
+				cbErr = e
+				ent.cancel() // per-command context only
+			}
 		}
-		if e := onLine(strings.TrimSuffix(sc.Text(), "\r")); e != nil {
-			cbErr = e
-			ent.cancel() // per-command context only
-		}
-	}
-	_, _ = io.Copy(io.Discard, outPipe)
-	<-errDone // all stderr must be read before Wait closes the pipe
+		_, _ = io.Copy(io.Discard, outR)
+	}()
 	waitErr := cmd.Wait()
+	_ = outW.Close()
+	_ = errW.Close()
+	<-outDone
+	<-errDone
 
 	if cbErr != nil && cbErr != ErrStopStream {
 		return cbErr

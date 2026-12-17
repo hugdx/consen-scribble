@@ -79,6 +79,9 @@ func (e *procEntry) wasKilled() bool { return e.killed.Load() }
 // startCmd starts cmd and records its PID in the registry entry.
 func startCmd(cmd *exec.Cmd, e *procEntry) error {
 	if err := cmd.Start(); err != nil {
+		if e.wasKilled() {
+			return ErrCancelled
+		}
 		return err
 	}
 	e.setPID(cmd.Process.Pid)

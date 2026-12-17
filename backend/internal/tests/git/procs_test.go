@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -134,7 +138,43 @@ func TestRunningProcessArgsRedacted(t *testing.T) {
 	if strings.Contains(strings.Join(p.Args, " "), "s3cret") {
 		t.Errorf("Args leaked: %v", p.Args)
 	}
+	want := []string{"hash-object", "--stdin", "--path=https://***@h/x"}
+	if !reflect.DeepEqual(p.Args, want) {
+		t.Errorf("Args = %v, want %v", p.Args, want)
+	}
 	KillProcesses()
-	<-errc
+	select {
+	case <-errc:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after KillProcesses")
+	}
 	noProcs(t, r.Dir)
+}
+
+// A grandchild that keeps the pipes open must not hold StreamLines past
+// WaitDelay (3 s).
+func TestStreamLinesSurvivingGrandchild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX shell")
+	}
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "fakegit")
+	pidFile := filepath.Join(dir, "pid")
+	script := "#!/bin/sh\nsetsid sleep 20 &\necho $! > \"" + pidFile + "\"\necho one\nexit 0\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := &Runner{Dir: dir, GitPath: fake}
+	start := time.Now()
+	var got []string
+	err := r.StreamLines(context.Background(), nil, func(l string) error { got = append(got, l); return nil }, nil, "x")
+	if d := time.Since(start); d > 6*time.Second {
+		t.Errorf("StreamLines took %v", d)
+	}
+	if len(got) != 1 || got[0] != "one" {
+		t.Errorf("lines = %v (err %v)", got, err)
+	}
+	if b, e := os.ReadFile(pidFile); e == nil { // stop the sleep this test started
+		_ = exec.Command("kill", strings.TrimSpace(string(b))).Run()
+	}
 }
