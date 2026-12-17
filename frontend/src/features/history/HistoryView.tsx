@@ -55,6 +55,7 @@ import { useHostedRemotes } from '../hosting/useHostedRemotes'
 import { useHistoryJump } from '../../state/historyJump'
 import { RangeDiffDialog } from './RangeDiffDialog'
 import { HistoryFilterBar } from './HistoryFilterBar'
+import { Avatar } from '../hosting/Avatar'
 import { buildLogOptions, EMPTY_ADVANCED, EMPTY_QUICK, type AdvancedFilter, type QuickFilter } from './logFilter'
 import { findRow, relativesOf } from './quickSearch'
 import './history.css'
@@ -712,7 +713,7 @@ export function HistoryView() {
                     <span className="history-subject">{c.subject}</span>
                     {c.notes && <span className="history-note" title={c.notes}><NoteRegular /></span>}
                   </div>
-                  <div className="history-c-author">{c.authorName}</div>
+                  <div className="history-c-author"><Avatar name={c.authorName} email={c.authorEmail} px={16} /><span className="history-c-author-name">{c.authorName}</span></div>
                   <div className="history-c-date" title={date}>{settings.relativeDates ? relativeDate(c.authorDate, Date.now()) : date}</div>
                   <div className="history-c-hash">{c.shortHash}</div>
                 </div>

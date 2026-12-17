@@ -22,6 +22,7 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { keyName, runCommand, useCommand } from '../../state/hotkeys'
+import { Avatar } from '../hosting/Avatar'
 import { FileHistoryDialog } from './FileHistoryDialog'
 
 const STATE_ICON: Record<string, string> = {
@@ -229,7 +230,10 @@ function CommitInfo({ detail, onSelectHash, onNoteChanged }: {
           {c.parents.map(p => <a key={p} onClick={() => onSelectHash(p)}><code>{p.slice(0, 10)}</code> </a>)}
         </div>
       )}
-      <div className="history-meta-line"><span className="muted">Author</span> {c.authorName} &lt;{c.authorEmail}&gt;</div>
+      <div className="history-meta-author">
+        <Avatar name={c.authorName} email={c.authorEmail} px={48} />
+        <div className="history-meta-line"><span className="muted">Author</span> {c.authorName} &lt;{c.authorEmail}&gt;</div>
+      </div>
       <div className="history-meta-line"><span className="muted">Date</span> {new Date(c.authorDate * 1000).toLocaleString()}</div>
       {c.committer && c.commitDate !== c.authorDate &&
         <div className="history-meta-line"><span className="muted">Committed</span> {c.committer}, {new Date(c.commitDate * 1000).toLocaleString()}</div>}
