@@ -411,3 +411,30 @@ func TestRebaseWithOptions(t *testing.T) {
 		}
 	})
 }
+
+func TestRebaseTodoRefNamedLikeHash(t *testing.T) {
+	r, hs := linearRepo(t, 4)
+	// A branch named like the short hash of c3 but pointing at c2.
+	mustGit(t, r, "branch", hs[2][:7], hs[1])
+	items, err := r.RebaseTodo(bctx, RebaseOptions{Upstream: hs[0]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, it := range items {
+		if it.Hash != hs[i+1] {
+			t.Fatalf("item %d hash %s, want %s", i, it.Hash, hs[i+1])
+		}
+	}
+	// Abbreviated hashes (older git) are resolved by object prefix, not as refs.
+	short := []TodoItem{{Action: "pick", Hash: hs[2][:7]}, {Action: "exec", Arg: "true"}, {Action: "pick", Hash: hs[3][:12]}}
+	got, err := r.ExpandTodoHashes(bctx, short)
+	if err != nil || got[0].Hash != hs[2] || got[2].Hash != hs[3] {
+		t.Fatalf("expanded = %+v, %v", got, err)
+	}
+	if _, err := r.ExpandTodoHashes(bctx, []TodoItem{{Action: "pick", Hash: "zzzz"}}); err == nil {
+		t.Fatal("non-hex prefix should fail")
+	}
+	if _, err := r.ExpandTodoHashes(bctx, []TodoItem{{Action: "pick", Hash: "0000000"}}); err == nil {
+		t.Fatal("unknown prefix should fail")
+	}
+}

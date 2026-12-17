@@ -176,6 +176,8 @@ func FormatTodo(items []TodoItem) (string, error) {
 				b.WriteString(" " + it.Arg)
 			}
 			b.WriteString(" " + it.Hash + "\n")
+		case it.Hash != "":
+			return "", fmt.Errorf("%s takes no commit", it.Action)
 		case it.Action == "exec":
 			if strings.TrimSpace(it.Arg) == "" || strings.ContainsAny(it.Arg, "\r\n") {
 				return "", errors.New("exec command must be one non-empty line")
@@ -187,6 +189,9 @@ func FormatTodo(items []TodoItem) (string, error) {
 			}
 			b.WriteString("update-ref " + it.Arg + "\n")
 		default: // break
+			if it.Arg != "" {
+				return "", errors.New("break takes no argument")
+			}
 			b.WriteString("break\n")
 		}
 	}
@@ -248,7 +253,7 @@ func (r *Runner) RebaseTodo(ctx context.Context, o RebaseOptions) ([]TodoItem, e
 	ctx = withEnv(ctx,
 		"GIT_SEQUENCE_EDITOR="+editor.EditorCommand(HelperExe),
 		editor.EnvSeqCapture+"="+capture)
-	args := []string{"-c", "rebase.instructionFormat=%s", "-c", "rebase.abbreviateCommands=false",
+	args := []string{"-c", "rebase.instructionFormat=%s", "-c", "rebase.abbreviateCommands=false", "-c", "core.abbrev=no",
 		"rebase", "-i", "--no-verify"}
 	if o.Autosquash {
 		args = append(args, "--autosquash")
@@ -269,39 +274,44 @@ func (r *Runner) RebaseTodo(ctx context.Context, o RebaseOptions) ([]TodoItem, e
 		return nil, errors.New("git did not produce a todo list")
 	}
 	items := ParseTodo(string(data))
-	return r.expandTodoHashes(ctx, items)
+	return r.ExpandTodoHashes(ctx, items)
 }
 
-// expandTodoHashes replaces abbreviated hashes with full ones using one rev-parse.
-func (r *Runner) expandTodoHashes(ctx context.Context, items []TodoItem) ([]TodoItem, error) {
-	var abbr []string
-	for _, it := range items {
-		if it.Hash != "" {
-			abbr = append(abbr, it.Hash)
+var hexPrefixRe = regexp.MustCompile(`^[0-9a-f]{4,63}$`)
+
+// ExpandTodoHashes makes every hash of items a full object id. Full hashes are
+// only validated; abbreviations (older git) are resolved by object prefix, never
+// as a ref, and must name exactly one commit.
+func (r *Runner) ExpandTodoHashes(ctx context.Context, items []TodoItem) ([]TodoItem, error) {
+	for k := range items {
+		h := items[k].Hash
+		if h == "" || fullHashRe.MatchString(h) {
+			continue
 		}
-	}
-	if len(abbr) == 0 {
-		return items, nil
-	}
-	for _, h := range abbr {
-		if err := checkRev(h); err != nil {
+		if !hexPrefixRe.MatchString(h) {
+			return nil, fmt.Errorf("invalid commit %q", h)
+		}
+		out, err := r.RunString(ctx, "rev-parse", "--disambiguate="+h)
+		if err != nil {
 			return nil, err
 		}
-	}
-	out, err := r.RunString(ctx, append([]string{"rev-parse"}, abbr...)...)
-	if err != nil {
-		return nil, err
-	}
-	full := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
-	if len(full) != len(abbr) {
-		return nil, errors.New("could not resolve the commits of the todo list")
-	}
-	i := 0
-	for k := range items {
-		if items[k].Hash != "" {
-			items[k].Hash = full[i]
-			i++
+		var commits []string
+		if out != "" {
+			in := out + "\n"
+			types, err := r.Run(ctx, strings.NewReader(in), "cat-file", "--batch-check=%(objecttype) %(objectname)")
+			if err != nil {
+				return nil, err
+			}
+			for _, l := range strings.Split(strings.TrimSpace(string(types)), "\n") {
+				if t, name, ok := strings.Cut(strings.TrimSpace(l), " "); ok && t == "commit" {
+					commits = append(commits, name)
+				}
+			}
 		}
+		if len(commits) != 1 {
+			return nil, fmt.Errorf("commit prefix %q is not unique or unknown", h)
+		}
+		items[k].Hash = commits[0]
 	}
 	return items, nil
 }
