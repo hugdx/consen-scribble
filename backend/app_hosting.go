@@ -9,9 +9,12 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// hostServers returns the configured self-hosted servers. Task 2 reads them
-// from settings; a damaged settings file gives none (never an error).
-func (a *App) hostServers() []settings.HostServer { return nil }
+// hostServers returns the configured self-hosted servers. A damaged settings
+// file gives none (Peek returns the defaults), never an error.
+func (a *App) hostServers() []settings.HostServer {
+	f, _ := a.settings.Peek()
+	return f.Integrations.Servers
+}
 
 // HostedRemotes lists the remotes that are on a known host; [] when none.
 func (a *App) HostedRemotes() ([]hosting.HostedRemote, error) {

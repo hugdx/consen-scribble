@@ -68,6 +68,12 @@ export const api = {
   loadRepoSettings: () => call<T.RepoSettingsSnapshot>('LoadRepoSettings'),
   saveRepoSettings: (root: string, values: Record<string, unknown>) => call<void>('SaveRepoSettings', root, values),
 
+  // integrations (app_integrations.go)
+  getIntegrations: () => call<T.Integrations>('GetIntegrations'),
+  saveIntegrations: (i: T.Integrations) => call<void>('SaveIntegrations', i),
+  getRepoIntegrations: () => call<T.RepoIntegrationsSnapshot>('GetRepoIntegrations'),
+  saveRepoIntegrations: (root: string, ri: T.RepoIntegrations) => call<void>('SaveRepoIntegrations', root, ri),
+
   setWindowBackground: (dark: boolean) => call<void>('SetWindowBackground', dark),
 
   // scripts (app_scripts.go)

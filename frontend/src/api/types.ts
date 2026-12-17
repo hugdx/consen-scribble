@@ -304,3 +304,18 @@ export interface HostRepo {
 export interface HostedRemote { remote: string; url: string; repo: HostRepo; api: boolean }
 export interface WebTarget { kind: 'repo' | 'commit' | 'branch' | 'tag' | 'file' | 'pulls' | 'newPullRequest'; ref: string; path: string; line: number; base: string }
 export interface DefaultHosted { remote: HostedRemote; found: boolean }
+
+export interface AvatarPrefs { provider: 'off' | 'initials' | 'gravatar' | 'custom'; customUrl: string }
+export interface HostServer { kind: 'github' | 'gitlab' | 'gitea'; hosts: string[]; webUrl: string; apiUrl: string }
+export interface HostAccount { kind: string; origin: string; user: string; login: string }
+export interface LinkRule { name: string; pattern: string; url: string; enabled: boolean }
+export interface Integrations {
+  avatars: AvatarPrefs; servers: HostServer[]; accounts: HostAccount[]
+  revisionLinks: LinkRule[]; buildStatus: { enabled: boolean }
+}
+export interface BuildServerConfig {
+  type: '' | 'none' | 'github-actions' | 'gitlab' | 'azure' | 'jenkins'
+  remote: string; url: string; project: string; job: string; definitions: string
+}
+export interface RepoIntegrations { buildServer: BuildServerConfig; revisionLinks: LinkRule[] }
+export interface RepoIntegrationsSnapshot { root: string; integrations: RepoIntegrations; readOnly: boolean; warning: string }

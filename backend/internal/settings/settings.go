@@ -40,10 +40,11 @@ type Script struct {
 
 // File is the on-disk document. Values is opaque to Go.
 type File struct {
-	Version   int                        `json:"version"`
-	Values    map[string]json.RawMessage `json:"values"`
-	Scripts   []Script                   `json:"scripts"`
-	Dashboard Dashboard                  `json:"dashboard"`
+	Version      int                        `json:"version"`
+	Values       map[string]json.RawMessage `json:"values"`
+	Scripts      []Script                   `json:"scripts"`
+	Dashboard    Dashboard                  `json:"dashboard"`
+	Integrations Integrations               `json:"integrations"`
 }
 
 // LoadResult is what Load reports.
@@ -70,10 +71,11 @@ func (s *Store) Path() string { return s.path }
 
 func defaults() File {
 	return File{
-		Version:   Version,
-		Values:    map[string]json.RawMessage{},
-		Scripts:   []Script{},
-		Dashboard: Dashboard{Categories: []Category{}, Pinned: []string{}},
+		Version:      Version,
+		Values:       map[string]json.RawMessage{},
+		Scripts:      []Script{},
+		Dashboard:    Dashboard{Categories: []Category{}, Pinned: []string{}},
+		Integrations: Integrations{Avatars: Avatars{Provider: "off"}, Servers: []HostServer{}, Accounts: []HostAccount{}, RevisionLinks: []LinkRule{}},
 	}
 }
 
@@ -95,6 +97,7 @@ func normalize(f *File) {
 	if f.Dashboard.Pinned == nil {
 		f.Dashboard.Pinned = []string{}
 	}
+	normalizeIntegrations(&f.Integrations)
 	for i := range f.Dashboard.Categories {
 		if f.Dashboard.Categories[i].Repos == nil {
 			f.Dashboard.Categories[i].Repos = []string{}
