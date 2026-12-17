@@ -45,6 +45,7 @@ export const api = {
 
   // history (app_history.go)
   getLog: (opts: T.LogOptions) => call<T.LogPage>('GetLog', opts),
+  getUserEmail: () => call<string>('GetUserEmail'),
   getCommitDetail: (hash: string) => call<T.CommitDetail>('GetCommitDetail', hash),
   getCommitFileDiff: (hash: string, path: string) => call<T.FileDiff>('GetCommitFileDiff', hash, path),
   getTree: (rev: string) => call<T.TreeEntry[]>('GetTree', rev),

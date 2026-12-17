@@ -205,3 +205,12 @@ func (r *Runner) ResolveCommit(ctx context.Context, rev string) (string, error) 
 	}
 	return h, nil
 }
+
+// UserEmail returns the configured user.email ("" when unset or on error).
+func (r *Runner) UserEmail(ctx context.Context) string {
+	v, err := r.RunString(ctx, "config", "--get", "user.email")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(v)
+}

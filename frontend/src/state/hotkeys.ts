@@ -76,7 +76,8 @@ export const GLOBAL_HOTKEYS: Hotkey[] = [
 
 /** Shortcuts handled where the focus is (shown in the shortcuts dialog). */
 export const LOCAL_HOTKEYS: { group: string; items: [string, string][] }[] = [
-  { group: 'Commit graph (focused)', items: [['Delete', 'Delete branch / tag of the selected commit'], ['Up / Down', 'Previous / next commit']] },
+  { group: 'Commit graph (focused)', items: [['Delete', 'Delete branch / tag of the selected commit'], ['Up / Down', 'Previous / next commit'],
+      ['Type text', 'Quick search in loaded commits'], ['Alt+Down / Alt+Up', 'Next / previous quick search match']] },
   {
     group: 'Commit tab (file lists)', items: [
       ['S', 'Stage selected files'], ['U', 'Unstage selected files'], ['R', 'Reset (discard) selected files'],

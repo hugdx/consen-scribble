@@ -58,3 +58,10 @@ func TestResolveCommit(t *testing.T) {
 		}
 	}
 }
+
+func TestUserEmail(t *testing.T) {
+	r := newTestRepo(t)
+	if got := r.UserEmail(context.Background()); got != "test@example.com" {
+		t.Fatalf("got %q", got)
+	}
+}

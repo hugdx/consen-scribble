@@ -12,10 +12,10 @@ const lx = (lane: number) => lane * LANE_W + LANE_W / 2
  *  - toLane === -1             : top half, (x(from),0) -> dot
  *  - fromLane === -1           : bottom half, dot -> (x(to),H)
  */
-export function GraphCell({ row, width }: { row: GraphRow; width: number }) {
+export function GraphCell({ row, width, dim }: { row: GraphRow; width: number; dim?: boolean }) {
   const H = ROW_H, mid = H / 2, dx = lx(row.lane)
   return (
-    <svg width={width} height={H} className="history-graph" style={{ display: 'block' }}>
+    <svg width={width} height={H} className="history-graph" style={{ display: 'block', opacity: dim ? 0.5 : undefined }}>
       {(row.edges ?? []).map((e, i) => {
         let d: string
         if (e.toLane === -1) d = `M${lx(e.fromLane)},0 L${dx},${mid}`

@@ -129,3 +129,12 @@
 .history-field { min-width: 0; width: 140px; }
 .history-adv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .history-adv-dot { margin-left: 4px; vertical-align: middle; }
+
+.history-list { position: relative; }
+.history-row.own .history-subject { font-weight: 600; }
+.history-row.nonrel { opacity: 0.45; }
+.history-row.unreachable .history-subject, .history-row.unreachable .history-c-author,
+.history-row.unreachable .history-c-date { color: var(--muted); font-style: italic; }
+.history-note { flex: none; color: var(--muted); }
+.history-quicksearch { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; font-size: var(--fontSizeBase200); pointer-events: none; }
+.history-quicksearch.miss { color: #d13438; }

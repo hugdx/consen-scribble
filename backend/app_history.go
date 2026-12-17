@@ -53,6 +53,15 @@ func (a *App) GetLog(opts git.LogOptions) (git.LogPage, error) {
 	return r.LogWithState(a.ctx, opts, st)
 }
 
+// GetUserEmail returns the configured user.email ("" when unset).
+func (a *App) GetUserEmail() string {
+	r, err := a.repo()
+	if err != nil {
+		return ""
+	}
+	return r.UserEmail(a.ctx)
+}
+
 // GetCommitDetail returns commit metadata and changed files (vs first parent).
 func (a *App) GetCommitDetail(hash string) (git.CommitDetail, error) {
 	r, err := a.repo()

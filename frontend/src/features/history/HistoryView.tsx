@@ -4,7 +4,7 @@ import {
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
-  CloudRegular, CopyRegular, DeleteRegular, MergeRegular, TagRegular, CheckmarkRegular,
+  CloudRegular, CopyRegular, DeleteRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
 import { useRepo } from '../../state/repo'
@@ -23,6 +23,7 @@ import { keyName, useCommand } from '../../state/hotkeys'
 import { useSettings, viewPrefs } from '../../state/settings'
 import { HistoryFilterBar } from './HistoryFilterBar'
 import { buildLogOptions, EMPTY_ADVANCED, EMPTY_QUICK, type AdvancedFilter, type QuickFilter } from './logFilter'
+import { findRow, relativesOf } from './quickSearch'
 import './history.css'
 
 const PAGE = 500
@@ -37,6 +38,7 @@ type Dlg =
   | { kind: 'rebase'; hash: string }
   | { kind: 'checkoutRemote'; ref: string }
   | { kind: 'checkoutCommit'; hash: string }
+  | { kind: 'dropStash'; index: number; ref: string }
   | { kind: 'goto' }
   | null
 
@@ -72,6 +74,13 @@ export function HistoryView() {
   const [viewH, setViewH] = useState(400)
   const [menu, setMenu] = useState<{ x: number; y: number; row: GraphRow } | null>(null)
   const [dlg, setDlg] = useState<Dlg>(null)
+  // Quick search: typed text in the focused grid selects the next matching loaded row.
+  const [qs, setQs] = useState('')
+  const [qsMiss, setQsMiss] = useState(false)
+  const qsRef = useRef('')
+  const lastQs = useRef('')
+  const qsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [myEmail, setMyEmail] = useState('')
   const [bottomH, setBottomH, bottomInit] = useSplitSize('layout.historyDetailsHeight', 320)
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -87,6 +96,15 @@ export function HistoryView() {
   const navFwd = useRef<string[]>([])
   const selectedRef = useRef<string | null>(null)
   selectedRef.current = selected
+
+  useEffect(() => {
+    setMyEmail('')
+    if (!root) return
+    let alive = true
+    api.getUserEmail().then(e => { if (alive) setMyEmail((e ?? '').trim().toLowerCase()) }, () => {})
+    return () => { alive = false }
+  }, [root])
+  useEffect(() => () => clearTimeout(qsTimer.current), [])
 
   useEffect(() => {
     const t = setTimeout(() => setQuickApplied(quick), 250)
@@ -161,6 +179,8 @@ export function HistoryView() {
   }, [hasMore, loading, scrollTop, viewH, total, fetchPage])
 
   const selIndex = useMemo(() => rows.findIndex(r => r.commit.hash === selected), [rows, selected])
+  const relatives = useMemo(
+    () => (settings.graphGrayNonRelatives && selected ? relativesOf(rows, selected) : null), [settings.graphGrayNonRelatives, rows, selected])
 
   /** Selects a commit (recorded in the navigation history unless navigating it). */
   const choose = useCallback((hash: string, record = true) => {
@@ -236,8 +256,43 @@ export function HistoryView() {
     if (t) setDlg({ kind: 'deleteTag', tag: t.name })
   }
 
+  const setQuery = (v: string) => {
+    qsRef.current = v
+    setQs(v)
+    clearTimeout(qsTimer.current)
+    if (v) { lastQs.current = v; qsTimer.current = setTimeout(() => { qsRef.current = ''; setQs(''); setQsMiss(false) }, 1500) }
+    else setQsMiss(false)
+  }
+  const jump = (q: string, dir: 1 | -1, inclusive: boolean) => {
+    const i = findRow(rows, q, selIndex < 0 ? 0 : selIndex, dir, inclusive)
+    setQsMiss(i < 0)
+    if (i >= 0) select(rows[i].commit.hash)
+  }
+
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (keyName(e) === 'Delete') { e.preventDefault(); deleteRef(); return }
+    const kn = keyName(e)
+    if (kn === 'Delete') { e.preventDefault(); deleteRef(); return }
+    if (kn === 'Alt+Down' || kn === 'Alt+Up') {
+      e.preventDefault()
+      const q = qsRef.current || lastQs.current
+      if (q) { if (qsRef.current) setQuery(qsRef.current); jump(q, kn === 'Alt+Down' ? 1 : -1, false) }
+      return
+    }
+    if (e.key === 'Escape' && qsRef.current) { e.preventDefault(); setQuery(''); return }
+    if (e.key === 'Backspace' && qsRef.current) {
+      e.preventDefault()
+      const v = qsRef.current.slice(0, -1)
+      setQuery(v)
+      if (v) jump(v, 1, true)
+      return
+    }
+    if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault()
+      const v = qsRef.current + e.key
+      setQuery(v)
+      jump(v, 1, true)
+      return
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     if (rows.length === 0) return
@@ -258,7 +313,16 @@ export function HistoryView() {
     const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
     // Git Extensions' order: "Checkout branch…" right after Copy when branches
     // point at the commit; "Checkout this commit…" with the commit actions.
+    const stash = row.commit.refs?.find(r => r.kind === 'stash' && /^stash@\{\d+\}$/.test(r.name))
+    const sn = stash ? Number(/\d+/.exec(stash.name)![0]) : -1
+    const stashItems: MenuItem[] = stash ? [
+      { label: 'Apply stash', onClick: () => { void op(() => api.stashApply(sn, false, false), 'Apply stash') } },
+      { label: 'Pop stash', onClick: () => { void op(() => api.stashApply(sn, true, false), 'Pop stash') } },
+      { label: 'Drop stash…', icon: <DeleteRegular />, danger: true, onClick: () => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }) },
+      sep,
+    ] : []
     return [
+      ...stashItems,
       copyItem(row),
       ...checkoutBranchItem(row),
       sep,
@@ -381,6 +445,8 @@ export function HistoryView() {
     }]
   }
 
+  const own = (r: GraphRow) => settings.graphHighlightOwn && myEmail !== '' && r.commit.authorEmail.toLowerCase() === myEmail
+
   const graphW = Math.min(maxLanes, 24) * LANE_W + 4
 
   return (
@@ -400,14 +466,15 @@ export function HistoryView() {
             {rows.slice(first, last).map((r, k) => {
               const i = first + k, c = r.commit
               return (
-                <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}`}
+                <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}${own(r) ? ' own' : ''}${relatives && !relatives.has(c.hash) ? ' nonrel' : ''}${c.unreachable ? ' unreachable' : ''}`}
                      style={{ top: i * ROW_H, height: ROW_H }}
                      onMouseDown={e => { if (e.button === 0 || e.button === 2) choose(c.hash) }}
                      onContextMenu={e => { e.preventDefault(); choose(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r }) }}>
-                  <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} /></div>
+                  <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} dim={c.unreachable} /></div>
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
                     <RefLabels refs={c.refs} currentBranch={status && !status.detached ? status.branch : undefined} />
                     <span className="history-subject">{c.subject}</span>
+                    {c.notes && <NoteRegular className="history-note" title={c.notes} />}
                   </div>
                   <div className="history-c-author">{c.authorName}</div>
                   <div className="history-c-date" title={new Date(c.authorDate * 1000).toLocaleString()}>{relDate(c.authorDate)}</div>
@@ -417,6 +484,7 @@ export function HistoryView() {
             })}
           </div>
         </div>
+        {qs && <div className={`history-quicksearch${qsMiss ? ' miss' : ''}`}>Search: {qs}</div>}
       </div>
       <Splitter dir="row" size={bottomH} onChange={setBottomH} initial={bottomInit} min={120} minRest={140} after />
       <div className="history-bottom" style={{ height: bottomH }}><CommitDetails hash={selected} onSelectHash={select} onFilterPath={setPathFilter} /></div>
@@ -443,6 +511,16 @@ export function HistoryView() {
           <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); void run(async () => { await api.checkout(h); notify(`HEAD is now at ${h.slice(0, 7)} (detached)`) }) }}>Checkout</Button></>}>
           <Text block>Check out commit <code>{dlg.hash.slice(0, 10)}</code>?</Text>
           <Text block className="muted">HEAD will be detached: new commits will not belong to any branch unless you create one (Ctrl+B).</Text>
+        </Dialog>
+      )}
+      {dlg?.kind === 'dropStash' && (
+        <Dialog title="Drop stash" onClose={() => setDlg(null)} actions={<>
+          <Button onClick={() => setDlg(null)}>Cancel</Button>
+          <Button appearance="primary" className="btn-danger" onClick={() => {
+            const { index, ref } = dlg; setDlg(null)
+            void run(async () => { await api.stashDrop(index); notify(`Dropped ${ref}`) })
+          }}>Drop</Button></>}>
+          <Text>Drop {dlg.ref}? This cannot be undone.</Text>
         </Dialog>
       )}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
