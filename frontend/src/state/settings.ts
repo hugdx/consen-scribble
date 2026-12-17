@@ -1,136 +1,201 @@
 import { useSyncExternalStore } from 'react'
-import type { LogOrder } from '../api/types'
-import type { ViewPrefs } from '../features/history/logFilter'
+import { api, errorMessage } from '../api'
+import {
+  DEFAULT_SETTINGS, effectiveSettings, legacySettings, normalizeRepoValues, normalizeSettings,
+  pendingRepoWrite, splitPatch, type PendingRepoWrite, type Settings,
+} from './settingsModel'
 
-/** User preferences (Settings dialog), persisted in localStorage. */
-export interface Settings {
-  /** Syntax highlighting in file views (File tree, file history, blame). */
-  highlight: boolean
-  /** Syntax highlighting in diffs. */
-  highlightDiff: boolean
-  /** Files with more lines than this are shown as plain text. */
-  highlightMaxLines: number
-  /** A file with a line longer than this (minified code) is shown as plain text. */
-  highlightMaxLineLength: number
-  /** Spaces per tab in code views. */
-  tabSize: number
-  /** Vertical ruler in diffs at this column (0 = off). */
-  diffRulerColumn: number
-  /** Maximum commit message line length (the hint and the guide use it). */
-  commitLineLength: number
-  /** Draw a vertical guide at the maximum line length in the message box. */
-  commitShowGuide: boolean
-  /** Warn when the second line of the message is not empty. */
-  commitWarnSecondLine: boolean
-  /** Wrap long body lines when committing. */
-  commitAutoWrap: boolean
-  /** Commit tab: list untracked files. */
-  commitShowUntracked: boolean
-  /** Commit tab: list ignored files. */
-  commitShowIgnored: boolean
-  /** Graph View menu. */
-  graphShowRemotes: boolean
-  graphShowTags: boolean
-  graphShowStashes: boolean
-  graphShowReflog: boolean
-  graphShowNotes: boolean
-  graphFirstParent: boolean
-  graphSimplifyByDecoration: boolean
-  graphOrder: LogOrder
-  graphHighlightOwn: boolean
-  graphGrayNonRelatives: boolean
-  /** Blame: ignore whitespace changes (-w). */
-  blameIgnoreWhitespace: boolean
-  /** Blame: 0 off, 1 moved lines in the file (-M), 2 -C, 3 -C -C -C. */
-  blameDetectMoves: 0 | 1 | 2 | 3
-  /** File history: follow the file across renames. */
-  fileHistoryFollow: boolean
-  /** File history: follow only exact (100%) renames. */
-  fileHistoryExactRenames: boolean
-  /** Background fetch interval in minutes (0 = off). */
-  backgroundFetchMinutes: number
-  /** Prune deleted remote branches in background fetches. */
-  backgroundFetchPrune: boolean
-  /**
-   * After a successful checkout or pull, run `git submodule update --recursive` (no `--init`) for
-   * initialized submodules whose recorded commit changed during that operation. Submodules the user
-   * moved themselves are left alone; nested submodules inside an updated one are updated too.
-   */
-  updateSubmodulesOnCheckout: boolean
+export { BG_FETCH_MINUTES, DEFAULT_SETTINGS, REPO_KEYS, viewPrefs } from './settingsModel'
+export type { Settings, ThemeMode } from './settingsModel'
+
+const LEGACY_KEY = 'settings.v1'
+const WRITE_DELAY_MS = 300
+
+/** Everything the store knows; replaced (never mutated) on every change. */
+interface Snapshot {
+  global: Settings
+  repo: Partial<Settings>
+  /** Repository the `repo` layer belongs to ('' = none). */
+  root: string
+  /** The global layer cannot be saved this session (newer file version, or the load failed). */
+  readOnly: boolean
+  path: string
+  repoPath: string
+  effective: Settings
 }
 
-export const DEFAULT_SETTINGS: Settings = {
-  highlight: true,
-  highlightDiff: true,
-  highlightMaxLines: 100_000,
-  highlightMaxLineLength: 5_000,
-  tabSize: 4,
-  diffRulerColumn: 0,
-  commitLineLength: 72,
-  commitShowGuide: true,
-  commitWarnSecondLine: true,
-  commitAutoWrap: false,
-  commitShowUntracked: true,
-  commitShowIgnored: false,
-  graphShowRemotes: true,
-  graphShowTags: true,
-  graphShowStashes: true,
-  graphShowReflog: false,
-  graphShowNotes: false,
-  graphFirstParent: false,
-  graphSimplifyByDecoration: false,
-  graphOrder: '',
-  graphHighlightOwn: false,
-  graphGrayNonRelatives: false,
-  blameIgnoreWhitespace: false,
-  blameDetectMoves: 0,
-  fileHistoryFollow: true,
-  fileHistoryExactRenames: false,
-  backgroundFetchMinutes: 0,
-  backgroundFetchPrune: true,
-  updateSubmodulesOnCheckout: false,
-}
-
-export const BG_FETCH_MINUTES = [0, 5, 10, 15, 30, 60]
-
-export function viewPrefs(s: Settings): ViewPrefs {
-  return {
-    showRemotes: s.graphShowRemotes, showTags: s.graphShowTags, showStashes: s.graphShowStashes,
-    showReflog: s.graphShowReflog, showNotes: s.graphShowNotes,
-    firstParent: s.graphFirstParent, simplifyByDecoration: s.graphSimplifyByDecoration, order: s.graphOrder,
-  }
-}
-
-const KEY = 'settings.v1'
+let snap: Snapshot = build(DEFAULT_SETTINGS, {}, '', false, '', '')
 const listeners = new Set<() => void>()
+let loadWarning = ''
+let errorSink: (msg: string) => void = () => {}
 
-function load(): Settings {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    const s: Settings = { ...DEFAULT_SETTINGS, ...(v && typeof v === 'object' ? v : {}) }
-    if (!BG_FETCH_MINUTES.includes(s.backgroundFetchMinutes)) s.backgroundFetchMinutes = DEFAULT_SETTINGS.backgroundFetchMinutes
-    if (typeof s.backgroundFetchPrune !== 'boolean') s.backgroundFetchPrune = DEFAULT_SETTINGS.backgroundFetchPrune
-    if (typeof s.updateSubmodulesOnCheckout !== 'boolean') s.updateSubmodulesOnCheckout = DEFAULT_SETTINGS.updateSubmodulesOnCheckout
-    return s
-  } catch { return { ...DEFAULT_SETTINGS } }
+function build(global: Settings, repo: Partial<Settings>, root: string, readOnly: boolean, path: string, repoPath: string): Snapshot {
+  return { global, repo, root, readOnly, path, repoPath, effective: effectiveSettings(global, repo) }
 }
 
-let current = load()
-applyCss(current)
+function publish(next: Snapshot) {
+  snap = next
+  applyCss(snap.effective)
+  listeners.forEach(l => l())
+}
 
 function applyCss(s: Settings) {
   document.documentElement.style.setProperty('--code-tab-size', String(s.tabSize))
 }
 
-export function getSettings(): Settings { return current }
+applyCss(snap.effective)
 
-export function setSettings(patch: Partial<Settings>) {
-  current = { ...current, ...patch }
-  try { localStorage.setItem(KEY, JSON.stringify(current)) } catch { /* storage unavailable: keep in memory */ }
-  applyCss(current)
-  listeners.forEach(l => l())
+// ---- writers ----
+
+let globalTimer: ReturnType<typeof setTimeout> | null = null
+let pendingRepo: PendingRepoWrite | null = null
+let repoTimer: ReturnType<typeof setTimeout> | null = null
+let chain: Promise<void> = Promise.resolve()
+let failing = false
+
+/** Reports a failed write once per failure streak; the next success re-arms it. */
+function reportFailure(e: unknown) {
+  if (failing) return
+  failing = true
+  errorSink(`Settings could not be saved: ${errorMessage(e)}`)
 }
 
+function enqueue(job: () => Promise<void>): Promise<void> {
+  chain = chain.then(async () => {
+    try { await job(); failing = false } catch (e) { reportFailure(e) }
+  })
+  return chain
+}
+
+function writeGlobalNow(): Promise<void> {
+  globalTimer = null
+  if (snap.readOnly) return chain
+  const values = snap.global as unknown as Record<string, unknown>
+  return enqueue(() => api.saveSettings({ ...values }))
+}
+
+function writeRepoNow(): Promise<void> {
+  repoTimer = null
+  const p = pendingRepo
+  pendingRepo = null
+  if (!p) return chain
+  return enqueue(() => api.saveRepoSettings(p.root, { ...p.values } as Record<string, unknown>))
+}
+
+function scheduleGlobal() {
+  if (snap.readOnly) return
+  if (globalTimer) clearTimeout(globalTimer)
+  globalTimer = setTimeout(() => { void writeGlobalNow() }, WRITE_DELAY_MS)
+}
+
+/** Schedules a repository write; a write still pending for another repository goes out first. */
+function queueRepoWrite(p: PendingRepoWrite) {
+  if (pendingRepo && pendingRepo.root !== p.root) { if (repoTimer) clearTimeout(repoTimer); void writeRepoNow() }
+  pendingRepo = p
+  if (repoTimer) clearTimeout(repoTimer)
+  repoTimer = setTimeout(() => { void writeRepoNow() }, WRITE_DELAY_MS)
+}
+
+/** Writes anything still waiting for its debounce (also on window close, best effort). */
+export async function flushSettings(): Promise<void> {
+  if (globalTimer) { clearTimeout(globalTimer); void writeGlobalNow() }
+  if (repoTimer) { clearTimeout(repoTimer); void writeRepoNow() }
+  await chain
+}
+
+window.addEventListener('beforeunload', () => { void flushSettings() })
+
+// ---- startup ----
+
+/**
+ * Loads the settings file once, before the first render. A missing file imports the old localStorage
+ * copy (and removes it after a successful save). If the load fails, nothing is saved for the rest of
+ * the session so the unread file is never overwritten.
+ */
+export async function initSettings(): Promise<void> {
+  let legacy: Partial<Settings> | null = null
+  try { legacy = legacySettings(localStorage.getItem(LEGACY_KEY)) } catch { /* storage unavailable */ }
+  try {
+    const res = await api.loadSettings()
+    let global = normalizeSettings(res.values)
+    if (res.warning) loadWarning = res.warning
+    if (!res.exists && !res.readOnly && legacy) {
+      global = { ...global, ...legacy }
+      try {
+        await api.saveSettings({ ...global } as unknown as Record<string, unknown>)
+        try { localStorage.removeItem(LEGACY_KEY) } catch { /* storage unavailable */ }
+      } catch (e) {
+        loadWarning = `Settings could not be saved: ${errorMessage(e)}`
+      }
+    }
+    publish(build(global, {}, '', res.readOnly, res.path, ''))
+  } catch (e) {
+    loadWarning = `Settings could not be loaded (${errorMessage(e)}); changes are not saved until the app restarts.`
+    publish(build({ ...DEFAULT_SETTINGS, ...(legacy ?? {}) }, {}, '', true, '', ''))
+  }
+}
+
+/** The load warning, once; '' afterwards. */
+export function takeSettingsLoadWarning(): string {
+  const w = loadWarning
+  loadWarning = ''
+  return w
+}
+
+export function setSettingsErrorSink(fn: (msg: string) => void) { errorSink = fn }
+
+// ---- reads ----
+
+export function getSettings(): Settings { return snap.effective }
+
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
+
+/** The effective settings (global with the open repository's overrides). */
 export function useSettings(): Settings {
-  return useSyncExternalStore(l => { listeners.add(l); return () => { listeners.delete(l) } }, () => current)
+  return useSyncExternalStore(subscribe, () => snap.effective)
 }
+
+/** Both layers, for the Settings dialog. */
+export function useSettingsLayers(): { global: Settings; repo: Partial<Settings>; root: string; readOnly: boolean; path: string; repoPath: string } {
+  return useSyncExternalStore(subscribe, () => snap)
+}
+
+// ---- writes ----
+
+export function setGlobalSettings(patch: Partial<Settings>) {
+  if (Object.keys(patch).length === 0) return
+  publish(build({ ...snap.global, ...patch }, snap.repo, snap.root, snap.readOnly, snap.path, snap.repoPath))
+  scheduleGlobal()
+}
+
+/** Only REPO_KEYS are stored; ignored when no repository layer is loaded. */
+export function setRepoSettings(patch: Partial<Settings>) {
+  if (!snap.root) return
+  if (Object.keys(normalizeRepoValues(patch)).length === 0) return
+  const p = pendingRepoWrite(snap.root, snap.repo, patch)
+  publish(build(snap.global, p.values, snap.root, snap.readOnly, snap.path, snap.repoPath))
+  queueRepoWrite(p)
+}
+
+export function clearRepoSettings(keys: readonly (keyof Settings)[]) {
+  if (!snap.root) return
+  const repo: Partial<Settings> = { ...snap.repo }
+  let changed = false
+  for (const k of keys) if (k in repo) { delete repo[k]; changed = true }
+  if (!changed) return
+  publish(build(snap.global, repo, snap.root, snap.readOnly, snap.path, snap.repoPath))
+  queueRepoWrite({ root: snap.root, values: repo })
+}
+
+/** Each key goes to the layer that currently supplies it. */
+export function setSettings(patch: Partial<Settings>) {
+  const parts = splitPatch(patch, snap.repo)
+  setGlobalSettings(parts.global)
+  setRepoSettings(parts.repo)
+}
+
+/** Installs the open repository's overrides (empty root = no repository). Never writes. */
+export function setRepoLayer(root: string, values: Partial<Settings>, path: string) {
+  publish(build(snap.global, normalizeRepoValues(values), root, snap.readOnly, snap.path, path))
+}
+

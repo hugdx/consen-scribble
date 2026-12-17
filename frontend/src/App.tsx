@@ -7,7 +7,8 @@ import {
   CheckmarkCircleRegular, FolderRegular, DismissRegular, WarningRegular, SettingsRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type RecentRepoInfo } from './api'
-import { useSettings } from './state/settings'
+import { setRepoLayer, setSettingsErrorSink, takeSettingsLoadWarning, useSettings } from './state/settings'
+import { normalizeRepoValues } from './state/settingsModel'
 import { RepoProvider, useRepo } from './state/repo'
 import { HistoryView } from './features/history/HistoryView'
 import { WorktreeView } from './features/worktree/WorktreeView'
@@ -166,6 +167,24 @@ function Main() {
   )
 }
 
+/** Loads the open repository's consen.json into the settings store (and clears it on every repository switch). */
+function RepoSettingsLoader() {
+  const { root, notify } = useRepo()
+  useEffect(() => {
+    setRepoLayer('', {}, '')
+    if (!root) return
+    let alive = true
+    api.loadRepoSettings().then(r => {
+      if (!alive) return
+      setRepoLayer(root, normalizeRepoValues(r.values), r.path)
+      if (r.warning) notify(r.warning, 'error')
+    }).catch(e => { if (alive) notify(errorMessage(e), 'error') })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root])
+  return null
+}
+
 function Shell() {
   const { root, toasterId, refresh, openRepo, closeRepo, notify } = useRepo()
   const s = useSettings()
@@ -175,6 +194,11 @@ function Shell() {
     api.setBackgroundFetch(s.backgroundFetchMinutes, s.backgroundFetchPrune)
       .catch(e => notify(errorMessage(e), 'error'))
   }, [s.backgroundFetchMinutes, s.backgroundFetchPrune, notify])
+  useEffect(() => {
+    setSettingsErrorSink(m => notify(m, 'error'))
+    const w = takeSettingsLoadWarning()
+    if (w) notify(w, 'error')
+  }, [notify])
   useCommand('settings', () => setSettingsOpen('code'))
   useEffect(() => {
     window.addEventListener('keydown', handleGlobalKey)
@@ -190,6 +214,7 @@ function Shell() {
         <span className="spacer" /><WindowControls />
       </div>
     )}
+    <RepoSettingsLoader />
     {root ? <Main /> : <Welcome />}
     <Toaster toasterId={toasterId} position="bottom-end" limit={5} />
     <AskpassHost />

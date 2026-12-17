@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { FluentProvider, webDarkTheme, type Theme } from '@fluentui/react-components'
 import './style.css'
 import App from './App'
+import { initSettings } from './state/settings'
 
 // Never show WebKit's own context menu (Reload, Inspect Element, …), not even
 // in `wails dev`/-debug builds. The app's own menus are React components, so
@@ -23,11 +24,12 @@ const theme: Theme = {
   fontSizeBase600: '18px', lineHeightBase600: '24px',
 }
 
-createRoot(document.getElementById('root')!).render(
+// The settings file is read before the first render so no component sees defaults first.
+void initSettings().finally(() => createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {/* No className on the provider: Fluent copies it onto portal mount nodes (menus, dialogs, toasts). */}
     <FluentProvider theme={theme} style={{ height: '100%' }}>
       <div className="app-root"><App /></div>
     </FluentProvider>
   </React.StrictMode>
-)
+))

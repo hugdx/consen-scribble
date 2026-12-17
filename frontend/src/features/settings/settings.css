@@ -13,3 +13,4 @@
 .shortcuts-keys { white-space: nowrap; width: 1%; padding-right: 14px !important; }
 kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
   background: var(--bg-3); font: var(--fontSizeBase200)/18px var(--mono); }
+.settings-field { display: flex; align-items: center; gap: 8px; }
