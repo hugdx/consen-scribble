@@ -8,7 +8,7 @@
  */
 
 export type Command =
-  | 'refresh' | 'openRepo' | 'closeRepo' | 'shortcuts' | 'settings'
+  | 'refresh' | 'openRepo' | 'closeRepo' | 'shortcuts' | 'settings' | 'outputHistory'
   | 'commit' | 'createBranch' | 'createTag' | 'checkoutBranch' | 'merge' | 'rebase'
   | 'pull' | 'push' | 'quickFetch' | 'quickPull' | 'quickPullOrFetch' | 'quickPush'
   | 'stash' | 'stashStaged' | 'stashPop'
@@ -27,6 +27,7 @@ export const GLOBAL_HOTKEYS: Hotkey[] = [
   { id: 'closeRepo', keys: 'Ctrl+W', command: 'closeRepo', label: 'Close repository', group: 'Repository' },
   { id: 'refresh', keys: 'F5', command: 'refresh', label: 'Refresh', group: 'Repository' },
   { id: 'settings', keys: 'Ctrl+,', command: 'settings', label: 'Settings', group: 'Repository' },
+  { id: 'outputHistory', keys: 'Ctrl+Shift+O', command: 'outputHistory', label: 'Output history', group: 'Repository' },
   { id: 'shortcuts', keys: 'F1', command: 'shortcuts', label: 'Keyboard shortcuts', group: 'Repository' },
   // Commands
   { id: 'commit', keys: 'Ctrl+Space', command: 'commit', label: 'Commit', group: 'Commands' },

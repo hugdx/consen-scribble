@@ -34,6 +34,7 @@ import { useHistoryJumpRequests } from './state/historyJump'
 import { ToolsMenu } from './features/tools/ToolsMenu'
 import { RepositoryMenu } from './features/maintenance/RepositoryMenu'
 import logo from './assets/logo.png'
+import { OutputHistoryDialog } from './features/output/OutputHistoryDialog'
 import { handleGlobalKey, runCommand, setHotkeyOverrides, useCommand } from './state/hotkeys'
 import { IS_MAC, WindowControls, onDragAreaDoubleClick } from './components/WindowControls'
 import { SettingsDialog, type SettingsPage } from './features/settings/SettingsDialog'
@@ -193,6 +194,7 @@ function Shell() {
   const s = useSettings()
   const [settings, setSettingsOpen] = useState<SettingsPage | null>(null)
   const openSettings = useCallback((page: SettingsPage) => setSettingsOpen(page), [])
+  const [outputOpen, setOutputOpen] = useState(false)
   const [issues, setIssues] = useState<SetupIssue[]>([])
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
   // The setup check runs at startup, after a repository is opened and after Settings closes (git config may have changed).
@@ -226,6 +228,7 @@ function Shell() {
   useCommand('openRepo', () => void pickAndOpenRepo(openRepo))
   useCommand('closeRepo', root ? () => void closeRepo() : null)
   useCommand('shortcuts', () => openSettings('shortcuts'))
+  useCommand('outputHistory', () => setOutputOpen(true))
   return <>
     {!root && (
       <div className={`window-bar drag-area${IS_MAC ? ' mac' : ''}`} onDoubleClick={onDragAreaDoubleClick}>
@@ -237,6 +240,7 @@ function Shell() {
     <Toaster toasterId={toasterId} position="bottom-end" limit={5} />
     <AskpassHost />
     <MessagePromptHost />
+    {outputOpen && <OutputHistoryDialog onClose={() => setOutputOpen(false)} />}
     {settings && <SettingsDialog initialPage={settings} onClose={() => setSettingsOpen(null)} />}
   </>
 }

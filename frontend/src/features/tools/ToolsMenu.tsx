@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Button, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
-import { BranchCompareRegular, DocumentRegular, WrenchRegular } from '@fluentui/react-icons'
+import { BranchCompareRegular, DocumentRegular, HistoryRegular, WrenchRegular } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../api'
+import { runCommand } from '../../state/hotkeys'
 import { useRepo } from '../../state/repo'
 import { ApplyPatchDialog, PATCH_PATTERN } from '../patch/ApplyPatchDialog'
 import { FormatPatchDialog } from '../patch/FormatPatchDialog'
@@ -45,6 +46,8 @@ export function ToolsMenu() {
       </MenuTrigger>
       <MenuPopover>
         <MenuList>
+          <MenuItem icon={<HistoryRegular />} onClick={() => runCommand('outputHistory')}>Output history…</MenuItem>
+          <MenuDivider />
           <MenuItem icon={<DocumentRegular />} onClick={() => setApply(true)}>Apply patches…</MenuItem>
           <MenuItem icon={<DocumentRegular />} onClick={() => { void viewFile() }}>View patch file…</MenuItem>
           <MenuItem icon={<DocumentRegular />} onClick={() => setFormat(true)}>Format patches…</MenuItem>
