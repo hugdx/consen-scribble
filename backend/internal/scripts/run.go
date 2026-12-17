@@ -178,8 +178,9 @@ func lastLines(s string, n int) string {
 // failure (exit code, start error or cancel) stops the chain and is returned;
 // the operation must then not run.
 func RunBefore(ctx context.Context, list []settings.Script, event, root string, vars map[string][]string, onLine func(string)) error {
+	host := HostFor(runtime.GOOS)
 	for _, s := range ForEvent(list, event) {
-		c, err := BuildCommand(runtime.GOOS, s, vars, root)
+		c, err := BuildCommandWith(runtime.GOOS, s, vars, root, host)
 		if err != nil {
 			return fmt.Errorf("script \"%s\" (%s): %w", s.Name, event, err)
 		}
@@ -218,9 +219,10 @@ func StartAfter(ctx context.Context, list []settings.Script, event, root string,
 		return
 	}
 	go func() {
+		host := HostFor(runtime.GOOS)
 		for _, s := range scripts {
 			d := Done{Name: s.Name, Event: event}
-			if c, err := BuildCommand(runtime.GOOS, s, vars, root); err != nil {
+			if c, err := BuildCommandWith(runtime.GOOS, s, vars, root, host); err != nil {
 				d.Err = err
 			} else if res, err := Run(ctx, c, root, nil); err != nil {
 				d.Err = err

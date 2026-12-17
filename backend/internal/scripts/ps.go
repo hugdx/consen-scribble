@@ -54,13 +54,44 @@ func nativeArgsStandard(version string) bool {
 	return major > 7 || major == 7 && minor >= 3
 }
 
-// PSUnsafeValue reports whether Windows PowerShell 5.1 (or pwsh before 7.3)
-// would pass value to a native program wrongly: it does not escape an embedded
-// double quote, and a trailing backslash escapes the closing quote. psVersion
-// is the pwsh version, "" for Windows PowerShell.
-func PSUnsafeValue(psVersion, value string) bool {
-	if nativeArgsStandard(psVersion) {
-		return false
+// PSProblem says why a value cannot be passed to a native program through PowerShell.
+type PSProblem int
+
+const (
+	PSOK               PSProblem = iota
+	PSQuoteOrBackslash           // a " or a trailing \ with Windows PowerShell 5.1 / pwsh before 7.3
+	PSBatchMeta                  // & | < > ^ % ! : cmd.exe runs them when the program is a .bat / .cmd
+)
+
+// PSCheckValue classifies value for the PowerShell with the given pwsh
+// version ("" for Windows PowerShell 5.1). Windows PowerShell 5.1 does not
+// escape an embedded double quote, and a trailing backslash escapes the
+// closing quote. On any version, a .bat / .cmd target (npm, gradlew.bat) is
+// re-parsed by cmd.exe, which executes & | < > ^ % !.
+func PSCheckValue(psVersion, value string) PSProblem {
+	if strings.ContainsAny(value, "&|<>^%!") {
+		return PSBatchMeta
 	}
-	return strings.Contains(value, `"`) || strings.HasSuffix(value, `\`)
+	if !nativeArgsStandard(psVersion) && (strings.Contains(value, `"`) || strings.HasSuffix(value, `\`)) {
+		return PSQuoteOrBackslash
+	}
+	return PSOK
+}
+
+// PSUnsafeValue reports whether PSCheckValue refuses value.
+func PSUnsafeValue(psVersion, value string) bool { return PSCheckValue(psVersion, value) != PSOK }
+
+// PSHost is the PowerShell that Windows shell mode runs. The zero value is
+// Windows PowerShell 5.1 (powershell.exe), the safe assumption.
+type PSHost struct{ Name, Version string }
+
+// HostFor returns the PowerShell to use on goos. It may start pwsh once to
+// find its version, so call it outside BuildCommand; on other systems it
+// returns the zero value without starting anything.
+func HostFor(goos string) PSHost {
+	if goos != "windows" {
+		return PSHost{}
+	}
+	n, v := PowerShellHost()
+	return PSHost{n, v}
 }

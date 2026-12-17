@@ -226,6 +226,83 @@ func TestShellQuotingRoundTrip(t *testing.T) {
 	}
 }
 
+// A multi-value placeholder that is only part of a word stays one word: with
+// B="${X_1}" "${X_2}" the shell would run the second value as a command.
+func TestMultiValueWholeWord(t *testing.T) {
+	skipWindows(t)
+	isolate(t)
+	branches := map[string][]string{"sBranch": {"a", "sh", "evil.sh"}}
+	for name, path := range shells(t) {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "evil.sh"), []byte("touch pwned\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			run := func(script string) string {
+				t.Helper()
+				c, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: script}, branches, dir)
+				if err != nil {
+					t.Fatalf("%q: %v", script, err)
+				}
+				c.Name = path
+				res, err := Run(context.Background(), c, dir, nil)
+				if err != nil || res.ExitCode != 0 {
+					t.Fatalf("run %q: %+v, %v", script, res, err)
+				}
+				return res.Output
+			}
+			for tpl, want := range map[string]string{
+				`B={sBranch}; echo "$B"`:               "a sh evil.sh\n",
+				`printf '<%s>' --x={sBranch}`:          "<--x=a sh evil.sh>",
+				`printf '<%s>' x{sBranch}y`:            "<xa sh evil.shy>",
+				`printf '<%s>' {sBranch}`:              "<a><sh><evil.sh>",
+				`printf '<%s>' x {sBranch};`:           "<x><a><sh><evil.sh>",
+				`(printf '<%s>' {sBranch})`:            "<a><sh><evil.sh>",
+				"printf '<%s>' a\t{sBranch}\n":         "<a><a><sh><evil.sh>",
+				`export B={sBranch}; printf '%s' "$B"`: "a sh evil.sh",
+			} {
+				if got := run(tpl); got != want {
+					t.Errorf("%q = %q, want %q", tpl, got, want)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dir, "pwned")); err == nil {
+				t.Fatal("pwned exists")
+			}
+		})
+	}
+}
+
+func TestShellRefusesHeredocAndSubscripts(t *testing.T) {
+	const eval = `script "T": {sTag} inside arithmetic, [[ ]] or ${…} is not allowed in shell mode`
+	for _, tpl := range []string{
+		"cat <<EOF\n$(( {sTag} ))\nEOF",
+		"cat <<EOF\n$[ {sTag} ]\nEOF",
+		"cat <<EOF\nx $(echo {sTag}) y\nEOF",
+		"cat <<EOF\n${a:{sTag}}\nEOF",
+		"cat <<EOF\n`echo {sTag}`\nEOF",
+		"cat <<-EOF\n\t$(( {sTag} ))\n\tEOF",
+		"cat <<EOF\n{sTag} $(date)\nEOF",
+		"a[{sTag}]=1",
+		`a["{sTag}"]=1`,
+		`a[ {sTag} ]=1`,
+		`x=( [{sTag}]=1 )`,
+		`x=( [ {sTag} ]=1 )`,
+		`x=( [{sTag}]+=1 )`,
+		`echo ${a[{sTag}]}`,
+	} {
+		_, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: tpl}, nil, "/r")
+		if err == nil || err.Error() != eval {
+			t.Errorf("%q: err = %v", tpl, err)
+		}
+	}
+	// A heredoc body without substitutions, and test-style brackets, are fine.
+	for _, tpl := range []string{"cat <<EOF\nplain {sTag} $HOME\nEOF", `[ "{sTag}" = x ]`, `[ {sTag} -eq 1 ] && echo ok`, `test "{sTag}" = x`, `echo "$(date)" {sTag}`} {
+		if _, err := BuildCommand("linux", settings.Script{Name: "T", Shell: true, Command: tpl}, nil, "/r"); err != nil {
+			t.Errorf("%q refused: %v", tpl, err)
+		}
+	}
+}
+
 func TestShellRefusesUnsafeContexts(t *testing.T) {
 	const tail = " is not substituted; write it outside quotes or inside double quotes"
 	cases := []struct{ goos, tpl, want string }{
@@ -378,12 +455,9 @@ func decodeUTF16LE(t *testing.T, b []byte) string {
 	return string(utf16.Decode(u))
 }
 
-// withPS makes BuildCommand see the given PowerShell (name, version).
-func withPS(t *testing.T, name, version string) {
-	t.Helper()
-	old := PowerShellHost
-	PowerShellHost = func() (string, string) { return name, version }
-	t.Cleanup(func() { PowerShellHost = old })
+// bwin builds a Windows shell command for a given PowerShell host.
+func bwin(h PSHost, s settings.Script, vars map[string][]string, root string) (Command, error) {
+	return BuildCommandWith("windows", s, vars, root, h)
 }
 
 func decodeCommand(t *testing.T, c Command) string {
@@ -404,10 +478,35 @@ func TestPSUnsafeValue(t *testing.T) {
 		{"5.1.19041.1", `x" --output=C:\evil "y`, true},
 		{"7.2.9", `a"b`, true}, {"7.2.9", `a\`, true}, {"7.3.0", `a"b`, false}, {"7.3.0-preview.2", `a\`, false},
 		{"7.4.1", `a\`, false}, {"8.0.0", `a"b`, false}, {"garbage", `a"b`, true}, {"7", `a"b`, true},
+		// cmd.exe metacharacters are refused on every version.
+		{"", "b&calc", true}, {"7.4.1", "b&calc", true}, {"7.4.1", "a|b", true}, {"7.4.1", "a<b", true}, {"7.4.1", "a>b", true},
+		{"7.4.1", "a^b", true}, {"7.4.1", "%PATH%", true}, {"7.4.1", "hi!", true}, {"8.0", "x;y", false}, {"7.4.1", "‘s’ ‚t‛ ố -x", false},
 	}
 	for _, c := range cases {
 		if got := PSUnsafeValue(c.version, c.value); got != c.want {
 			t.Errorf("PSUnsafeValue(%q, %q) = %v, want %v", c.version, c.value, got, c.want)
+		}
+	}
+}
+
+func TestPSCheckValue(t *testing.T) {
+	if PSCheckValue("7.4.1", "b&calc") != PSBatchMeta || PSCheckValue("", `a"b`) != PSQuoteOrBackslash ||
+		PSCheckValue("", `a"&`) != PSBatchMeta || PSCheckValue("7.3.0", `a"b`) != PSOK {
+		t.Error("PSCheckValue classes are wrong")
+	}
+}
+
+func TestWindowsRefusesBatchMetacharacters(t *testing.T) {
+	script := settings.Script{Name: "T", Shell: true, Command: "npm run {sMessage}"}
+	for _, h := range []PSHost{{Name: "powershell.exe"}, {Name: "pwsh", Version: "7.4.1"}} {
+		for _, v := range []string{"b&calc", "a|b", "a<b", "a>b", "a^b", "%PATH%", "hi!"} {
+			_, err := bwin(h, script, map[string][]string{"sMessage": {v}}, `C:\r`)
+			if err == nil || err.Error() != `script "T": {sMessage} contains a character (& | < > ^ % !) that Windows batch files can execute; it cannot be passed in shell mode` {
+				t.Errorf("%v %q: err = %v", h, v, err)
+			}
+		}
+		if _, err := bwin(h, script, map[string][]string{"sMessage": {"fine; (really) {x}"}}, `C:\r`); err != nil {
+			t.Errorf("%v: %v", h, err)
 		}
 	}
 }
@@ -417,8 +516,8 @@ func TestWindowsPowerShellHosts(t *testing.T) {
 	script := settings.Script{Name: "T", Shell: true, Command: "git log {sMessage}"}
 	vars := map[string][]string{"sMessage": {evil}}
 	// PowerShell 7.3+: Standard native argument passing, any value.
-	withPS(t, "pwsh", "7.4.1")
-	c, err := BuildCommand("windows", script, vars, `C:\r`)
+	host := PSHost{Name: "pwsh", Version: "7.4.1"}
+	c, err := bwin(host, script, vars, `C:\r`)
 	if err != nil || c.Name != "pwsh" {
 		t.Fatalf("pwsh 7.4: %+v, %v", c, err)
 	}
@@ -430,30 +529,30 @@ func TestWindowsPowerShellHosts(t *testing.T) {
 	}
 	// Windows PowerShell 5.1 and pwsh before 7.3: refuse what it would mangle.
 	const msg = `script "T": {sMessage} contains a double quote or a trailing backslash, which Windows PowerShell 5.1 cannot pass safely; install PowerShell 7.3+`
-	for _, host := range [][2]string{{"powershell.exe", ""}, {"pwsh", "7.2.5"}} {
-		withPS(t, host[0], host[1])
+	for _, h := range []PSHost{{Name: "powershell.exe", Version: ""}, {Name: "pwsh", Version: "7.2.5"}} {
+		host := h
 		for _, v := range []string{evil, `a"b`, `C:\dir\`} {
-			if _, err := BuildCommand("windows", script, map[string][]string{"sMessage": {v}}, `C:\r`); err == nil || err.Error() != msg {
-				t.Errorf("%v %q: err = %v", host, v, err)
+			if _, err := bwin(host, script, map[string][]string{"sMessage": {v}}, `C:\r`); err == nil || err.Error() != msg {
+				t.Errorf("%v %q: err = %v", h, v, err)
 			}
 		}
-		c, err := BuildCommand("windows", script, map[string][]string{"sMessage": {`C:\a\b ‘x’`}}, `C:\r`)
-		if err != nil || c.Name != host[0] {
-			t.Errorf("%v safe value: %+v, %v", host, c, err)
+		c, err := bwin(host, script, map[string][]string{"sMessage": {`C:\a\b ‘x’`}}, `C:\r`)
+		if err != nil || c.Name != host.Name {
+			t.Errorf("%v safe value: %+v, %v", h, c, err)
 		} else if got := decodeCommand(t, c); got != "git log ${env:CONSEN_SMESSAGE}" {
-			t.Errorf("%v: text = %q", host, got)
+			t.Errorf("%v: text = %q", h, got)
 		}
 		// A variable the script does not use is not checked.
-		if _, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: "git log"}, vars, `C:\r`); err != nil {
+		if _, err := bwin(host, settings.Script{Name: "T", Shell: true, Command: "git log"}, vars, `C:\r`); err != nil {
 			t.Errorf("unused value refused: %v", err)
 		}
 	}
 }
 
 func TestPowerShellMultiValue(t *testing.T) {
-	withPS(t, "powershell.exe", "")
+	host := PSHost{Name: "powershell.exe", Version: ""}
 	text := func(cmd string, vars map[string][]string) (string, []string) {
-		c, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: cmd}, vars, `C:\r`)
+		c, err := bwin(host, settings.Script{Name: "T", Shell: true, Command: cmd}, vars, `C:\r`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -472,8 +571,7 @@ func TestPowerShellMultiValue(t *testing.T) {
 }
 
 func TestBuildCommandWindowsEncoded(t *testing.T) {
-	withPS(t, "powershell.exe", "")
-	c, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: "Write-Output {sMessage}"},
+	c, err := bwin(PSHost{Name: "powershell.exe", Version: ""}, settings.Script{Name: "T", Shell: true, Command: "Write-Output {sMessage}"},
 		map[string][]string{"sMessage": {"a'b"}}, `C:\r`)
 	if err != nil {
 		t.Fatal(err)
@@ -517,9 +615,10 @@ func TestPowerShellRoundTrip(t *testing.T) {
 	// the program prints base64 of the UTF-8 bytes it received (R19).
 	script := "[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes({sMessage})))"
 	for _, v := range nasty {
-		c, err := BuildCommand("windows", settings.Script{Name: "T", Shell: true, Command: script},
-			map[string][]string{"sMessage": {v}}, dir)
-		if _, version := PowerShellHost(); err != nil && PSUnsafeValue(version, v) {
+		host := HostFor("windows")
+		c, err := BuildCommandWith("windows", settings.Script{Name: "T", Shell: true, Command: script},
+			map[string][]string{"sMessage": {v}}, dir, host)
+		if err != nil && PSUnsafeValue(host.Version, v) {
 			continue // refused on purpose: this PowerShell cannot pass it safely
 		} else if err != nil {
 			t.Fatal(err)
@@ -861,5 +960,38 @@ func TestStartAfterRunsInOrder(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "out")); string(b) != "1\n2\n" {
 		t.Errorf("out = %q", b)
+	}
+}
+
+// BuildCommand never starts a process: on Windows it assumes Windows PowerShell 5.1.
+func TestBuildCommandAssumesPowerShell51(t *testing.T) {
+	script := settings.Script{Name: "T", Shell: true, Command: "git log {sMessage}"}
+	if _, err := BuildCommand("windows", script, map[string][]string{"sMessage": {`a"b`}}, `C:\r`); err == nil {
+		t.Error("quote accepted without a PowerShell 7.3 host")
+	}
+	if c, err := BuildCommand("windows", script, map[string][]string{"sMessage": {"ok"}}, `C:\r`); err != nil || c.Name != "powershell.exe" {
+		t.Errorf("%+v, %v", c, err)
+	}
+	if h := HostFor("linux"); h != (PSHost{}) {
+		t.Errorf("HostFor(linux) = %+v", h)
+	}
+}
+
+func TestPowerShellWholeWord(t *testing.T) {
+	host := PSHost{Name: "powershell.exe", Version: ""}
+	three := map[string][]string{"sBranch": {"a", "sh", "evil.sh"}}
+	text := func(cmd string) (string, []string) {
+		c, err := bwin(host, settings.Script{Name: "T", Shell: true, Command: cmd}, three, `C:\r`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return decodeCommand(t, c), c.Env
+	}
+	if got, _ := text("git show {sBranch}"); got != "git show @(${env:CONSEN_SBRANCH_1}, ${env:CONSEN_SBRANCH_2}, ${env:CONSEN_SBRANCH_3})" {
+		t.Errorf("whole word: %q", got)
+	}
+	got, env := text("git show --x={sBranch}; $b={sBranch}")
+	if got != "git show --x=${env:CONSEN_SBRANCH}; $b=${env:CONSEN_SBRANCH}" || !reflect.DeepEqual(env, []string{"CONSEN_SBRANCH=a sh evil.sh"}) {
+		t.Errorf("part of a word: %q %q", got, env)
 	}
 }

@@ -46,7 +46,16 @@ func isBatch(name string) bool {
 // script text (sh -c on Unix; powershell -EncodedCommand on Windows) in which
 // each placeholder is rewritten to an environment variable reference (see
 // shell.go), so a value is data in every quoting context.
+//
+// BuildCommand never starts a process: for Windows shell mode it assumes
+// Windows PowerShell 5.1. BuildCommandWith takes the PowerShell host found by
+// HostFor.
 func BuildCommand(goos string, s settings.Script, vars map[string][]string, root string) (Command, error) {
+	return BuildCommandWith(goos, s, vars, root, PSHost{})
+}
+
+// BuildCommandWith is BuildCommand for a given PowerShell host (Windows shell mode).
+func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, root string, ps PSHost) (Command, error) {
 	if s.Shell {
 		text, used, env, err := RewriteShell(goos, s.Command, vars)
 		if err != nil {
@@ -60,10 +69,16 @@ func BuildCommand(goos string, s settings.Script, vars map[string][]string, root
 		if goos != "windows" {
 			return Command{Name: "/bin/sh", Args: []string{"-c", text}, Display: "sh -c " + text, Env: env}, nil
 		}
-		host, version := PowerShellHost()
+		host, version := ps.Name, ps.Version
+		if host == "" {
+			host = "powershell.exe"
+		}
 		for _, n := range used {
 			for _, v := range vars[n] {
-				if PSUnsafeValue(version, v) {
+				switch PSCheckValue(version, v) {
+				case PSBatchMeta:
+					return Command{}, fmt.Errorf("script \"%s\": {%s} contains a character (& | < > ^ %% !) that Windows batch files can execute; it cannot be passed in shell mode", s.Name, n)
+				case PSQuoteOrBackslash:
 					return Command{}, fmt.Errorf("script \"%s\": {%s} contains a double quote or a trailing backslash, which Windows PowerShell 5.1 cannot pass safely; install PowerShell 7.3+", s.Name, n)
 				}
 			}
