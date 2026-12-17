@@ -25,7 +25,7 @@ const short = (h: string) => h.slice(0, 8)
  * `initial.commit` pushes that commit to a remote branch name.
  */
 export function PushDialog({ initial, onClose }: {
-  initial?: Partial<PushOptions> & { commit?: string }
+  initial?: Partial<Pick<PushOptions, 'remote' | 'branch' | 'tagName'>> & { commit?: string }
   onClose: () => void
 }) {
   const { status } = useRepo()
@@ -50,6 +50,9 @@ export function PushDialog({ initial, onClose }: {
   const [heads, setHeads] = useState<string[] | null>(null)
   const [headsBusy, setHeadsBusy] = useState(false)
   const [headsError, setHeadsError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const headsOp = useRef('')
+  const remoteRef = useRef('')
   const [tagName, setTagName] = useState(initial?.tagName ?? '')
   const [setUpstream, setSetUpstream] = useState(!status?.upstream)
   const [alsoTags, setAlsoTags] = useState(false)
@@ -61,13 +64,14 @@ export function PushDialog({ initial, onClose }: {
 
   useEffect(() => {
     let live = true
-    api.listBranches().then(bs => { if (live) setBranches(bs ?? []) }).catch(() => {})
-    api.listTags().then(ts => { if (live) setTags(ts ?? []) }).catch(() => {})
+    api.listBranches().then(bs => { if (live) setBranches(bs ?? []) }).catch(e => { if (live) setLoadError(errorMessage(e)) })
+    api.listTags().then(ts => { if (live) setTags(ts ?? []) }).catch(e => { if (live) setLoadError(errorMessage(e)) })
     return () => { live = false }
   }, [])
   useEffect(() => { if (!remoteTouched.current && defaultRemote) setRemote(defaultRemote) }, [defaultRemote])
 
   const remoteName = remote.trim()
+  remoteRef.current = remoteName
   // Rows follow the remote: the remote names (and which branches are new) depend on it. The commit row stays as is.
   useEffect(() => {
     setHeads(null); setHeadsError('')
@@ -93,15 +97,19 @@ export function PushDialog({ initial, onClose }: {
 
   const patchRow = (i: number, p: Partial<PushRow>) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const getHeads = async () => {
+    const asked = remoteName
+    const id = newOpId('lsremote')
+    headsOp.current = id
     setHeadsBusy(true); setHeadsError('')
     try {
-      const hs = await api.listRemoteBranches(newOpId('lsremote'), remoteName)
+      const hs = await api.listRemoteBranches(id, asked)
+      if (remoteRef.current !== asked) return // the remote changed meanwhile
       const names = (hs ?? []).map(h => h.name)
       setHeads(names)
       setRows(rs => applyHeads(rs, names))
     } catch (e) {
-      setHeadsError(errorMessage(e))
-    } finally { setHeadsBusy(false) }
+      if (remoteRef.current === asked) setHeadsError(errorMessage(e))
+    } finally { setHeadsBusy(false); headsOp.current = '' }
   }
 
   const submit = () => (lines.length > 0 ? setConfirm(opts) : setJob(opts))
@@ -125,6 +133,7 @@ export function PushDialog({ initial, onClose }: {
       <div className="remote-row">
         <Button size="small" disabled={headsBusy || !remoteName} onClick={getHeads}>Get remote branches</Button>
         {headsBusy && <Spinner size="tiny" />}
+        {headsBusy && <Button size="small" onClick={() => { void api.cancelOperation(headsOp.current).catch(() => {}) }}>Cancel</Button>}
         {heads && !headsBusy && <span className="push-muted">{heads.length} branches on {remoteName}</span>}
       </div>
       {headsError && <MessageBar intent="error"><MessageBarBody className="remote-error">{headsError}</MessageBarBody></MessageBar>}
@@ -137,9 +146,9 @@ export function PushDialog({ initial, onClose }: {
                 <td className="c-chk"><Checkbox aria-label={`Push ${r.local}`} checked={r.push && !r.del} disabled={r.del} onChange={(_, d) => patchRow(i, { push: !!d.checked })} /></td>
                 <td className="push-local">{commit && r.local === commit ? <code title={commit}>{short(commit)}</code> : r.local}</td>
                 <td><Input size="small" aria-label={`Remote branch for ${r.local}`} value={r.remote} placeholder={commit && r.local === commit ? 'Remote branch name' : undefined}
-                           onChange={(_, d) => patchRow(i, { remote: d.value, isNew: false })} /></td>
+                           onChange={(_, d) => patchRow(i, { remote: d.value, isNew: false, edited: true })} /></td>
                 <td className="c-new">{r.isNew && !r.del && <Badge appearance="tint" color="success" size="small">new</Badge>}</td>
-                <td className="c-chk"><Checkbox aria-label={`Force ${r.local}`} checked={r.force} disabled={r.del || !r.push} onChange={(_, d) => patchRow(i, { force: !!d.checked })} /></td>
+                <td className="c-chk"><Checkbox aria-label={`Force ${r.local}`} checked={r.force && !r.del} disabled={r.del || !r.push} onChange={(_, d) => patchRow(i, { force: !!d.checked })} /></td>
                 <td className="c-chk"><Checkbox aria-label={`Delete ${r.local} on the remote`} checked={r.del} onChange={(_, d) => patchRow(i, { del: !!d.checked })} /></td>
               </tr>
             ))}
@@ -150,12 +159,12 @@ export function PushDialog({ initial, onClose }: {
   )
 
   return (
-    <Dialog title="Push" xwide ignoreBackdropClick onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" className={lines.length > 0 ? 'btn-danger' : undefined} disabled={error !== null} onClick={submit}>Push</Button></>}>
+    <Dialog title="Push" xwide ignoreBackdropClick onClose={headsBusy ? () => {} : onClose} actions={<>
+      <Button disabled={headsBusy} onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" className={lines.length > 0 ? 'btn-danger' : undefined} disabled={error !== null || headsBusy} onClick={submit}>Push</Button></>}>
       <div className="remote-form">
         <Field label="Remote">
-          <Combobox freeform placeholder="Remote name or URL" value={remote} selectedOptions={remote ? [remote] : []}
+          <Combobox freeform disabled={headsBusy} placeholder="Remote name or URL" value={remote} selectedOptions={remote ? [remote] : []}
                     onChange={e => { remoteTouched.current = true; setRemote(e.target.value) }}
                     onOptionSelect={(_, d) => { remoteTouched.current = true; setRemote(d.optionValue ?? '') }}>
             {remotes.map(n => <Option key={n} value={n}>{n}</Option>)}
@@ -212,6 +221,7 @@ export function PushDialog({ initial, onClose }: {
             </Dropdown>
           </Field>
         </div>
+        {loadError && <MessageBar intent="error"><MessageBarBody className="remote-error">{loadError}</MessageBarBody></MessageBar>}
         {remotes.length === 0 && <MessageBar intent="warning"><MessageBarBody>No remotes configured. Use “Remotes…” to add one, or type a URL.</MessageBarBody></MessageBar>}
         {error && <MessageBar intent="error"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
       </div>

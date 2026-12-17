@@ -1,8 +1,7 @@
-import { useState, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { Button, CounterBadge, SplitButton, Tooltip } from '@fluentui/react-components'
 import { ArrowDownRegular, ArrowSyncRegular, ArrowUpRegular, CloudRegular } from '@fluentui/react-icons'
 import { api, errorMessage, type FetchOptions, type OpResult, type PullOptions, type PushOptions } from '../../api'
-import { Dialog } from '../../components/Dialog'
 import { useCommand } from '../../state/hotkeys'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from './ProgressDialog'
@@ -51,7 +50,13 @@ export function RemoteToolbar() {
   const push = (o: PushOptions) => setJob({ title: 'Push', start: id => api.push(id, o) })
   const go = <O,>(fn: (o: O) => void) => (o: O) => { setPanel(null); fn(o) }
   // Plain `git push` when the branch has an upstream; otherwise push to the default remote and set the upstream.
+  const pushing = useRef(false)
   const quickPush = async () => {
+    if (pushing.current) return
+    pushing.current = true
+    try { await quickPushNow() } finally { pushing.current = false }
+  }
+  const quickPushNow = async () => {
     if (status?.detached) { notify('Check out a branch to push', 'error'); return }
     if (status?.upstream) { push(quickPushBase); return }
     try {

@@ -45,6 +45,12 @@ describe('refreshRows / applyHeads', () => {
     expect(r.find(x => x.local === 'feat')).toMatchObject({ remote: 'feature-x', push: true, force: true })
     expect(r.find(x => x.local === 'main')!.push).toBe(true) // not in old: fresh default
   })
+  it('keeps a remote name the user edited, refreshes the others', () => {
+    const old = [row('feat', 'mine', { edited: true }), row('main', 'stale')]
+    const r = refreshRows(old, initialRows(bs, 'origin', null))
+    expect(r.find(x => x.local === 'feat')!.remote).toBe('mine')
+    expect(r.find(x => x.local === 'main')!.remote).toBe('main')
+  })
   it('applyHeads recomputes isNew and keeps edits', () => {
     const r = applyHeads([row('a', 'a', { push: true }), row('b', 'refs/heads/b'), row('c', '')], ['b'])
     expect(r.map(x => x.isNew)).toEqual([true, false, false])
@@ -65,6 +71,12 @@ describe('rowsToRefspecs', () => {
   })
 })
 
+describe('rowsToRefspecs force + delete', () => {
+  it('a row with force and delete is a plain delete', () =>
+    expect(rowsToRefspecs([row('a', 'a', { push: true, force: true, del: true })]))
+      .toEqual([{ local: '', remote: 'a', force: false, delete: true }]))
+})
+
 describe('dangerLines', () => {
   const refspecs = rowsToRefspecs([
     row('main', 'main', { push: true, force: true }), row('wip', 'wip', { push: true }), row('feat', 'feature-x', { del: true }),
@@ -77,6 +89,9 @@ describe('dangerLines', () => {
       .toEqual(['Force push main → main', 'Force push wip → wip', 'Delete origin/feature-x'])
     expect(dangerLines({ ...base, force: true, allBranches: true }, 'origin')).toEqual(['Force push all branches'])
   })
+  it('global force with also-push-tags says the tags are forced', () =>
+    expect(dangerLines({ ...base, branch: 'main', force: true, tags: true }, 'origin'))
+      .toEqual(['Force push main → main', 'Force push all tags']))
   it('plain push has none', () => expect(dangerLines({ ...base, branch: 'main' }, 'origin')).toEqual([]))
 })
 

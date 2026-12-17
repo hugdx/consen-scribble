@@ -1,7 +1,9 @@
 import type { Branch, PushOptions, PushRefspec } from '../../api/types'
 
 /** One line of the "Several branches" table. */
-export interface PushRow { local: string; remote: string; push: boolean; force: boolean; del: boolean; isNew: boolean }
+export interface PushRow { local: string; remote: string; push: boolean; force: boolean; del: boolean; isNew: boolean
+  /** The remote name was typed by the user: a refresh keeps it. */
+  edited?: boolean }
 
 /** What the dialog is set to push: branches tab (current / several / all) or tags tab (one tag / all tags). */
 export type PushMode = 'current' | 'several' | 'all' | 'tag' | 'tags'
@@ -49,7 +51,7 @@ export function refreshRows(old: PushRow[], fresh: PushRow[]): PushRow[] {
   const byLocal = new Map(old.map(r => [r.local, r]))
   return fresh.map(r => {
     const o = byLocal.get(r.local)
-    return o ? { ...r, push: o.push, force: o.force, del: o.del } : r
+    return o ? { ...r, push: o.push, force: o.force, del: o.del, ...(o.edited ? { remote: o.remote, edited: true } : {}) } : r
   })
 }
 
@@ -81,6 +83,7 @@ export function dangerLines(o: PushOptions, remoteName: string): string[] {
     if (o.allTags) lines.push('Force push all tags')
     if (o.tagName) lines.push(`Force push tag ${o.tagName}`)
   }
+  if (o.force && o.tags && !o.allTags) lines.push('Force push all tags')
   return lines
 }
 
