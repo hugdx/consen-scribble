@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newestFirst, oldestFirst, rangeHashes } from '../src/features/history/selection'
+import { mainlineMax, newestFirst, oldestFirst, rangeHashes } from '../src/features/history/selection'
 import type { GraphRow } from '../src/api/types'
 
 const row = (hash: string): GraphRow => ({
@@ -27,4 +27,14 @@ describe('oldestFirst / newestFirst', () => {
     oldestFirst(rows, h)
     expect(h).toEqual(['B', 'D'])
   })
+})
+
+describe('mainlineMax', () => {
+  const c = (n: number) => ({ parents: Array.from({ length: n }, (_, i) => `p${i}`) })
+  it('no merge: no mainline', () => expect(mainlineMax([c(1), c(0), c(1)])).toBe(0))
+  it('merges only: the smallest parent count', () => expect(mainlineMax([c(3), c(2)])).toBe(2))
+  it('one merge only', () => expect(mainlineMax([c(2)])).toBe(2))
+  it('mixed merge and non-merge: parent 1 only', () => expect(mainlineMax([c(2), c(1)])).toBe(1))
+  it('octopus with a 2-parent merge gives 2', () => expect(mainlineMax([c(4), c(2), c(3)])).toBe(2))
+  it('empty', () => expect(mainlineMax([])).toBe(0))
 })

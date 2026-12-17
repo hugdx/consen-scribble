@@ -6,7 +6,7 @@ import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
   BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular, WrenchRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type Commit, type GitFeatures, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
+import { api, errorMessage, type Commit, type GitFeatures, type ResetMode, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { RebaseDialog } from '../rebase/RebaseDialog'
@@ -197,6 +197,7 @@ export function HistoryView() {
     const key = `${root}\0${optKey}`
     const keep = filterKey.current === key ? rowsRef.current.length : 0
     filterKey.current = key
+    setMulti([]) // a reload or a filter / scope change invalidates the range
     fetchPage(true, keep)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, revision, fetchPage])
@@ -401,7 +402,7 @@ export function HistoryView() {
       { label: 'Drop stash…', icon: <DeleteRegular />, danger: true, onClick: () => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }) },
       sep,
     ] : []
-    const picked = multi.length > 1 && multiSet.has(h) ? rows.filter(r => multiSet.has(r.commit.hash)).map(r => r.commit) : []
+    const picked = multi.length > 1 && multiSet.has(h) ? rows.filter(r => multiSet.has(r.commit.hash) && !r.commit.unreachable && !r.commit.refs?.some(x => x.kind === 'stash')).map(r => r.commit) : []
     const multiItems: MenuItem[] = picked.length > 1 ? [
       { label: `Cherry-pick ${picked.length} commits…`, icon: <ArrowRedoRegular />, onClick: () => setDlg({ kind: 'cherryPick', commits: picked }) },
       { label: `Revert ${picked.length} commits…`, icon: <ArrowUndoRegular />, onClick: () => setDlg({ kind: 'revert', commits: picked }) },
@@ -610,8 +611,8 @@ export function HistoryView() {
       {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.target} label={dlg.label} current={status?.detached ? undefined : status?.branch}
         onClose={() => setDlg(null)} onSubmit={o => { setDlg(null); void op(() => api.merge(o), `Merge ${dlg.label}`, res => mergeOutcome(res, dlg.label, o.noCommit || o.squash)) }} />}
-      {dlg?.kind === 'cherryPick' && <CherryPickDialog commits={dlg.commits} onClose={() => setDlg(null)} />}
-      {dlg?.kind === 'revert' && <RevertDialog commits={dlg.commits} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'cherryPick' && <CherryPickDialog commits={dlg.commits} onClose={() => setDlg(null)} onDone={() => setMulti([])} />}
+      {dlg?.kind === 'revert' && <RevertDialog commits={dlg.commits} onClose={() => setDlg(null)} onDone={() => setMulti([])} />}
       {dlg?.kind === 'reset' && <ResetDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
@@ -669,8 +670,7 @@ const RESET_MODES = [
   ['hard', '— discard all changes'],
   ['merge', '— reset index and files that differ, keep other unstaged changes (staged changes are lost)'],
   ['keep', '— keep local changes; refuse if a changed file differs between HEAD and the target'],
-] as const
-type ResetMode = typeof RESET_MODES[number][0]
+] as const satisfies readonly (readonly [ResetMode, string])[]
 
 function ResetDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
   const { run } = useRepo()

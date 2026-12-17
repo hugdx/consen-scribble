@@ -19,3 +19,16 @@ export function newestFirst(rows: HashRow[], hashes: string[]): string[] {
 export function oldestFirst(rows: HashRow[], hashes: string[]): string[] {
   return newestFirst(rows, hashes).reverse()
 }
+
+/**
+ * Highest `--mainline` parent number valid for every commit in the selection;
+ * 0 when the selection has no merge (no mainline is sent). git rejects `-m N`
+ * on a commit without parent N, and accepts only `-m 1` on a non-merge, so a
+ * selection mixing merge and non-merge commits allows parent 1 only.
+ */
+export function mainlineMax(commits: { parents: string[] }[]): number {
+  const merges = commits.filter(c => c.parents.length >= 2)
+  if (merges.length === 0) return 0
+  if (merges.length < commits.length) return 1
+  return Math.min(...merges.map(c => c.parents.length))
+}
