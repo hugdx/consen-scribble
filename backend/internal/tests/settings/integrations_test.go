@@ -554,3 +554,22 @@ func TestReplaceIntegrationsKeepsAccounts(t *testing.T) {
 		t.Fatalf("slices must be non-nil: %+v", f.Integrations)
 	}
 }
+
+func TestPeekRepoIntegrationsLeavesDamagedFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, RepoFileName)
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ri := PeekRepoIntegrations(dir)
+	if ri.RevisionLinks == nil || len(ri.RevisionLinks) != 0 {
+		t.Errorf("defaults expected, got %#v", ri.RevisionLinks)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "{not json" {
+		t.Errorf("a read must leave the damaged file in place: %v %q", err, b)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Errorf("nothing may be created beside it: %v", entries)
+	}
+}

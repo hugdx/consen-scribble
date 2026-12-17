@@ -36,9 +36,11 @@ func CheckBrowserURL(raw string) error {
 }
 
 // openerUnsafe are the bytes Wails' BrowserOpenURL refuses (urlValidator.go, v2.17.3).
-const openerUnsafe = "$;|`\\<>*{}[]()~!"
+const openerUnsafe = "$;|`\\<>*{}[]()~!^\""
 
-// OpenerSafe percent-encodes every openerUnsafe byte after the authority
+// OpenerSafe percent-encodes every openerUnsafe byte and every byte >= 0x80
+// (non-ASCII text: url.String() would otherwise re-escape it and expose a
+// "~" or "$" the opener refuses) after the authority
 // (path, query, fragment). The scheme and host are untouched. raw must
 // already pass CheckBrowserURL.
 func OpenerSafe(raw string) string {
@@ -53,7 +55,7 @@ func OpenerSafe(raw string) string {
 	var b strings.Builder
 	b.WriteString(raw[:end])
 	for i := end; i < len(raw); i++ {
-		if c := raw[i]; strings.IndexByte(openerUnsafe, c) >= 0 {
+		if c := raw[i]; c >= 0x80 || strings.IndexByte(openerUnsafe, c) >= 0 {
 			const hex = "0123456789ABCDEF"
 			b.WriteByte('%')
 			b.WriteByte(hex[c>>4])

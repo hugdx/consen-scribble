@@ -74,6 +74,10 @@ export const api = {
   getRepoIntegrations: () => call<T.RepoIntegrationsSnapshot>('GetRepoIntegrations'),
   saveRepoIntegrations: (root: string, ri: T.RepoIntegrations) => call<void>('SaveRepoIntegrations', root, ri),
 
+  // revision links (app_revlinks.go)
+  revisionLinks: (text: string) => call<T.TextSegment[]>('RevisionLinks', text),
+  testRevisionLinks: (rules: T.LinkRule[], text: string) => call<T.TextSegment[]>('TestRevisionLinks', rules, text),
+
   // hosting tokens (app_tokens.go)
   hostAccounts: () => call<T.AccountView[]>('HostAccounts'),
   setHostToken: (opId: string, input: T.AccountInput) => call<T.AccountView>('SetHostToken', opId, input),

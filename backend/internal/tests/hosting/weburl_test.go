@@ -142,6 +142,16 @@ func TestOpenerSafe(t *testing.T) {
 	if got := OpenerSafe(same); got != same {
 		t.Errorf("unchanged expected, got %q", got)
 	}
+	mixed := OpenerSafe("https://h/a~b/ố?q=^\"x\"")
+	if want := "https://h/a%7Eb/%E1%BB%91?q=%5E%22x%22"; mixed != want {
+		t.Errorf("mixed unsafe and non-ASCII: got %q, want %q", mixed, want)
+	}
+	if err := CheckOpenable("https://h/a~b/ố"); err == nil {
+		t.Errorf("raw mixed URL is refused")
+	}
+	if err := CheckOpenable(OpenerSafe("https://h/a~b/ố")); err != nil {
+		t.Errorf("https://h/a~b/ố must pass CheckOpenable once made safe: %v", err)
+	}
 	if err := CheckOpenable("https://[::1]:8080/x"); !errors.Is(err, ErrOpenerRefuses) {
 		t.Errorf("IPv6 literal: %v", err)
 	}

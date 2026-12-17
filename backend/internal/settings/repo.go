@@ -182,3 +182,18 @@ func writeRepo(commonDir string, change func(*repoFile)) error {
 	}
 	return WriteAtomic(path, append(data, '\n'), 0o644)
 }
+
+// PeekRepoIntegrations reads the integrations section like
+// LoadRepoIntegrations but never touches the file: a damaged file gives the
+// defaults and leaves it where it is. Reads that only display or match use it.
+func PeekRepoIntegrations(commonDir string) RepoIntegrations {
+	repoMu.Lock()
+	defer repoMu.Unlock()
+	var ri RepoIntegrations
+	f, _, corrupt, err := readRepo(filepath.Join(commonDir, RepoFileName))
+	if err == nil && !corrupt && f.Integrations != nil {
+		ri = *f.Integrations
+	}
+	normalizeRepoIntegrations(&ri)
+	return ri
+}

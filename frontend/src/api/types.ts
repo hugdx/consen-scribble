@@ -339,6 +339,8 @@ export interface AccountView {
   kind: TokenKind; origin: string; user: string; login: string; hasToken: boolean; storage: TokenStorage
 }
 export interface LinkRule { name: string; pattern: string; url: string; enabled: boolean }
+/** A piece of a text from the revision-link matcher (Go); url is empty for plain text. */
+export interface TextSegment { text: string; url: string }
 export interface Integrations {
   avatars: AvatarPrefs; servers: HostServer[]; accounts: HostAccount[]
   revisionLinks: LinkRule[]; buildStatus: { enabled: boolean }
