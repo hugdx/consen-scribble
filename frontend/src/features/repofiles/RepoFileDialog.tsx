@@ -5,7 +5,7 @@ import type { RepoFileKind } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
-import { mergeTemplate, repoFileTitle } from './repoFileText'
+import { loadText, mergeTemplate, repoFileTitle } from './repoFileText'
 import './repofiles.css'
 
 /** Repository › Edit <file>: the text is sent back with the exact original, so the backend can refuse a stale write. */
@@ -22,17 +22,17 @@ export function RepoFileDialog({ kind, onClose }: { kind: RepoFileKind; onClose:
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState<'close' | 'reload' | null>(null)
   const [templates, setTemplates] = useState<string[]>([])
   const hasTemplates = kind === 'gitignore' || kind === 'exclude'
-  const changed = loaded && text !== original
+  const changed = loaded && text !== loadText(original)
 
   const load = useCallback(() => {
     const id = ++loadReq.current
     setLoading(true); setError('')
     api.readRepoFile(kind).then(f => {
       if (!alive.current || id !== loadReq.current) return
-      setPath(f.path); setExists(f.exists); setOriginal(f.content); setText(f.content); setLoaded(true)
+      setPath(f.path); setExists(f.exists); setOriginal(f.content); setText(loadText(f.content)); setLoaded(true); setError('')
     }).catch(e => {
       if (alive.current && id === loadReq.current) { setError(errorMessage(e)); setLoaded(false) }
     }).finally(() => { if (alive.current && id === loadReq.current) setLoading(false) })
@@ -49,7 +49,9 @@ export function RepoFileDialog({ kind, onClose }: { kind: RepoFileKind; onClose:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, hasTemplates])
 
-  const requestClose = () => { if (busy) return; if (changed) setConfirmDiscard(true); else onClose() }
+  const requestClose = () => { if (busy) return; if (changed) setConfirmDiscard('close'); else onClose() }
+
+  const requestReload = () => { if (changed) setConfirmDiscard('reload'); else load() }
 
   const addTemplate = async (name: string) => {
     if (busy) return
@@ -61,7 +63,7 @@ export function RepoFileDialog({ kind, onClose }: { kind: RepoFileKind; onClose:
   }
 
   const save = async () => {
-    if (busy || !changed) return
+    if (busy || loading || !changed) return
     setBusy(true); setError('')
     try {
       await api.writeRepoFile(kind, text, original)
@@ -74,7 +76,7 @@ export function RepoFileDialog({ kind, onClose }: { kind: RepoFileKind; onClose:
   return <>
     <Dialog title={`Edit ${title}`} xwide ignoreBackdropClick onClose={requestClose} actions={<>
       <Button disabled={busy} onClick={requestClose}>Cancel</Button>
-      <Button appearance="primary" disabled={busy || !changed} onClick={() => void save()}>Save</Button></>}>
+      <Button appearance="primary" disabled={busy || loading || !changed} onClick={() => void save()}>Save</Button></>}>
       <div className="repofile-form">
         <div className="repofile-bar">
           <Text className="repofile-path">{path}{loaded && !exists ? ' (does not exist yet; saving creates it)' : ''}</Text>
@@ -91,18 +93,21 @@ export function RepoFileDialog({ kind, onClose }: { kind: RepoFileKind; onClose:
             </Menu>
           )}
         </div>
+        {kind === 'config' && (
+          <MessageBar intent="warning"><MessageBarBody>Editing the repository configuration directly. Invalid settings are rejected, but valid ones take effect immediately.</MessageBarBody></MessageBar>
+        )}
         {error && (
           <MessageBar intent="error">
             <MessageBarBody className="remote-error">{error}</MessageBarBody>
-            <Button size="small" disabled={busy || loading} onClick={load}>Reload</Button>
+            <Button size="small" disabled={busy || loading} onClick={requestReload}>Reload</Button>
           </MessageBar>
         )}
         <Textarea className="repofile-editor" textarea={{ className: 'repofile-text' }} resize="none" spellCheck={false}
-                  aria-label={title} value={text} disabled={!loaded || busy} onChange={(_, d) => setText(d.value)} />
+                  aria-label={title} value={text} disabled={!loaded || busy || loading} onChange={(_, d) => setText(d.value)} />
         {loading && <Text className="maint-current">Loading…</Text>}
       </div>
     </Dialog>
     {confirmDiscard && <ConfirmDialog danger title="Discard changes?" okLabel="Discard"
-      text={`${title} has unsaved changes.`} onOk={onClose} onClose={() => setConfirmDiscard(false)} />}
+      text={`${title} has unsaved changes.`} onOk={confirmDiscard === 'reload' ? load : onClose} onClose={() => setConfirmDiscard(null)} />}
   </>
 }

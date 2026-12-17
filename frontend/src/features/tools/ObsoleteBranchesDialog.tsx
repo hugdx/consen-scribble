@@ -8,7 +8,7 @@ import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { useRemotesState } from '../remote/remoteControls'
-import { DEFAULT_PROTECTED, obsoleteSummary, splitObsolete } from './toolsText'
+import { DEFAULT_PROTECTED, obsoleteKey, obsoleteSummary, splitObsolete } from './toolsText'
 import '../maintenance/maintenance.css'
 
 /** What a list was searched with. Any change to the fields drops the list, so stale names are never sent. */
@@ -38,13 +38,15 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
 
   const remote = remoteName || remotes[0]?.name || ''
   const daysNum = /^\d+$/.test(days.trim()) ? Number(days.trim()) : null
-  const canSearch = !busy && daysNum !== null && protectedRe !== '' && (!withRemote || remote !== '')
+  const fieldsOk = daysNum !== null && protectedRe !== '' && (!withRemote || remote !== '')
+  const canSearch = !busy && fieldsOk
 
   // Editing a field invalidates the list (and any search still in flight).
   const edit = <T,>(set: (v: T) => void) => (v: T) => { req.current++; set(v); setListed(null); setChecked(new Set()); setFailures([]); setError('') }
 
-  const search = async (keepFailures = false) => {
-    if (!canSearch || daysNum === null) return
+  // `force` skips the busy check only: runDelete calls it while its own busy flag is still set.
+  const search = async (keepFailures = false, force = false) => {
+    if (!fieldsOk || daysNum === null || (busy && !force)) return
     const id = ++req.current
     const target = into.trim()
     setBusy(true); setError(''); setListed(null)
@@ -52,11 +54,11 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
     try {
       const names = (await api.obsoleteBranches({ into: target, olderThanDays: daysNum, remote: withRemote ? remote : '', protected: protectedRe })) ?? []
       if (!alive.current || id !== req.current) return
-      setListed({ into: target, names }); setChecked(new Set(names.map(b => b.name)))
+      setListed({ into: target, names }); setChecked(new Set(names.map(obsoleteKey)))
     } catch (e) { if (alive.current && id === req.current) setError(errorMessage(e)) } finally { if (alive.current) setBusy(false) }
   }
 
-  const chosen = useMemo(() => (listed ? listed.names.filter(b => checked.has(b.name)).map(b => b.name) : []), [listed, checked])
+  const chosen = useMemo(() => (listed ? listed.names.filter(b => checked.has(obsoleteKey(b))).map(obsoleteKey) : []), [listed, checked])
   const split = useMemo(() => (listed ? splitObsolete(chosen, listed.names) : { local: [], remote: [] }), [listed, chosen])
 
   const runDelete = async () => {
@@ -81,13 +83,13 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
     refresh()
     if (!alive.current) return
     if (remoteNames.length > 0) { setRemoteDelete(remoteNames); setBusy(false); return }
-    await search(true)
+    await search(true, true)
   }
 
   const toggle = (name: string, on: boolean) => setChecked(c => { const n = new Set(c); if (on) n.add(name); else n.delete(name); return n })
   const all = listed !== null && listed.names.length > 0 && checked.size === listed.names.length
 
-  const confirmText = `${obsoleteSummary(chosen.map(n => listed!.names.find(b => b.name === n)!))} will be deleted:\n\n${chosen.join('\n')}`
+  const confirmText = `${obsoleteSummary(listed ? listed.names.filter(b => checked.has(obsoleteKey(b))) : [])} will be deleted:\n\n${[...split.local, ...split.remote].join('\n')}`
     + (split.remote.length > 0 ? `\n\nRemote branches are deleted on ${remote || 'their remote'} and cannot be restored by this app.` : '')
     + (split.local.length > 0 ? `\n\nLocal branches are deleted only if they are merged into ${listed?.into || 'HEAD'}.` : '')
 
@@ -130,13 +132,13 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
             <table className="maint-table">
               <thead><tr>
                 <th><Checkbox checked={all} aria-label="Select all" disabled={busy}
-                              onChange={(_, d) => setChecked(d.checked ? new Set(listed.names.map(b => b.name)) : new Set())} /></th>
+                              onChange={(_, d) => setChecked(d.checked ? new Set(listed.names.map(obsoleteKey)) : new Set())} /></th>
                 <th>Name</th><th>Last commit date</th><th>Author</th><th>Subject</th>
               </tr></thead>
               <tbody>
                 {listed.names.map(b => (
-                  <tr key={`${b.remote}:${b.name}`}>
-                    <td><Checkbox checked={checked.has(b.name)} disabled={busy} aria-label={b.name} onChange={(_, d) => toggle(b.name, !!d.checked)} /></td>
+                  <tr key={obsoleteKey(b)}>
+                    <td><Checkbox checked={checked.has(obsoleteKey(b))} disabled={busy} aria-label={b.name} onChange={(_, d) => toggle(obsoleteKey(b), !!d.checked)} /></td>
                     <td>{b.name}</td>
                     <td>{b.date > 0 ? new Date(b.date * 1000).toLocaleString() : ''}</td>
                     <td>{b.author}</td><td>{b.subject}</td>
@@ -151,6 +153,6 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
     {confirm && <ConfirmDialog danger title="Delete obsolete branches" okLabel="Delete" text={confirmText}
       onOk={() => void runDelete()} onClose={() => setConfirm(false)} />}
     {remoteDelete && <ProgressDialog title="Delete remote branches" start={id => api.deleteRemoteBranches(id, remoteDelete)}
-      onClose={() => { setRemoteDelete(null); refresh(); void search(true) }} />}
+      onClose={() => { setRemoteDelete(null); refresh(); void search(true, true) }} />}
   </>
 }

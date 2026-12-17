@@ -20,14 +20,16 @@ export function obsoleteSummary(list: ObsoleteBranch[]): string {
   return `${list.length - remote} local and ${remote} remote branch(es)`
 }
 
-/** Splits chosen names by the list's remote flag (a '/' in a name says nothing); unknown names are dropped. */
-export function splitObsolete(names: string[], list: ObsoleteBranch[]): { local: string[]; remote: string[] } {
-  const remote = new Map(list.map(b => [b.name, b.remote]))
+/** Identity of a row: a local and a remote branch can share a name. */
+export const obsoleteKey = (b: Pick<ObsoleteBranch, 'name' | 'remote'>): string => `${b.remote}:${b.name}`
+
+/** Splits chosen row keys (obsoleteKey) into local and remote names by the list's remote flag; unknown keys are dropped. */
+export function splitObsolete(keys: string[], list: ObsoleteBranch[]): { local: string[]; remote: string[] } {
+  const byKey = new Map(list.map(b => [obsoleteKey(b), b]))
   const out = { local: [] as string[], remote: [] as string[] }
-  for (const n of names) {
-    const r = remote.get(n)
-    if (r === undefined) continue
-    ;(r ? out.remote : out.local).push(n)
+  for (const k of keys) {
+    const b = byKey.get(k)
+    if (b) (b.remote ? out.remote : out.local).push(b.name)
   }
   return out
 }

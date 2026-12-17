@@ -29,3 +29,6 @@ export function mergeTemplate(existing: string, name: string, template: string):
   if (out !== '') out += '\n'
   return `${out}# --- ${name} ---\n${kept.join('\n')}\n`
 }
+
+/** Editor text of a loaded file: a textarea reports LF only, so CRLF is shown as LF (the backend restores CRLF on save). */
+export const loadText = (content: string): string => content.replace(/\r\n/g, '\n')

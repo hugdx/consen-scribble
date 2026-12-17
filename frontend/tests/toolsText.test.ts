@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ObsoleteBranch } from '../src/api/types'
-import { DEFAULT_PROTECTED, largeFilePathLabel, obsoleteSummary, parseMegabytes, splitObsolete } from '../src/features/tools/toolsText'
+import { DEFAULT_PROTECTED, obsoleteKey, largeFilePathLabel, obsoleteSummary, parseMegabytes, splitObsolete } from '../src/features/tools/toolsText'
 
 const b = (name: string, remote: boolean): ObsoleteBranch => ({ name, remote, hash: 'h', date: 0, author: '', subject: '' })
 
@@ -24,10 +24,15 @@ describe('obsoleteSummary', () => {
 describe('splitObsolete', () => {
   it('splits by the remote flag, not by a slash', () => {
     const list = [b('old', false), b('origin/x', true), b('feat/ố', false)]
-    expect(splitObsolete(['old', 'origin/x', 'feat/ố'], list)).toEqual({ local: ['old', 'feat/ố'], remote: ['origin/x'] })
+    expect(splitObsolete(list.map(obsoleteKey), list)).toEqual({ local: ['old', 'feat/ố'], remote: ['origin/x'] })
   })
-  it('ignores names that are not in the list', () => {
-    expect(splitObsolete(['gone'], [b('old', false)])).toEqual({ local: [], remote: [] })
+  it('keeps a local branch and a remote branch with the same name apart', () => {
+    const list = [b('origin/x', false), b('origin/x', true)]
+    expect(splitObsolete([obsoleteKey(list[0])], list)).toEqual({ local: ['origin/x'], remote: [] })
+    expect(splitObsolete([obsoleteKey(list[1])], list)).toEqual({ local: [], remote: ['origin/x'] })
+  })
+  it('ignores keys that are not in the list', () => {
+    expect(splitObsolete(['false:gone'], [b('old', false)])).toEqual({ local: [], remote: [] })
   })
 })
 

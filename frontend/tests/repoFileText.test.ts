@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeTemplate, repoFileTitle } from '../src/features/repofiles/repoFileText'
+import { loadText, mergeTemplate, repoFileTitle } from '../src/features/repofiles/repoFileText'
 
 describe('repoFileTitle', () => {
   it('names all five kinds', () => {
@@ -31,5 +31,15 @@ describe('mergeTemplate', () => {
   it('does not add the same template twice (only comments left)', () => {
     const once = mergeTemplate('', 'Go', '# Go\n*.test\n')
     expect(mergeTemplate(once, 'Go', '# Go\n*.test\n')).toBe(once)
+  })
+})
+
+describe('loadText', () => {
+  it('shows CRLF content with LF so the textarea text equals the DOM value', () => {
+    expect(loadText('a\r\nb\r\n')).toBe('a\nb\n')
+    expect(loadText('a\nb')).toBe('a\nb')
+  })
+  it('a template added to a CRLF file leaves no carriage return', () => {
+    expect(mergeTemplate(loadText('a\r\n'), 'X', 'b\n')).not.toContain('\r')
   })
 })
