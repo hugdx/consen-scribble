@@ -112,6 +112,7 @@ export const LOCAL_HOTKEYS: { group: string; items: [string, string][] }[] = [
       ['M / Enter', 'Open in mergetool'], ['F5', 'Rescan merge conflicts'], ['Ctrl+A', 'Select all'],
     ],
   },
+  { group: 'Interactive rebase (focused)', items: [['P / R / E / S / F / D', 'Pick / reword / edit / squash / fixup / drop'], ['Alt+Up / Alt+Down', 'Move selected commits'], ['Delete', 'Remove exec / break line']] },
   { group: 'Manage stashes', items: [['Ctrl+N', 'Next stash'], ['Ctrl+P', 'Previous stash'], ['F5', 'Refresh']] },
 ]
 
