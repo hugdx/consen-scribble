@@ -30,6 +30,7 @@ func headOf(t *testing.T, r *Runner) string {
 
 // divergedPair: a and b both committed a different new file on top of the same base.
 func divergedPair(t *testing.T) (a, b *Runner) {
+	t.Helper()
 	a, b, _ = pullPair(t)
 	commitFile(t, a, "g.txt", "g\n", "a-commit")
 	mustGit(t, a, "push", "-q")
@@ -189,5 +190,33 @@ func TestPullRebaseStopsInProgress(t *testing.T) {
 	}
 	if st, _ := b.RepoState(ctx); st != RepoClean {
 		t.Fatalf("state %v", st)
+	}
+}
+
+func TestPullDuringMergeInProgressErrors(t *testing.T) {
+	ctx := context.Background()
+	a, b, _ := pullPair(t)
+	commitFile(t, a, "g.txt", "g\n", "a-commit")
+	mustGit(t, a, "push", "-q")
+	mustGit(t, b, "checkout", "-q", "-b", "side")
+	commitFile(t, b, "s.txt", "s\n", "side")
+	mustGit(t, b, "checkout", "-q", "main")
+	commitFile(t, b, "m.txt", "m\n", "main")
+	mustGit(t, b, "merge", "--no-commit", "--no-ff", "side")
+	if _, err := b.Pull(ctx, PullOptions{}, nil); err == nil {
+		t.Fatal("pull during an unfinished merge reported no error")
+	}
+}
+
+func TestPullMergeModeOverridesRebaseConfig(t *testing.T) {
+	ctx := context.Background()
+	_, b := divergedPair(t)
+	mustGit(t, b, "config", "pull.rebase", "true")
+	res, err := b.Pull(ctx, PullOptions{Mode: "merge"}, nil)
+	if err != nil || !res.Success {
+		t.Fatalf("merge: %+v %v", res, err)
+	}
+	if parents := strings.Fields(mustGit(t, b, "rev-list", "--parents", "-n1", "HEAD")); len(parents) != 3 {
+		t.Fatalf("not a merge commit: %v", parents)
 	}
 }

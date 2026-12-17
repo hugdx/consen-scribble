@@ -38,29 +38,37 @@ func opOutput(stdout []byte, err error) string {
 	return s
 }
 
-// runOp runs a git command that may stop on conflicts.
-func (r *Runner) runOp(ctx context.Context, args ...string) (OpResult, error) {
-	out, err := r.Run(ctx, nil, args...)
-	if err == nil {
-		st, _ := r.RepoState(ctx)
-		// Success with unmerged paths: re-applying autostashed changes conflicted
-		// (the stash is kept); the caller reports it instead of "completed".
-		return OpResult{Success: true, InProgress: st != RepoClean, Conflicts: r.conflictPaths(ctx), Output: opOutput(out, nil)}, nil
-	}
+// classifyOpResult turns the outcome of a git command that may stop on
+// conflicts into an OpResult. A failure is a "stopped" result (nil error) only
+// when it left conflicts, or left an operation in progress that was not already
+// running (preState clean); otherwise git's error is returned.
+func (r *Runner) classifyOpResult(ctx context.Context, output string, err error, preState RepoState) (OpResult, error) {
 	var ge *Error
-	if !errors.As(err, &ge) {
+	if err != nil && !errors.As(err, &ge) {
 		return OpResult{}, err
 	}
 	st, _ := r.RepoState(ctx)
 	inProgress := st != RepoClean
-	// A conflicting stash apply leaves conflicts but no state file.
-	if c := r.conflictPaths(ctx); len(c) > 0 {
-		return OpResult{Success: false, InProgress: inProgress, Conflicts: c, Output: opOutput(out, err)}, nil
+	conflicts := r.conflictPaths(ctx)
+	if err == nil {
+		// Success with unmerged paths: re-applying autostashed changes conflicted
+		// (the stash is kept); the caller reports it instead of "completed".
+		return OpResult{Success: true, InProgress: inProgress, Conflicts: conflicts, Output: output}, nil
 	}
-	if inProgress {
-		return OpResult{Success: false, InProgress: true, Conflicts: []string{}, Output: opOutput(out, err)}, nil
+	// A conflicting stash apply leaves conflicts but no state file.
+	if len(conflicts) > 0 {
+		return OpResult{Success: false, InProgress: inProgress, Conflicts: conflicts, Output: output}, nil
+	}
+	if inProgress && preState == RepoClean {
+		return OpResult{Success: false, InProgress: true, Conflicts: []string{}, Output: output}, nil
 	}
 	return OpResult{}, err
+}
+
+// runOp runs a git command that may stop on conflicts.
+func (r *Runner) runOp(ctx context.Context, args ...string) (OpResult, error) {
+	out, err := r.Run(ctx, nil, args...)
+	return r.classifyOpResult(ctx, opOutput(out, err), err, RepoClean)
 }
 
 var strategyOptionRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*(=\S+)?$`)

@@ -339,6 +339,7 @@ func (r *Runner) Pull(ctx context.Context, opts PullOptions, onLine func(string)
 			args = append(args, opts.Branch)
 		}
 	}
+	pre, _ := r.RepoState(ctx)
 	var sb strings.Builder
 	err := r.RunStream(ctx, func(l string) {
 		sb.WriteString(l + "\n")
@@ -346,36 +347,18 @@ func (r *Runner) Pull(ctx context.Context, opts PullOptions, onLine func(string)
 			onLine(l)
 		}
 	}, args...)
-	res := OpResult{Conflicts: []string{}, Output: sb.String()}
-	if err != nil {
-		if ctx.Err() != nil {
-			return res, ErrCancelled
-		}
-		var ge *Error
-		if !errors.As(err, &ge) {
-			return res, err
-		}
+	if err != nil && ctx.Err() != nil {
+		return OpResult{Conflicts: []string{}, Output: sb.String()}, ErrCancelled
 	}
 	if fetchOnly {
-		res.Success = err == nil
-		if err != nil {
-			return res, err
-		}
-		return res, nil
+		res := OpResult{Success: err == nil, Conflicts: []string{}, Output: sb.String()}
+		return res, err
 	}
-	st, _ := r.RepoState(ctx)
-	res.InProgress = st != RepoClean
-	res.Conflicts = r.conflictPaths(ctx)
-	if err == nil {
-		// Success with unmerged paths: re-applying the autostash conflicted
-		// (the stash is kept), same shape as runOp.
-		res.Success = true
-		return res, nil
+	res, cerr := r.classifyOpResult(ctx, sb.String(), err, pre)
+	if cerr != nil {
+		res = OpResult{Conflicts: []string{}, Output: sb.String()}
 	}
-	if len(res.Conflicts) > 0 || res.InProgress {
-		return res, nil
-	}
-	return res, err
+	return res, cerr
 }
 
 func (r *Runner) currentBranch(ctx context.Context) (string, error) {
