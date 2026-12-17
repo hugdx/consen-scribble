@@ -53,6 +53,10 @@ export const api = {
   getCommitDetail: (hash: string) => call<T.CommitDetail>('GetCommitDetail', hash),
   getCommitFileDiff: (hash: string, path: string, opts: T.DiffOptions = DEFAULT_DIFF_OPTIONS) => call<T.FileDiff>('GetCommitFileDiff', hash, path, opts),
   getCommitFiles: (hash: string, parent: number) => call<T.FileChange[]>('GetCommitFiles', hash, parent),
+  compareFiles: (base: string, target: string) => call<T.FileChange[]>('CompareFiles', base, target),
+  compareFileDiff: (base: string, target: string, path: string, oldPath: string, opts: T.DiffOptions = DEFAULT_DIFF_OPTIONS) => call<T.FileDiff>('CompareFileDiff', base, target, path, oldPath, opts),
+  mergeBase: (a: string, b: string) => call<string>('MergeBase', a, b),
+  rangeDiff: (a: string, b: string) => call<T.RangeDiffEntry[]>('RangeDiff', a, b),
   getTree: (rev: string) => call<T.TreeEntry[]>('GetTree', rev),
   getFileContent: (rev: string, path: string) => call<T.FileContent>('GetFileContent', rev, path),
 

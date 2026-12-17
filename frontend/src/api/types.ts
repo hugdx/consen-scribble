@@ -133,3 +133,8 @@ export type ConflictSideName = 'local' | 'remote' | 'base'
 export interface ConflictSide { exists: boolean; hash: string; mode: string }
 export interface Conflict { path: string; base: ConflictSide; local: ConflictSide; remote: ConflictSide; submodule: boolean }
 export interface ConflictFile { path: string; exists: boolean; binary: boolean; tooLarge: boolean; text: string }
+
+export interface RangeDiffEntry {
+  oldIndex: number; oldHash: string; status: '=' | '!' | '<' | '>'
+  newIndex: number; newHash: string; subject: string; patch: string
+}

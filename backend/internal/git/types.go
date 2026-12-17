@@ -365,3 +365,14 @@ type CleanOptions struct {
 	OnlyIgnored bool     `json:"onlyIgnored"` // -X
 	Paths       []string `json:"paths"`       // preview: optional scope; Clean: required, exactly what to delete
 }
+
+// RangeDiffEntry is one line of `git range-diff`.
+type RangeDiffEntry struct {
+	OldIndex int    `json:"oldIndex"` // 0 when the commit exists only on the b side
+	OldHash  string `json:"oldHash"`  // "" when absent
+	Status   string `json:"status"`   // "=" same, "!" changed, "<" only in a, ">" only in b
+	NewIndex int    `json:"newIndex"`
+	NewHash  string `json:"newHash"`
+	Subject  string `json:"subject"`
+	Patch    string `json:"patch"` // the indented interdiff of "!" entries, 4-space indent removed
+}

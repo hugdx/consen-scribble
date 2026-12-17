@@ -107,3 +107,39 @@ func (a *App) GetFileContent(rev, path string) (git.FileContent, error) {
 	}
 	return r.FileContent(a.ctx, rev, path)
 }
+
+// CompareFiles lists the files changed from base to target ("" = working tree).
+func (a *App) CompareFiles(base, target string) ([]git.FileChange, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.CompareFiles(a.ctx, base, target)
+}
+
+// CompareFileDiff returns the diff of one file between two revisions (or the working tree).
+func (a *App) CompareFileDiff(base, target, path, oldPath string, opts git.DiffOptions) (git.FileDiff, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.FileDiff{}, err
+	}
+	return r.CompareFileDiff(a.ctx, base, target, path, oldPath, opts)
+}
+
+// MergeBase returns the best common ancestor of two revisions.
+func (a *App) MergeBase(x, y string) (string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return "", err
+	}
+	return r.MergeBase(a.ctx, x, y)
+}
+
+// RangeDiff compares the commit series x...y.
+func (a *App) RangeDiff(x, y string) ([]git.RangeDiffEntry, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.RangeDiff(a.ctx, x, y)
+}
