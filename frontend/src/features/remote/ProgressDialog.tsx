@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, MessageBar, MessageBarBody, ProgressBar } from '@fluentui/react-components'
 import { api, errorMessage, newOpId, onProgress } from '../../api'
 import { Dialog } from '../../components/Dialog'
-import type { OpOutcome } from '../branches/opOutcome'
+import { progressAfter, type OpOutcome } from '../branches/opOutcome'
 import { useRepo } from '../../state/repo'
 import './remote.css'
 
@@ -11,8 +11,8 @@ const MAX_LINES = 200
 /**
  * Runs a long git operation (started by `start(opId)`), shows live progress
  * and a Cancel button. Closes itself shortly after success; stays open on error.
- * onSuccess may return the outcome kind of a merge-like result: anything but
- * 'ok' (conflicts, stopped, failed) is not shown as success and does not auto-close.
+ * onSuccess may return the outcome kind of a merge-like result: 'conflicts' closes the dialog at once
+ * (the resolver takes over); 'stopped' and 'failed' are not shown as success and stay open.
  */
 export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
   title: string
@@ -43,8 +43,10 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
     let timer: number | undefined
     start(opId.current).then(res => {
       refresh()
-      const kind = onSuccess?.(res)
-      if (kind && kind !== 'ok') { setState('attention'); return }
+      const after = progressAfter(onSuccess?.(res))
+      // Conflicts: the resolver opens on its own, so this dialog gets out of its way.
+      if (after === 'close') { onClose(); return }
+      if (after === 'stay') { setState('attention'); return }
       setState('ok'); setPercent(100)
       timer = window.setTimeout(onClose, 700)
     }).catch(e => {

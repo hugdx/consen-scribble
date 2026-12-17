@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeOutcome, opOutcome } from '../src/features/branches/opOutcome'
+import { mergeOutcome, opOutcome, progressAfter } from '../src/features/branches/opOutcome'
 import type { OpResult } from '../src/api/types'
 
 const res = (r: Partial<OpResult>): OpResult => ({ success: false, conflicts: [], output: '', inProgress: false, ...r })
@@ -44,4 +44,18 @@ describe('mergeOutcome', () => {
     expect(mergeOutcome(res({ success: true }), 'dev', false)).toEqual({ kind: 'ok', text: 'Merge dev completed' }))
   it('conflicts are not masked by the uncommitted flag', () =>
     expect(mergeOutcome(res({ inProgress: true, conflicts: ['a'] }), 'dev', true).kind).toBe('conflicts'))
+})
+
+describe('progressAfter', () => {
+  it('auto-closes on success or no outcome', () => {
+    expect(progressAfter(undefined)).toBe('autoClose')
+    expect(progressAfter('ok')).toBe('autoClose')
+  })
+  it('closes at once when conflicts open the resolver', () => {
+    expect(progressAfter('conflicts')).toBe('close')
+  })
+  it('stays open when stopped or failed', () => {
+    expect(progressAfter('stopped')).toBe('stay')
+    expect(progressAfter('failed')).toBe('stay')
+  })
 })

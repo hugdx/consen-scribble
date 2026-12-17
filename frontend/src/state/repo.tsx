@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toast, ToastBody, ToastTitle, useId, useToastController } from '@fluentui/react-components'
 import { api, errorMessage, onRepoRefreshed, type BackgroundFetchEvent, type Status } from '../api'
+import { createBusyGate } from './busyGate'
 import { dialogGate, setDialogGateTarget } from './dialogGate'
+import { flushSettings } from './settings'
 
 interface RepoCtx {
   /** Absolute path of the open repository, '' when none. */
@@ -19,7 +21,13 @@ interface RepoCtx {
   notify: (text: string, kind?: 'info' | 'error') => void
   /** Last background fetch result for the open repository (null until one ran). */
   bgFetch: BackgroundFetchEvent | null
-  /** Run an async action; on failure show an error toast. Refreshes afterwards when refreshAfter (default true). */
+  /** True while a mutating `run` is in flight. */
+  busy: boolean
+  /**
+   * Run an async action; on failure show an error toast. Refreshes afterwards when refreshAfter (default true).
+   * refreshAfter true marks the action as mutating: while another mutating run is in flight it is refused
+   * (error toast, returns undefined). Never await a mutating run inside another one.
+   */
   run: <R>(action: () => Promise<R>, refreshAfter?: boolean) => Promise<R | undefined>
 }
 
@@ -30,6 +38,9 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [revision, setRevision] = useState(0)
   const [bgFetch, setBgFetch] = useState<BackgroundFetchEvent | null>(null)
+  const gate = useRef(createBusyGate()).current
+  const [busy, setBusy] = useState(false)
+  useEffect(() => gate.subscribe(() => setBusy(gate.busy)), [gate])
   const toasterId = useId('toaster')
   const { dispatchToast } = useToastController(toasterId)
 
@@ -51,17 +62,24 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   useEffect(() => { setDialogGateTarget(refresh) }, [refresh])
 
   const run = useCallback(async <R,>(action: () => Promise<R>, refreshAfter = true) => {
+    const release = refreshAfter ? gate.tryEnter() : null
+    if (refreshAfter && !release) {
+      notify('Another git command is still running; wait for it to finish.', 'error')
+      return undefined
+    }
     try {
       return await action()
     } catch (e) {
       notify(errorMessage(e), 'error')
       return undefined
     } finally {
+      release?.()
       if (refreshAfter) refresh()
     }
-  }, [notify, refresh])
+  }, [gate, notify, refresh])
 
   const openRepo = useCallback(async (path: string) => {
+    void flushSettings() // a pending write for the repository being left goes out before the switch
     try {
       setRoot(await api.openRepository(path))
       refresh()
@@ -69,11 +87,13 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   }, [notify, refresh])
 
   const closeRepo = useCallback(async () => {
-    await api.closeRepository().catch(() => {})
+    void flushSettings()
+    await api.closeRepository().catch(e => notify(errorMessage(e), 'error'))
     setRoot(''); setStatus(null)
-  }, [])
+  }, [notify])
 
-  useEffect(() => { api.currentRepository().then(r => r && setRoot(r)).catch(() => {}) }, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { api.currentRepository().then(r => r && setRoot(r)).catch(e => notify(errorMessage(e), 'error')) }, [])
 
   useEffect(() => {
     if (!root) return
@@ -102,7 +122,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   }, [root, refresh])
 
   return (
-    <Ctx.Provider value={{ root, openRepo, closeRepo, status, revision, refresh, toasterId, notify, bgFetch, run }}>
+    <Ctx.Provider value={{ root, openRepo, closeRepo, status, revision, refresh, toasterId, notify, bgFetch, busy, run }}>
       {children}
     </Ctx.Provider>
   )

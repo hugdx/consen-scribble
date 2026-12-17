@@ -26,3 +26,12 @@ export function mergeOutcome(res: OpResult, branch: string, uncommitted: boolean
   if (res.success && uncommitted) return { kind: 'ok', text: `Merged ${branch} (not committed yet: commit in the Commit tab)` }
   return opOutcome(res, `Merge ${branch}`)
 }
+
+/**
+ * What a progress dialog does after its operation returned: close itself shortly after success,
+ * close at once when conflicts open the resolver (ConflictsHost takes over), or stay for a stop or failure.
+ */
+export function progressAfter(kind: OpOutcome['kind'] | void): 'autoClose' | 'close' | 'stay' {
+  if (kind === undefined || kind === 'ok') return 'autoClose'
+  return kind === 'conflicts' ? 'close' : 'stay'
+}

@@ -73,6 +73,9 @@ type DialogState =
   | { kind: 'removeWorktree'; worktree: Worktree; skip: boolean }
   | { kind: 'pruneWorktrees' }
 
+interface SidebarData { branches: Branch[]; tags: Tag[]; stashes: Stash[]; remotes: Remote[]; worktrees: Worktree[] }
+const EMPTY_SIDEBAR: SidebarData = { branches: [], tags: [], stashes: [], remotes: [], worktrees: [] }
+
 /** A leaf's visual content plus its row handlers; `renderTree` decides whether it becomes a leaf or a branch item. */
 interface LeafSpec { key: string; layout: ReactNode; title?: string; onDoubleClick?: () => void; onContextMenu?: (e: React.MouseEvent) => void }
 
@@ -85,13 +88,9 @@ export function BranchesSidebar() {
   const { list: submodules } = useSubmodules()
   const updateSubmodules = useUpdateSubmodules()
   const openSubmoduleParent = useOpenSubmoduleParent()
-  const [branches, setBranches] = useState<Branch[]>([])
-  const [tags, setTags] = useState<Tag[]>([])
-  const [stashes, setStashes] = useState<Stash[]>([])
-  const [remotes, setRemotes] = useState<Remote[]>([])
-  // Tagged with the repository it was loaded for: after opening another worktree the old list is never shown.
-  const [worktreeData, setWorktreeData] = useState<Scoped<Worktree[]> | null>(null)
-  const worktrees = scopedValue(worktreeData, root, [])
+  // One value tagged with the repository it was loaded for: after a switch nothing of the previous repository renders.
+  const [sidebarData, setSidebarData] = useState<Scoped<SidebarData> | null>(null)
+  const { branches, tags, stashes, remotes, worktrees } = scopedValue(sidebarData, root, EMPTY_SIDEBAR)
   const worktreeError = useRef<Scoped<string>>({ root: '', value: '' }) // the last load failure shown per repository, so a refresh does not repeat the toast
   const [filter, setFilter] = useState('')
   // Remotes, Tags, Submodules and Worktrees start closed; they open only when clicked.
@@ -109,7 +108,7 @@ export function BranchesSidebar() {
     Promise.all([api.listBranches(), api.listTags(), api.listStashes(), api.listRemotes().catch(() => [] as Remote[]), loadWorktrees])
       .then(([b, t, s, r, w]) => {
         if (!alive) return
-        setBranches(b ?? []); setTags(t ?? []); setStashes(s ?? []); setRemotes(r ?? []); setWorktreeData({ root: loadedRoot, value: w ?? [] })
+        setSidebarData({ root: loadedRoot, value: { branches: b ?? [], tags: t ?? [], stashes: s ?? [], remotes: r ?? [], worktrees: w ?? [] } })
         if (worktreesFailed !== '' && worktreesFailed !== scopedValue(worktreeError.current, loadedRoot, '')) notify(worktreesFailed, 'error')
         worktreeError.current = { root: loadedRoot, value: worktreesFailed }
       })
