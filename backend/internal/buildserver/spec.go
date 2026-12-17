@@ -135,12 +135,20 @@ func parseDefinitions(s string) ([]int, error) {
 	return out, nil
 }
 
-// New builds the provider for a Spec. Other providers join the switch.
+// New builds the provider for a Spec.
 func New(spec Spec, c *netclient.Client, auth netclient.Auth) (Provider, error) {
 	switch spec.Type {
 	case "github-actions":
 		return NewGitHubActions(c, spec.APIURL, spec.Owner, spec.Repo, auth), nil
-	case "none", "":
+	case "gitlab":
+		return NewGitLab(c, spec.APIURL, spec.Project, auth), nil
+	case "azure":
+		return NewAzure(c, spec.APIURL, spec.Project, spec.Definitions, auth), nil
+	case "jenkins":
+		return NewJenkins(c, spec.APIURL, spec.Job, auth), nil
+	case "none":
+		return nil, errors.New("build status is off for this repository")
+	case "":
 		return nil, errors.New("no build server is configured")
 	}
 	return nil, fmt.Errorf("unknown build server type %q", spec.Type)

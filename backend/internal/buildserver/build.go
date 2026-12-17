@@ -8,6 +8,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"consen-scribble/internal/netclient"
 )
 
 // State is the outcome of a build.
@@ -134,6 +136,33 @@ func StatusesFrom(builds []Build, hashes []string) map[string]Status {
 	for _, h := range hashes {
 		if bs := by[strings.ToLower(h)]; len(bs) > 0 {
 			out[h] = Aggregate(bs)
+		}
+	}
+	return out
+}
+
+// getJSON reads one JSON document through the shared client; the credential
+// goes only to its own origin (netclient enforces that).
+func getJSON(ctx context.Context, c *netclient.Client, u string, auth netclient.Auth, out any) error {
+	_, err := c.JSON(ctx, netclient.Request{URL: u, Auth: auth, MaxBytes: 4 << 20}, out)
+	return err
+}
+
+// cleanHash lower-cases a hash a server returned, or "" when it is not hex.
+func cleanHash(h string) string {
+	if !hexHash.MatchString(h) {
+		return ""
+	}
+	return strings.ToLower(h)
+}
+
+// forHash keeps the builds of one commit; a short hash matches by prefix.
+func forHash(builds []Build, hash string) []Build {
+	h := strings.ToLower(hash)
+	out := []Build{}
+	for _, b := range builds {
+		if b.Hash == h || strings.HasPrefix(b.Hash, h) || strings.HasPrefix(h, b.Hash) {
+			out = append(out, b)
 		}
 	}
 	return out

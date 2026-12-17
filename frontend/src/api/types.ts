@@ -352,3 +352,15 @@ export interface BuildServerConfig {
 }
 export interface RepoIntegrations { buildServer: BuildServerConfig; revisionLinks: LinkRule[] }
 export interface RepoIntegrationsSnapshot { root: string; integrations: RepoIntegrations; readOnly: boolean; warning: string }
+
+export type BuildState = 'success' | 'failure' | 'running' | 'pending' | 'cancelled' | 'skipped' | 'unknown'
+/** One run of a pipeline for one commit. started and finished are Unix seconds (0 = unknown), like every other time here. */
+export interface Build {
+  id: string; name: string; hash: string; state: BuildState; description: string; url: string
+  started: number; finished: number
+}
+/** The combined state of the builds of one commit. */
+export interface BuildStatus { state: BuildState; summary: string; url: string; count: number }
+/** statuses is keyed by the requested hash; fetched is Unix seconds of the list the page comes from. */
+export interface BuildStatusPage { statuses: Record<string, BuildStatus>; running: boolean; fetched: number }
+export interface BuildServerInfo { enabled: boolean; type: string; label: string; error: string }

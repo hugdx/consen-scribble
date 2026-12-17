@@ -26,6 +26,7 @@ type Service struct {
 	entries  map[string]*entry
 	order    []string // keys, oldest first
 	inflight map[string]*call
+	gen      int // bumped by Reset
 }
 
 type entry struct {
@@ -90,6 +91,7 @@ func (s *Service) entryFor(ctx context.Context, key string, p Provider, force bo
 		}
 		c := &call{done: make(chan struct{})}
 		s.inflight[key] = c
+		gen := s.gen
 		s.mu.Unlock()
 
 		builds, err := p.Recent(ctx)
@@ -106,7 +108,9 @@ func (s *Service) entryFor(ctx context.Context, key string, p Provider, force bo
 			return entry{}, err
 		}
 		e := &entry{builds: builds, err: err, fetchedAt: s.now()}
-		s.store(key, e)
+		if gen == s.gen {
+			s.store(key, e)
+		}
 		cp := *e
 		s.mu.Unlock()
 		close(c.done)
@@ -150,4 +154,16 @@ func Gate(ctx context.Context, s *Service, enabled bool,
 		return empty, err
 	}
 	return s.Statuses(ctx, spec.Key(), p, hashes, force)
+}
+
+// Reset drops every cached list, for example after a token changed. A lookup
+// already running does not store its (older) answer.
+func (s *Service) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.entries, s.order = map[string]*entry{}, nil
+	if s.inflight == nil {
+		s.inflight = map[string]*call{}
+	}
+	s.gen++
 }

@@ -86,6 +86,11 @@ export const api = {
   removeHostToken: (kind: T.TokenKind, origin: string) => call<string>('RemoveHostToken', kind, origin),
   retryKeyring: () => call<void>('RetryKeyring'),
 
+  // build status (app_buildserver.go)
+  buildServerInfo: () => call<T.BuildServerInfo>('BuildServerInfo'),
+  buildStatuses: (root: string, hashes: string[], force: boolean) => call<T.BuildStatusPage>('BuildStatuses', root, hashes, force),
+  buildReport: (opId: string, hash: string) => call<T.Build[]>('BuildReport', opId, hash),
+
   setWindowBackground: (dark: boolean) => call<void>('SetWindowBackground', dark),
 
   // scripts (app_scripts.go)

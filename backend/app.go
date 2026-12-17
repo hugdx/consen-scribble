@@ -13,6 +13,7 @@ import (
 	"consen-scribble/internal/askpass"
 	"consen-scribble/internal/avatar"
 	"consen-scribble/internal/bgfetch"
+	"consen-scribble/internal/buildserver"
 	"consen-scribble/internal/editor"
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/recent"
@@ -42,6 +43,8 @@ type App struct {
 
 	net netState // shared HTTP client and its cached proxy setting (app_net.go)
 
+	builds *buildserver.Service // build status cache (app_buildserver.go); never nil
+
 	tokens *tokens.Store // hosting tokens: OS keyring, else memory (app_tokens.go); never nil
 
 	avatars     atomic.Pointer[settings.Avatars] // provider choice read by the avatar handler (app_avatar.go)
@@ -56,7 +59,7 @@ var errNoRepo = errors.New("no repository is open")
 
 func NewApp() *App {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &App{settings: settings.NewStore(settings.DefaultPath()), tokens: tokens.NewStore(tokens.Keyring()), scriptsCtx: ctx, scriptsCancel: cancel}
+	a := &App{settings: settings.NewStore(settings.DefaultPath()), tokens: tokens.NewStore(tokens.Keyring()), builds: buildserver.NewService(), scriptsCtx: ctx, scriptsCancel: cancel}
 	a.avatarCache = avatar.NewCache(avatar.DefaultDir(), a.fetchAvatar)
 	return a
 }

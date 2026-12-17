@@ -59,14 +59,18 @@ func (a *App) SetHostToken(opID string, in AccountInput) (tokens.AccountView, er
 		}
 		return acct.Login, nil
 	}
-	return a.tokens.SaveAccount(settingsAccounts{a.settings}, a.hostServers(), tokens.Input(in), verify)
+	v, err := a.tokens.SaveAccount(settingsAccounts{a.settings}, a.hostServers(), tokens.Input(in), verify)
+	a.builds.Reset() // a fixed token must not keep showing a cached 401
+	return v, err
 }
 
 // RemoveHostToken deletes the token and the saved account. A keyring that
 // cannot be reached does not keep the account: its note comes back as the
 // warning (empty when the removal was complete).
 func (a *App) RemoveHostToken(kind, origin string) (string, error) {
-	return a.tokens.RemoveAccount(settingsAccounts{a.settings}, kind, origin)
+	w, err := a.tokens.RemoveAccount(settingsAccounts{a.settings}, kind, origin)
+	a.builds.Reset()
+	return w, err
 }
 
 // RetryKeyring forgets a remembered keyring failure (the Hosting page's Refresh).
