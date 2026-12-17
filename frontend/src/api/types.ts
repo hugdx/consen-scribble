@@ -255,6 +255,11 @@ export interface ReflogEntry { selector: string; hash: string; shortHash: string
 export type RepoFileKind = 'gitignore' | 'exclude' | 'gitattributes' | 'mailmap' | 'config'
 export interface RepoFile { kind: RepoFileKind; path: string; exists: boolean; content: string }
 export interface GitProcess { id: number; pid: number; dir: string; args: string[]; opId: string; started: number }
+export interface CommandEntry {
+  id: number; seq: number; kind: 'git' | 'script'; dir: string; args: string[]; opId: string
+  started: number; duration: number; exitCode: number; cancelled: boolean; output: string
+}
+export interface CommandLogPage { entries: CommandEntry[]; seq: number }
 
 export interface AuthorCount { name: string; email: string; commits: number }
 export interface LinesOptions { extensions: string[]; ignoreDirs: string[] }

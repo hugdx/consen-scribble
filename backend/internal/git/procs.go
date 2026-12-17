@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"consen-scribble/internal/cmdlog"
 )
 
 // GitProcess describes one running git child started by a Runner.
@@ -27,6 +29,12 @@ type procEntry struct {
 	killed atomic.Bool
 	done   sync.Once
 	rel    func() // askpass release
+
+	logID   int64           // command log entry
+	cmd     *exec.Cmd       // set by command(); its ProcessState gives the exit code
+	parent  context.Context // the caller's ctx, before the per-command WithCancel
+	output  string          // redacted stderr tail, set before release on failure
+	stopped atomic.Bool     // ended on purpose (ErrStopStream, capped output)
 }
 
 var (
@@ -35,7 +43,7 @@ var (
 	procNext atomic.Int64
 )
 
-func registerProc(dir string, args []string, opID string, cancel context.CancelFunc) *procEntry {
+func registerProc(parent context.Context, dir string, args []string, opID string, cancel context.CancelFunc) *procEntry {
 	red := make([]string, len(args))
 	for i, a := range args {
 		red[i] = RedactURL(a)
@@ -46,7 +54,9 @@ func registerProc(dir string, args []string, opID string, cancel context.CancelF
 			Started: time.Now().UnixMilli(),
 		},
 		cancel: cancel,
+		parent: parent,
 	}
+	e.logID = cmdlog.Start("git", dir, red, opID)
 	procsMu.Lock()
 	procs[e.info.ID] = e
 	procsMu.Unlock()
@@ -66,11 +76,40 @@ func (e *procEntry) release() {
 		procsMu.Lock()
 		delete(procs, e.info.ID)
 		procsMu.Unlock()
+		e.finishLog()
 		e.cancel()
 		if e.rel != nil {
 			e.rel()
 		}
 	})
+}
+
+// setOutput records the (already redacted) error output for the command log.
+func (e *procEntry) setOutput(s string) {
+	e.mu.Lock()
+	e.output = s
+	e.mu.Unlock()
+}
+
+// finishLog completes the command log entry. It runs before e.cancel, so a
+// cancelled parent context still means the user (or KillProcesses) did it.
+func (e *procEntry) finishLog() {
+	exit := -1
+	if e.cmd != nil && e.cmd.ProcessState != nil {
+		exit = e.cmd.ProcessState.ExitCode()
+	}
+	e.mu.Lock()
+	out := e.output
+	e.mu.Unlock()
+	stopped := e.stopped.Load()
+	if stopped {
+		exit, out = 0, ""
+	}
+	cancelled := !stopped && exit != 0 && (e.wasKilled() || (e.parent != nil && e.parent.Err() != nil))
+	if cancelled {
+		exit = -1 // taskkill on Windows exits 1
+	}
+	cmdlog.Finish(e.logID, exit, cancelled, out)
 }
 
 // wasKilled reports whether KillProcesses cancelled this process.

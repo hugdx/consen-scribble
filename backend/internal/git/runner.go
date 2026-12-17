@@ -113,6 +113,7 @@ func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, ent
 	if err != nil {
 		return nil, nil, err
 	}
+	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	cmd = exec.CommandContext(ctx, bin, append(append([]string{}, baseArgs...), args...)...)
 	cmd.Dir = r.Dir
@@ -124,7 +125,8 @@ func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, ent
 		"GIT_SEQUENCE_EDITOR=true",
 		"PATH="+EnrichedPath(os.Getenv("PATH")), // GUI apps may start with a minimal PATH
 	)
-	ent = registerProc(r.Dir, args, OpIDFrom(ctx), cancel)
+	ent = registerProc(parent, r.Dir, args, OpIDFrom(ctx), cancel)
+	ent.cmd = cmd
 	askpassEnv := AskpassEnv
 	if quiet, _ := ctx.Value(quietKey{}).(bool); quiet {
 		askpassEnv = AskpassQuietEnv
@@ -166,6 +168,7 @@ func (r *Runner) Run(ctx context.Context, stdin io.Reader, args ...string) ([]by
 		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
+			ent.setOutput(RedactURL(stderr.String()))
 			return stdout.Bytes(), &Error{Args: args, ExitCode: ee.ExitCode(), Stderr: stderr.String()}
 		}
 		return nil, err
@@ -209,6 +212,9 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 		_, _ = io.Copy(io.Discard, pr)
 	}()
 	waitErr := cmd.Wait()
+	if ee, ok := waitErr.(*exec.ExitError); ok && ee != nil && !ent.wasKilled() {
+		ent.setOutput(RedactURL(stderr.String()))
+	}
 	ent.release()
 	_ = pw.Close()
 	<-done
@@ -335,6 +341,7 @@ func (r *Runner) runCapped(ctx context.Context, maxBytes int, ok1 bool, args ...
 	out, readErr := io.ReadAll(io.LimitReader(pipe, int64(maxBytes)+1))
 	if len(out) > maxBytes {
 		out, truncated = out[:maxBytes], true
+		ent.stopped.Store(true)
 		cancel() // stop git producing more
 	}
 	waitErr := cmd.Wait()
@@ -356,6 +363,7 @@ func (r *Runner) runCapped(ctx context.Context, maxBytes int, ok1 bool, args ...
 			if ok1 && ee.ExitCode() == 1 && len(out) == 0 {
 				return nil, false, nil
 			}
+			ent.setOutput(RedactURL(stderr.String()))
 			return out, false, &Error{Args: args, ExitCode: ee.ExitCode(), Stderr: stderr.String()}
 		}
 		return nil, false, waitErr
@@ -440,6 +448,11 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 	_ = errW.Close()
 	<-outDone
 	<-errDone
+	if cbErr == ErrStopStream && progErr == nil {
+		ent.stopped.Store(true)
+	} else if ee, ok := waitErr.(*exec.ExitError); ok && ee != nil && !ent.wasKilled() {
+		ent.setOutput(stderr.String()) // already redacted line by line
+	}
 
 	if cbErr != nil && cbErr != ErrStopStream {
 		return cbErr
