@@ -1,4 +1,5 @@
-import type { FlowConfig, FlowFinishOptions, FlowKind } from '../../api/types'
+import type { FlowConfig, FlowFinishOptions, FlowKind, OpResult } from '../../api/types'
+import { opOutcome, type OpOutcome } from '../branches/opOutcome'
 
 const KINDS: FlowKind[] = ['feature', 'release', 'hotfix']
 
@@ -44,4 +45,17 @@ export function finishSteps(kind: FlowKind, name: string, c: FlowConfig, o: Flow
   }
   if (!o.keepBranch) steps.push(`Delete ${branch}`)
   return steps
+}
+
+export const FINISH_AGAIN = 'After committing the merge, run Finish again.'
+
+/**
+ * The outcome of a Finish. Success lists the step output; a merge that stopped keeps git's output
+ * (opOutcome already shows it for failures and pauses, not for conflicts) and says to run Finish again.
+ */
+export function finishOutcome(res: OpResult, branch: string): OpOutcome {
+  const o = opOutcome(res, `Finish ${branch}`)
+  if (o.kind === 'ok') return res.output ? { kind: 'ok', text: `${o.text}\n${res.output}` } : o
+  const text = o.kind === 'conflicts' && res.output ? `${o.text}\n${res.output}` : o.text
+  return { kind: o.kind, text: `${text}\n${FINISH_AGAIN}` }
 }

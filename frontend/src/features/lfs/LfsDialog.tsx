@@ -81,9 +81,9 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
       await fn(id)
       notify(done)
       if (alive.current) setLockPath('')
-      const l = await api.lfsLocks(newOpId('lfslocks'))
-      if (alive.current) setLocks(l ?? [])
-    } catch (e) { notify(errorMessage(e), 'error') } finally { if (alive.current) setLocksBusy(false) }
+    } catch (e) { notify(errorMessage(e), 'error'); if (alive.current) setLocksBusy(false); return }
+    // Reload under a fresh operation id, so Cancel (and Close) stop this load, not the finished command.
+    await loadLocks()
   }
 
   if (job) {
@@ -98,8 +98,14 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
   }
 
   const working = busy || locksBusy
+  // Closing while only a lock call or reload runs cancels it; a local call (track, install) is never interrupted.
+  const close = () => {
+    if (busy) return
+    if (locksBusy) api.cancelOperation(lockOp.current).catch(e => notify(errorMessage(e), 'error'))
+    onClose()
+  }
   return (
-    <Dialog title="Git LFS" wide ignoreBackdropClick onClose={working ? () => {} : onClose} actions={<Button onClick={onClose} disabled={working}>Close</Button>}>
+    <Dialog title="Git LFS" wide ignoreBackdropClick onClose={close} actions={<Button onClick={close} disabled={busy}>Close</Button>}>
       {!info ? <Text>Loading…</Text> : (
         <div className="maint-form">
           <div className="maint-row">

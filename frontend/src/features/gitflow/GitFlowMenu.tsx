@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger } from '@fluentui/react-components'
 import { api, errorMessage } from '../../api'
 import type { FlowConfig, FlowKind } from '../../api/types'
@@ -16,12 +16,15 @@ const MAX_FINISH_ITEMS = 10
 export function useFlowData() {
   const { root, notify } = useRepo()
   const [data, setData] = useState<Scoped<FlowData> | null>(null)
+  const current = useRef(root)
+  useEffect(() => { current.current = root }, [root])
   const load = useCallback(() => {
     const r = root
     if (!r) return
+    // A response that arrives after a repository switch is dropped.
     Promise.all([api.flowGetConfig(), api.listBranches()])
-      .then(([cfg, bs]) => setData({ root: r, value: { cfg, branches: bs.filter(b => !b.isRemote).map(b => b.name) } }))
-      .catch(e => notify(errorMessage(e), 'error'))
+      .then(([cfg, bs]) => { if (current.current === r) setData({ root: r, value: { cfg, branches: bs.filter(b => !b.isRemote).map(b => b.name) } }) })
+      .catch(e => { if (current.current === r) notify(errorMessage(e), 'error') })
   }, [root, notify])
   return { data: scopedValue(data, root, null), load }
 }

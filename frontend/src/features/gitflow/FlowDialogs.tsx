@@ -6,8 +6,7 @@ import { Dialog } from '../../components/Dialog'
 import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { useOp } from '../branches/useOp'
-import { opOutcome, type OpOutcome } from '../branches/opOutcome'
-import { defaultFlowConfig, finishSteps, flowInitError, flowPrefix } from './flowText'
+import { defaultFlowConfig, finishOutcome, finishSteps, flowInitError, flowPrefix } from './flowText'
 import '../maintenance/maintenance.css'
 
 export interface FlowTarget { kind: FlowKind; name: string }
@@ -81,18 +80,10 @@ export function FlowStartDialog({ kind, cfg, onClose }: { kind: FlowKind; cfg: F
   )
 }
 
-/** The outcome of a Finish: the step output is part of the text, so the user sees what was done. */
-export function finishOutcome(res: Parameters<typeof opOutcome>[0], branch: string): OpOutcome {
-  const o = opOutcome(res, `Finish ${branch}`)
-  if (o.kind === 'ok' && res.output) return { kind: 'ok', text: `${o.text}\n${res.output}` }
-  return o
-}
-
 /** Git-flow › Finish: lists the steps, then runs them. A merge that stops goes through the usual conflict / banner flow. */
 export function FlowFinishDialog({ cfg, choices, initial, pick, onClose }: {
   cfg: FlowConfig; choices: FlowTarget[]; initial: FlowTarget; pick: boolean; onClose: () => void
 }) {
-  const { notify } = useRepo()
   const runOp = useOp()
   const [target, setTarget] = useState<FlowTarget>(initial)
   const [keepBranch, setKeepBranch] = useState(false)
@@ -106,10 +97,8 @@ export function FlowFinishDialog({ cfg, choices, initial, pick, onClose }: {
     if (busy) return
     setBusy(true)
     try {
-      const seen: { o: OpOutcome | null } = { o: null }
-      const res = await runOp(() => api.flowFinish(target.kind, target.name, opts), `Finish ${branch}`, r => (seen.o = finishOutcome(r, branch)))
+      const res = await runOp(() => api.flowFinish(target.kind, target.name, opts), `Finish ${branch}`, r => finishOutcome(r, branch))
       if (res === undefined) return // failed before any outcome: the error was already reported, the dialog stays for a retry
-      if (seen.o && seen.o.kind !== 'ok') notify('After committing the merge, run Finish again.')
       onClose()
     } finally { setBusy(false) }
   }

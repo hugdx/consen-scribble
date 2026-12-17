@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { defaultFlowConfig, finishSteps, flowBranchOf, flowInitError } from '../src/features/gitflow/flowText'
-import type { FlowConfig } from '../src/api/types'
+import { defaultFlowConfig, finishOutcome, finishSteps, flowBranchOf, flowInitError } from '../src/features/gitflow/flowText'
+import type { FlowConfig, OpResult } from '../src/api/types'
 
 const cfg: FlowConfig = {
   initialized: true, master: 'main', develop: 'develop',
@@ -53,5 +53,26 @@ describe('finishSteps', () => {
   })
   it('keeps a feature branch', () => {
     expect(finishSteps('feature', 'x', cfg, { ...off, keepBranch: true })).toEqual(['Merge feature/x into develop'])
+  })
+})
+
+describe('finishOutcome', () => {
+  const res = (p: Partial<OpResult>): OpResult => ({ success: false, inProgress: false, conflicts: [], output: '', ...p } as OpResult)
+  it('appends the step output on success', () => {
+    const o = finishOutcome(res({ success: true, output: 'Merged a into b' }), 'feature/a')
+    expect(o.kind).toBe('ok')
+    expect(o.text).toBe('Finish feature/a completed\nMerged a into b')
+  })
+  it('keeps the merge output and the run-again hint on a conflict', () => {
+    const o = finishOutcome(res({ inProgress: true, conflicts: ['x.txt'], output: 'CONFLICT (content): x.txt' }), 'feature/a')
+    expect(o.kind).toBe('conflicts')
+    expect(o.text).toContain('CONFLICT (content): x.txt')
+    expect(o.text.endsWith('After committing the merge, run Finish again.')).toBe(true)
+  })
+  it('does not repeat the output of a failed merge', () => {
+    const o = finishOutcome(res({ output: 'boom' }), 'feature/a')
+    expect(o.kind).toBe('failed')
+    expect(o.text.match(/boom/g)).toHaveLength(1)
+    expect(o.text.endsWith('After committing the merge, run Finish again.')).toBe(true)
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Field, MessageBar, MessageBarBody, Switch, Text, Textarea } from '@fluentui/react-components'
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -20,14 +20,24 @@ export function SparseDialog({ onClose }: { onClose: () => void }) {
   const [warnings, setWarnings] = useState('')
   const [confirmOff, setConfirmOff] = useState(false)
 
+  /** Shows what git has now; returns false when it could not be read. */
+  const reload = useCallback(async (): Promise<boolean> => {
+    try {
+      const s = await api.sparseList()
+      if (!alive.current) return true
+      setEnabled(s.enabled); setCone(s.enabled ? s.cone : true); setText((s.patterns ?? []).join('\n')); setLoaded(true)
+      return true
+    } catch (e) {
+      if (alive.current) setError(errorMessage(e))
+      return false
+    }
+  }, [])
+
   useEffect(() => {
     alive.current = true
-    api.sparseList().then(s => {
-      if (!alive.current) return
-      setEnabled(s.enabled); setCone(s.enabled ? s.cone : true); setText((s.patterns ?? []).join('\n')); setLoaded(true)
-    }).catch(e => { if (alive.current) setError(errorMessage(e)) })
+    void reload()
     return () => { alive.current = false }
-  }, [])
+  }, [reload])
 
   /** A set or disable call: it rewrites the index, so there is no cancel and the dialog stays busy until it returns. */
   const call = async (fn: () => Promise<string | void>, done: string) => {
@@ -36,9 +46,15 @@ export function SparseDialog({ onClose }: { onClose: () => void }) {
     try {
       const w = await fn()
       refresh()
-      if (typeof w === 'string' && w.trim() !== '') { setWarnings(w.trim()); setEnabled(true); notify(done); return }
-      notify(done); onClose()
-    } catch (e) { if (alive.current) setError(errorMessage(e)) } finally { if (alive.current) setBusy(false) }
+      notify(done)
+      if (typeof w === 'string' && w.trim() !== '') { setWarnings(w.trim()); await reload(); return }
+      onClose()
+    } catch (e) {
+      // The set may have enabled sparse checkout before it failed: show what git has now, keep the error.
+      const msg = errorMessage(e)
+      refresh()
+      if (alive.current) { await reload(); setError(msg) }
+    } finally { if (alive.current) setBusy(false) }
   }
   const apply = () => { void call(() => api.sparseSet(parseSparseLines(text, cone), cone), 'Sparse checkout updated') }
 
