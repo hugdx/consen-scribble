@@ -360,11 +360,11 @@ func TestModulesDirPrefixSibling(t *testing.T) {
 	mustGit(t, top, "commit", "-q", "-m", "subs")
 	// git refuses to create "a" next to "a/b"; a crafted .gitmodules in a clone does not
 	mustGit(t, top, "config", "-f", ".gitmodules", "--rename-section", "submodule.zz", "submodule.a")
-	if d, err := top.ModulesDir(ctx, "a"); err == nil || !strings.Contains(err.Error(), "contains") {
+	if d, err := top.ModulesDir(ctx, "a"); err == nil || !strings.Contains(err.Error(), "overlaps") {
 		t.Errorf("ModulesDir(a) = %q, %v, want a refusal (a/b lives inside)", d, err)
 	}
-	if _, err := top.ModulesDir(ctx, "a/b"); err != nil {
-		t.Errorf("ModulesDir(a/b): %v", err)
+	if d, err := top.ModulesDir(ctx, "a/b"); err == nil || !strings.Contains(err.Error(), "overlaps") {
+		t.Errorf("ModulesDir(a/b) = %q, %v, want a refusal (a is listed)", d, err)
 	}
 	if err := top.RemoveSubmodule(ctx, "p1", false); err == nil {
 		t.Error("RemoveSubmodule(p1) must refuse")
@@ -412,4 +412,40 @@ func TestLocationSubmodule(t *testing.T) {
 		t.Fatalf("worktrees = %+v", wl)
 	}
 	samePath(t, wl[0].Path, top.Dir+"/sub ố")
+}
+
+// A submodule named "a/objects" would resolve to the object store of
+// submodule "a"; removing it must not wipe repository "a".
+func TestRemoveSubmoduleInsideOtherGitDir(t *testing.T) {
+	ctx := context.Background()
+	lib := oneCommit(t)
+	top := oneCommit(t)
+	mustGit(t, top, "submodule", "add", "-q", "--name", "z1", "--", lib.Dir, "p1")
+	mustGit(t, top, "submodule", "add", "-q", "--name", "z2", "--", lib.Dir, "p2")
+	mustGit(t, top, "config", "-f", ".gitmodules", "--rename-section", "submodule.z1", "submodule.a")
+	mustGit(t, top, "config", "-f", ".gitmodules", "--rename-section", "submodule.z2", "submodule.a/objects")
+	mustGit(t, top, "add", ".gitmodules")
+	mustGit(t, top, "commit", "-q", "-m", "crafted")
+	c := cloneOf(t, top.Dir)
+	mustGit(t, c, "submodule", "update", "-q", "--init", "--", "p1")
+	mod := gitPathIn(t, c, "modules/a")
+	if !present(filepath.Join(mod, "HEAD")) {
+		t.Fatalf("fixture: %s has no HEAD", mod)
+	}
+
+	err := c.RemoveSubmodule(ctx, "p2", false)
+	if err == nil || !strings.Contains(err.Error(), "overlaps another submodule's repository") {
+		t.Fatalf("RemoveSubmodule(p2) = %v", err)
+	}
+	for _, f := range []string{"HEAD", "objects"} {
+		if !present(filepath.Join(mod, f)) {
+			t.Errorf("%s/%s was deleted", mod, f)
+		}
+	}
+	if _, err := (&Runner{Dir: c.Dir + "/p1"}).RunString(ctx, "log", "-1"); err != nil {
+		t.Errorf("git log in p1: %v", err)
+	}
+	if !present(filepath.Join(c.Dir, "p2")) {
+		t.Error("p2 folder was removed")
+	}
 }

@@ -327,8 +327,8 @@ func (r *Runner) SyncSubmodules(ctx context.Context, paths []string) error {
 // <git-path>/modules/<name> (inside <common>/worktrees/<id> in a linked
 // worktree), after checking that deleting it cannot reach anything else:
 // the name is a clean relative path without "." / ".." components, the result
-// lies strictly inside the modules directory, and no other submodule's
-// repository lives below it (name "a" contains name "a/b").
+// lies strictly inside the modules directory, and no repository lies above or
+// below it (name "a" overlaps name "a/b" in both directions).
 func (r *Runner) ModulesDir(ctx context.Context, name string) (string, error) {
 	list, err := r.ListSubmodules(ctx)
 	if err != nil {
@@ -359,9 +359,29 @@ func (r *Runner) modulesDirIn(ctx context.Context, name string, list []Submodule
 	if err != nil || rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", bad
 	}
+	overlap := fmt.Errorf("submodule repository folder overlaps another submodule's repository; remove it manually")
+	fold := func(x string) string {
+		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+			return strings.ToLower(x)
+		}
+		return x
+	}
 	for _, s := range list {
-		if s.Parent == "" && s.Name != name && strings.HasPrefix(s.Name, name+"/") {
-			return "", fmt.Errorf("the repository copy of %q contains the one of submodule %q", name, s.Name)
+		if s.Parent == "" && fold(s.Name) != fold(name) && strings.HasPrefix(fold(s.Name), fold(name)+"/") {
+			return "", overlap
+		}
+		// the reverse: modules/<name> inside another listed submodule's own git dir
+		if s.Parent == "" && fold(s.Name) != fold(name) && strings.HasPrefix(fold(name), fold(s.Name)+"/") {
+			return "", overlap
+		}
+	}
+	// A repository on disk (also one of a submodule that exists only on
+	// another branch) must not lie above dir: name "a/objects" resolves into
+	// the object store of "a".
+	for anc := filepath.Dir(dir); anc != base && len(anc) > len(base); anc = filepath.Dir(anc) {
+		if pathExists(filepath.Join(anc, "HEAD")) ||
+			(pathExists(filepath.Join(anc, "objects")) && pathExists(filepath.Join(anc, "refs"))) {
+			return "", overlap
 		}
 	}
 	return dir, nil
