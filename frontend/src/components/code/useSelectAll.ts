@@ -57,5 +57,5 @@ export function useSelectAll(getText: () => string, resetKey: unknown, onCopied?
     },
     onMouseDown: (e: React.MouseEvent) => { if (all && e.button === 0) setAll(false) },
   }
-  return { all, props, className: all ? ' select-all' : '' }
+  return { all, props, className: all ? ' select-all' : '', clear: () => setAll(false) }
 }

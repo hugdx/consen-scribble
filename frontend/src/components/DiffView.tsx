@@ -97,16 +97,21 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const [gotoOpen, setGotoOpen] = useState(false)
   const [gotoBad, setGotoBad] = useState(false)
   const [current, setCurrent] = useState<string | null>(null)
-  const [target, setTarget] = useState<{ key: string; n: number } | null>(null)
+  // One-shot scroll: the pending row key is kept in a ref and consumed by the effect that follows `scrollTick`.
+  const pendingScroll = useRef<string | null>(null)
+  const [scrollTick, setScrollTick] = useState(0)
+  const findInput = useRef<HTMLInputElement>(null)
+  const gotoInput = useRef<HTMLInputElement>(null)
   const hits = useMemo(() => diff && findOpen ? findInDiff(diff, query, matchCase) : [], [diff, findOpen, query, matchCase])
   const hitKeys = useMemo(() => new Set(hits.map(h => h.key)), [hits])
   useEffect(() => { setLimit(STEP) }, [diff?.path, diff?.raw])
-  useEffect(() => { setCurrent(null); setTarget(null); setHitIdx(0) }, [diff?.path, diff?.raw])
+  useEffect(() => { setCurrent(null); pendingScroll.current = null; setHitIdx(0) }, [diff?.path, diff?.raw])
 
   const goTo = (hit: { key: string; flat: number }) => {
     setLimit(l => Math.max(l, hit.flat + 50))
     setCurrent(hit.key)
-    setTarget(t => ({ key: hit.key, n: (t?.n ?? 0) + 1 }))
+    pendingScroll.current = hit.key
+    setScrollTick(n => n + 1)
   }
   const goHit = (i: number) => {
     if (hits.length === 0) return
@@ -117,13 +122,15 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   // Typing a query or toggling match case jumps to the first match.
   useEffect(() => {
     if (findOpen && hits.length > 0) { setHitIdx(0); goTo(hits[0]) } else if (findOpen) setCurrent(null)
-  }, [query, matchCase, findOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [query, matchCase, findOpen, diff?.path, diff?.raw]) // eslint-disable-line react-hooks/exhaustive-deps
   // After the render that raised the limit, bring the target row into view.
   useEffect(() => {
-    if (!target) return
-    root.current?.querySelector(`[data-k="${target.key}"]`)?.scrollIntoView({ block: 'center' })
-  }, [target, limit])
-  const closeFind = () => { setFindOpen(false); root.current?.focus() }
+    const key = pendingScroll.current
+    if (!key) return
+    pendingScroll.current = null
+    root.current?.querySelector(`[data-k="${key}"]`)?.scrollIntoView({ block: 'center' })
+  }, [scrollTick])
+  const closeFind = () => { setFindOpen(false); setCurrent(null); root.current?.focus() }
   const submitGoto = (v: string) => {
     const hit = diff && v.trim() !== '' ? rowForNewLine(diff, Number(v)) : null
     setGotoBad(!hit)
@@ -236,20 +243,20 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
          style={diffRulerColumn > 0 ? { '--diff-ruler': `${diffRulerColumn}ch` } as React.CSSProperties : undefined} {...sel.props} ref={root}
          onKeyDown={e => {
            const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, k = e.key.toLowerCase()
-           if (mod && k === 'f') { e.preventDefault(); e.stopPropagation(); setGotoOpen(false); setFindOpen(true) }
-           else if (mod && k === 'g') { e.preventDefault(); e.stopPropagation(); setFindOpen(false); setGotoBad(false); setGotoOpen(true) }
-           else if (e.key === 'F3' && findOpen) { e.preventDefault(); e.stopPropagation(); goHit(hitIdx + (e.shiftKey ? -1 : 1)) }
+           if (mod && k === 'f') { e.preventDefault(); e.stopPropagation(); sel.clear(); setGotoOpen(false); setFindOpen(true); findInput.current?.focus(); findInput.current?.select() }
+           else if (mod && k === 'g') { e.preventDefault(); e.stopPropagation(); sel.clear(); setFindOpen(false); setGotoBad(false); setGotoOpen(true); gotoInput.current?.focus(); gotoInput.current?.select() }
+           else if (e.key === 'F3' && findOpen && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); goHit(hitIdx + (e.shiftKey ? -1 : 1)) }
            else if (!(e.target as HTMLElement).closest('.diff-find')) sel.props.onKeyDown(e)
          }}>
       {findOpen && (
         <div className="diff-find" onMouseDown={e => e.stopPropagation()}>
-          <Input size="small" autoFocus placeholder="Find in diff" value={query} onChange={(_, d) => setQuery(d.value)}
+          <Input size="small" autoFocus ref={findInput} placeholder="Find in diff" value={query} onChange={(_, d) => setQuery(d.value)}
                  onKeyDown={e => {
-                   if (e.key === 'Enter' || e.key === 'F3') { e.preventDefault(); e.stopPropagation(); goHit(hitIdx + (e.shiftKey ? -1 : 1)) }
+                   if (e.key === 'Enter' || (e.key === 'F3' && !e.ctrlKey && !e.altKey && !e.metaKey)) { e.preventDefault(); e.stopPropagation(); goHit(hitIdx + (e.shiftKey ? -1 : 1)) }
                    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind() }
                  }} />
           <ToggleButton size="small" appearance="subtle" checked={matchCase} onClick={() => setMatchCase(v => !v)} aria-label="Match case">Aa</ToggleButton>
-          <span className="diff-find-count">{hits.length ? `${hitIdx + 1} of ${hits.length}` : query ? 'No results' : ''}</span>
+          <span className="diff-find-count">{hits.length ? (current && hitKeys.has(current) ? `${hitIdx + 1} of ${hits.length}` : `${hits.length} found`) : query ? 'No results' : ''}</span>
           <Button size="small" appearance="subtle" icon={<ArrowUpRegular />} aria-label="Previous match" onClick={() => goHit(hitIdx - 1)} />
           <Button size="small" appearance="subtle" icon={<ArrowDownRegular />} aria-label="Next match" onClick={() => goHit(hitIdx + 1)} />
           <Button size="small" appearance="subtle" icon={<DismissRegular />} aria-label="Close find" onClick={closeFind} />
@@ -257,7 +264,7 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
       )}
       {gotoOpen && (
         <div className="diff-find" onMouseDown={e => e.stopPropagation()}>
-          <Input size="small" autoFocus type="number" placeholder="Go to line (new file)" aria-invalid={gotoBad}
+          <Input size="small" autoFocus ref={gotoInput} type="number" placeholder="Go to line (new file)" aria-invalid={gotoBad}
                  onChange={() => setGotoBad(false)}
                  onBlur={() => setGotoBad(false)}
                  onKeyDown={e => {

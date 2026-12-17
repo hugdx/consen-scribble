@@ -97,6 +97,9 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
 .diff-find-count { min-width: 64px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .diff-line.diff-line-match, .diff-line td.diff-line-match { background-image: linear-gradient(rgba(255, 200, 0, 0.22), rgba(255, 200, 0, 0.22)); }
 .diff-line.diff-line-current, .diff-line td.diff-line-current { background-image: linear-gradient(rgba(255, 150, 0, 0.45), rgba(255, 150, 0, 0.45)); box-shadow: inset 0 0 0 1px #e08a00; }
+/* A selected row that also matches keeps both tints (the selection one on top). */
+.diff-line.diff-line-selected.diff-line-match, .diff-line td.diff-sel.diff-line-match { background-image: linear-gradient(rgba(128, 128, 128, 0.18), rgba(128, 128, 128, 0.18)), linear-gradient(rgba(255, 200, 0, 0.22), rgba(255, 200, 0, 0.22)); }
+.diff-line.diff-line-selected.diff-line-current, .diff-line td.diff-sel.diff-line-current { background-image: linear-gradient(rgba(128, 128, 128, 0.18), rgba(128, 128, 128, 0.18)), linear-gradient(rgba(255, 150, 0, 0.45), rgba(255, 150, 0, 0.45)); }
 
 /* Merge branches dialog */
 .merge-grid { display: flex; flex-direction: column; gap: 6px; }
