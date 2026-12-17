@@ -29,6 +29,9 @@ func (r *Runner) LogWithState(ctx context.Context, opts LogOptions, state *Graph
 	var rows []GraphRow
 	if opts.Filtered() {
 		rows = LinearRows(commits)
+		if state != nil {
+			state.Rows += len(commits) // no lanes to carry, but paging must not rebuild
+		}
 	} else {
 		rows = LayoutGraph(commits, state)
 	}
@@ -49,6 +52,9 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 	}
 	if strings.HasPrefix(opts.Revision, "-") {
 		return nil, false, fmt.Errorf("invalid revision %q", opts.Revision)
+	}
+	if strings.TrimSpace(opts.Search) != "" && (opts.Author != "" || opts.Committer != "" || opts.Message != "") {
+		return nil, false, errors.New("search cannot be combined with author/committer/message filters")
 	}
 	if opts.NoMerges && opts.MergesOnly {
 		return nil, false, errors.New("cannot combine --no-merges and --merges")

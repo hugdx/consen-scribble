@@ -220,3 +220,23 @@ func TestLogFilteredIsLinear(t *testing.T) {
 		t.Fatal("expected Filtered() true")
 	}
 }
+
+func TestLogFilteredAdvancesState(t *testing.T) {
+	r := filterRepo(t)
+	st := &GraphState{}
+	p, err := r.LogWithState(bctx, LogOptions{Author: "Bob", Limit: 1}, st)
+	if err != nil || len(p.Rows) != 1 || st.Rows != 1 {
+		t.Fatalf("err=%v rows=%d state.Rows=%d", err, len(p.Rows), st.Rows)
+	}
+}
+
+func TestLogSearchExclusiveWithFields(t *testing.T) {
+	r := filterRepo(t)
+	_, err := r.Log(bctx, LogOptions{Search: "alpha", Author: "Alice"})
+	if err == nil || !strings.Contains(err.Error(), "search cannot be combined") {
+		t.Fatalf("err = %v", err)
+	}
+	if !(LogOptions{Search: "  "}).Filtered() == false {
+		t.Fatal("whitespace Search must not count as filtered")
+	}
+}

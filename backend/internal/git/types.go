@@ -1,5 +1,7 @@
 package git
 
+import "strings"
+
 // Shared DTOs. These are serialised to the frontend by Wails; the TypeScript
 // mirror lives in frontend/src/api/types.ts and MUST be kept in sync.
 // Field names: JSON tags are camelCase.
@@ -84,7 +86,7 @@ type LogOptions struct {
 // Filtered reports whether the query restricts commits in a way that makes
 // the graph meaningless (rows are then laid out linearly).
 func (o LogOptions) Filtered() bool {
-	return o.Search != "" || o.Author != "" || o.Committer != "" || o.Message != "" ||
+	return strings.TrimSpace(o.Search) != "" || o.Author != "" || o.Committer != "" || o.Message != "" ||
 		o.Pickaxe != "" || o.NoMerges || o.MergesOnly || len(o.RawArgs) > 0
 }
 
