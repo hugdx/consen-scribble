@@ -27,7 +27,7 @@ import { useRepo } from '../../state/repo'
 import { AddSubmoduleDialog } from '../submodules/AddSubmoduleDialog'
 import { ManageSubmodulesDialog } from '../submodules/ManageSubmodulesDialog'
 import { RemoveSubmoduleConfirm, useOpenSubmoduleParent, useSubmodules, useUpdateSubmodules } from '../submodules/SubmodulesShared'
-import { DEFAULT_UPDATE_FORM, nestingLevel, statusLabel, updateOptions } from '../submodules/submoduleText'
+import { DEFAULT_UPDATE_FORM, nestingLevel, scopedValue, statusLabel, updateOptions, type Scoped } from '../submodules/submoduleText'
 import { AddWorktreeDialog, LockWorktreeDialog, MoveWorktreeDialog, PruneWorktreesFlow, RemoveWorktreeFlow } from '../worktrees/WorktreeDialogs'
 import { worktreeLabel, worktreeMenuModel } from '../worktrees/worktreeText'
 import './branches.css'
@@ -76,7 +76,7 @@ type DialogState =
 interface LeafSpec { key: string; layout: ReactNode; title?: string; onDoubleClick?: () => void; onContextMenu?: (e: React.MouseEvent) => void }
 
 export function BranchesSidebar() {
-  const { revision, run, notify, openRepo } = useRepo()
+  const { root, revision, run, notify, openRepo } = useRepo()
   const { list: submodules } = useSubmodules()
   const updateSubmodules = useUpdateSubmodules()
   const openSubmoduleParent = useOpenSubmoduleParent()
@@ -84,8 +84,10 @@ export function BranchesSidebar() {
   const [tags, setTags] = useState<Tag[]>([])
   const [stashes, setStashes] = useState<Stash[]>([])
   const [remotes, setRemotes] = useState<Remote[]>([])
-  const [worktrees, setWorktrees] = useState<Worktree[]>([])
-  const worktreeError = useRef('') // the last load failure shown, so a refresh does not repeat the toast
+  // Tagged with the repository it was loaded for: after opening another worktree the old list is never shown.
+  const [worktreeData, setWorktreeData] = useState<Scoped<Worktree[]> | null>(null)
+  const worktrees = scopedValue(worktreeData, root, [])
+  const worktreeError = useRef<Scoped<string>>({ root: '', value: '' }) // the last load failure shown per repository, so a refresh does not repeat the toast
   const [filter, setFilter] = useState('')
   // Remotes, Tags, Submodules and Worktrees start closed; they open only when clicked.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(['remotes', 'tags', 'submodules', 'worktrees']))
@@ -95,18 +97,19 @@ export function BranchesSidebar() {
   useEffect(() => {
     let alive = true
     let worktreesFailed = ''
+    const loadedRoot = root
     // The worktree list is secondary: on failure the rest still loads and the error is reported once.
     const loadWorktrees = api.listWorktrees().catch(e => { worktreesFailed = errorMessage(e); return [] as Worktree[] })
     Promise.all([api.listBranches(), api.listTags(), api.listStashes(), api.listRemotes().catch(() => [] as Remote[]), loadWorktrees])
       .then(([b, t, s, r, w]) => {
         if (!alive) return
-        setBranches(b ?? []); setTags(t ?? []); setStashes(s ?? []); setRemotes(r ?? []); setWorktrees(w ?? [])
-        if (worktreesFailed !== '' && worktreesFailed !== worktreeError.current) notify(worktreesFailed, 'error')
-        worktreeError.current = worktreesFailed
+        setBranches(b ?? []); setTags(t ?? []); setStashes(s ?? []); setRemotes(r ?? []); setWorktreeData({ root: loadedRoot, value: w ?? [] })
+        if (worktreesFailed !== '' && worktreesFailed !== scopedValue(worktreeError.current, loadedRoot, '')) notify(worktreesFailed, 'error')
+        worktreeError.current = { root: loadedRoot, value: worktreesFailed }
       })
       .catch(e => notify(errorMessage(e), 'error'))
     return () => { alive = false }
-  }, [revision, notify])
+  }, [root, revision, notify])
 
   const current = branches.find(b => b.isCurrent)?.name
   const q = filter.trim().toLowerCase()
@@ -321,7 +324,7 @@ export function BranchesSidebar() {
             <TreeItem key={s.fullPath} value={`submodule:${s.fullPath}`} itemType="leaf" title={`${s.path}\n${statusLabel(s)}`}
                       onDoubleClick={() => { if (s.status !== 'uninitialized') void openRepo(s.fullPath) }}
                       onContextMenu={e => openMenu(e, submoduleMenu(s))}>
-              <TreeItemLayout iconBefore={<BoxMultipleRegular />} style={{ paddingLeft: nestingLevel(s, submodules) * 12 }}
+              <TreeItemLayout iconBefore={<BoxMultipleRegular />} style={{ paddingLeft: `calc(var(--fluent-TreeItem--level, 1) * var(--spacingHorizontalXXL) + ${nestingLevel(s, submodules) * 12}px)` }}
                 aside={<span className="branches-aside branches-submodule-status">{statusLabel(s)}</span>}>
                 {s.path}
               </TreeItemLayout>
