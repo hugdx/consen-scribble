@@ -1,0 +1,7 @@
+.maint-form { display: flex; flex-direction: column; gap: 10px; }
+.maint-current { color: var(--colorNeutralForeground3); }
+.maint-list { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }
+.maint-proc { border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); padding: 4px 8px; }
+.maint-proc-cmd { font-family: var(--mono); overflow-wrap: anywhere; }
+.maint-proc-meta { color: var(--colorNeutralForeground3); font-size: var(--fontSizeBase200); overflow-wrap: anywhere; }
+.maint-path { font-family: var(--mono); overflow-wrap: anywhere; }

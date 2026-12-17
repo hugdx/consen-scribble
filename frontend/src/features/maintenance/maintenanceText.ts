@@ -1,0 +1,51 @@
+import type { GcOptions, GitProcess, ObjectCounts, RepoFileKind } from '../../api/types'
+
+export type RepoDialog = 'gc' | 'indexLock' | 'kill' | 'lost' | 'reflog' | { file: RepoFileKind } | 'sparse' | 'lfs'
+
+const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+
+/** Binary size: whole bytes below 1 KiB, one decimal above. */
+export function formatBytes(n: number): string {
+  let v = Math.max(0, n)
+  let u = 0
+  while (v >= 1024 && u < UNITS.length - 1) { v /= 1024; u++ }
+  return u === 0 ? `${Math.round(v)} B` : `${v.toFixed(1)} ${UNITS[u]}`
+}
+
+/** "just now", "5 minutes ago", "2 hours ago", "3 days ago" for a unix time in seconds. */
+export function ageText(unixSeconds: number, nowMs: number): string {
+  const s = Math.floor(nowMs / 1000 - unixSeconds)
+  if (s < 60) return 'just now'
+  const unit = (n: number, name: string) => `${n} ${name}${n === 1 ? '' : 's'} ago`
+  if (s < 3600) return unit(Math.floor(s / 60), 'minute')
+  if (s < 86400) return unit(Math.floor(s / 3600), 'hour')
+  return unit(Math.floor(s / 86400), 'day')
+}
+
+/** The danger-confirm text of a gc, or null when the prune mode loses nothing. */
+export function gcConfirmText(prune: GcOptions['prune']): string | null {
+  if (prune !== 'now') return null
+  return 'Unreachable objects that no reflog references are deleted immediately and cannot be recovered. '
+    + 'That includes dropped stashes and the objects "Recover lost objects" lists.\n\n'
+    + 'If another program uses this repository while gc runs, objects it is writing can be lost.'
+}
+
+/** Notification after a cancelled gc (ruling R12): nothing is deleted automatically. */
+export const gcCancelledText = "Compress database was stopped. Temporary pack files are removed by the next gc. If a git command now reports that a '.lock' file exists, make sure no git program is running and delete that file."
+
+/** True for the error text of a cancelled operation (the backend's ErrCancelled). */
+export const isCancelledMessage = (msg: string): boolean => msg.includes('operation cancelled')
+
+/** "git " plus the arguments, cut to max characters with an ellipsis. */
+export function processLabel(p: Pick<GitProcess, 'args'>, max = 120): string {
+  const s = 'git ' + p.args.join(' ')
+  return s.length <= max ? s : s.slice(0, Math.max(0, max - 1)) + '…'
+}
+
+export const countsSummary = (c: ObjectCounts): string =>
+  `${c.loose} loose (${formatBytes(c.looseSize)}), ${c.packs} packs (${formatBytes(c.packSize)})`
+
+export const killConfirmText = 'Every git command the app started in this window will be stopped. '
+  + 'Interrupted commands may leave index.lock or refs/*.lock files behind. Git commands started by other programs are not touched.'
+
+export const indexLockWarning = 'If another program (an IDE, a terminal) is running git in this repository, wait for it instead: deleting its lock can corrupt the index.'

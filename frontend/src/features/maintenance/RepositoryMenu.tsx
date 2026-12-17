@@ -1,0 +1,41 @@
+import { useState } from 'react'
+import { Button, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
+import { DatabaseRegular, WrenchRegular } from '@fluentui/react-icons'
+import { GcDialog } from './GcDialog'
+import { IndexLockDialog } from './IndexLockDialog'
+import { KillProcessesDialog } from './KillProcessesDialog'
+import type { RepoDialog } from './maintenanceText'
+
+/** Toolbar "Repository" menu (ruling 19). Tasks 7, 8 and 14 add their items and dialogs to the same switch. */
+export function RepositoryMenu() {
+  const [dlg, setDlg] = useState<RepoDialog | null>(null)
+  const close = () => setDlg(null)
+  return <>
+    <Menu>
+      <MenuTrigger disableButtonEnhancement>
+        <Tooltip content="Repository" relationship="label">
+          <Button appearance="subtle" icon={<DatabaseRegular />} aria-label="Repository" />
+        </Tooltip>
+      </MenuTrigger>
+      <MenuPopover>
+        <MenuList>
+          <Menu>
+            <MenuTrigger disableButtonEnhancement>
+              <MenuItem icon={<WrenchRegular />}>Maintenance</MenuItem>
+            </MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                <MenuItem onClick={() => setDlg('gc')}>Compress database (gc)…</MenuItem>
+                <MenuItem onClick={() => setDlg('indexLock')}>Delete index.lock…</MenuItem>
+                <MenuItem onClick={() => setDlg('kill')}>Kill git processes…</MenuItem>
+              </MenuList>
+            </MenuPopover>
+          </Menu>
+        </MenuList>
+      </MenuPopover>
+    </Menu>
+    {dlg === 'gc' && <GcDialog onClose={close} />}
+    {dlg === 'indexLock' && <IndexLockDialog onClose={close} onKill={() => setDlg('kill')} />}
+    {dlg === 'kill' && <KillProcessesDialog onClose={close} onLockFound={() => setDlg('indexLock')} />}
+  </>
+}

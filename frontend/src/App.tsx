@@ -31,6 +31,7 @@ import { SubmoduleAutoUpdateHost, SubmodulesProvider } from './features/submodul
 import { SubmodulesButton } from './features/submodules/SubmodulesButton'
 import { useHistoryJumpRequests } from './state/historyJump'
 import { ToolsMenu } from './features/tools/ToolsMenu'
+import { RepositoryMenu } from './features/maintenance/RepositoryMenu'
 import logo from './assets/logo.png'
 import { handleGlobalKey, runCommand, useCommand } from './state/hotkeys'
 import { IS_MAC, WindowControls, onDragAreaDoubleClick } from './components/WindowControls'
@@ -127,6 +128,7 @@ function Main() {
         <BranchSwitcher />
         <RemoteToolbar />
         <MergeButton />
+        <RepositoryMenu />
         <ToolsMenu />
         <span className="spacer" />
         <Tooltip content="Refresh (F5)" relationship="label">
