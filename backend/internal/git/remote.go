@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -340,6 +341,7 @@ func (r *Runner) Pull(ctx context.Context, opts PullOptions, onLine func(string)
 		}
 	}
 	pre, _ := r.RepoState(ctx)
+	preConflicts := r.conflictPaths(ctx)
 	var sb strings.Builder
 	err := r.RunStream(ctx, func(l string) {
 		sb.WriteString(l + "\n")
@@ -353,6 +355,11 @@ func (r *Runner) Pull(ctx context.Context, opts PullOptions, onLine func(string)
 	if fetchOnly {
 		res := OpResult{Success: err == nil, Conflicts: []string{}, Output: sb.String()}
 		return res, err
+	}
+	// Unmerged files that were there before make git refuse to pull: that is
+	// git's error, not a conflict this pull caused.
+	if err != nil && pre == RepoClean && len(preConflicts) > 0 && reflect.DeepEqual(preConflicts, r.conflictPaths(ctx)) {
+		return OpResult{Conflicts: []string{}, Output: sb.String()}, err
 	}
 	res, cerr := r.classifyOpResult(ctx, sb.String(), err, pre)
 	if cerr != nil {

@@ -220,3 +220,25 @@ func TestPullMergeModeOverridesRebaseConfig(t *testing.T) {
 		t.Fatalf("not a merge commit: %v", parents)
 	}
 }
+
+func TestPullWithPreexistingUnmergedFilesReturnsGitsError(t *testing.T) {
+	ctx := context.Background()
+	a, b, _ := pullPair(t)
+	commitFile(t, a, "g.txt", "g\n", "a-commit")
+	mustGit(t, a, "push", "-q")
+	// A conflicting stash pop leaves unmerged files without any state file.
+	writeFile(t, b, "f.txt", "local\n")
+	mustGit(t, b, "stash", "push", "-q")
+	commitFile(t, b, "f.txt", "other\n", "b-commit")
+	_, _ = b.Run(ctx, nil, "stash", "pop")
+	if len(mustStatus(t, b).Conflicts) == 0 {
+		t.Skip("could not set up unmerged files")
+	}
+	res, err := b.Pull(ctx, PullOptions{Mode: "merge"}, nil)
+	if err == nil {
+		t.Fatalf("expected git's error, got res=%+v", res)
+	}
+	if len(res.Conflicts) != 0 || res.Success {
+		t.Fatalf("res=%+v", res)
+	}
+}

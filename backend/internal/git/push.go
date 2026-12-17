@@ -86,7 +86,7 @@ func (r *Runner) Push(ctx context.Context, opts PushOptions, onLine func(string)
 		if opts.Remote == "" && !opts.SetUpstream {
 			return cancelled(ctx, r.RunStream(ctx, onLine, args...))
 		}
-		specs = []string{b}
+		specs = []string{"refs/heads/" + b} // a branch named "+x" must not force
 	}
 	remote := opts.Remote
 	if remote == "" {

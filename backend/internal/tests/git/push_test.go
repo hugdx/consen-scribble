@@ -298,3 +298,20 @@ func TestPushPlusNamedBranchIsNotForced(t *testing.T) {
 		t.Fatal("expected +foo and plus on the remote")
 	}
 }
+
+func TestPushPlusNamedCurrentBranchNoTargetIsNotForced(t *testing.T) {
+	ctx := context.Background()
+	a, bare := pushFixture(t)
+	mustGit(t, a, "checkout", "-q", "-b", "+foo")
+	commitFile(t, a, "p", "p\n", "plus")
+	if err := a.Push(ctx, PushOptions{Remote: "origin", SetUpstream: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !bareHas(t, bare, "refs/heads/+foo") {
+		t.Fatal("expected +foo on the remote")
+	}
+	mustGit(t, a, "commit", "-q", "--amend", "-m", "plus v2")
+	if err := a.Push(ctx, PushOptions{Remote: "origin", SetUpstream: true}, nil); err == nil {
+		t.Fatal("quick push of +foo must not force")
+	}
+}
