@@ -9,18 +9,26 @@ import (
 	"strings"
 )
 
-// MaxRangeDiffCommits caps the commits on either side of a range-diff.
+// MaxRangeDiffCommits caps the commits in the symmetric difference a...b of a range-diff.
 const MaxRangeDiffCommits = 500
+
+var errNoRanges = errors.New("revision ranges are not allowed here")
 
 // compareRevs validates base/target; target "" means the working tree.
 func compareRevs(base, target string) ([]string, error) {
 	if err := checkRev(base); err != nil {
 		return nil, err
 	}
+	if strings.Contains(base, "..") {
+		return nil, errNoRanges
+	}
 	revs := []string{base}
 	if target != "" {
 		if err := checkRev(target); err != nil {
 			return nil, err
+		}
+		if strings.Contains(target, "..") {
+			return nil, errNoRanges
 		}
 		revs = append(revs, target)
 	}
@@ -117,7 +125,7 @@ func (r *Runner) MergeBase(ctx context.Context, a, b string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-var rangeDiffHeader = regexp.MustCompile(`^\s*(\d+|-):\s+([0-9a-f]+|-+) ([=!<>])\s+(\d+|-):\s+([0-9a-f]+|-+) (.*)$`)
+var rangeDiffHeader = regexp.MustCompile(`^ {0,3}(\d+|-):\s+([0-9a-f]+|-+) ([=!<>])\s+(\d+|-):\s+([0-9a-f]+|-+) (.*)$`)
 
 // RangeDiff compares the commits of a...b (symmetric range). Never returns nil.
 func (r *Runner) RangeDiff(ctx context.Context, a, b string) ([]RangeDiffEntry, error) {
@@ -127,12 +135,19 @@ func (r *Runner) RangeDiff(ctx context.Context, a, b string) ([]RangeDiffEntry, 
 	if err := checkRev(b); err != nil {
 		return nil, err
 	}
+	if strings.Contains(a, "..") || strings.Contains(b, "..") {
+		return nil, errNoRanges
+	}
 	sym := a + "..." + b
 	cnt, err := r.RunString(ctx, "rev-list", "--count", sym, "--")
 	if err != nil {
 		return nil, err
 	}
-	if n, _ := strconv.Atoi(strings.TrimSpace(cnt)); n > MaxRangeDiffCommits {
+	n, err := strconv.Atoi(strings.TrimSpace(cnt))
+	if err != nil {
+		return nil, fmt.Errorf("unexpected rev-list output %q", cnt)
+	}
+	if n > MaxRangeDiffCommits {
 		return nil, fmt.Errorf("range-diff is limited to %d commits; %s...%s has %d", MaxRangeDiffCommits, a, b, n)
 	}
 	out, err := r.Run(ctx, nil, "range-diff", "--no-color", sym)

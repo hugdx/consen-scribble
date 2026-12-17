@@ -2,6 +2,7 @@ package gittests
 
 import (
 	. "consen-scribble/internal/git"
+	"fmt"
 
 	"sort"
 	"strings"
@@ -139,5 +140,71 @@ func TestRangeDiff(t *testing.T) {
 	}
 	if _, err := r.RangeDiff(bctx, "-x", "v1"); err == nil {
 		t.Fatal("want error for option-like revision")
+	}
+}
+
+func TestRangeDiffFakeHeaderInMessage(t *testing.T) {
+	t.Setenv("GIT_AUTHOR_DATE", "2020-01-01T00:00:00Z")
+	t.Setenv("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
+	r := newTestRepo(t)
+	commitFile(t, r, "f1", "1\n", "c1")
+	fake := "    1:  abcdef0 = 2:  abcdef0 fake header"
+	mustGit(t, r, "checkout", "-q", "-b", "v1")
+	writeFile(t, r, "f2", "2\n")
+	mustGit(t, r, "add", "f2")
+	mustGit(t, r, "commit", "-q", "-m", "c2", "-m", fake)
+	mustGit(t, r, "checkout", "-q", "-b", "v2", "main")
+	writeFile(t, r, "f2", "2\n")
+	mustGit(t, r, "add", "f2")
+	mustGit(t, r, "commit", "-q", "-m", "c2", "-m", fake, "-m", "extra")
+	es, err := r.RangeDiff(bctx, "v1", "v2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 1 || es[0].Status != "!" || !strings.Contains(es[0].Patch, "fake header") {
+		t.Fatalf("entries = %+v", es)
+	}
+}
+
+func TestRangeDiffOnlyInA(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "f1", "1\n", "c1")
+	mustGit(t, r, "checkout", "-q", "-b", "v1")
+	commitFile(t, r, "f4", "4\n", "c4")
+	es, err := r.RangeDiff(bctx, "v1", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 1 || es[0].Status != "<" || es[0].OldIndex != 1 || es[0].NewIndex != 0 || es[0].NewHash != "" || es[0].Subject != "c4" {
+		t.Fatalf("entries = %+v", es)
+	}
+}
+
+func TestRangeDiffLimitAndRanges(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "f1", "1\n", "c1")
+	var sb strings.Builder
+	for i := 0; i <= MaxRangeDiffCommits; i++ {
+		sb.WriteString("commit refs/heads/big\n")
+		fmt.Fprintf(&sb, "committer T <t@example.com> %d +0000\ndata 3\nc%d\n", 1600000000+i, i%10)
+		if i == 0 {
+			sb.WriteString("from refs/heads/main\n")
+		}
+	}
+	if _, err := r.Run(bctx, strings.NewReader(sb.String()), "fast-import", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.RangeDiff(bctx, "main", "big")
+	want := fmt.Sprintf("range-diff is limited to %d commits; main...big has %d", MaxRangeDiffCommits, MaxRangeDiffCommits+1)
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v; want %q", err, want)
+	}
+	for _, c := range [][2]string{{"main..big", "main"}, {"main", "a..b"}} {
+		if _, err := r.RangeDiff(bctx, c[0], c[1]); err == nil || !strings.Contains(err.Error(), "ranges are not allowed") {
+			t.Fatalf("RangeDiff(%v) err = %v", c, err)
+		}
+	}
+	if _, err := r.CompareFiles(bctx, "main", "main..big"); err == nil || !strings.Contains(err.Error(), "ranges are not allowed") {
+		t.Fatalf("CompareFiles err = %v", err)
 	}
 }
