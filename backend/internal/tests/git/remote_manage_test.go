@@ -235,3 +235,51 @@ func TestListRemoteBranches(t *testing.T) {
 		t.Fatalf("cancelled: %v", err)
 	}
 }
+
+func TestRemoteSettersUnknownAndOddNames(t *testing.T) {
+	ctx := context.Background()
+	r := newTestRepo(t)
+	if err := r.SetRemoteFetchRefspecs(ctx, "nope", []string{"+refs/heads/*:refs/remotes/nope/*"}); err == nil || !strings.Contains(err.Error(), "No such remote") {
+		t.Fatalf("fetch refspecs unknown: %v", err)
+	}
+	if err := r.SetRemotePushURL(ctx, "nope", "ssh://e.com/p.git"); err == nil || !strings.Contains(err.Error(), "No such remote") {
+		t.Fatalf("push url unknown: %v", err)
+	}
+	if err := r.SetRemotePushURL(ctx, "nope", ""); err == nil {
+		t.Fatal("clearing push url of unknown remote accepted")
+	}
+	if out, _ := r.RunString(ctx, "config", "--get-regexp", `^remote\.`); out != "" {
+		t.Fatalf("phantom config left behind: %q", out)
+	}
+	if out := mustGit(t, r, "remote"); out != "" {
+		t.Fatalf("phantom remote: %q", out)
+	}
+	mustGit(t, r, "config", "remote.my remote.url", "https://e.com/s.git") // space: only reachable via config
+	for _, name := range []string{"my.fork", "my remote"} {
+		if name == "my.fork" {
+			if err := r.AddRemote(ctx, name, "https://e.com/d.git"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		spec := "+refs/heads/main:refs/remotes/x/main"
+		if err := r.SetRemotePushURL(ctx, name, "ssh://e.com/p.git"); err != nil {
+			t.Fatalf("%s push: %v", name, err)
+		}
+		if err := r.SetRemoteFetchRefspecs(ctx, name, []string{spec}); err != nil {
+			t.Fatalf("%s fetch: %v", name, err)
+		}
+		l, _ := r.ListRemotes(ctx)
+		found := false
+		for _, rm := range l {
+			if rm.Name == name {
+				found = true
+				if !rm.PushURLSet || rm.PushURL != "ssh://e.com/p.git" || !reflect.DeepEqual(rm.FetchRefspecs, []string{spec}) {
+					t.Fatalf("%s: %+v", name, rm)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%s missing in %+v", name, l)
+		}
+	}
+}

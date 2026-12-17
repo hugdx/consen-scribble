@@ -142,10 +142,24 @@ func (r *Runner) unsetAll(ctx context.Context, key string) error {
 	return err
 }
 
+// requireRemote fails with git's own wording when no remote has this name
+// (config would otherwise silently create a phantom remote).
+func (r *Runner) requireRemote(ctx context.Context, name string) error {
+	_, err := r.Run(ctx, nil, "config", "--get", "remote."+name+".url")
+	var ge *Error
+	if errors.As(err, &ge) && ge.ExitCode == 1 {
+		return fmt.Errorf("No such remote '%s'", name)
+	}
+	return err
+}
+
 // SetRemotePushURL sets the push URL of a remote, replacing any existing push
 // URLs. An empty url removes every push URL (pushes then use the fetch URL).
 func (r *Runner) SetRemotePushURL(ctx context.Context, name, url string) error {
 	if err := requireNonEmpty("remote name", name); err != nil {
+		return err
+	}
+	if err := r.requireRemote(ctx, name); err != nil {
 		return err
 	}
 	if err := r.unsetAll(ctx, "remote."+name+".pushurl"); err != nil {
@@ -164,7 +178,18 @@ func (r *Runner) SetRemoteFetchRefspecs(ctx context.Context, name string, refspe
 	if err := requireNonEmpty("remote name", name); err != nil {
 		return err
 	}
+	if err := r.requireRemote(ctx, name); err != nil {
+		return err
+	}
 	key := "remote." + name + ".fetch"
+	var old []string
+	if out, err := r.Run(ctx, nil, "config", "-z", "--get-all", key); err == nil {
+		for _, v := range strings.Split(string(out), "\x00") {
+			if v != "" {
+				old = append(old, v)
+			}
+		}
+	}
 	if err := r.unsetAll(ctx, key); err != nil {
 		return err
 	}
@@ -174,6 +199,12 @@ func (r *Runner) SetRemoteFetchRefspecs(ctx context.Context, name string, refspe
 			continue
 		}
 		if _, err := r.Run(ctx, nil, "config", "--add", key, spec); err != nil {
+			// Best effort: put the previous refspecs back.
+			rctx := context.WithoutCancel(ctx)
+			_ = r.unsetAll(rctx, key)
+			for _, o := range old {
+				_, _ = r.Run(rctx, nil, "config", "--add", key, o)
+			}
 			return err
 		}
 	}
