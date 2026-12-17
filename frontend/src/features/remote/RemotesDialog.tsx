@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Badge, Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Spinner, Tab, TabList, Textarea,
 } from '@fluentui/react-components'
@@ -8,7 +8,7 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from './ProgressDialog'
 import { useRemotesState } from './remoteControls'
-import { planRemoteSave } from './remoteForm'
+import { formFromRemote, mergeStoredIntoForm, planRemoteSave } from './remoteForm'
 import { UpstreamCombobox } from './UpstreamCombobox'
 import './remote.css'
 
@@ -42,7 +42,7 @@ function RemotesTab({ busy, setBusy }: { busy: boolean; setBusy: (b: boolean) =>
   const act = async (fn: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
     try { await fn(); return true } catch (e) { notify(errorMessage(e), 'error'); return false } finally {
-      reload(); refresh(); setBusy(false)
+      await reload(); refresh(); setBusy(false)
     }
   }
 
@@ -83,20 +83,20 @@ function RemoteDetail({ remote, busy, act, onRenamed }: {
   remote: Remote; busy: boolean; act: (fn: () => Promise<void>) => Promise<boolean>; onRenamed: (name: string) => void
 }) {
   const [name, setName] = useState(remote.name)
-  const [url, setUrl] = useState(remote.fetchUrl)
-  const [separate, setSeparate] = useState(remote.pushUrlSet)
-  const [pushUrl, setPushUrl] = useState(remote.pushUrlSet ? remote.pushUrl : '')
-  const [refspecs, setRefspecs] = useState(remote.fetchRefspecs.join('\n'))
+  const [form, setForm] = useState(() => formFromRemote(remote))
   const [confirm, setConfirm] = useState<'' | 'remove' | 'prune'>('')
   const [pruning, setPruning] = useState(false)
+  const stored = useRef(remote)
 
-  // Resync the form when the stored remote changes (after Save / reload).
+  // Reload: take a new stored value only for fields the user has not edited (unsaved edits survive).
   useEffect(() => {
-    setName(remote.name); setUrl(remote.fetchUrl); setSeparate(remote.pushUrlSet)
-    setPushUrl(remote.pushUrlSet ? remote.pushUrl : ''); setRefspecs(remote.fetchRefspecs.join('\n'))
+    const prev = stored.current
+    stored.current = remote
+    setForm(f => mergeStoredIntoForm(prev, remote, f))
+    setName(n => (n === prev.name ? remote.name : n))
   }, [remote])
 
-  const plan = planRemoteSave(remote, { url, separatePush: separate, pushUrl, refspecs })
+  const plan = planRemoteSave(remote, form)
   const trimmed = name.trim()
 
   const save = () => act(async () => {
@@ -113,18 +113,20 @@ function RemoteDetail({ remote, busy, act, onRenamed }: {
         <Field label="Name" className="grow">
           <Input value={name} disabled={busy} onChange={(_, d) => setName(d.value)} />
         </Field>
-        <Button disabled={busy || !trimmed || trimmed === remote.name}
+        <Button disabled={busy || !trimmed || trimmed === remote.name || plan.length > 0}
+          title={plan.length > 0 ? 'Save or discard the other changes first' : undefined}
           onClick={async () => { if (await act(() => api.renameRemote(remote.name, trimmed))) onRenamed(trimmed) }}>Rename</Button>
       </div>
       <Field label="URL">
-        <Input value={url} disabled={busy} onChange={(_, d) => setUrl(d.value)} />
+        <Input value={form.url} disabled={busy} onChange={(_, d) => setForm(f => ({ ...f, url: d.value }))} />
       </Field>
       <Field label="Push URL">
-        <Checkbox label="Use a separate push URL" checked={separate} disabled={busy} onChange={(_, d) => setSeparate(!!d.checked)} />
-        {separate && <Input value={pushUrl} disabled={busy} placeholder="Push URL" onChange={(_, d) => setPushUrl(d.value)} />}
+        <Checkbox label="Use a separate push URL" checked={form.separatePush} disabled={busy}
+          onChange={(_, d) => setForm(f => ({ ...f, separatePush: !!d.checked, pushUrl: d.checked && !f.pushUrl.trim() ? f.url : f.pushUrl }))} />
+        {form.separatePush && <Input value={form.pushUrl} disabled={busy} placeholder="Push URL" onChange={(_, d) => setForm(f => ({ ...f, pushUrl: d.value }))} />}
       </Field>
       <Field label="Fetch refspecs" hint="One per line">
-        <Textarea rows={3} resize="vertical" value={refspecs} disabled={busy} onChange={(_, d) => setRefspecs(d.value)} />
+        <Textarea rows={3} resize="vertical" value={form.refspecs} disabled={busy} onChange={(_, d) => setForm(f => ({ ...f, refspecs: d.value }))} />
       </Field>
       {confirm ? (
         <div className="remote-row">
@@ -157,6 +159,7 @@ function RemoteDetail({ remote, busy, act, onRenamed }: {
 
 function DefaultPullTab({ busy, setBusy }: { busy: boolean; setBusy: (b: boolean) => void }) {
   const { notify, refresh } = useRepo()
+  const { remotes } = useRemotesState()
   const [branches, setBranches] = useState<Branch[] | null>(null)
   const [error, setError] = useState('')
 
@@ -166,8 +169,10 @@ function DefaultPullTab({ busy, setBusy }: { busy: boolean; setBusy: (b: boolean
   useEffect(load, [load])
 
   const local = useMemo(() => (branches ?? []).filter(b => !b.isRemote), [branches])
-  const remoteNames = useMemo(
-    () => (branches ?? []).filter(b => b.isRemote && !b.name.endsWith('/HEAD')).map(b => b.name), [branches])
+  const remoteNames = useMemo(() => {
+    const heads = new Set(remotes.map(r => `${r.name}/HEAD`))
+    return (branches ?? []).filter(b => b.isRemote && !heads.has(b.name)).map(b => b.name)
+  }, [branches, remotes])
 
   const change = async (b: Branch, value: string): Promise<boolean> => {
     setBusy(true)

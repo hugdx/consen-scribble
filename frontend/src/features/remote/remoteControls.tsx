@@ -4,13 +4,12 @@ import { api, errorMessage, type Remote } from '../../api'
 import { useRepo } from '../../state/repo'
 
 /** Remote list with a reload function and the last load error (for dialogs that edit remotes). */
-export function useRemotesState(): { remotes: Remote[]; error: string; reload: () => void } {
+export function useRemotesState(): { remotes: Remote[]; error: string; reload: () => Promise<void> } {
   const [remotes, setRemotes] = useState<Remote[]>([])
   const [error, setError] = useState('')
-  const reload = useCallback(() => {
-    api.listRemotes().then(r => { setRemotes(r ?? []); setError('') }).catch(e => setError(errorMessage(e)))
-  }, [])
-  useEffect(reload, [reload])
+  const reload = useCallback(() =>
+    api.listRemotes().then(r => { setRemotes(r ?? []); setError('') }).catch(e => setError(errorMessage(e))), [])
+  useEffect(() => { void reload() }, [reload])
   return { remotes, error, reload }
 }
 

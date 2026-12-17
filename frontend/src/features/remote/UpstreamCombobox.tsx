@@ -17,15 +17,20 @@ export function UpstreamCombobox({ value, options, onCommit, disabled, ariaLabel
 }) {
   const [query, setQuery] = useState(value)
   const committing = useRef(false)
-  useEffect(() => setQuery(value), [value])
+  // Last value applied successfully; stops a blur right after Enter/select from sending it twice
+  // while the parent's `value` prop is still stale.
+  const applied = useRef<string | null>(null)
+  useEffect(() => { setQuery(value); applied.current = null }, [value])
 
   const commit = async (next: string) => {
     next = next.trim()
-    if (committing.current || next === value) { setQuery(value); return }
+    if (committing.current || next === applied.current) return
+    if (next === value) { setQuery(value); return }
     committing.current = true
     try {
       const ok = await onCommit(next)
-      if (!ok) setQuery(value)
+      if (ok) applied.current = next
+      else setQuery(value)
     } catch {
       setQuery(value)
     } finally {
