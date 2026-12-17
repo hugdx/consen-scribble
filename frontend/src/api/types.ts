@@ -125,7 +125,11 @@ export interface AskpassPrompt {
 export interface WorktreePathInfo { exists: boolean; isDir: boolean; full: string }
 
 export interface BlameLine { hash: string; text: string }
-export interface BlameCommit { hash: string; author: string; authorEmail: string; authorTime: number; summary: string; filename: string }
+export interface BlameCommit { hash: string; author: string; authorEmail: string; authorTime: number; summary: string; filename: string; previous: string; previousFilename: string }
+export interface BlameOptions { ignoreWhitespace: boolean; detectMoves: 0 | 1 | 2 | 3 }
+export interface GrepOptions { regex: boolean; ignoreCase: boolean }
+export interface GrepHit { path: string; line: number; text: string }
+export interface GrepResult { hits: GrepHit[]; truncated: boolean }
 export interface Blame {
   path: string; binary: boolean; tooLarge: boolean
   lines: BlameLine[]; commits: Record<string, BlameCommit>

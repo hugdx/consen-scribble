@@ -70,7 +70,8 @@ export const api = {
 
   // file tree context menu (app_filetree.go)
   worktreePathInfo: (path: string) => call<T.WorktreePathInfo>('GetWorktreePathInfo', path),
-  getBlame: (rev: string, path: string) => call<T.Blame>('GetBlame', rev, path),
+  getBlame: (rev: string, path: string, opts: T.BlameOptions = { ignoreWhitespace: false, detectMoves: 0 }) => call<T.Blame>('GetBlame', rev, path, opts),
+  grepFiles: (rev: string, pattern: string, opts: T.GrepOptions) => call<T.GrepResult>('GrepFiles', rev, pattern, opts),
   resetPathToRevision: (rev: string, path: string) => call<void>('ResetPathToRevision', rev, path),
   saveRevisionFileAs: (rev: string, path: string) => call<string>('SaveRevisionFileAs', rev, path),
   openRevisionFile: (rev: string, path: string) => call<void>('OpenRevisionFile', rev, path),

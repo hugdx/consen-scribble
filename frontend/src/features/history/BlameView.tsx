@@ -1,22 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Spinner } from '@fluentui/react-components'
+import { Button, Dropdown, Option, Spinner, ToggleButton } from '@fluentui/react-components'
+import { ArrowLeftRegular } from '@fluentui/react-icons'
 import { api, errorMessage, type Blame } from '../../api'
 import { CodeLine } from '../../components/code/CodeView'
 import { useLineLayout } from '../../components/code/lineLayout'
 import { DiffWrapToggle, useDiffWrap } from '../../components/DiffView'
-import { useSettings } from '../../state/settings'
+import { setSettings, useSettings } from '../../state/settings'
+import { ContextMenu } from '../../components/ContextMenu'
+import { useRepo } from '../../state/repo'
 import { useSelectAll } from '../../components/code/useSelectAll'
 import { useHighlight, useHighlightLang } from '../../components/code/useHighlight'
 
 const ROW_H = 18
 const OVERSCAN = 20
+const MOVE_OPTIONS = ['Off', 'Within the file (-M)', 'From files changed in the same commit (-C)', 'From any commit (-C -C -C)']
 
 /**
  * `git blame` of one file at a revision: the commit (hash, author, date,
  * summary) on the first line of every run of lines from the same commit, the
  * line number and the text. Clicking the commit selects it in the history.
  */
-export function BlameView({ rev, path, onSelectCommit }: { rev: string; path: string; onSelectCommit?: (hash: string) => void }) {
+export function BlameView({ rev: baseRev, path: basePath, onSelectCommit }: { rev: string; path: string; onSelectCommit?: (hash: string) => void }) {
+  // "Blame previous revision" stacks {rev, path} entries on top of the props; Back pops.
+  const [stack, setStack] = useState<{ rev: string; path: string }[]>([])
+  useEffect(() => setStack([]), [baseRev, basePath])
+  const top = stack[stack.length - 1]
+  const rev = top?.rev ?? baseRev, path = top?.path ?? basePath
+  const { blameIgnoreWhitespace, blameDetectMoves } = useSettings()
+  const { notify } = useRepo()
+  const [menu, setMenu] = useState<{ x: number; y: number; hash: string } | null>(null)
   const [blame, setBlame] = useState<Blame | null>(null)
   const [err, setErr] = useState('')
   const [scrollTop, setScrollTop] = useState(0)
@@ -26,9 +38,10 @@ export function BlameView({ rev, path, onSelectCommit }: { rev: string; path: st
   useEffect(() => {
     setBlame(null); setErr('')
     let live = true
-    api.getBlame(rev, path).then(b => live && setBlame(b)).catch(e => live && setErr(errorMessage(e)))
+    api.getBlame(rev, path, { ignoreWhitespace: blameIgnoreWhitespace, detectMoves: blameDetectMoves })
+      .then(b => live && setBlame(b)).catch(e => live && setErr(errorMessage(e)))
     return () => { live = false }
-  }, [rev, path])
+  }, [rev, path, blameIgnoreWhitespace, blameDetectMoves])
 
   useEffect(() => {
     const el = scroller.current
@@ -61,20 +74,44 @@ export function BlameView({ rev, path, onSelectCommit }: { rev: string; path: st
   const html = useHighlight(texts, lang, [first, last])
   const sel = useSelectAll(() => texts.join('\n') + '\n', texts)
 
-  if (err) return <div className="diff-empty">{err}</div>
-  if (!blame) return <div className="diff-empty"><Spinner size="tiny" label="Loading blame…" /></div>
-  if (blame.tooLarge) return <div className="diff-empty">{path} is too large to blame</div>
-  if (blame.binary) return <div className="diff-empty">Binary file {path}</div>
+  const bar = (
+    <div className="code-bar">
+      {stack.length > 0 && (
+        <Button size="small" appearance="subtle" icon={<ArrowLeftRegular />} onClick={() => setStack(s => s.slice(0, -1))}>Back</Button>
+      )}
+      <span className="code-bar-title" title={path}>
+        {stack.length > 0 ? `Blame of ${rev.slice(0, 7)}: ` : 'Blame: '}{path}
+      </span>
+      <ToggleButton size="small" checked={blameIgnoreWhitespace}
+                    onClick={() => setSettings({ blameIgnoreWhitespace: !blameIgnoreWhitespace })}>Ignore whitespace</ToggleButton>
+      <Dropdown size="small" aria-label="Detect moved/copied lines" style={{ minWidth: 0, width: 190 }}
+                value={MOVE_OPTIONS[blameDetectMoves]} selectedOptions={[String(blameDetectMoves)]}
+                onOptionSelect={(_, d) => d.optionValue && setSettings({ blameDetectMoves: Number(d.optionValue) as 0 | 1 | 2 | 3 })}>
+        {MOVE_OPTIONS.map((label, i) => <Option key={i} value={String(i)}>{label}</Option>)}
+      </Dropdown>
+      <DiffWrapToggle />
+    </div>
+  )
+  const message = err ? err
+    : !blame ? null
+    : blame.tooLarge ? `${path} is too large to blame`
+    : blame.binary ? `Binary file ${path}` : ''
+  if (err || !blame || message) {
+    return (
+      <div className="code-host">
+        {bar}
+        <div className="diff-empty">{!err && !blame ? <Spinner size="tiny" label="Loading blame…" /> : message}</div>
+      </div>
+    )
+  }
 
   const lines = blame.lines
   const digits = String(lines.length).length
+  const menuCommit = menu ? blame.commits[menu.hash] : undefined
 
   return (
     <div className="code-host">
-    <div className="code-bar">
-      <span className="code-bar-title" title={path}>Blame: {path}</span>
-      <DiffWrapToggle />
-    </div>
+    {bar}
     <div className={`blame${wrap ? ' wrap' : ''}${sel.className}`} {...sel.props} ref={scroller} onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
       <div style={{ height: layout.total, position: 'relative', minWidth: wrap ? undefined : `calc(${maxLen + digits + 4}ch + var(--blame-gutter))` }}>
         {lines.slice(first, last).map((l, k) => {
@@ -83,7 +120,8 @@ export function BlameView({ rev, path, onSelectCommit }: { rev: string; path: st
           const title = c ? `${c.hash.slice(0, 10)}  ${c.author} <${c.authorEmail}>\n${new Date(c.authorTime * 1000).toLocaleString()}\n\n${c.summary}${c.filename && c.filename !== path ? `\n\n(${c.filename})` : ''}` : ''
           return (
             <div key={i} className={`blame-row${runIndex[i] % 2 ? ' odd' : ''}${runStart[i] ? ' start' : ''}`} style={{ top: layout.top(i), height: layout.height(i) }}>
-              <span className="blame-commit" title={title} onClick={() => onSelectCommit?.(l.hash)}>
+              <span className="blame-commit" title={title} onClick={() => onSelectCommit?.(l.hash)}
+                    onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY, hash: l.hash }) }}>
                 {runStart[i] && c && <>
                   <span className="blame-hash">{c.hash.slice(0, 7)}</span>
                   <span className="blame-author">{c.author}</span>
@@ -98,6 +136,16 @@ export function BlameView({ rev, path, onSelectCommit }: { rev: string; path: st
         })}
       </div>
     </div>
+    {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
+      { label: 'Select commit in history', disabled: !onSelectCommit, onClick: () => onSelectCommit?.(menu.hash) },
+      ...(menuCommit?.previous ? [{
+        label: 'Blame previous revision',
+        onClick: () => setStack(s => [...s, { rev: menuCommit.previous, path: menuCommit.previousFilename || path }]),
+      }] : []),
+      { label: 'Copy commit hash', onClick: () => {
+        navigator.clipboard?.writeText(menu.hash).then(() => notify('Commit hash copied'), () => notify('Copy failed', 'error'))
+      } },
+    ]} />}
     </div>
   )
 }

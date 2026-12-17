@@ -139,3 +139,54 @@ func exists(r *Runner, rel string) bool {
 	_, err := os.Stat(filepath.Join(r.Dir, filepath.FromSlash(rel)))
 	return err == nil
 }
+
+func TestBlameOptions(t *testing.T) {
+	r := newTestRepo(t)
+	ctx := context.Background()
+	body := "the quick brown fox jumps over the lazy dog one\nthe quick brown fox jumps over the lazy dog two\nthe quick brown fox jumps over the lazy dog three\n"
+	c1 := commitFile(t, r, "src.txt", body, "c1")
+	c2 := commitFile(t, r, "copy.txt", body, "c2")
+
+	allHash := func(b Blame, want string) {
+		t.Helper()
+		if len(b.Lines) != 3 {
+			t.Fatalf("lines: %+v", b.Lines)
+		}
+		for i, l := range b.Lines {
+			if l.Hash != want {
+				t.Fatalf("line %d: %s, want %s", i, l.Hash[:7], want[:7])
+			}
+		}
+	}
+	b, err := r.BlameWith(ctx, "HEAD", "copy.txt", BlameOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allHash(b, c2)
+	b, err = r.BlameWith(ctx, "HEAD", "copy.txt", BlameOptions{DetectMoves: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allHash(b, c1)
+
+	c3 := commitFile(t, r, "src.txt", "the quick brown fox jumps over the lazy dog one\n  the quick brown fox jumps over the lazy dog two\nthe quick brown fox jumps over the lazy dog three\n", "c3")
+	b, err = r.BlameWith(ctx, "HEAD", "src.txt", BlameOptions{IgnoreWhitespace: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allHash(b, c1)
+	b, err = r.BlameWith(ctx, "HEAD", "src.txt", BlameOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Lines[1].Hash != c3 {
+		t.Fatalf("line 2: %s, want %s", b.Lines[1].Hash, c3)
+	}
+	// git reports the parent commit (c2), not the commit that last touched the file.
+	if c := b.Commits[c3]; c.Previous != c2 || c.PreviousFilename != "src.txt" {
+		t.Fatalf("previous: %+v", c)
+	}
+	if _, err := r.BlameWith(ctx, "HEAD", "src.txt", BlameOptions{DetectMoves: 4}); err == nil {
+		t.Fatal("DetectMoves 4 should fail")
+	}
+}

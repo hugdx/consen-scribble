@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Input, Spinner } from '@fluentui/react-components'
+import { Dropdown, Input, Option, Spinner, ToggleButton } from '@fluentui/react-components'
 import {
   ChevronDownRegular, ChevronRightRegular, DocumentRegular, FilterRegular, FolderFilled, FolderOpenFilled, BoxRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type FileContent, type TreeEntry } from '../../api'
+import { api, errorMessage, type FileContent, type GrepResult, type TreeEntry } from '../../api'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { BlameView } from './BlameView'
 import { CodeView } from '../../components/code/CodeView'
@@ -99,6 +99,10 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
   const [loadedHash, setLoadedHash] = useState('')
   const [err, setErr] = useState('')
   const [filter, setFilter] = useState('')
+  const [mode, setMode] = useState<'name' | 'content'>('name')
+  const [grepRegex, setGrepRegex] = useState(false)
+  const [grep, setGrep] = useState<GrepResult | null>(null)
+  const [grepErr, setGrepErr] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [sel, setSel] = useState<Sel>(null)
   const [content, setContent] = useState<FileContent | null>(null)
@@ -123,11 +127,39 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
   const stale = loadedHash !== hash
   const fileSet = useMemo(() => new Set((entries ?? []).map(e => e.path)), [entries])
 
-  const re = useMemo(() => compileFilter(filter), [filter])
-  const shown = useMemo(() => (re ? (entries ?? []).filter(e => re.test(e.path)) : entries ?? []), [entries, re])
+  const nameRe = useMemo(() => (mode === 'name' ? compileFilter(filter) : null), [filter, mode])
+
+  // Content search (git grep), debounced; the tree then shows only files with hits.
+  const grepText = mode === 'content' ? filter : ''
+  useEffect(() => {
+    setGrepErr('')
+    if (!active || !grepText) { setGrep(null); return }
+    let live = true
+    const t = setTimeout(() => {
+      api.grepFiles(hash, grepText, { regex: grepRegex, ignoreCase: true })
+        .then(g => { if (live) setGrep(g) })
+        .catch(e => { if (live) { setGrep(null); setGrepErr(errorMessage(e)) } })
+    }, 400)
+    return () => { live = false; clearTimeout(t) }
+  }, [hash, active, grepText, grepRegex])
+  const hitCounts = useMemo(() => {
+    if (!grepText || !grep) return null
+    const m = new Map<string, number>()
+    for (const h of grep.hits) m.set(h.path, (m.get(h.path) ?? 0) + 1)
+    return m
+  }, [grep, grepText])
+  const searching = !!nameRe || !!hitCounts // every folder is expanded and the tree is reduced to the matches
+  const testPath = (path: string) => nameRe ? nameRe.test(path) : hitCounts ? hitCounts.has(path) : true
+  const re = nameRe // regex-name state used for the invalid-pattern hint
+
+  const shown = useMemo(() => {
+    if (nameRe) return (entries ?? []).filter(e => nameRe.test(e.path))
+    if (hitCounts) return (entries ?? []).filter(e => hitCounts.has(e.path))
+    return entries ?? []
+  }, [entries, nameRe, hitCounts])
   const tree = useMemo(() => buildTree(shown), [shown])
   // While filtering every directory is expanded so all matches are visible.
-  const rows = useMemo(() => flatten(tree, p => re ? true : expanded.has(p)), [tree, re, expanded])
+  const rows = useMemo(() => flatten(tree, p => searching ? true : expanded.has(p)), [tree, searching, expanded])
 
   // Drop a selection that does not exist in this commit.
   const selValid = sel && (sel.kind === 'file' ? fileSet.has(sel.path) : (entries ?? []).some(e => e.path.startsWith(sel.path + '/')))
@@ -166,7 +198,7 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
 
   // Find file: show the file (clear a filter that hides it, open its folders), select it.
   const revealFile = (path: string) => {
-    if (re && !re.test(path)) setFilter('')
+    if (searching && !testPath(path)) setFilter('')
     setExpanded(prev => {
       const next = new Set(prev)
       for (let i = path.indexOf('/'); i >= 0; i = path.indexOf('/', i + 1)) next.add(path.slice(0, i))
@@ -213,14 +245,14 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
     switch (e.key) {
       case 'ArrowDown': selectRow(rows[Math.min(rows.length - 1, selIndex + 1)]); break
       case 'ArrowUp': selectRow(rows[Math.max(0, selIndex - 1)]); break
-      case 'ArrowRight': if (cur?.kind === 'dir' && !re) toggle(cur.path, true); break
+      case 'ArrowRight': if (cur?.kind === 'dir' && !searching) toggle(cur.path, true); break
       case 'ArrowLeft':
-        if (cur?.kind === 'dir' && cur.open && !re) toggle(cur.path, false)
+        if (cur?.kind === 'dir' && cur.open && !searching) toggle(cur.path, false)
         else if (cur) { // jump to parent directory row
           for (let i = selIndex - 1; i >= 0; i--) if (rows[i].kind === 'dir' && rows[i].depth < cur.depth) { selectRow(rows[i]); break }
         }
         break
-      case 'Enter': if (cur?.kind === 'dir' && !re) toggle(cur.path); break
+      case 'Enter': if (cur?.kind === 'dir' && !searching) toggle(cur.path); break
       default: return
     }
     e.preventDefault()
@@ -251,15 +283,32 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
   return (
     <div className="ft">
       <div className="ft-left" style={{ width: leftW }}>
-        <Input className="ft-filter" size="small" contentBefore={<FilterRegular />} placeholder="Filter files using a regular expression…"
-               appearance="filled-darker" aria-invalid={re?.bad || undefined}
-               title={re?.bad ? 'Invalid regular expression: matching as plain text' : 'Regular expression, case-insensitive, matched against the full path'}
-               value={filter} onChange={(_, d) => { setFilter(d.value); if (scroller.current) scroller.current.scrollTop = 0 }} />
+        <div className="ft-filter-bar">
+          <Dropdown size="small" className="ft-mode" aria-label="Search in" value={mode === 'name' ? 'Name' : 'Content'} selectedOptions={[mode]}
+                    onOptionSelect={(_, d) => d.optionValue && setMode(d.optionValue as 'name' | 'content')}>
+            <Option value="name">Name</Option>
+            <Option value="content">Content</Option>
+          </Dropdown>
+          <Input className="ft-filter" size="small" contentBefore={<FilterRegular />}
+                 placeholder={mode === 'content' ? 'Search file contents (git grep)…' : 'Filter files using a regular expression…'}
+                 appearance="filled-darker" aria-invalid={re?.bad || (mode === 'content' && !!grepErr) || undefined}
+                 title={mode === 'content' ? 'Case-insensitive search in the content of tracked files at this commit'
+                   : re?.bad ? 'Invalid regular expression: matching as plain text' : 'Regular expression, case-insensitive, matched against the full path'}
+                 value={filter} onChange={(_, d) => { setFilter(d.value); if (scroller.current) scroller.current.scrollTop = 0 }} />
+          {mode === 'content' && (
+            <ToggleButton size="small" checked={grepRegex} title="Regular expression" onClick={() => setGrepRegex(v => !v)}>.*</ToggleButton>
+          )}
+        </div>
+        {mode === 'content' && (grepErr || (grepText && grep)) && (
+          <div className={`ft-caption${grepErr ? ' error' : ''}`}>
+            {grepErr || `${grep!.hits.length} matches in ${hitCounts!.size} files${grep!.truncated ? ` (first ${grep!.hits.length} matches)` : ''}`}
+          </div>
+        )}
         <div className="ft-scroll" ref={scroller} tabIndex={0} onKeyDown={onKeyDown}
              onScroll={e => setScrollTop(e.currentTarget.scrollTop)}
              onContextMenu={e => { e.preventDefault(); if (!stale) ftMenu.openMenu(e.clientX, e.clientY, effSel) }}>
           {err && <div className="history-details-empty">{err}</div>}
-          {!err && entries && !stale && rows.length === 0 && <div className="history-details-empty">{filter ? 'No matching files' : 'Empty tree'}</div>}
+          {!err && entries && !stale && rows.length === 0 && <div className="history-details-empty">{filter ? (mode === 'content' && !hitCounts && !grepErr ? 'Searching…' : 'No matching files') : 'Empty tree'}</div>}
           {(stale && !err) && <div className="history-details-empty"><Spinner size="tiny" label="Loading…" /></div>}
           {!stale && (
             <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
@@ -275,14 +324,15 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
                          e.preventDefault(); e.stopPropagation()
                          ftMenu.openMenu(e.clientX, e.clientY, r.kind === 'dir' ? { kind: 'dir', path: r.path } : { kind: 'file', path: r.path, submodule: r.submodule })
                        }}
-                       onDoubleClick={() => r.kind === 'dir' ? (!re && toggle(r.path)) : ftMenu.activate({ kind: 'file', path: r.path, submodule: r.submodule })}>
-                    <span className="ft-twisty" onMouseDown={e => { if (r.kind === 'dir' && !re) { e.stopPropagation(); toggle(r.path) } }}>
+                       onDoubleClick={() => r.kind === 'dir' ? (!searching && toggle(r.path)) : ftMenu.activate({ kind: 'file', path: r.path, submodule: r.submodule })}>
+                    <span className="ft-twisty" onMouseDown={e => { if (r.kind === 'dir' && !searching) { e.stopPropagation(); toggle(r.path) } }}>
                       {r.kind === 'dir' ? (r.open ? <ChevronDownRegular /> : <ChevronRightRegular />) : null}
                     </span>
                     {r.kind === 'dir'
                       ? (r.open ? <FolderOpenFilled className="ft-icon ft-folder" /> : <FolderFilled className="ft-icon ft-folder" />)
                       : r.submodule ? <BoxRegular className="ft-icon ft-sub" /> : <DocumentRegular className="ft-icon ft-file" />}
                     <span className="ft-label">{r.label}</span>
+                    {r.kind === 'file' && hitCounts && <span className="ft-hits muted"> ({hitCounts.get(r.path) ?? 0})</span>}
                   </div>
                 )
               })}

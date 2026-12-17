@@ -56,12 +56,21 @@ func (a *App) GetWorktreePathInfo(path string) (WorktreePathInfo, error) {
 }
 
 // GetBlame returns `git blame` of path at rev.
-func (a *App) GetBlame(rev, path string) (git.Blame, error) {
+func (a *App) GetBlame(rev, path string, opts git.BlameOptions) (git.Blame, error) {
 	r, err := a.repo()
 	if err != nil {
 		return git.Blame{}, err
 	}
-	return r.Blame(a.ctx, rev, path)
+	return r.BlameWith(a.ctx, rev, path, opts)
+}
+
+// GrepFiles searches file contents at rev ("" = working tree) with `git grep`.
+func (a *App) GrepFiles(rev, pattern string, opts git.GrepOptions) (git.GrepResult, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.GrepResult{}, err
+	}
+	return r.GrepFiles(a.ctx, rev, pattern, opts)
 }
 
 // ResetPathToRevision overwrites a file or directory with its content at rev.

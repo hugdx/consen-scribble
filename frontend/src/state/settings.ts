@@ -39,6 +39,14 @@ export interface Settings {
   graphOrder: LogOrder
   graphHighlightOwn: boolean
   graphGrayNonRelatives: boolean
+  /** Blame: ignore whitespace changes (-w). */
+  blameIgnoreWhitespace: boolean
+  /** Blame: 0 off, 1 moved lines in the file (-M), 2 -C, 3 -C -C -C. */
+  blameDetectMoves: 0 | 1 | 2 | 3
+  /** File history: follow the file across renames. */
+  fileHistoryFollow: boolean
+  /** File history: follow only exact (100%) renames. */
+  fileHistoryExactRenames: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -64,6 +72,10 @@ export const DEFAULT_SETTINGS: Settings = {
   graphOrder: '',
   graphHighlightOwn: false,
   graphGrayNonRelatives: false,
+  blameIgnoreWhitespace: false,
+  blameDetectMoves: 0,
+  fileHistoryFollow: true,
+  fileHistoryExactRenames: false,
 }
 
 export function viewPrefs(s: Settings): ViewPrefs {

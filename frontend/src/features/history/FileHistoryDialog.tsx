@@ -6,6 +6,7 @@ import { DiffView } from '../../components/DiffView'
 import { DiffToolbar } from '../../components/DiffToolbar'
 import { toDiffOptions } from '../../components/diffOptions'
 import { useDiffPrefs } from '../../components/useDiffPrefs'
+import { setSettings, useSettings } from '../../state/settings'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { BlameView } from './BlameView'
 import { CommitDiff } from './CommitDetails'
@@ -28,6 +29,9 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [allRefs, setAllRefs] = useState(true)
+  const { fileHistoryFollow, fileHistoryExactRenames } = useSettings()
+  const follow = !isDir && fileHistoryFollow
+  const followExact = follow && fileHistoryExactRenames
   const [sel, setSel] = useState<string | null>(null)
   const [tab, setTab] = useState<FhTab>(isDir ? 'diff' : 'view')
   const [listH, setListH, listInit] = useSplitSize('layout.fileHistoryListHeight', 220)
@@ -38,7 +42,7 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
     const g = reset ? ++gen.current : gen.current
     setLoading(true)
     try {
-      const page = await api.getLog({ ...EMPTY_LOG_FILTERS, skip, limit: PAGE, allRefs, revision: '', path: pathspec, search: '' })
+      const page = await api.getLog({ ...EMPTY_LOG_FILTERS, skip, limit: PAGE, allRefs, revision: '', path: pathspec, search: '', follow, followExact })
       if (g !== gen.current) return
       setRows(prev => reset ? page.rows : [...prev, ...page.rows])
       setHasMore(page.hasMore)
@@ -48,7 +52,7 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
     } finally {
       if (g === gen.current) setLoading(false)
     }
-  }, [allRefs, pathspec, rev])
+  }, [allRefs, pathspec, rev, follow, followExact])
 
   useEffect(() => { void load(true, 0) }, [load])
 
@@ -61,6 +65,7 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
   }
 
   const selected = rows.find(r => r.commit.hash === sel)?.commit
+  const selPath = selected?.path || path
 
   return (
     <Dialog xwide title={`File history — ${pathspec}`} onClose={onClose} actions={<>
@@ -69,6 +74,9 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
       <div className="fh">
         <div className="fh-bar">
           <Checkbox label="All branches" checked={allRefs} onChange={(_, d) => setAllRefs(!!d.checked)} />
+          {!isDir && <Checkbox label="Follow renames" checked={fileHistoryFollow} onChange={(_, d) => setSettings({ fileHistoryFollow: !!d.checked })} />}
+          {!isDir && <Checkbox label="Exact renames only" checked={fileHistoryExactRenames} disabled={!fileHistoryFollow}
+                               onChange={(_, d) => setSettings({ fileHistoryExactRenames: !!d.checked })} />}
           {loading && <Spinner size="extra-tiny" label="Loading…" />}
           <span className="spacer" />
           <span className="muted">{rows.length}{hasMore ? '+' : ''} commit{rows.length === 1 ? '' : 's'}</span>
@@ -81,7 +89,8 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
             return (
               <div key={c.hash} className={`fh-row${c.hash === sel ? ' selected' : ''}`} onMouseDown={() => setSel(c.hash)}
                    onDoubleClick={() => { if (onSelectCommit) { onSelectCommit(c.hash); onClose() } }}>
-                <span className="fh-subject" title={c.subject}>{c.subject}</span>
+                <span className="fh-subject" title={c.subject}>{c.subject}
+                  {c.path && c.path !== path && <span className="muted"> ← {c.path}</span>}</span>
                 <span className="fh-author">{c.authorName}</span>
                 <span className="fh-date">{new Date(c.authorDate * 1000).toLocaleString()}</span>
                 <span className="fh-hash">{c.shortHash}</span>
@@ -99,10 +108,10 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
           </TabList>
           <div className="fh-pane">
             {!selected ? <div className="diff-empty">Select a commit</div>
-              : tab === 'view' ? <FileAt rev={selected.hash} path={path} />
-              : tab === 'blame' ? <BlameView rev={selected.hash} path={path} onSelectCommit={h => setSel(h)} />
+              : tab === 'view' ? <FileAt rev={selected.hash} path={selPath} />
+              : tab === 'blame' ? <BlameView rev={selected.hash} path={selPath} onSelectCommit={h => setSel(h)} />
               : isDir ? <FolderDiff hash={selected.hash} dir={path} />
-              : <FileDiffAt hash={selected.hash} path={path} />}
+              : <FileDiffAt hash={selected.hash} path={selPath} />}
           </div>
         </div>
       </div>

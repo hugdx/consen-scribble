@@ -414,3 +414,22 @@ type Containment struct {
 	NearestTag string   `json:"nearestTag"` // describe --tags --long; "" when none
 	Distance   int      `json:"distance"`   // commits since NearestTag
 }
+
+// GrepOptions tunes GrepFiles.
+type GrepOptions struct {
+	Regex      bool `json:"regex"`
+	IgnoreCase bool `json:"ignoreCase"`
+}
+
+// GrepHit is one matching line.
+type GrepHit struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+// GrepResult is the outcome of GrepFiles; Truncated means more hits exist.
+type GrepResult struct {
+	Hits      []GrepHit `json:"hits"`
+	Truncated bool      `json:"truncated"`
+}

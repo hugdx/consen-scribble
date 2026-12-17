@@ -211,3 +211,49 @@ func (r *Runner) Version(ctx context.Context) (string, error) {
 func (r *Runner) TopLevel(ctx context.Context) (string, error) {
 	return r.RunString(ctx, "rev-parse", "--show-toplevel")
 }
+
+// runCapped runs git and returns at most maxBytes of stdout; when more arrives
+// the process is killed and truncated is true (no error). Exit status 1 with
+// empty stdout is returned as (nil, false, nil) only when ok1 is true (e.g.
+// `git grep` without matches).
+func (r *Runner) runCapped(ctx context.Context, maxBytes int, ok1 bool, args ...string) (out []byte, truncated bool, err error) {
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd, release, err := r.command(cctx, args)
+	if err != nil {
+		return nil, false, err
+	}
+	defer release()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, false, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, false, err
+	}
+	out, readErr := io.ReadAll(io.LimitReader(pipe, int64(maxBytes)+1))
+	if len(out) > maxBytes {
+		out, truncated = out[:maxBytes], true
+		cancel() // stop git producing more
+	}
+	waitErr := cmd.Wait()
+	if truncated {
+		return out, true, nil
+	}
+	if readErr != nil {
+		return nil, false, readErr
+	}
+	if waitErr != nil {
+		var ee *exec.ExitError
+		if errors.As(waitErr, &ee) {
+			if ok1 && ee.ExitCode() == 1 && len(out) == 0 {
+				return nil, false, nil
+			}
+			return out, false, &Error{Args: args, ExitCode: ee.ExitCode(), Stderr: stderr.String()}
+		}
+		return nil, false, waitErr
+	}
+	return out, false, nil
+}

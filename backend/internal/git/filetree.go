@@ -29,6 +29,10 @@ type BlameCommit struct {
 	AuthorTime  int64  `json:"authorTime"`
 	Summary     string `json:"summary"`
 	Filename    string `json:"filename"` // path in that commit (differs after renames)
+	// Previous / PreviousFilename identify the parent version of the blamed
+	// lines (porcelain "previous"); empty for root commits.
+	Previous         string `json:"previous"`
+	PreviousFilename string `json:"previousFilename"`
 }
 
 // Blame is `git blame` of one file at a revision.
@@ -51,11 +55,45 @@ func checkPath(path string) error {
 	return nil
 }
 
-// Blame returns the line-by-line blame of path at rev, or of the working
-// tree file when rev is "" (uncommitted lines get the all-zero hash).
+// BlameOptions tunes `git blame`.
+type BlameOptions struct {
+	IgnoreWhitespace bool `json:"ignoreWhitespace"` // -w
+	DetectMoves      int  `json:"detectMoves"`      // 0 none, 1 -M, 2 -C, 3 -C -C -C
+}
+
+func (o BlameOptions) args() ([]string, error) {
+	var a []string
+	if o.IgnoreWhitespace {
+		a = append(a, "-w")
+	}
+	switch o.DetectMoves {
+	case 0:
+	case 1:
+		a = append(a, "-M")
+	case 2:
+		a = append(a, "-C")
+	case 3:
+		a = append(a, "-C", "-C", "-C")
+	default:
+		return nil, fmt.Errorf("invalid detectMoves %d (want 0..3)", o.DetectMoves)
+	}
+	return a, nil
+}
+
+// Blame is BlameWith with default options.
 func (r *Runner) Blame(ctx context.Context, rev, path string) (Blame, error) {
+	return r.BlameWith(ctx, rev, path, BlameOptions{})
+}
+
+// BlameWith returns the line-by-line blame of path at rev, or of the working
+// tree file when rev is "" (uncommitted lines get the all-zero hash).
+func (r *Runner) BlameWith(ctx context.Context, rev, path string, o BlameOptions) (Blame, error) {
+	oargs, err := o.args()
+	if err != nil {
+		return Blame{}, err
+	}
 	if rev == "" {
-		return r.blameWorktree(ctx, path)
+		return r.blameWorktree(ctx, path, oargs)
 	}
 	if err := checkRev(rev); err != nil {
 		return Blame{}, err
@@ -84,7 +122,8 @@ func (r *Runner) Blame(ctx context.Context, rev, path string) (Blame, error) {
 		b.Binary = true
 		return b, nil
 	}
-	out, err := r.Run(ctx, nil, "--literal-pathspecs", "blame", "--porcelain", rev, "--", path)
+	args := append(append([]string{"--literal-pathspecs", "blame", "--porcelain"}, oargs...), rev, "--", path)
+	out, err := r.Run(ctx, nil, args...)
 	if err != nil {
 		return Blame{}, err
 	}
@@ -92,7 +131,7 @@ func (r *Runner) Blame(ctx context.Context, rev, path string) (Blame, error) {
 	return b, nil
 }
 
-func (r *Runner) blameWorktree(ctx context.Context, path string) (Blame, error) {
+func (r *Runner) blameWorktree(ctx context.Context, path string, oargs []string) (Blame, error) {
 	if err := checkPath(path); err != nil {
 		return Blame{}, err
 	}
@@ -114,7 +153,8 @@ func (r *Runner) blameWorktree(ctx context.Context, path string) (Blame, error) 
 		b.Binary = true
 		return b, nil
 	}
-	out, err := r.Run(ctx, nil, "--literal-pathspecs", "blame", "--porcelain", "--", path)
+	args := append(append([]string{"--literal-pathspecs", "blame", "--porcelain"}, oargs...), "--", path)
+	out, err := r.Run(ctx, nil, args...)
 	if err != nil {
 		return Blame{}, err
 	}
@@ -157,6 +197,8 @@ func parseBlamePorcelain(out []byte, b *Blame) {
 			c.Summary = val
 		case "filename":
 			c.Filename = val
+		case "previous":
+			c.Previous, c.PreviousFilename, _ = strings.Cut(val, " ")
 		default:
 			continue
 		}
