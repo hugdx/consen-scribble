@@ -1,0 +1,10 @@
+.sub-table { width: 100%; border-collapse: collapse; }
+.sub-table th { text-align: left; font-weight: 600; padding: 2px 6px; }
+.sub-table td { padding: 2px 6px; vertical-align: middle; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.sub-table tbody tr { cursor: pointer; }
+.sub-table tbody tr[aria-selected="true"] { background: var(--bg-3); }
+.sub-table .sub-hash { font-family: var(--mono); }
+.sub-scroll { max-height: 40vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); }
+.sub-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.sub-options { display: flex; flex-direction: column; }
+.sub-badge { margin-left: 2px; }

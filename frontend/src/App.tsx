@@ -27,6 +27,8 @@ import { CheckoutHost } from './features/branches/CheckoutHost'
 import { MergeButton } from './features/branches/MergeButton'
 import { BisectBanner } from './features/bisect/BisectBanner'
 import { BisectProvider } from './features/bisect/BisectShared'
+import { SubmodulesProvider } from './features/submodules/SubmodulesShared'
+import { SubmodulesButton } from './features/submodules/SubmodulesButton'
 import { useHistoryJumpRequests } from './state/historyJump'
 import { ToolsMenu } from './features/tools/ToolsMenu'
 import logo from './assets/logo.png'
@@ -121,6 +123,7 @@ function Main() {
         </Tooltip>
         <CloneButton compact />
         <RepoSwitcher />
+        <SubmodulesButton />
         <BranchSwitcher />
         <RemoteToolbar />
         <MergeButton />
@@ -193,5 +196,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <RepoProvider><BisectProvider><Shell /></BisectProvider></RepoProvider>
+  return <RepoProvider><SubmodulesProvider><BisectProvider><Shell /></BisectProvider></SubmodulesProvider></RepoProvider>
 }
