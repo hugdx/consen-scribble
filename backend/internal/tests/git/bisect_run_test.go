@@ -125,7 +125,7 @@ func TestBisectRunCancel(t *testing.T) {
 func TestBisectRunValidation(t *testing.T) {
 	skipWindowsScripts(t)
 	ctx := context.Background()
-	r, h := eightCommits(t)
+	r, _ := eightCommits(t)
 	dir := t.TempDir()
 	s := script(t, dir, "ok.sh", "exit 0")
 	if _, err := r.BisectRun(ctx, "", nil, nil); err == nil || !strings.Contains(err.Error(), "no script") {
@@ -143,7 +143,6 @@ func TestBisectRunValidation(t *testing.T) {
 	if _, err := r.BisectRun(ctx, s, nil, nil); err == nil || !strings.Contains(err.Error(), "mark a bad and a good commit") {
 		t.Fatalf("no marks = %v", err)
 	}
-	_ = h
 }
 
 // A cancelled context returns ErrCancelled before git runs.
@@ -156,5 +155,66 @@ func TestBisectRunAlreadyCancelled(t *testing.T) {
 	cancel()
 	if _, err := r.BisectRun(ctx, s, nil, nil); !errors.Is(err, ErrCancelled) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestBisectRunAbortingScript(t *testing.T) {
+	skipWindowsScripts(t)
+	r, h := eightCommits(t)
+	s := script(t, t.TempDir(), "abort.sh", "exit 130")
+	startBisect(t, r, h)
+	if _, err := r.BisectRun(context.Background(), s, nil, nil); err == nil {
+		t.Fatal("aborting script reported success")
+	}
+	if info := bisectState(t, r); !info.Active || info.FirstBad != "" {
+		t.Fatalf("state = %+v", info)
+	}
+}
+
+func TestBisectRunOutputTail(t *testing.T) {
+	skipWindowsScripts(t)
+	r, h := eightCommits(t)
+	// ~200 KiB of numbered lines on every step, then judged by bug.
+	s := script(t, t.TempDir(), "noisy.sh", "i=0; while [ $i -lt 4000 ]; do echo \"line $i 0123456789012345678901234567890123456789\"; i=$((i+1)); done\ngrep -q ok bug")
+	startBisect(t, r, h)
+	out, err := r.BisectRun(context.Background(), s, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) > 64<<10 {
+		t.Fatalf("output is %d bytes", len(out))
+	}
+	first := strings.SplitN(out, "\n", 2)[0]
+	last := out[strings.LastIndex(out, "\n")+1:]
+	if !strings.HasPrefix(first, "line ") {
+		t.Fatalf("first line is partial: %q", first)
+	}
+	if strings.TrimSpace(last) == "" || strings.Contains(out, "\n\n\n") {
+		t.Fatalf("bad tail end: %q", last)
+	}
+	if !strings.Contains(out, h[5]) {
+		t.Fatalf("result missing from tail")
+	}
+}
+
+func TestRunStreamStderrCapped(t *testing.T) {
+	skipWindowsScripts(t)
+	r, h := eightCommits(t)
+	s := script(t, t.TempDir(), "noisy.sh", "i=0; while [ $i -lt 5000 ]; do echo \"err $i 0123456789012345678901234567890\" >&2; i=$((i+1)); done\nexit 130")
+	startBisect(t, r, h)
+	_, err := r.BisectRun(context.Background(), s, nil, nil)
+	if err == nil {
+		t.Fatal("expected failure")
+	}
+	msg := err.Error()
+	if len(msg) > 17<<10 {
+		t.Fatalf("error is %d bytes", len(msg))
+	}
+	// git appends its own "exited 130" line after the script's stderr
+	if !strings.Contains(msg, "\nerr 4999 0123456789012345678901234567890\n") {
+		t.Fatalf("error lacks the last stderr line: %q", msg[len(msg)-200:])
+	}
+	if !strings.Contains(msg, "…") {
+		t.Fatal("truncation not marked")
 	}
 }

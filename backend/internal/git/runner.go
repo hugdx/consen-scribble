@@ -180,8 +180,8 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 	}
 	pr, pw := io.Pipe()
 	cmd.Stdout = pw
-	var stderr bytes.Buffer
-	cmd.Stderr = io.MultiWriter(pw, &stderr)
+	stderr := &tailWriter{max: maxStderrTail}
+	cmd.Stderr = io.MultiWriter(pw, stderr)
 	if err := cmd.Start(); err != nil {
 		release()
 		return err
@@ -210,6 +210,39 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 		return waitErr
 	}
 	return nil
+}
+
+// maxStderrTail bounds the stderr RunStream keeps for its error.
+const maxStderrTail = 16 << 10
+
+// tailWriter keeps the last max bytes written; String prefixes "…" when
+// earlier output was dropped.
+type tailWriter struct {
+	max     int
+	buf     []byte
+	dropped bool
+}
+
+func (w *tailWriter) Write(p []byte) (int, error) {
+	n := len(p)
+	if len(p) >= w.max {
+		w.dropped = w.dropped || len(w.buf) > 0 || len(p) > w.max
+		w.buf = append(w.buf[:0], p[len(p)-w.max:]...)
+		return n, nil
+	}
+	if over := len(w.buf) + len(p) - w.max; over > 0 {
+		w.buf = append(w.buf[:0], w.buf[over:]...)
+		w.dropped = true
+	}
+	w.buf = append(w.buf, p...)
+	return n, nil
+}
+
+func (w *tailWriter) String() string {
+	if w.dropped {
+		return "…" + string(w.buf)
+	}
+	return string(w.buf)
 }
 
 // ScanLinesCR splits on '\n', '\r\n' or a lone '\r'.

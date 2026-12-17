@@ -310,14 +310,11 @@ func (r *Runner) BisectRun(ctx context.Context, script string, args []string, on
 	if info.Bad == "" || len(info.Good) == 0 {
 		return "", errors.New("mark a bad and a good commit before running a script")
 	}
-	var tail strings.Builder
+	var tail string
 	collect := func(line string) {
-		tail.WriteString(line)
-		tail.WriteByte('\n')
-		if tail.Len() > 2*maxBisectOutput { // keep memory bounded
-			s := tail.String()
-			tail.Reset()
-			tail.WriteString(s[len(s)-maxBisectOutput:])
+		tail += line + "\n"
+		if len(tail) > 2*maxBisectOutput { // keep memory bounded
+			tail = trimTail(tail, maxBisectOutput)
 		}
 		if onLine != nil {
 			onLine(line)
@@ -328,12 +325,18 @@ func (r *Runner) BisectRun(ctx context.Context, script string, args []string, on
 		return "", ErrCancelled
 	}
 	err = r.bisectStepError(ctx, err, info.Log)
-	out := tail.String()
-	if len(out) > maxBisectOutput {
-		out = out[len(out)-maxBisectOutput:]
-		if i := strings.IndexByte(out, '\n'); i >= 0 { // drop a cut-off first line
-			out = out[i+1:]
-		}
+	return strings.TrimRight(trimTail(tail, maxBisectOutput), "\n"), err
+}
+
+// trimTail keeps at most max bytes of s, cutting at a line boundary: a
+// partial first line is dropped, a complete one never is.
+func trimTail(s string, max int) string {
+	if len(s) <= max {
+		return s
 	}
-	return strings.TrimRight(out, "\n"), err
+	i := len(s) - max
+	if j := strings.IndexByte(s[i-1:], '\n'); j >= 0 {
+		return s[i+j:]
+	}
+	return s[i:]
 }
