@@ -12,6 +12,7 @@ import { Dialog } from '../../components/Dialog'
 import { RebaseDialog } from '../rebase/RebaseDialog'
 import { MergeDialog } from '../../components/MergeDialog'
 import { useOp } from './useOp'
+import { mergeOutcome } from './opOutcome'
 import { DeleteBranchDialog } from './DeleteBranchDialog'
 import { DeleteTagDialog } from './DeleteTagDialog'
 import { useRepo } from '../../state/repo'
@@ -252,7 +253,7 @@ export function BranchesSidebar() {
         onClose={() => setDlg(null)}
         onSubmit={async v => { const old = dlg.branch; setDlg(null); await run(() => api.renameBranch(old, v)) }} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.branch} current={current} onClose={() => setDlg(null)}
-        onSubmit={opts => { setDlg(null); void op(() => api.merge(opts), `Merge ${opts.branch}`) }} />}
+        onSubmit={opts => { setDlg(null); void op(() => api.merge(opts), `Merge ${opts.branch}`, res => mergeOutcome(res, opts.branch, opts.noCommit || opts.squash)) }} />}
       {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.branch} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'stash' && <StashDialog onClose={() => setDlg(null)}
         onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave({ message: msg, includeUntracked: u, keepIndex: false, staged: false, paths: [] })) !== undefined) notify('Changes stashed') }} />}

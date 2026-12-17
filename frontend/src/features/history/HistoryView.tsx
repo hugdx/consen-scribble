@@ -6,7 +6,7 @@ import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
   BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular, WrenchRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type GitFeatures, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
+import { api, errorMessage, type Commit, type GitFeatures, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { RebaseDialog } from '../rebase/RebaseDialog'
@@ -24,6 +24,9 @@ import { DeleteTagDialog } from '../branches/DeleteTagDialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { useOp } from '../branches/useOp'
+import { mergeOutcome } from '../branches/opOutcome'
+import { CherryPickDialog, RevertDialog } from './PickDialogs'
+import { rangeHashes } from './selection'
 import { keyName, useCommand } from '../../state/hotkeys'
 import { useSettings, viewPrefs } from '../../state/settings'
 import { ComparePanel } from './ComparePanel'
@@ -39,6 +42,8 @@ const OVERSCAN = 10
 type Dlg =
   | { kind: 'branch'; hash: string } | { kind: 'tag'; hash: string }
   | { kind: 'reset'; hash: string }
+  | { kind: 'cherryPick'; commits: Commit[] }
+  | { kind: 'revert'; commits: Commit[] }
   | { kind: 'merge'; target: string; label: string }
   | { kind: 'deleteBranch'; name: string; remote: boolean }
   | { kind: 'deleteTag'; tag: string }
@@ -80,6 +85,8 @@ export function HistoryView() {
   // "Filter file in grid" (File tree tab): only commits touching this path.
   const [pathFilter, setPathFilter] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
+  // Shift+click range (grid order) for cherry-pick / revert of several commits; the selection itself is unchanged.
+  const [multi, setMulti] = useState<string[]>([])
   const [maxLanes, setMaxLanes] = useState(1)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewH, setViewH] = useState(400)
@@ -224,6 +231,7 @@ export function HistoryView() {
     }
     selectedRef.current = hash
     setSelected(hash)
+    setMulti(m => (m.length ? [] : m))
   }, [])
 
   const select = useCallback((hash: string, record = true) => {
@@ -312,6 +320,7 @@ export function HistoryView() {
       return
     }
     if (e.key === 'Escape' && qsRef.current) { e.preventDefault(); setQuery(''); return }
+    if (e.key === 'Escape' && multi.length) { e.preventDefault(); setMulti([]); return }
     if (e.key === 'Escape' && compare) { e.preventDefault(); setCmp(null); return }
     if (e.key === 'Backspace' && qsRef.current) {
       e.preventDefault()
@@ -392,7 +401,14 @@ export function HistoryView() {
       { label: 'Drop stash…', icon: <DeleteRegular />, danger: true, onClick: () => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }) },
       sep,
     ] : []
+    const picked = multi.length > 1 && multiSet.has(h) ? rows.filter(r => multiSet.has(r.commit.hash)).map(r => r.commit) : []
+    const multiItems: MenuItem[] = picked.length > 1 ? [
+      { label: `Cherry-pick ${picked.length} commits…`, icon: <ArrowRedoRegular />, onClick: () => setDlg({ kind: 'cherryPick', commits: picked }) },
+      { label: `Revert ${picked.length} commits…`, icon: <ArrowUndoRegular />, onClick: () => setDlg({ kind: 'revert', commits: picked }) },
+      sep,
+    ] : []
     return [
+      ...multiItems,
       ...stashItems,
       copyItem(row),
       compareItem(row, prev),
@@ -407,8 +423,8 @@ export function HistoryView() {
       { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
       sep,
       { label: `Checkout this commit (${s})…`, icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => setDlg({ kind: 'checkoutCommit', hash: h }) },
-      { label: 'Revert this commit', icon: <ArrowUndoRegular />, onClick: () => { op(() => api.revert({ commits: [h], noCommit: false, mainline: 0 }), 'Revert') } },
-      { label: 'Cherry-pick this commit', icon: <ArrowRedoRegular />, onClick: () => { op(() => api.cherryPick({ commits: [h], recordOrigin: false, noCommit: false, mainline: 0 }), 'Cherry-pick') } },
+      { label: 'Revert this commit…', icon: <ArrowUndoRegular />, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
+      { label: 'Cherry-pick this commit…', icon: <ArrowRedoRegular />, onClick: () => setDlg({ kind: 'cherryPick', commits: [row.commit] }) },
       sep,
       ...deleteItem(row),
       ...deleteTagItem(row),
@@ -520,6 +536,7 @@ export function HistoryView() {
 
   const own = (r: GraphRow) => settings.graphHighlightOwn && myEmail !== '' && r.commit.authorEmail.toLowerCase() === myEmail
 
+  const multiSet = useMemo(() => new Set(multi), [multi])
   const graphW = Math.min(maxLanes, 24) * LANE_W + 4
 
   return (
@@ -544,10 +561,14 @@ export function HistoryView() {
             {rows.slice(first, last).map((r, k) => {
               const i = first + k, c = r.commit
               return (
-                <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}${compare && c.hash === compare.target ? ' compare' : ''}${own(r) ? ' own' : ''}${relatives && !relatives.has(c.hash) ? ' nonrel' : ''}${c.unreachable ? ' unreachable' : ''}`}
+                <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}${multiSet.has(c.hash) ? ' multi' : ''}${compare && c.hash === compare.target ? ' compare' : ''}${own(r) ? ' own' : ''}${relatives && !relatives.has(c.hash) ? ' nonrel' : ''}${c.unreachable ? ' unreachable' : ''}`}
                      style={{ top: i * ROW_H, height: ROW_H }}
                      onMouseDown={e => {
                        ctxPrev.current = e.button === 2 ? selectedRef.current : undefined
+                       if (e.button === 0 && e.shiftKey && selectedRef.current) {
+                         setMulti(rangeHashes(rowsRef.current, selectedRef.current, c.hash)); return
+                       }
+                       if (e.button === 2 && multiSet.has(c.hash) && multi.length > 1) return // keep the range for its menu
                        if (e.button === 0 && (e.ctrlKey || e.metaKey) && selectedRef.current && selectedRef.current !== c.hash) {
                          setCmp({ base: selectedRef.current, target: c.hash }); return
                        }
@@ -558,7 +579,8 @@ export function HistoryView() {
                        e.preventDefault()
                        const prev = ctxPrev.current !== undefined ? ctxPrev.current : selectedRef.current
                        ctxPrev.current = undefined
-                       choose(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r, prev })
+                       if (!(multiSet.has(c.hash) && multi.length > 1)) choose(c.hash)
+                       setMenu({ x: e.clientX, y: e.clientY, row: r, prev })
                      }}>
                   <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} dim={c.unreachable} /></div>
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
@@ -587,7 +609,9 @@ export function HistoryView() {
       {dlg?.kind === 'branch' && <BranchDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.target} label={dlg.label} current={status?.detached ? undefined : status?.branch}
-        onClose={() => setDlg(null)} onSubmit={o => { setDlg(null); op(() => api.merge(o), `Merge ${dlg.label}`) }} />}
+        onClose={() => setDlg(null)} onSubmit={o => { setDlg(null); void op(() => api.merge(o), `Merge ${dlg.label}`, res => mergeOutcome(res, dlg.label, o.noCommit || o.squash)) }} />}
+      {dlg?.kind === 'cherryPick' && <CherryPickDialog commits={dlg.commits} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'revert' && <RevertDialog commits={dlg.commits} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'reset' && <ResetDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
@@ -639,22 +663,34 @@ function BranchDialog({ hash, onClose }: { hash: string; onClose: () => void }) 
   )
 }
 
+const RESET_MODES = [
+  ['soft', '— keep index and working tree'],
+  ['mixed', '— keep working tree, reset index'],
+  ['hard', '— discard all changes'],
+  ['merge', '— reset index and files that differ, keep other unstaged changes (staged changes are lost)'],
+  ['keep', '— keep local changes; refuse if a changed file differs between HEAD and the target'],
+] as const
+type ResetMode = typeof RESET_MODES[number][0]
+
 function ResetDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
   const { run } = useRepo()
-  const [mode, setMode] = useState<'soft' | 'mixed' | 'hard'>('mixed')
+  const [mode, setMode] = useState<ResetMode>('mixed')
   const [confirm, setConfirm] = useState(false)
+  const destructive = mode === 'hard' || mode === 'merge'
   const doReset = () => { onClose(); run(() => api.resetTo(hash, mode)) }
   return (
     <Dialog title={`Reset current branch to ${hash.slice(0, 7)}`} onClose={onClose} actions={confirm ? <>
       <Button onClick={() => setConfirm(false)}>Back</Button>
       <Button appearance="primary" className="btn-danger" onClick={doReset}>Discard changes and reset</Button></> : <>
       <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" className={mode === 'hard' ? 'btn-danger' : undefined}
-              onClick={() => mode === 'hard' ? setConfirm(true) : doReset()}>Reset</Button></>}>
-      {confirm ? <Text>A hard reset discards all uncommitted changes in the working tree. This cannot be undone. Continue?</Text> : (
-        <RadioGroup value={mode} onChange={(_, d) => setMode(d.value as typeof mode)}>
-          {(['soft', 'mixed', 'hard'] as const).map(m => (
-            <Radio key={m} value={m} label={<><b>{m}</b> <span className="muted">{m === 'soft' ? '— keep index and working tree' : m === 'mixed' ? '— keep working tree, reset index' : '— discard all changes'}</span></>} />
+      <Button appearance="primary" className={destructive ? 'btn-danger' : undefined}
+              onClick={() => destructive ? setConfirm(true) : doReset()}>Reset</Button></>}>
+      {confirm ? <Text>{mode === 'merge'
+        ? 'A merge reset discards staged changes. This cannot be undone. Continue?'
+        : 'A hard reset discards all uncommitted changes in the working tree. This cannot be undone. Continue?'}</Text> : (
+        <RadioGroup value={mode} onChange={(_, d) => setMode(d.value as ResetMode)}>
+          {RESET_MODES.map(([m, caption]) => (
+            <Radio key={m} value={m} label={<><b>{m}</b> <span className="muted">{caption}</span></>} />
           ))}
         </RadioGroup>
       )}

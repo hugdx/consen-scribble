@@ -5,7 +5,11 @@ import {
 import { api, type Branch, type MergeOptions, type Tag } from '../api'
 import { Dialog } from './Dialog'
 
-const STRATEGIES = ['resolve', 'recursive', 'octopus', 'ours', 'subtree'] as const
+const STRATEGIES = ['ort', 'resolve', 'recursive', 'octopus', 'ours', 'subtree'] as const
+const STRATEGY_OPTIONS = ['ours', 'theirs', 'patience', 'ignore-space-change', 'ignore-all-space', 'ignore-space-at-eol',
+  'ignore-cr-at-eol', 'renormalize', 'no-renames', 'find-renames']
+/** Same rule as the backend: an option name, optionally `=value` (e.g. find-renames=70). */
+const STRATEGY_OPTION_RE = /^[A-Za-z][A-Za-z0-9-]*(=\S+)?$/
 const PREFS_KEY = 'merge.prefs'
 
 interface Prefs { noFF: boolean; noCommit: boolean; advanced: boolean; addLog: boolean; logCount: number }
@@ -43,6 +47,8 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
   const [unrelated, setUnrelated] = useState(false)
   const [useStrategy, setUseStrategy] = useState(false)
   const [strategy, setStrategy] = useState<MergeOptions['strategy']>('')
+  const [useOption, setUseOption] = useState(false)
+  const [option, setOption] = useState('')
   const [addLog, setAddLog] = useState(prefs.addLog)
   const [logCount, setLogCount] = useState(prefs.logCount)
   const [addMessage, setAddMessage] = useState(false)
@@ -67,16 +73,18 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
   // Hiding the advanced options turns them off (Git Extensions does the same).
   const toggleAdvanced = (on: boolean) => {
     setAdvanced(on)
-    if (!on) { setSquash(false); setUnrelated(false); setUseStrategy(false); setStrategy(''); setAddMessage(false) }
+    if (!on) { setSquash(false); setUnrelated(false); setUseStrategy(false); setStrategy(''); setUseOption(false); setOption(''); setAddMessage(false) }
   }
 
   const what = target.trim()
+  const optionValue = option.trim()
+  const optionBad = useOption && !STRATEGY_OPTION_RE.test(optionValue)
   const submit = () => {
     if (!what) return
     localStorage.setItem(PREFS_KEY, JSON.stringify({ noFF, noCommit, advanced, addLog, logCount } satisfies Prefs))
     onSubmit({
       branch: what, noFF, squash: !noFF && squash, noCommit,
-      strategy: useStrategy ? strategy : '', strategyOption: '', allowUnrelated: unrelated,
+      strategy: useStrategy ? strategy : '', strategyOption: useOption ? optionValue : '', allowUnrelated: unrelated,
       log: addLog ? Math.max(1, logCount) : 0,
       message: addMessage ? message : '',
     })
@@ -85,7 +93,7 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
   return (
     <Dialog wide title="Merge branches" onClose={onClose} actions={<>
       <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!what || (useStrategy && !strategy)} onClick={submit}>Merge</Button></>}>
+      <Button appearance="primary" disabled={!what || (useStrategy && !strategy) || optionBad} onClick={submit}>Merge</Button></>}>
       <div className="merge-grid">
         <Field label="Merge branch">
           <Combobox freeform autoFocus={!branch} value={query} placeholder="Branch, tag or commit"
@@ -127,6 +135,20 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
               </Dropdown>
               <Link href="https://git-scm.com/docs/git-merge#_merge_strategies" target="_blank">Help</Link>
             </>}
+          </div>
+          <div className="merge-row">
+            <Checkbox label="Strategy option (-X)" checked={useOption}
+                      onChange={(_, d) => { setUseOption(!!d.checked); if (!d.checked) setOption('') }} />
+            {useOption && (
+              <Field validationState={optionBad && optionValue ? 'error' : 'none'}
+                     validationMessage={optionBad && optionValue ? 'An option name, optionally =value (e.g. find-renames=70)' : undefined}>
+                <Combobox freeform size="small" value={option} placeholder="e.g. theirs"
+                          onChange={e => setOption(e.target.value)}
+                          onOptionSelect={(_, d) => setOption(d.optionValue ?? '')}>
+                  {STRATEGY_OPTIONS.map(o => <Option key={o} value={o}>{o}</Option>)}
+                </Combobox>
+              </Field>
+            )}
           </div>
           <div className="merge-row">
             <Checkbox label="Add log messages" checked={addLog} onChange={(_, d) => setAddLog(!!d.checked)} />

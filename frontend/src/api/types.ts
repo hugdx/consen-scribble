@@ -121,7 +121,7 @@ export interface Stash { index: number; ref: string; hash: string; message: stri
 export interface MergeOptions {
   branch: string; noFF: boolean; squash: boolean; noCommit: boolean
   /** '' = git's default strategy */
-  strategy: '' | 'resolve' | 'recursive' | 'octopus' | 'ours' | 'subtree'
+  strategy: '' | 'ort' | 'resolve' | 'recursive' | 'octopus' | 'ours' | 'subtree'
   /** --strategy-option=<v>, e.g. 'theirs'; '' = none */
   strategyOption: string
   allowUnrelated: boolean

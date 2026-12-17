@@ -5,8 +5,9 @@
 .history-header { display: flex; padding: 2px 0 2px 4px; background: var(--bg-2); border-bottom: 1px solid var(--border); color: var(--muted); font-size: var(--fontSizeBase200); text-transform: uppercase; }
 .history-header > div:first-child { flex: none; }
 .history-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; }
-.history-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding-left: 4px; white-space: nowrap; cursor: default; }
+.history-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding-left: 4px; white-space: nowrap; cursor: default; user-select: none; }
 .history-row:hover { background: var(--hover); }
+.history-row.multi { background: color-mix(in srgb, var(--selected) 60%, transparent); }
 .history-row.selected { background: var(--selected); box-shadow: inset 2px 0 0 var(--colorBrandStroke1); }
 .history-c-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
 .history-subject { overflow: hidden; text-overflow: ellipsis; }
@@ -171,3 +172,7 @@
 .ft-caption { flex: none; padding: 0 8px 4px; font-size: var(--fontSizeBase200); color: var(--muted); }
 .ft-caption.error { color: var(--danger, #f1707b); }
 .ft-hits { flex: none; white-space: pre; }
+
+.pick-list { max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); padding: 4px 8px; }
+.pick-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 0; }
+.pick-row code { font-family: var(--mono); color: var(--muted); }
