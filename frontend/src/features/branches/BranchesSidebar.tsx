@@ -75,7 +75,7 @@ export function BranchesSidebar() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([api.listBranches(), api.listTags(), api.listStashes(), api.listRemotes()])
+    Promise.all([api.listBranches(), api.listTags(), api.listStashes(), api.listRemotes().catch(() => [] as Remote[])])
       .then(([b, t, s, r]) => { if (alive) { setBranches(b ?? []); setTags(t ?? []); setStashes(s ?? []); setRemotes(r ?? []) } })
       .catch(e => notify(errorMessage(e), 'error'))
     return () => { alive = false }

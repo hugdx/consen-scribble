@@ -21,4 +21,9 @@ describe('groupRemoteBranches', () => {
     const groups = groupRemoteBranches([br('my remote/a'), br('v1.0/b'), br('x', false)], ['my remote', 'v1.0'])
     expect(groups.map(g => g.remote)).toEqual(['my remote', 'v1.0'])
   })
+
+  it('prefers the longer remote when one name prefixes another', () => {
+    const groups = groupRemoteBranches([br('a/b/x'), br('a/y')], ['a', 'a/b'])
+    expect(groups.map(g => [g.remote, g.branches.map(b => b.short)])).toEqual([['a', ['y']], ['a/b', ['x']]])
+  })
 })

@@ -6,9 +6,10 @@ import { useRepo } from '../../state/repo'
 import './branches.css'
 
 /**
- * Deletes several local branches. `merged` badges come from `git branch --merged`; deleting without
- * force lets git refuse unmerged ones, which are then offered again (checked) for a forced delete.
- * Force, or a selection containing branches not merged into HEAD, goes through a btn-danger confirm.
+ * Deletes several local branches. `merged` badges come from `git branch --merged` and are information
+ * only: the UI never decides force. Without the Force box git decides; branches it refuses as unmerged
+ * stay checked and the Force box is offered. Only a forced delete goes through the btn-danger confirm,
+ * which lists the selected branches that are unmerged (badge, or refused by git in the previous round).
  */
 export function DeleteBranchesDialog({ initial, onClose }: { initial: string[]; onClose: () => void }) {
   const { refresh, notify } = useRepo()
@@ -23,32 +24,38 @@ export function DeleteBranchesDialog({ initial, onClose }: { initial: string[]; 
 
   useEffect(() => {
     let alive = true
-    Promise.all([api.listBranches(), api.mergedBranches('')]).then(([list, m]) => {
+    api.listBranches().then(list => {
       if (!alive) return
       const local = (list ?? []).filter(b => !b.isRemote && !b.isCurrent).map(b => b.name)
       setNames(local)
-      setMerged(new Set(m ?? []))
       setChecked(c => new Set([...c].filter(n => local.includes(n))))
     }).catch(e => { if (alive) { setNames([]); setLoadError(errorMessage(e)) } })
+    loadMerged(() => alive)
     return () => { alive = false }
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Badges only; a failure leaves the list without them.
+  const loadMerged = (alive: () => boolean) => {
+    api.mergedBranches('').then(m => { if (alive()) setMerged(new Set(m ?? [])) }).catch(() => { if (alive()) setMerged(new Set()) })
+  }
 
   const selected = (names ?? []).filter(n => checked.has(n))
-  const unmerged = selected.filter(n => !merged.has(n))
-  const needsConfirm = force || unmerged.length > 0
+  const refused = new Set(failed.filter(f => f.unmerged).map(f => f.name))
+  const unmerged = selected.filter(n => !merged.has(n) || refused.has(n))
   const valid = selected.length > 0
   const close = () => { if (!busy) onClose() }
   const toggle = (n: string, on: boolean) => setChecked(c => { const s = new Set(c); if (on) s.add(n); else s.delete(n); return s })
 
   const submit = async () => {
     if (!valid || busy) return
-    const useForce = force || unmerged.length > 0
+    const useForce = force
     setBusy(true)
     try {
       const res = await api.deleteBranches(selected, useForce)
       const deleted = res.deleted ?? [], fails = res.failed ?? []
       if (deleted.length > 0) notify(`Deleted ${deleted.length} branch${deleted.length === 1 ? '' : 'es'}`)
       refresh()
+      if (deleted.length > 0) loadMerged(() => true)
       if (fails.length === 0) { onClose(); return }
       const gone = new Set(deleted)
       setNames(ns => (ns ?? []).filter(n => !gone.has(n)))
@@ -81,7 +88,7 @@ export function DeleteBranchesDialog({ initial, onClose }: { initial: string[]; 
       actions={<>
         <Button disabled={busy} onClick={close}>Cancel</Button>
         <Button appearance="primary" className="btn-danger" disabled={!valid || busy}
-                onClick={() => needsConfirm ? setConfirm(true) : void submit()}>Delete</Button>
+                onClick={() => force ? setConfirm(true) : void submit()}>Delete</Button>
       </>}>
       {names === null && <Spinner size="small" label="Loading branches…" />}
       {loadError && <MessageBar intent="error"><MessageBarBody className="remote-error">{loadError}</MessageBarBody></MessageBar>}

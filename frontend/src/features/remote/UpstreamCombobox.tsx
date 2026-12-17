@@ -7,10 +7,12 @@ import { Combobox, Option } from '@fluentui/react-components'
  * true when the change was applied; on false (or a throw) the text reverts to `value`.
  * Option values are used whole - names are never split at '/'.
  */
-export function UpstreamCombobox({ value, options, onCommit, disabled, ariaLabel, placeholder = 'No upstream' }: {
+export function UpstreamCombobox({ value, options, onCommit, onQueryChange, disabled, ariaLabel, placeholder = 'No upstream' }: {
   value: string
   options: string[]
   onCommit: (value: string) => Promise<boolean>
+  /** Optional: called with the text on every edit and option pick (before any commit). */
+  onQueryChange?: (text: string) => void
   disabled?: boolean
   ariaLabel?: string
   placeholder?: string
@@ -43,10 +45,10 @@ export function UpstreamCombobox({ value, options, onCommit, disabled, ariaLabel
   return (
     <Combobox freeform size="small" aria-label={ariaLabel} disabled={disabled} value={query} placeholder={placeholder}
       selectedOptions={value ? [value] : []}
-      onChange={e => setQuery(e.target.value)}
+      onChange={e => { setQuery(e.target.value); onQueryChange?.(e.target.value) }}
       onBlur={() => { void commit(query) }}
       onKeyDown={e => { if (e.key === 'Enter') void commit(query) }}
-      onOptionSelect={(_, d) => { const v = d.optionValue ?? ''; setQuery(v); void commit(v) }}>
+      onOptionSelect={(_, d) => { const v = d.optionValue ?? ''; setQuery(v); onQueryChange?.(v); void commit(v) }}>
       {shown.map(o => <Option key={o} value={o}>{o}</Option>)}
     </Combobox>
   )

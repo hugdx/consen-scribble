@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Field, MessageBar, MessageBarBody } from '@fluentui/react-components'
 import { api, errorMessage, type Branch } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -10,6 +10,10 @@ export function UpstreamDialog({ branch, onClose }: { branch: string; onClose: (
   const { refresh, notify } = useRepo()
   const [current, setCurrent] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  // Text as typed (not only committed on blur/Enter/select); Set acts on this.
+  const typed = useRef('')
+  const [text, setText] = useState('')
+  const edit = (t: string) => { typed.current = t; setText(t) }
   const [options, setOptions] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -20,17 +24,18 @@ export function UpstreamDialog({ branch, onClose }: { branch: string; onClose: (
       if (!alive) return
       const all: Branch[] = list ?? []
       const cur = all.find(b => !b.isRemote && b.name === branch)?.upstream ?? ''
-      setCurrent(cur); setDraft(cur)
+      setCurrent(cur); setDraft(cur); edit(cur)
       setOptions(all.filter(b => b.isRemote && !b.name.endsWith('/HEAD')).map(b => b.name))
     }).catch(e => { if (alive) { setCurrent(''); setError(errorMessage(e)) } })
     return () => { alive = false }
   }, [branch])
 
-  const value = draft.trim()
+  const value = text.trim()
   const valid = current !== null && value !== '' && value !== current
   const close = () => { if (!busy) onClose() }
   const submit = async () => {
-    if (!valid || busy) return
+    const value = typed.current.trim()
+    if (current === null || value === '' || value === current || busy) return
     setBusy(true); setError('')
     try {
       await api.setUpstream(branch, value)
@@ -48,10 +53,11 @@ export function UpstreamDialog({ branch, onClose }: { branch: string; onClose: (
         <Button disabled={busy} onClick={close}>Cancel</Button>
         <Button appearance="primary" disabled={!valid || busy} onClick={() => void submit()}>Set</Button>
       </>}>
-      <Field label="Upstream (remote-tracking branch)">
+      {/* Enter picks a listbox option first; read the typed text after that has settled. */}
+      <Field label="Upstream (remote-tracking branch)" onKeyDown={e => { if (e.key === 'Enter') setTimeout(() => void submit(), 0) }}>
         {current !== null && (
           <UpstreamCombobox value={draft} options={options} disabled={busy} ariaLabel="Upstream" placeholder="origin/main"
-                            onCommit={async v => { setDraft(v); return true }} />)}
+                            onQueryChange={edit} onCommit={async v => { setDraft(v); edit(v); return true }} />)}
       </Field>
       {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
     </Dialog>

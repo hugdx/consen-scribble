@@ -10,6 +10,7 @@ export function groupRemoteBranches(branches: Branch[], remotes: string[]): { re
   const groups = new Map<string, { branch: Branch; short: string }[]>()
   for (const branch of branches) {
     if (!branch.isRemote) continue
+    // Longest configured name wins: with remotes 'a' and 'a/b', 'a/b/x' belongs to 'a/b'.
     const known = byLength.find(r => branch.name.startsWith(r + '/'))
     const slash = branch.name.indexOf('/')
     const remote = known ?? (slash < 0 ? branch.name : branch.name.slice(0, slash))
