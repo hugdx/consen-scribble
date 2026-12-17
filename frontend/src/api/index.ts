@@ -206,6 +206,17 @@ export const api = {
   deleteIndexLock: () => call<void>('DeleteIndexLock'),
   runningGitProcesses: () => call<T.GitProcess[]>('RunningGitProcesses'),
   killGitProcesses: () => call<number>('KillGitProcesses'),
+  lostObjects: (opId: string) => call<T.LostObject[]>('LostObjects', opId),
+  objectPreview: (hash: string) => call<T.ObjectPreview>('ObjectPreview', hash),
+  recoverObject: (hash: string, kind: T.RecoverKind, name: string) => call<void>('RecoverObject', hash, kind, name),
+  saveLostBlob: (hash: string, dest: string) => call<void>('SaveLostBlob', hash, dest),
+  reflog: (ref: string, skip: number, limit: number) => call<T.ReflogEntry[]>('Reflog', ref, skip, limit),
+
+  // repository files and .gitignore templates (app_repofiles.go)
+  readRepoFile: (kind: T.RepoFileKind) => call<T.RepoFile>('ReadRepoFile', kind),
+  writeRepoFile: (kind: T.RepoFileKind, content: string, original: string) => call<void>('WriteRepoFile', kind, content, original),
+  gitignoreTemplates: () => call<string[]>('GitignoreTemplates'),
+  gitignoreTemplate: (name: string) => call<string>('GitignoreTemplate', name),
 
   // commit message prompts during rebases (app_editor.go)
   answerMessage: (id: string, message: string, cancelled: boolean) => call<void>('AnswerMessage', id, message, cancelled),

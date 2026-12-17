@@ -236,4 +236,10 @@ export interface ObjectCounts {
 export interface GcOptions { aggressive: boolean; prune: '' | 'now' | 'never' }
 export interface GcResult { before: ObjectCounts; after: ObjectCounts }
 export interface IndexLockInfo { path: string; exists: boolean; modified: number; size: number }
+export interface LostObject { hash: string; type: 'commit' | 'tag' | 'blob' | 'tree'; date: number; author: string; subject: string }
+export interface ObjectPreview { text: string; truncated: boolean }
+export type RecoverKind = 'branch' | 'tag'
+export interface ReflogEntry { selector: string; hash: string; shortHash: string; action: string; time: number; subject: string }
+export type RepoFileKind = 'gitignore' | 'exclude' | 'gitattributes' | 'mailmap' | 'config'
+export interface RepoFile { kind: RepoFileKind; path: string; exists: boolean; content: string }
 export interface GitProcess { id: number; pid: number; dir: string; args: string[]; opId: string; started: number }

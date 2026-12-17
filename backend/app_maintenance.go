@@ -86,3 +86,49 @@ func (a *App) KillGitProcesses() int {
 	release()
 	return n
 }
+
+// LostObjects lists dangling objects; fsck runs as a cancellable operation.
+func (a *App) LostObjects(opID string) ([]git.LostObject, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	res, err := r.LostObjects(ctx, onLine)
+	if res == nil {
+		res = []git.LostObject{}
+	}
+	return res, finish(err)
+}
+
+func (a *App) ObjectPreview(hash string) (git.ObjectPreview, error) {
+	r, err := a.repo()
+	if err != nil {
+		return git.ObjectPreview{}, err
+	}
+	return r.ObjectPreview(a.ctx, hash)
+}
+
+func (a *App) RecoverObject(hash, kind, name string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.RecoverObject(a.ctx, hash, kind, name)
+}
+
+func (a *App) SaveLostBlob(hash, dest string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.SaveLostBlob(a.ctx, hash, dest)
+}
+
+func (a *App) Reflog(ref string, skip, limit int) ([]git.ReflogEntry, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.Reflog(a.ctx, ref, skip, limit)
+}

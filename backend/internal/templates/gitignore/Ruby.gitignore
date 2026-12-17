@@ -1,0 +1,14 @@
+# Ruby
+*.gem
+*.rbc
+/.config
+/coverage/
+/tmp/
+/log/
+/pkg/
+/vendor/bundle/
+.bundle/
+.byebug_history
+.rspec_status
+Gemfile.lock.bak
+.env
