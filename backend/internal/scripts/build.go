@@ -43,9 +43,9 @@ func isBatch(name string) bool {
 //
 // Without a shell, command and arguments are expanded and passed to the
 // program as argv; values are never parsed. With a shell the command is the
-// script text (sh -c on Unix; powershell -EncodedCommand on Windows) in which
-// each placeholder is rewritten to an environment variable reference (see
-// shell.go), so a value is data in every quoting context.
+// script text, run as it is (sh -c on Unix; powershell -EncodedCommand on
+// Windows), and {placeholders} in it are refused: the values travel in
+// CONSEN_* environment variables (see env.go for the contract and its limits).
 //
 // BuildCommand never starts a process: for Windows shell mode it assumes
 // Windows PowerShell 5.1. BuildCommandWith takes the PowerShell host found by
@@ -56,16 +56,15 @@ func BuildCommand(goos string, s settings.Script, vars map[string][]string, root
 
 // BuildCommandWith is BuildCommand for a given PowerShell host (Windows shell mode).
 func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, root string, ps PSHost) (Command, error) {
+	env, err := scriptEnv(s.Name, vars)
+	if err != nil {
+		return Command{}, err
+	}
 	if s.Shell {
-		text, used, env, err := RewriteShell(goos, s.Command, vars)
-		if err != nil {
-			return Command{}, fmt.Errorf("script \"%s\": %w", s.Name, err)
+		if err := shellPlaceholderError(s.Name, s.Command); err != nil {
+			return Command{}, err
 		}
-		for _, e := range env {
-			if strings.ContainsRune(e, 0) {
-				return Command{}, errNUL(s.Name)
-			}
-		}
+		text := s.Command
 		if goos != "windows" {
 			return Command{Name: "/bin/sh", Args: []string{"-c", text}, Display: "sh -c " + text, Env: env}, nil
 		}
@@ -73,7 +72,11 @@ func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, 
 		if host == "" {
 			host = "powershell.exe"
 		}
-		for _, n := range used {
+		lower := strings.ToLower(text)
+		for _, n := range VarNames {
+			if !strings.Contains(lower, strings.ToLower(envName(n))) {
+				continue // fail safe: a longer name (CONSEN_SHASH_1) also matches
+			}
 			for _, v := range vars[n] {
 				switch PSCheckValue(version, v) {
 				case PSBatchMeta:
@@ -104,9 +107,9 @@ func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, 
 	if strings.TrimSpace(name) == "" {
 		return Command{}, errors.New("command is required")
 	}
-	args, err := ExpandArgs(s.Arguments, vars)
-	if err != nil {
-		return Command{}, err
+	args, err2 := ExpandArgs(s.Arguments, vars)
+	if err2 != nil {
+		return Command{}, err2
 	}
 	for _, w := range append([]string{name}, args...) {
 		if strings.ContainsRune(w, 0) {
@@ -125,9 +128,5 @@ func BuildCommandWith(goos string, s settings.Script, vars map[string][]string, 
 	if isPath && !filepath.IsAbs(name) && !strings.HasPrefix(name, "/") && !strings.HasPrefix(name, `\`) {
 		name = filepath.Join(root, name)
 	}
-	return Command{Name: name, Args: args, Display: strings.Join(append([]string{name}, args...), " ")}, nil
-}
-
-func errNUL(name string) error {
-	return fmt.Errorf("script \"%s\": a variable value contains a NUL byte", name)
+	return Command{Name: name, Args: args, Display: strings.Join(append([]string{name}, args...), " "), Env: env}, nil
 }
