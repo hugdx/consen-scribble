@@ -77,9 +77,15 @@ export function HistoryView() {
   const [viewH, setViewH] = useState(400)
   // `prev`: the commit that was selected before the right-click moved the selection.
   const [menu, setMenu] = useState<{ x: number; y: number; row: GraphRow; prev: string | null } | null>(null)
-  const ctxPrev = useRef<string | null>(null)
+  // Set only by a right-button mousedown; undefined when the contextmenu has another origin (Ctrl+click on macOS).
+  const ctxPrev = useRef<string | null | undefined>(undefined)
   // Compare mode: two revisions (target '' = working tree) shown instead of the commit details.
   const [compare, setCompare] = useState<{ base: string; target: string } | null>(null)
+  // Resolved merge base while the panel is in "From merge base" mode (shown in the chip).
+  const [mergeBaseShown, setMergeBaseShown] = useState<string | null>(null)
+  // Any compare change invalidates a pending merge-base lookup.
+  const cmpReq = useRef(0)
+  const setCmp = (c: { base: string; target: string } | null) => { cmpReq.current++; setCompare(c) }
   const [dlg, setDlg] = useState<Dlg>(null)
   // Quick search: typed text in the focused grid selects the next matching loaded row.
   const [qs, setQs] = useState('')
@@ -287,7 +293,7 @@ export function HistoryView() {
       return
     }
     if (e.key === 'Escape' && qsRef.current) { e.preventDefault(); setQuery(''); return }
-    if (e.key === 'Escape' && compare) { e.preventDefault(); setCompare(null); return }
+    if (e.key === 'Escape' && compare) { e.preventDefault(); setCmp(null); return }
     if (e.key === 'Backspace' && qsRef.current) {
       e.preventDefault()
       const v = qsRef.current.slice(0, -1)
@@ -322,11 +328,13 @@ export function HistoryView() {
     const h = row.commit.hash
     const other = prev && prev !== h ? prev : null
     const items: MenuItem[] = [
-      { label: 'Compare with working directory', onClick: () => setCompare({ base: h, target: '' }) },
+      { label: 'Compare with working directory', onClick: () => setCmp({ base: h, target: '' }) },
     ]
-    if (other) items.push({ label: `Compare with selected commit (${other.slice(0, 8)})`, onClick: () => setCompare({ base: other, target: h }) })
+    if (other) items.push({ label: `Compare with selected commit (${other.slice(0, 8)})`, onClick: () => setCmp({ base: other, target: h }) })
     items.push({ label: 'Diff from merge base with HEAD', onClick: () => {
-      api.mergeBase(h, 'HEAD').then(mb => setCompare({ base: mb, target: h }), e => notify(errorMessage(e), 'error'))
+      const n = ++cmpReq.current
+      api.mergeBase(h, 'HEAD').then(mb => { if (n === cmpReq.current) setCmp({ base: mb, target: h }) },
+        e => { if (n === cmpReq.current) notify(errorMessage(e), 'error') })
     } })
     if (other) items.push({ label: 'Range diff with selected commit…', onClick: () => setDlg({ kind: 'rangeDiff', a: other, b: h }) })
     return { label: 'Compare', icon: <BranchCompareRegular />, onClick: () => {}, children: items }
@@ -481,8 +489,8 @@ export function HistoryView() {
                         loading={loading} inputRef={searchRef}
                         compareChip={compare && (
                           <span className="history-compare-chip" title="Comparing two revisions (Esc to dismiss)">
-                            <BranchCompareRegular /> Comparing {compare.base.slice(0, 8)} → {compare.target ? compare.target.slice(0, 8) : 'Working directory'}
-                            <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label="Dismiss comparison" onClick={() => setCompare(null)} />
+                            <BranchCompareRegular /> Comparing {mergeBaseShown ? `merge base ${mergeBaseShown.slice(0, 8)}` : compare.base.slice(0, 8)} → {compare.target ? compare.target.slice(0, 8) : 'Working directory'}
+                            <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label="Dismiss comparison" onClick={() => setCmp(null)} />
                           </span>)} />
       <div className="history-list" tabIndex={0} onKeyDown={onKeyDown} ref={listRef}>
         <div className="history-header">
@@ -499,14 +507,19 @@ export function HistoryView() {
                 <div key={c.hash} className={`history-row${c.hash === selected ? ' selected' : ''}${compare && c.hash === compare.target ? ' compare' : ''}${own(r) ? ' own' : ''}${relatives && !relatives.has(c.hash) ? ' nonrel' : ''}${c.unreachable ? ' unreachable' : ''}`}
                      style={{ top: i * ROW_H, height: ROW_H }}
                      onMouseDown={e => {
-                       if (e.button === 2) ctxPrev.current = selectedRef.current
+                       ctxPrev.current = e.button === 2 ? selectedRef.current : undefined
                        if (e.button === 0 && (e.ctrlKey || e.metaKey) && selectedRef.current && selectedRef.current !== c.hash) {
-                         setCompare({ base: selectedRef.current, target: c.hash }); return
+                         setCmp({ base: selectedRef.current, target: c.hash }); return
                        }
-                       if (e.button === 0) setCompare(null)
+                       if (e.button === 0) setCmp(null)
                        if (e.button === 0 || e.button === 2) choose(c.hash)
                      }}
-                     onContextMenu={e => { e.preventDefault(); choose(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r, prev: ctxPrev.current }) }}>
+                     onContextMenu={e => {
+                       e.preventDefault()
+                       const prev = ctxPrev.current !== undefined ? ctxPrev.current : selectedRef.current
+                       ctxPrev.current = undefined
+                       choose(c.hash); setMenu({ x: e.clientX, y: e.clientY, row: r, prev })
+                     }}>
                   <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} dim={c.unreachable} /></div>
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
                     <RefLabels refs={c.refs} currentBranch={status && !status.detached ? status.branch : undefined} />
@@ -525,8 +538,8 @@ export function HistoryView() {
       </div>
       <Splitter dir="row" size={bottomH} onChange={setBottomH} initial={bottomInit} min={120} minRest={140} after />
       <div className="history-bottom" style={{ height: bottomH }}>{compare
-        ? <ComparePanel base={compare.base} target={compare.target} onSelectHash={select} onClose={() => setCompare(null)}
-                        onSwap={() => setCompare({ base: compare.target, target: compare.base })}
+        ? <ComparePanel key={`${compare.base}\0${compare.target}`} base={compare.base} target={compare.target} onSelectHash={select} onClose={() => setCmp(null)} onMergeBase={setMergeBaseShown}
+                        onSwap={() => setCmp({ base: compare.target, target: compare.base })}
                         onRangeDiff={() => setDlg({ kind: 'rangeDiff', a: compare.base, b: compare.target })} />
         : <CommitDetails hash={selected} onSelectHash={select} onFilterPath={setPathFilter} />}</div>
 
@@ -565,7 +578,7 @@ export function HistoryView() {
         </Dialog>
       )}
       {dlg?.kind === 'rangeDiff' && <RangeDiffDialog a={dlg.a} b={dlg.b} onClose={() => setDlg(null)}
-        onSelectCommit={h => { setCompare(null); void goTo(h) }} />}
+        onSelectCommit={h => { setCmp(null); void goTo(h) }} />}
       {dlg?.kind === 'goto' && <GoToCommitDialog onClose={() => setDlg(null)} onGo={h => { setDlg(null); void goTo(h) }} />}
     </div>
   )
