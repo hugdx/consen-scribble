@@ -171,11 +171,11 @@ func TestHelperMessageModes(t *testing.T) {
 	}
 
 	write(t, file, "old\n\n# c\n")
-	if code := runHelper(t, []string{EnvMsgPreset + "=" + t.TempDir(), EnvSock + "="}, file); code != 0 {
-		t.Fatalf("no preset exit = %d", code)
+	if code := runHelper(t, []string{EnvMsgPreset + "=" + t.TempDir(), EnvSock + "="}, file); code != 1 {
+		t.Fatalf("no preset and no socket exit = %d, want 1", code)
 	}
-	if got := read(t, file); got != "old\n" {
-		t.Errorf("no preset message = %q", got)
+	if got := read(t, file); got != "old\n\n# c\n" {
+		t.Errorf("file changed: %q", got)
 	}
 
 	write(t, done, "pick "+hash+"\n")

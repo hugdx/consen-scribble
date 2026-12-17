@@ -51,6 +51,8 @@ func TestParseFormatTodo(t *testing.T) {
 		"exec newline":     {{Action: "exec", Arg: "a\nb"}},
 		"ref":              {{Action: "update-ref", Arg: "heads/x"}},
 		"merge":            {{Action: "merge", Hash: h1}},
+		"exec with hash":   {{Action: "exec", Hash: h1, Arg: "true"}},
+		"break with arg":   {{Action: "break", Arg: "x"}},
 		"empty":            {},
 	}
 	for name, items := range bad {
@@ -146,6 +148,7 @@ func todoOf(act string, hs ...string) []TodoItem {
 }
 
 func TestInteractiveReorderSquash(t *testing.T) {
+	keepingServer(t)
 	r, hs := linearRepo(t, 4)
 	todo := []TodoItem{{Action: "pick", Hash: hs[3]}, {Action: "pick", Hash: hs[1]}, {Action: "squash", Hash: hs[2]}}
 	res, err := r.StartInteractiveRebase(bctx, RebaseOptions{Upstream: hs[0]}, todo)
@@ -275,6 +278,7 @@ type answerUI struct {
 	mu   sync.Mutex
 	srv  *editor.Server
 	text string
+	echo bool // answer with the proposed message unchanged
 	got  []editor.MessagePrompt
 }
 
@@ -282,7 +286,11 @@ func (u *answerUI) Show(p editor.MessagePrompt) {
 	u.mu.Lock()
 	u.got = append(u.got, p)
 	u.mu.Unlock()
-	go u.srv.Answer(p.ID, u.text, false)
+	text := u.text
+	if u.echo {
+		text = p.Message
+	}
+	go u.srv.Answer(p.ID, text, false)
 }
 func (u *answerUI) Cancel(string) {}
 
@@ -299,6 +307,13 @@ func askingServer(t *testing.T, text string) *answerUI {
 	MessageEditorEnv = srv.Issue
 	t.Cleanup(func() { MessageEditorEnv = old })
 	return ui
+}
+
+// keepingServer answers every message prompt with the proposed text, like a
+// user pressing OK.
+func keepingServer(t *testing.T) {
+	t.Helper()
+	askingServer(t, "").echo = true
 }
 
 func TestInteractiveRewordAsksUI(t *testing.T) {
@@ -448,5 +463,44 @@ func TestSupportsAbbrevNo(t *testing.T) {
 		if got := SupportsAbbrevNo(v); got != want {
 			t.Errorf("SupportsAbbrevNo(%q) = %v, want %v", v, got, want)
 		}
+	}
+}
+
+func TestCheckTodoFeatures(t *testing.T) {
+	h := strings.Repeat("a", 40)
+	plain := []TodoItem{{Action: "pick", Hash: h}, {Action: "fixup", Hash: h}}
+	for _, arg := range []string{"-C", "-c"} {
+		withC := []TodoItem{{Action: "pick", Hash: h}, {Action: "fixup", Hash: h, Arg: arg}}
+		if err := CheckTodoFeatures(withC, false); err == nil || !strings.Contains(err.Error(), "fixup -C needs git 2.32 or newer") {
+			t.Errorf("fixup %s on old git: err = %v", arg, err)
+		}
+		if err := CheckTodoFeatures(withC, true); err != nil {
+			t.Errorf("fixup %s on new git: %v", arg, err)
+		}
+	}
+	if err := CheckTodoFeatures(plain, false); err != nil {
+		t.Errorf("plain fixup: %v", err)
+	}
+}
+
+func TestContinueReportsAutostashConflict(t *testing.T) {
+	r, hs := linearRepo(t, 4)
+	writeFile(t, r, "f2.txt", "stashed\n")
+	todo := []TodoItem{{Action: "edit", Hash: hs[1]}, {Action: "pick", Hash: hs[2]}, {Action: "pick", Hash: hs[3]}}
+	res, err := r.StartInteractiveRebase(bctx, RebaseOptions{Upstream: hs[0], Autostash: true}, todo)
+	if err != nil || !res.Success || !res.InProgress {
+		t.Fatalf("start = %+v, %v", res, err)
+	}
+	writeFile(t, r, "f2.txt", "2\nmore\n")
+	mustGit(t, r, "add", "f2.txt")
+	res, err = r.ContinueOperation(bctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.InProgress || !reflect.DeepEqual(res.Conflicts, []string{"f2.txt"}) {
+		t.Fatalf("continue = %+v, want finished rebase with conflicts [f2.txt]", res)
+	}
+	if mustGit(t, r, "stash", "list") == "" {
+		t.Fatal("the stash should be kept")
 	}
 }

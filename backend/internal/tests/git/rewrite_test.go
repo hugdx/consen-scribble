@@ -131,6 +131,7 @@ func TestEditCommit(t *testing.T) {
 }
 
 func TestCreateFixupCommits(t *testing.T) {
+	keepingServer(t)
 	ctx := context.Background()
 	r, hs := linearRepo(t, 3)
 	if _, err := r.CreateFixupCommit(ctx, hs[1], "fixup", ""); err == nil || !strings.Contains(err.Error(), "stage") {
@@ -185,6 +186,7 @@ func TestCreateFixupCommits(t *testing.T) {
 }
 
 func TestSquashCommitAutosquash(t *testing.T) {
+	keepingServer(t)
 	ctx := context.Background()
 	r, hs := linearRepo(t, 3)
 	writeFile(t, r, "f2.txt", "2b\n")

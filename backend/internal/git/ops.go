@@ -43,7 +43,9 @@ func (r *Runner) runOp(ctx context.Context, args ...string) (OpResult, error) {
 	out, err := r.Run(ctx, nil, args...)
 	if err == nil {
 		st, _ := r.RepoState(ctx)
-		return OpResult{Success: true, InProgress: st != RepoClean, Conflicts: []string{}, Output: opOutput(out, nil)}, nil
+		// Success with unmerged paths: re-applying autostashed changes conflicted
+		// (the stash is kept); the caller reports it instead of "completed".
+		return OpResult{Success: true, InProgress: st != RepoClean, Conflicts: r.conflictPaths(ctx), Output: opOutput(out, nil)}, nil
 	}
 	var ge *Error
 	if !errors.As(err, &ge) {

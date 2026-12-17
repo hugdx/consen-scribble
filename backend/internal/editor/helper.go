@@ -110,6 +110,9 @@ func runMessage(file string) int {
 			}
 			return write(file, strings.ReplaceAll(m, "\r\n", "\n")+"\n")
 		}
+		// A message is needed but nobody can supply it: stop the rebase
+		// visibly instead of silently keeping git's default text.
+		return 1
 	}
 	msg, _ := SplitComments(text)
 	return write(file, msg+"\n")

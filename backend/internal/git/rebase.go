@@ -198,6 +198,20 @@ func FormatTodo(items []TodoItem) (string, error) {
 	return b.String(), nil
 }
 
+// CheckTodoFeatures rejects todo items that need a newer git than the one
+// installed: fixup -C / -c needs git 2.32.
+func CheckTodoFeatures(items []TodoItem, fixupAmend bool) error {
+	if fixupAmend {
+		return nil
+	}
+	for _, it := range items {
+		if it.Action == "fixup" && it.Arg != "" {
+			return errors.New("fixup -C needs git 2.32 or newer")
+		}
+	}
+	return nil
+}
+
 // RebaseWith rebases with options. Autosquash goes through git's own
 // interactive todo; everything else is a plain rebase.
 func (r *Runner) RebaseWith(ctx context.Context, o RebaseOptions) (OpResult, error) {
@@ -335,6 +349,9 @@ func (r *Runner) StartInteractiveRebase(ctx context.Context, o RebaseOptions, to
 func (r *Runner) startTodo(ctx context.Context, o RebaseOptions, todo []TodoItem, presetDir string) (OpResult, error) {
 	text, err := FormatTodo(todo)
 	if err != nil {
+		return OpResult{}, err
+	}
+	if err := CheckTodoFeatures(todo, r.Features(ctx).FixupAmend); err != nil {
 		return OpResult{}, err
 	}
 	o.Autosquash = false

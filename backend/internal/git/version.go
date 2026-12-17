@@ -39,7 +39,8 @@ func versionAtLeast(out string, major, minor int) bool {
 // Features lists git capabilities that depend on the installed version.
 type Features struct {
 	UpdateRefs bool `json:"updateRefs"` // git >= 2.38 (rebase --update-refs)
-	FixupAmend bool `json:"fixupAmend"` // git >= 2.32 (--fixup=amend: / reword:)
+	FixupAmend bool `json:"fixupAmend"` // git >= 2.32 (--fixup=amend: / reword:, fixup -C)
+	Ort        bool `json:"ort"`        // git >= 2.33 (merge --strategy=ort)
 }
 
 // Features detects the capabilities of the installed git.
@@ -51,6 +52,7 @@ func (r *Runner) Features(ctx context.Context) Features {
 	return Features{
 		UpdateRefs: versionAtLeast(out, 2, 38),
 		FixupAmend: versionAtLeast(out, 2, 32),
+		Ort:        versionAtLeast(out, 2, 33),
 	}
 }
 
