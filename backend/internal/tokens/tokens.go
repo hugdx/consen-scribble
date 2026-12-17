@@ -81,9 +81,8 @@ const (
 type state int
 
 const (
-	found       state = iota // secret holds the token
-	missing                  // the keyring has none
-	unavailable              // the keyring could not be read
+	found   state = iota // secret holds the token
+	missing              // the keyring has none
 )
 
 type entry struct {
@@ -93,17 +92,66 @@ type entry struct {
 	note   string
 }
 
-// Store is the token store. All methods are safe for concurrent use. Backend
-// calls run outside the mutex and under Timeout, so a stuck keyring never
-// blocks lookups of other accounts.
+// reason is why the keyring could not be used, already redacted.
+type reason struct {
+	timeout bool
+	msg     string
+}
+
+func reasonOf(err error, secrets ...string) reason {
+	if errors.As(err, new(timedOut)) {
+		return reason{timeout: true}
+	}
+	msg := strings.Join(strings.Fields(netclient.Redact(err.Error(), secrets...)), " ")
+	if r := []rune(msg); len(r) > 200 {
+		msg = string(r[:200]) + "…"
+	}
+	return reason{msg: msg}
+}
+
+// note words the failure for the UI.
+func (r reason) note(consequence string) string {
+	if r.timeout {
+		return "The system keyring did not answer; " + consequence
+	}
+	return "The system keyring is not available (" + r.msg + "); " + consequence
+}
+
+// unavailableError is a keyring failure that Is ErrUnavailable; its text is
+// the note (already redacted).
+type unavailableError struct{ note string }
+
+func (e *unavailableError) Error() string        { return e.note }
+func (e *unavailableError) Is(target error) bool { return target == ErrUnavailable }
+
+type job struct {
+	f        func() error
+	done     chan error
+	finished bool
+}
+
+// Store is the token store; its methods are safe for concurrent use.
+//
+// Every backend call goes through one worker goroutine, in the order the
+// calls were made, so a slow Set can never land after a later Delete. A call
+// that does not return within Timeout is abandoned: the store is "stuck"
+// until that call returns, and meanwhile reads fail fast (writes are still
+// queued, in order, without waiting). A keyring that failed outright is
+// remembered ("down") until Retry, so a locked or missing keyring is asked
+// once, not on every poll.
 type Store struct {
-	// Timeout bounds one backend call (DefaultTimeout); tests shorten it.
+	// Timeout bounds the wait for one backend call (DefaultTimeout); tests
+	// shorten it. Set it before the store is used.
 	Timeout time.Duration
 
-	b   Backend
-	mu  sync.Mutex
-	mem map[string]entry
-	gen map[string]int // bumped by Set and Delete, so a slow read never overwrites them
+	b       Backend
+	mu      sync.Mutex
+	mem     map[string]entry
+	gen     map[string]int // bumped by Set and Delete, so a slow read never overwrites them
+	down    *reason        // the keyring failed; nil when it works or is unknown
+	stuck   bool           // a call timed out and has not returned
+	queue   []*job
+	running bool // the worker goroutine exists
 }
 
 // NewStore returns a store over b.
@@ -118,47 +166,119 @@ type timedOut struct{}
 
 func (timedOut) Error() string { return "the keyring did not answer" }
 
-// call runs f in a goroutine and gives up after Timeout. A call that is still
-// running when the timeout expires is abandoned (its result is dropped).
+// work runs the queued calls one at a time and exits when the queue is empty.
+func (s *Store) work() {
+	for {
+		s.mu.Lock()
+		if len(s.queue) == 0 {
+			s.running = false
+			s.mu.Unlock()
+			return
+		}
+		j := s.queue[0]
+		s.queue = s.queue[1:]
+		s.mu.Unlock()
+
+		err := j.f()
+
+		s.mu.Lock()
+		j.finished = true
+		s.stuck = false // the call that blocked has returned
+		s.mu.Unlock()
+		j.done <- err
+	}
+}
+
+// enqueue adds f to the queue. Callers hold no lock.
+func (s *Store) enqueue(f func() error) *job {
+	j := &job{f: f, done: make(chan error, 1)}
+	s.mu.Lock()
+	s.queue = append(s.queue, j)
+	if !s.running {
+		s.running = true
+		go s.work()
+	}
+	s.mu.Unlock()
+	return j
+}
+
+// call queues f and waits up to Timeout. While the store is stuck it fails
+// at once without queueing.
 func (s *Store) call(f func() error) error {
-	done := make(chan error, 1)
-	go func() { done <- f() }()
+	s.mu.Lock()
+	if s.stuck {
+		s.mu.Unlock()
+		return timedOut{}
+	}
+	s.mu.Unlock()
+	j := s.enqueue(f)
 	timer := time.NewTimer(s.Timeout)
 	defer timer.Stop()
 	select {
-	case err := <-done:
+	case err := <-j.done:
 		return err
 	case <-timer.C:
+		s.mu.Lock()
+		if !j.finished {
+			s.stuck = true
+		}
+		s.mu.Unlock()
 		return timedOut{}
 	}
 }
 
-// note words a keyring failure for the UI. The text of err is redacted with
-// the secrets involved and cut to one short line.
-func note(err error, consequence string, secrets ...string) string {
-	if errors.As(err, new(timedOut)) {
-		return "The system keyring did not answer; " + consequence
+// later queues f behind the pending calls without waiting for it.
+func (s *Store) later(f func() error) { s.enqueue(f) }
+
+func (s *Store) state() (down *reason, stuck bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.down, s.stuck
+}
+
+// fail remembers that the keyring is down, unless err is about one token only
+// (too big for the keyring) or the keyring merely did not answer in time.
+func (s *Store) fail(err error, secrets ...string) reason {
+	r := reasonOf(err, secrets...)
+	if !r.timeout && !errors.Is(err, keyring.ErrSetDataTooBig) {
+		s.mu.Lock()
+		s.down = &r
+		s.mu.Unlock()
 	}
-	msg := strings.Join(strings.Fields(netclient.Redact(err.Error(), secrets...)), " ")
-	if r := []rune(msg); len(r) > 200 {
-		msg = string(r[:200]) + "…"
-	}
-	return "The system keyring is not available (" + msg + "); " + consequence
+	return r
 }
 
 // Set stores a token: in the keyring, or in memory for the session when the
-// keyring fails. The returned Storage says which.
+// keyring fails, is known to be down or does not answer. The returned Storage
+// says which. Set never fails. When it falls back, an older keyring entry of
+// the same account is removed in the background, so a stale token cannot
+// come back after a restart.
 func (s *Store) Set(kind, origin, secret string) (Storage, error) {
 	key := Key(kind, origin)
 	s.mu.Lock()
 	s.gen[key]++
 	s.mu.Unlock()
+	dropOld := func() { s.later(func() error { return s.b.Delete(Service, key) }) }
 
-	err := s.call(func() error { return s.b.Set(Service, key, secret) })
-	e := entry{st: found, secret: secret, where: whereKeyring}
-	if err != nil {
-		e.where = whereSession
-		e.note = note(err, "the token is kept until the app closes.", secret)
+	e := entry{st: found, secret: secret, where: whereSession}
+	down, stuck := s.state()
+	switch {
+	case down != nil:
+		e.note = down.note("the token is kept until the app closes.")
+	case stuck:
+		e.note = reason{timeout: true}.note("the token is kept until the app closes.")
+		dropOld()
+	default:
+		err := s.call(func() error { return s.b.Set(Service, key, secret) })
+		if err == nil {
+			e.where = whereKeyring
+			break
+		}
+		r := s.fail(err, secret)
+		e.note = r.note("the token is kept until the app closes.")
+		if r.timeout {
+			dropOld() // queued behind the abandoned Set
+		}
 	}
 	s.mu.Lock()
 	s.mem[key] = e
@@ -166,52 +286,87 @@ func (s *Store) Set(kind, origin, secret string) (Storage, error) {
 	return Storage{Where: e.where, Note: e.note}, nil
 }
 
+// cached answers from memory or from the remembered failure; ok is false when
+// the keyring has to be asked.
+func (s *Store) cached(key string) (string, Storage, error, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e, ok := s.mem[key]; ok {
+		if e.st == found {
+			return e.secret, Storage{Where: e.where, Note: e.note}, nil, true
+		}
+		return "", Storage{}, ErrNotFound, true
+	}
+	if s.down != nil {
+		return "", Storage{Where: whereSession, Note: s.down.note("saved tokens cannot be read.")}, ErrUnavailable, true
+	}
+	return "", Storage{}, nil, false
+}
+
 // Get returns the token. The first answer of the keyring for an account (a
-// token, none, or a failure) is kept for the session, so an unlock prompt
-// appears at most once; Set, Delete and (for failures) Retry forget it.
-// ErrNotFound means there is no token; ErrUnavailable that the keyring could
-// not be read (Storage.Note says why).
+// token or none) is kept for the session, and a failure is remembered until
+// Retry, so an unlock prompt appears at most once. ErrNotFound means there is
+// no token; ErrUnavailable that the keyring could not be read (Storage.Note
+// says why).
 func (s *Store) Get(kind, origin string) (string, Storage, error) {
 	key := Key(kind, origin)
-	s.mu.Lock()
-	if e, ok := s.mem[key]; ok {
-		s.mu.Unlock()
-		return result(e)
+	if v, st, err, ok := s.cached(key); ok {
+		return v, st, err
 	}
+	s.mu.Lock()
 	gen := s.gen[key]
+	stuck := s.stuck
 	s.mu.Unlock()
+	if stuck {
+		return "", Storage{Where: whereSession, Note: reason{timeout: true}.note("saved tokens cannot be read.")}, ErrUnavailable
+	}
 
-	var secret string
-	err := s.call(func() (err error) { secret, err = s.b.Get(Service, key); return })
 	var e entry
-	switch {
-	case err == nil:
-		e = entry{st: found, secret: secret, where: whereKeyring}
-	case errors.Is(err, ErrNotFound):
-		e = entry{st: missing}
-	default:
-		e = entry{st: unavailable, where: whereSession, note: note(err, "saved tokens cannot be read.")}
+	asked := false
+	err := s.call(func() error {
+		// An earlier queued call may have answered for this key already.
+		if _, _, _, ok := s.cached(key); ok {
+			return nil
+		}
+		asked = true
+		secret, err := s.b.Get(Service, key)
+		switch {
+		case err == nil:
+			e = entry{st: found, secret: secret, where: whereKeyring}
+		case errors.Is(err, ErrNotFound):
+			e = entry{st: missing}
+		default:
+			return err
+		}
+		// Stored here, in queue order, so the next queued Get of the key finds it.
+		s.mu.Lock()
+		if s.gen[key] == gen {
+			s.mem[key] = e
+		}
+		s.mu.Unlock()
+		return nil
+	})
+	if err != nil {
+		r := s.fail(err)
+		return "", Storage{Where: whereSession, Note: r.note("saved tokens cannot be read.")}, ErrUnavailable
 	}
-	s.mu.Lock()
-	if s.gen[key] == gen {
-		s.mem[key] = e
+	if !asked {
+		if v, st, err, ok := s.cached(key); ok {
+			return v, st, err
+		}
+		return "", Storage{}, ErrNotFound // cleared by a Delete meanwhile
 	}
-	s.mu.Unlock()
-	return result(e)
+	if e.st == found {
+		return e.secret, Storage{Where: e.where}, nil
+	}
+	return "", Storage{}, ErrNotFound
 }
 
-func result(e entry) (string, Storage, error) {
-	switch e.st {
-	case found:
-		return e.secret, Storage{Where: e.where, Note: e.note}, nil
-	case missing:
-		return "", Storage{}, ErrNotFound
-	}
-	return "", Storage{Where: e.where, Note: e.note}, ErrUnavailable
-}
-
-// Delete removes a token from memory and from the keyring. A token that never
-// left memory is removed even when the keyring is unavailable.
+// Delete removes a token from memory and from the keyring. It returns nil
+// when the token is gone, and an error that Is ErrUnavailable (its text is the
+// note) when the keyring could not be asked or did not confirm: the
+// memory copy is gone anyway, and a removal that could not be sent in time is
+// queued behind the calls already waiting.
 func (s *Store) Delete(kind, origin string) error {
 	key := Key(kind, origin)
 	s.mu.Lock()
@@ -219,22 +374,41 @@ func (s *Store) Delete(kind, origin string) error {
 	old, had := s.mem[key]
 	delete(s.mem, key)
 	s.mu.Unlock()
+	sessionOnly := had && old.st == found && old.where == whereSession
+	drop := func() error { return s.b.Delete(Service, key) }
 
-	err := s.call(func() error { return s.b.Delete(Service, key) })
-	if err == nil || errors.Is(err, ErrNotFound) || (had && old.st == found && old.where == whereSession) {
+	down, stuck := s.state()
+	switch {
+	case down != nil:
+		if sessionOnly {
+			return nil
+		}
+		return &unavailableError{down.note("the saved token could not be removed from it.")}
+	case stuck:
+		s.later(drop)
+		if sessionOnly {
+			return nil
+		}
+		return &unavailableError{reason{timeout: true}.note("the saved token could not be removed from it.")}
+	}
+	err := s.call(drop)
+	if err == nil || errors.Is(err, ErrNotFound) {
+		s.mu.Lock()
+		s.mem[key] = entry{st: missing}
+		s.mu.Unlock()
 		return nil
 	}
-	return errors.New(note(err, "the token could not be removed from it."))
+	r := s.fail(err) // a timed-out drop stays queued and still runs
+	if sessionOnly {
+		return nil
+	}
+	return &unavailableError{r.note("the saved token could not be removed from it.")}
 }
 
-// Retry forgets cached keyring failures, so the next Get asks again. Tokens
-// kept in memory stay.
+// Retry forgets a remembered keyring failure, so the next call asks again.
+// Tokens kept in memory stay.
 func (s *Store) Retry() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, e := range s.mem {
-		if e.st == unavailable {
-			delete(s.mem, k)
-		}
-	}
+	s.down = nil
+	s.mu.Unlock()
 }
