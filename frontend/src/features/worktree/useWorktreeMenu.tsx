@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Field, Spinner, Text, Textarea } from '@fluentui/react-components'
 import {
-  AddRegular, ArrowCounterclockwiseRegular, ArrowMaximizeVerticalRegular, ArrowMinimizeVerticalRegular, SelectAllOnRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
+  AddRegular, ArchiveRegular, ArrowCounterclockwiseRegular, ArrowMaximizeVerticalRegular, ArrowMinimizeVerticalRegular, SelectAllOnRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
   CopyRegular, DeleteRegular, DocumentDismissRegular, EyeOffRegular, WrenchRegular, FolderOpenRegular, HistoryRegular,
   OpenRegular, PersonBoardRegular, SearchRegular, TextBulletListSquareEditRegular, WarningRegular,
 } from '@fluentui/react-icons'
@@ -16,6 +16,7 @@ import { ConfirmDialog, FindFileDialog } from '../history/FileTreeDialogs'
 import { driveToUnix } from '../history/useFileTreeMenu'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { buildHunkPatch } from './hunkPatch'
+import { StashFilesDialog } from '../stash/StashMenu'
 import { FlaggedFilesDialog } from './FlaggedFilesDialog'
 
 export type Area = 'unstaged' | 'staged' | 'conflicts'
@@ -26,6 +27,7 @@ type Dlg =
   | { kind: 'hunks'; path: string; mode: 'stage' | 'reset' }
   | { kind: 'blame'; path: string }
   | { kind: 'ignore'; paths: string[]; exclude: boolean }
+  | { kind: 'stashFiles'; paths: string[]; untracked: boolean }
   | { kind: 'find' }
   | { kind: 'flagged' }
   | null
@@ -130,6 +132,10 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       ],
     }
 
+    const stashFiles: MenuItem[] = [
+      { label: 'Stash selected files…', icon: <ArchiveRegular />,
+        onClick: () => setDlg({ kind: 'stashFiles', paths: withOldPaths(t), untracked: t.files.some(x => x.state === 'untracked') }) },
+    ]
     const head: MenuItem[] = t.area === 'unstaged' ? [
       { label: 'Stage selected', icon: <ArrowDownRegular />, shortcut: 'S', onClick: () => stage(ps) },
       {
@@ -139,6 +145,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
           { label: 'HEAD (discard all changes)', danger: true, onClick: () => act.resetHead(t) },
         ],
       },
+      ...stashFiles,
       { label: 'Reset chunk of file…', icon: <ArrowCounterclockwiseRegular />, disabled: !hunkable(one), onClick: () => one && setDlg({ kind: 'hunks', path: one.path, mode: 'reset' }) },
       { label: 'Interactive add…', icon: <AddRegular />, disabled: !hunkable(one), onClick: () => one && setDlg({ kind: 'hunks', path: one.path, mode: 'stage' }) },
     ] : t.area === 'staged' ? [
@@ -147,6 +154,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
         label: 'Reset file(s) to', icon: <ArrowUndoRegular />, onClick: () => {},
         children: [{ label: 'HEAD (discard all changes)', danger: true, onClick: () => act.resetHead(t) }],
       },
+      ...stashFiles,
     ] : [
       { label: 'Resolve merge conflicts…', icon: <WarningRegular />, bold: true, onClick: openResolveConflicts },
       { label: 'Mark resolved', icon: <CheckmarkRegular />, onClick: () => stage(ps) },
@@ -245,6 +253,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
         </Dialog>
       )
       break
+    case 'stashFiles': dialog = <StashFilesDialog paths={dlg.paths} includeUntracked={dlg.untracked} onClose={close} />; break
     case 'flagged': dialog = <FlaggedFilesDialog onClose={close} />; break
     case 'ignore': dialog = <IgnoreDialog paths={dlg.paths} exclude={dlg.exclude} onClose={close} />; break
     case 'find': {

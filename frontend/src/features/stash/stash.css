@@ -9,3 +9,4 @@
 .stash-empty { padding: 12px; }
 .stash-create { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .stash-create-msg { flex: 1; min-width: 220px; }
+.stash-danger-text { color: var(--colorPaletteRedForeground1); }
