@@ -209,6 +209,13 @@ export function onRepoRefreshed(cb: (e: T.BackgroundFetchEvent) => void): () => 
   return rt.EventsOn('repo:refreshed', cb)
 }
 
+/** Subscribe to "bg:waiting" events (a remote change waits for / stopped waiting for a background fetch). */
+export function onBgWaiting(cb: (waiting: boolean) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('bg:waiting', cb)
+}
+
 /** Subscribe to "askpass:prompt" events (ssh asking for a passphrase / host-key confirmation). */
 export function onAskpassPrompt(cb: (p: T.AskpassPrompt) => void): () => void {
   const rt = (window as any)?.runtime

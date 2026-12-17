@@ -3,7 +3,7 @@ import {
   Badge, Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Spinner, Tab, TabList, Textarea,
 } from '@fluentui/react-components'
 import { AddRegular } from '@fluentui/react-icons'
-import { api, errorMessage, type Branch, type Remote } from '../../api'
+import { api, errorMessage, onBgWaiting, type Branch, type Remote } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from './ProgressDialog'
@@ -17,6 +17,8 @@ type Tabs = 'remotes' | 'pull'
 export function RemotesDialog({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tabs>('remotes')
   const [busy, setBusy] = useState(false)
+  const [bgWaiting, setBgWaiting] = useState(false)
+  useEffect(() => onBgWaiting(setBgWaiting), [])
   return (
     <Dialog title="Remotes" xwide ignoreBackdropClick onClose={busy ? () => {} : onClose}
       actions={<Button disabled={busy} onClick={onClose}>Close</Button>}>
@@ -24,6 +26,7 @@ export function RemotesDialog({ onClose }: { onClose: () => void }) {
         <Tab value="remotes" disabled={busy}>Remotes</Tab>
         <Tab value="pull" disabled={busy}>Default pull</Tab>
       </TabList>
+      {busy && bgWaiting && <div className="muted">Waiting for the background fetch to finish…</div>}
       {tab === 'remotes' ? <RemotesTab busy={busy} setBusy={setBusy} /> : <DefaultPullTab busy={busy} setBusy={setBusy} />}
     </Dialog>
   )

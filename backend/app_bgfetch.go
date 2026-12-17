@@ -27,7 +27,8 @@ func (a *App) SetBackgroundFetch(minutes int, prune bool) {
 	a.bg.SetInterval(time.Duration(minutes) * time.Minute)
 }
 
-// bgBusy skips a tick when no repository is open or a user operation runs.
+// bgBusy skips a tick when no repository is open, a user operation runs, or
+// git could not be kept from prompting (no quiet askpass available).
 func (a *App) bgBusy() bool {
 	if a.CurrentRepository() == "" || !git.QuietAskpassAvailable() {
 		return true // no repo, or no way to keep git from prompting: skip silently
@@ -35,13 +36,6 @@ func (a *App) bgBusy() bool {
 	opsMu.Lock()
 	defer opsMu.Unlock()
 	return len(ops) > 0
-}
-
-// cancelBackgroundFetch aborts a fetch still running for the previous repository.
-func (a *App) cancelBackgroundFetch() {
-	if a.bg != nil {
-		a.bg.CancelRunning()
-	}
 }
 
 func (a *App) backgroundFetch(ctx context.Context) {
@@ -63,9 +57,15 @@ func (a *App) backgroundFetch(ctx context.Context) {
 }
 
 // holdBackground keeps background fetches off while a remote is being changed.
+// A running fetch is never killed (that could leave refs/remotes/*.lock): the
+// caller waits for it, and the UI is told through "bg:waiting" meanwhile.
 func (a *App) holdBackground() (release func()) {
 	if a.bg == nil {
 		return func() {}
+	}
+	if a.bg.Running() {
+		runtime.EventsEmit(a.ctx, "bg:waiting", true)
+		defer runtime.EventsEmit(a.ctx, "bg:waiting", false)
 	}
 	rel, err := a.bg.Hold(a.ctx)
 	if err != nil {

@@ -87,7 +87,6 @@ func (a *App) OpenRepository(path string) (string, error) {
 	a.mu.Lock()
 	a.root = root
 	a.mu.Unlock()
-	a.cancelBackgroundFetch()
 	a.cancelEditorPrompts()
 	recent.Add(root)
 	runtime.WindowSetTitle(a.ctx, filepath.Base(root)+" — "+appName)
@@ -118,7 +117,6 @@ func (a *App) CloseRepository() {
 	a.mu.Lock()
 	a.root = ""
 	a.mu.Unlock()
-	a.cancelBackgroundFetch()
 	a.cancelEditorPrompts()
 	runtime.WindowSetTitle(a.ctx, appName)
 }
