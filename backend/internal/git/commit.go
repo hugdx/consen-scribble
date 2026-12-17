@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -104,4 +106,53 @@ func (r *Runner) UndoLastCommit(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return strings.TrimRight(msg, "\r\n"), nil
+}
+
+// RecentCommitMessages returns the messages of the last n commits reachable
+// from HEAD (n clamped to 1..100), newest first, trailing newlines trimmed and
+// exact duplicates removed. It is empty (not nil) on an unborn branch.
+func (r *Runner) RecentCommitMessages(ctx context.Context, n int) ([]string, error) {
+	out := []string{}
+	if !r.hasHead(ctx) {
+		return out, nil
+	}
+	n = max(1, min(100, n))
+	raw, err := r.Run(ctx, nil, "log", "-z", "-n", fmt.Sprint(n), "--format=%B", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, m := range strings.Split(string(raw), "\x00") {
+		m = strings.TrimRight(m, "\r\n")
+		if m == "" || seen[m] {
+			continue
+		}
+		seen[m] = true
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// CommitTemplate returns the content of the file named by commit.template
+// ("" when unset), with LF line endings.
+func (r *Runner) CommitTemplate(ctx context.Context) (string, error) {
+	path, err := r.RunString(ctx, "config", "--path", "--get", "commit.template")
+	if err != nil {
+		var ge *Error
+		if errors.As(err, &ge) && ge.ExitCode == 1 {
+			return "", nil
+		}
+		return "", err
+	}
+	if path == "" {
+		return "", nil
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(r.Dir, path)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("commit template %s: %w", path, err)
+	}
+	return strings.ReplaceAll(string(b), "\r\n", "\n"), nil
 }

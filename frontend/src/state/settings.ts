@@ -12,6 +12,14 @@ export interface Settings {
   highlightMaxLineLength: number
   /** Spaces per tab in code views. */
   tabSize: number
+  /** Maximum commit message line length (the hint and the guide use it). */
+  commitLineLength: number
+  /** Draw a vertical guide at the maximum line length in the message box. */
+  commitShowGuide: boolean
+  /** Warn when the second line of the message is not empty. */
+  commitWarnSecondLine: boolean
+  /** Wrap long body lines when committing. */
+  commitAutoWrap: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -20,6 +28,10 @@ export const DEFAULT_SETTINGS: Settings = {
   highlightMaxLines: 100_000,
   highlightMaxLineLength: 5_000,
   tabSize: 4,
+  commitLineLength: 72,
+  commitShowGuide: true,
+  commitWarnSecondLine: true,
+  commitAutoWrap: false,
 }
 
 const KEY = 'settings.v1'

@@ -84,6 +84,7 @@ export const LOCAL_HOTKEYS: { group: string; items: [string, string][] }[] = [
       ['H', 'File history'], ['B', 'Blame'], ['Shift+F4', 'Open file'], ['Delete', 'Delete file'], ['Ctrl+F', 'Find file'],
       ['Ctrl+C', 'Copy full path(s)'], ['Enter', 'Stage / unstage the file'], ['Ctrl+Enter', 'Commit (in the message)'],
       ['Ctrl+Shift+Enter', 'Commit and push (in the message)'],
+      ['Ctrl+Up / Ctrl+Down', 'Previous / next recent commit message (in the message)'],
     ],
   },
   {

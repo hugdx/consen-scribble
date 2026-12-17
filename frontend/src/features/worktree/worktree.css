@@ -26,7 +26,13 @@
 
 .worktree-commit { flex: none; padding: 6px 8px; background: var(--bg-2); display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .worktree-msg { width: 100%; flex: 1; min-height: 0; max-height: none; }
-.worktree-msg-input { font-family: var(--mono); height: 100%; min-height: 0; max-height: none; }
+.worktree-msg-input { font-family: var(--mono); height: 100%; min-height: 0; max-height: none; padding-left: 8px; }
+.worktree-msg-guide {
+  background-image: linear-gradient(to right, transparent calc(8px + var(--commit-guide)), var(--border) calc(8px + var(--commit-guide)), var(--border) calc(9px + var(--commit-guide)), transparent calc(9px + var(--commit-guide)));
+  background-attachment: local;
+}
+.worktree-hints { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
+.worktree-hints .worktree-hint { margin-right: 0; }
 .worktree-commit-bar { display: flex; align-items: center; gap: 8px; flex: none; }
 .worktree-hint { margin-right: auto; color: var(--muted); }
 .worktree-hint.warn { color: var(--warn); }

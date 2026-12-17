@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, errorMessage, type DiffHunk, type FileChange, type FileDiff } from '../../api'
 import {
-  Badge, Button, Checkbox, CounterBadge, Spinner, Text, Textarea, Toolbar, Tooltip,
+  Badge, Button, Checkbox, CounterBadge, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Spinner, Text, Textarea, Toolbar, Tooltip,
   type BadgeProps,
 } from '@fluentui/react-components'
 import {
   AddRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
-  ChevronDoubleDownRegular, ChevronDoubleUpRegular, SubtractRegular,
+  ChevronDoubleDownRegular, ChevronDoubleUpRegular, HistoryRegular, SubtractRegular,
   BroomRegular, EyeOffRegular, ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled, WarningRegular,
 } from '@fluentui/react-icons'
 import { FileViewToggle, useFileView } from '../../components/FileViewToggle'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { treeRows, type TreeRow } from '../../components/fileGroups'
 import { useRepo } from '../../state/repo'
+import { useSettings } from '../../state/settings'
+import { messageProblems, stripTemplateComments, wrapBody } from './commitMessage'
 import { Dialog } from '../../components/Dialog'
 import { DiffView, DiffWrapToggle } from '../../components/DiffView'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
@@ -124,6 +126,7 @@ function Section({ title, area, files, rows, selected, focus, activeDir, onRowCl
 
 export function WorktreeView() {
   const { status, revision, run, notify } = useRepo()
+  const settings = useSettings()
   const unstaged = status?.unstaged ?? []
   const staged = status?.staged ?? []
   const conflicts = status?.conflicts ?? []
@@ -151,6 +154,12 @@ export function WorktreeView() {
   const [extras, setExtras] = useState<CommitExtras>(NO_EXTRAS)
   const [busy, setBusy] = useState(false)
   const [undo, setUndo] = useState<string | null>(null)
+  const [recent, setRecent] = useState<string[]>([])
+  // Ctrl+Up/Down history: the cached list, the position in it (-1 = the draft) and the draft.
+  const histCache = useRef<string[] | null>(null)
+  const histIdx = useRef(-1)
+  const histDraft = useRef('')
+  const templateErrShown = useRef(false)
 
   const lists: Record<Area, FileChange[]> = { unstaged, staged, conflicts }
 
@@ -385,16 +394,49 @@ export function WorktreeView() {
   // ----- commit -----
   const canCommit = !busy && message.trim() !== '' && (staged.length > 0 || amend)
 
+  // commit.template pre-fills an empty message box (not while amending).
+  const loadTemplate = async () => {
+    try {
+      const t = await api.commitTemplate()
+      if (t === '') return
+      const text = stripTemplateComments(t)
+      if (text !== '') setMessage(cur => cur.trim() === '' ? text : cur)
+    } catch (err) {
+      if (!templateErrShown.current) { templateErrShown.current = true; notify(errorMessage(err), 'error') }
+    }
+  }
+  useEffect(() => { void loadTemplate() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Recent messages: the menu always reloads; Ctrl+Up/Down use a list cached until the repository changes.
+  useEffect(() => { histCache.current = null; histIdx.current = -1 }, [revision])
+  const loadRecent = async (open: boolean) => {
+    if (!open) return
+    try { setRecent(await api.recentCommitMessages(20)) } catch (err) { notify(errorMessage(err), 'error') }
+  }
+  const stepHistory = async (dir: 1 | -1) => {
+    if (histCache.current === null) {
+      try { histCache.current = await api.recentCommitMessages(20) } catch (err) { notify(errorMessage(err), 'error'); return }
+    }
+    const list = histCache.current
+    const next = Math.max(-1, Math.min(list.length - 1, histIdx.current + dir))
+    if (next === histIdx.current) return
+    if (histIdx.current === -1) histDraft.current = message
+    histIdx.current = next
+    setMessage(next === -1 ? histDraft.current : list[next])
+  }
+
   const doCommit = async (push: boolean) => {
     if (!canCommit || (push && amend)) return
     setBusy(true)
     try {
       const hash = await run(() => api.commit({
-        message, amend, signOff, resetAuthor, ...extras,
+        message: settings.commitAutoWrap ? wrapBody(message, settings.commitLineLength) : message,
+        amend, signOff, resetAuthor, ...extras,
         author: extras.author.trim(), date: extras.date.trim(),
       }))
       if (hash) {
         setMessage(''); setAmend(false); setResetAuthor(false); setExtras(NO_EXTRAS)
+        void loadTemplate()
         notify(`Committed ${hash.slice(0, 7)}`)
         if (push && !runCommand('quickPush')) {
           notify('Committed, but the push could not start (another remote operation is running)', 'error')
@@ -464,8 +506,10 @@ export function WorktreeView() {
     else if (k === 'Enter' && focus) { handled(); if (area === 'conflicts') openResolveConflicts(); else onRowDouble(area, lists[area].find(f => f.path === focus.path)!) }
   }
 
-  const firstLen = useMemo(() => (message.split('\n')[0] ?? '').length, [message])
-  const hintClass = firstLen > 72 ? 'bad' : firstLen > 50 ? 'warn' : ''
+  const maxLen = settings.commitLineLength
+  const problems = useMemo(() => messageProblems(message, maxLen), [message, maxLen])
+  const firstLen = problems.subjectLength
+  const hintClass = firstLen > maxLen ? 'bad' : firstLen > 50 ? 'warn' : ''
 
   const stageBtns = (
     <>
@@ -538,13 +582,47 @@ export function WorktreeView() {
       <Splitter dir="row" after size={commitH} onChange={setCommitH} initial={commitInit} min={110} minRest={200} />
       <div className="worktree-commit" style={{ height: commitH }}>
         <Textarea ref={msgRef} value={message} placeholder="Commit message (Ctrl/Cmd+Enter to commit)" resize="none"
-          aria-label="Commit message" className="worktree-msg" textarea={{ className: 'worktree-msg-input' }}
-          onChange={(_, d) => setMessage(d.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doCommit(e.shiftKey) } }} />
+          aria-label="Commit message" className="worktree-msg" textarea={{
+            className: settings.commitShowGuide ? 'worktree-msg-input worktree-msg-guide' : 'worktree-msg-input',
+            style: settings.commitShowGuide ? { '--commit-guide': `${maxLen}ch` } as React.CSSProperties : undefined,
+          }}
+          onChange={(_, d) => { histIdx.current = -1; setMessage(d.value) }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doCommit(e.shiftKey); return }
+            const k = keyName(e)
+            // preventDefault keeps the global Ctrl+Up (Push) / Ctrl+Down (Pull) hotkeys from firing here.
+            if (k === 'Ctrl+Up') { e.preventDefault(); void stepHistory(1) }
+            else if (k === 'Ctrl+Down') { e.preventDefault(); void stepHistory(-1) }
+          }} />
         <div className="worktree-commit-bar">
           <IconBtn label="Undo last commit…" icon={<ArrowUndoRegular />}
             disabled={!status?.headHash || status.state !== 'normal' || busy} onClick={() => void askUndo()} />
-          <Text size={200} className={`worktree-hint ${hintClass}`}>First line: {firstLen} / 50 (max 72)</Text>
+          <div className="worktree-hints">
+            <Text size={200} className={`worktree-hint ${hintClass}`}>First line: {firstLen} / 50 (max {maxLen})</Text>
+            {settings.commitWarnSecondLine && problems.secondLineNotEmpty
+              ? <Text size={200} className="worktree-hint warn">Second line should be empty</Text>
+              : problems.longLines.length > 0
+                ? <Text size={200} className="worktree-hint warn">Line {problems.longLines[0]} is longer than {maxLen}</Text>
+                : null}
+          </div>
+          <Menu onOpenChange={(_, d) => void loadRecent(d.open)}>
+            <MenuTrigger disableButtonEnhancement>
+              <Tooltip content="Recent messages (Ctrl+Up / Ctrl+Down)" relationship="label" withArrow>
+                <Button appearance="subtle" size="small" icon={<HistoryRegular />} aria-label="Recent messages" />
+              </Tooltip>
+            </MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                {recent.length === 0 && <MenuItem disabled>No recent messages</MenuItem>}
+                {recent.map(m => {
+                  const first = m.split('\n')[0]
+                  return <MenuItem key={m} onClick={() => { histIdx.current = -1; setMessage(m) }}>
+                    {first.length > 80 ? first.slice(0, 80) + '…' : first}
+                  </MenuItem>
+                })}
+              </MenuList>
+            </MenuPopover>
+          </Menu>
           <Checkbox label="Amend" checked={amend} onChange={(_, d) => void onAmend(d.checked === true)} />
           <Checkbox label="Reset author" checked={resetAuthor} disabled={!amend}
             onChange={(_, d) => setResetAuthor(d.checked === true)} />

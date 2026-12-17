@@ -90,6 +90,24 @@ func (a *App) LastCommitMessage() (string, error) {
 	return r.LastCommitMessage(a.ctx)
 }
 
+// RecentCommitMessages returns the messages of the last n commits (newest first, no duplicates).
+func (a *App) RecentCommitMessages(n int) ([]string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.RecentCommitMessages(a.ctx, n)
+}
+
+// CommitTemplate returns the content of the commit.template file ("" when unset).
+func (a *App) CommitTemplate() (string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return "", err
+	}
+	return r.CommitTemplate(a.ctx)
+}
+
 // UndoLastCommit resets HEAD~1 softly and returns the undone message.
 func (a *App) UndoLastCommit() (string, error) {
 	r, err := a.repo()

@@ -83,6 +83,8 @@ export const api = {
   applyPatch: (patch: string, cached: boolean, reverse: boolean) => call<void>('ApplyPatch', patch, cached, reverse),
   commit: (opts: T.CommitOptions) => call<string>('Commit', opts),
   lastCommitMessage: () => call<string>('LastCommitMessage'),
+  recentCommitMessages: (n: number) => call<string[]>('RecentCommitMessages', n),
+  commitTemplate: () => call<string>('CommitTemplate'),
   undoLastCommit: () => call<string>('UndoLastCommit'),
 
   // branches / merge / stash (app_branches.go)

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Field, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, CodeRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, CodeRegular, EditRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -10,7 +10,7 @@ import { AboutPanel } from '../about/AboutDialog'
 import { SavedPassphrasesPanel } from '../askpass/SavedPassphrases'
 import './settings.css'
 
-export type SettingsPage = 'code' | 'shortcuts' | 'ssh' | 'about'
+export type SettingsPage = 'code' | 'commit' | 'shortcuts' | 'ssh' | 'about'
 
 const SAMPLE = `// Preview
 import { readFile } from 'node:fs/promises'
@@ -35,6 +35,7 @@ export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () 
       <div className="settings">
         <TabList vertical size="small" selectedValue={page} onTabSelect={(_, d) => setPage(d.value as SettingsPage)} className="settings-nav">
           <Tab value="code" icon={<CodeRegular />}>Code &amp; diff</Tab>
+          <Tab value="commit" icon={<EditRegular />}>Commit dialog</Tab>
           <Tab value="shortcuts" icon={<KeyboardRegular />}>Keyboard shortcuts</Tab>
           <Tab value="ssh" icon={<KeyRegular />}>SSH passphrases</Tab>
           <Tab value="about" icon={<InfoRegular />}>About</Tab>
@@ -74,6 +75,20 @@ export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () 
             <div>
               <Button icon={<ArrowResetRegular />} onClick={() => setSettings(DEFAULT_SETTINGS)}>Restore defaults</Button>
             </div>
+          </> : page === 'commit' ? <>
+            <Text as="h3" weight="semibold" size={400} block>Commit message</Text>
+            <div className="settings-row">
+              <Field label="Maximum line length">
+                <SpinButton value={s.commitLineLength} min={50} max={200}
+                            onChange={(_, d) => setSettings({ commitLineLength: num(d.value ?? Number(d.displayValue), 50, 200, s.commitLineLength) })} />
+              </Field>
+            </div>
+            <Switch label="Show a vertical guide at the maximum line length" checked={s.commitShowGuide}
+                    onChange={(_, d) => setSettings({ commitShowGuide: d.checked })} />
+            <Switch label="Warn when the second line is not empty" checked={s.commitWarnSecondLine}
+                    onChange={(_, d) => setSettings({ commitWarnSecondLine: d.checked })} />
+            <Switch label="Wrap long body lines when committing" checked={s.commitAutoWrap}
+                    onChange={(_, d) => setSettings({ commitAutoWrap: d.checked })} />
           </> : page === 'shortcuts' ? <ShortcutsList />
             : page === 'ssh' ? <><Text as="h3" weight="semibold" size={400} block>Remembered SSH passphrases</Text><SavedPassphrasesPanel /></>
             : <AboutPanel />}

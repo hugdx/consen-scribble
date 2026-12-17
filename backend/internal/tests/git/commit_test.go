@@ -181,3 +181,38 @@ func TestUndoLastCommitRefusedDuringMerge(t *testing.T) {
 		t.Fatal("HEAD changed")
 	}
 }
+
+func TestRecentCommitMessages(t *testing.T) {
+	r := newTestRepo(t)
+	got, err := r.RecentCommitMessages(bctx, 10)
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("unborn: %#v %v", got, err)
+	}
+	commitFile(t, r, "a.txt", "1\n", "one")
+	commitFile(t, r, "a.txt", "2\n", "two\n\nbody")
+	commitFile(t, r, "a.txt", "3\n", "one")
+	got, err = r.RecentCommitMessages(bctx, 10)
+	if err != nil || strings.Join(got, "|") != "one|two\n\nbody" {
+		t.Fatalf("%q %v", got, err)
+	}
+	got, err = r.RecentCommitMessages(bctx, 1)
+	if err != nil || len(got) != 1 || got[0] != "one" {
+		t.Fatalf("%q %v", got, err)
+	}
+}
+
+func TestCommitTemplate(t *testing.T) {
+	r := newTestRepo(t)
+	if got, err := r.CommitTemplate(bctx); err != nil || got != "" {
+		t.Fatalf("unset: %q %v", got, err)
+	}
+	writeFile(t, r, ".gitmessage", "Subject\r\n\r\n# explain why\r\n")
+	mustGit(t, r, "config", "commit.template", ".gitmessage")
+	if got, err := r.CommitTemplate(bctx); err != nil || got != "Subject\n\n# explain why\n" {
+		t.Fatalf("%q %v", got, err)
+	}
+	mustGit(t, r, "config", "commit.template", "missing.txt")
+	if _, err := r.CommitTemplate(bctx); err == nil || !strings.Contains(err.Error(), "missing.txt") {
+		t.Fatalf("err = %v", err)
+	}
+}
