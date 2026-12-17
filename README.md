@@ -19,6 +19,7 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Danh sách file: lọc theo tên, hiện/ẩn untracked và ignored; assume-unchanged / skip-worktree; clean working directory có xem trước
 - Stash: có untracked, chỉ staged, keep index, chỉ file đã chọn, apply/pop có --index, đổi tên, tạo branch từ stash, xóa hết
 - Branch: tạo/xóa/đổi tên/checkout, merge (có chiến lược và tùy chọn `-X`)
+- Branch (nâng cao): checkout khi có thay đổi local (giữ / merge / stash / reset), branch orphan, xóa nhiều branch, đặt / bỏ upstream, đánh dấu upstream đã bị xóa, kiểm chữ ký tag; ahead / behind trên toolbar và sidebar
 - Rebase: onto branch/tag/commit, khoảng commit cụ thể (from/onto), autosquash, autostash, ignore date, committer date = author date, update refs (cần git 2.38+)
 - Interactive rebase: bảng todo kéo thả (hoặc Alt+↑/↓), pick / reword / edit / squash / fixup (fixup -C cần git 2.32+) / drop / exec / break, phím tắt p r e s f d; message reword/squash nhập trong app (không mở editor terminal), nút "Stop rebase here" để dừng; drop commit có hộp xác nhận
 - Sửa lịch sử từ menu chuột phải commit (Advanced): interactive rebase từ commit đó, reword, edit, tạo commit fixup! / squash! / amend! (amend! cần git 2.32+), amend commit cũ bằng thay đổi đã stage (tạo commit fixup! rồi rebase với todo riêng, chỉ gộp đúng commit đó); reword/edit/amend không dùng được trên merge commit
@@ -26,7 +27,11 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Reset: soft / mixed / hard / merge / keep (hard và merge có hộp xác nhận)
 - Banner thao tác đang dở (rebase, cherry-pick, revert, merge): tiến độ rebase, lý do dừng (conflict, edit, exec lỗi, break), số commit còn lại; Continue / Skip / Abort
 - Tag: lightweight / annotated / ký GPG, push tag lên remote, xóa tag (cả trên remote)
-- Remote: quản lý remote, fetch/pull/push (có tiến trình và nút hủy), clone
+- Remote: thêm / xóa / đổi tên, URL push riêng, fetch refspec, prune; tab Default pull đặt upstream cho từng branch
+- Fetch: một hoặc mọi remote, tags, prune, unshallow; fetch nền định kỳ (không bao giờ hỏi mật khẩu; các prompt app không chặn được như mở khóa keyring của OS, keychain macOS, xác nhận của ssh-agent là giới hạn đã biết; remote cần mật khẩu bị bỏ qua)
+- Pull: merge / rebase / chỉ fast-forward / chỉ fetch, từ remote hoặc URL, auto stash (báo rõ khi stash bị conflict), prune
+- Push: nhiều branch một lúc với tên branch remote khác, xóa branch remote, force-with-lease theo từng ref, --force-if-includes, mọi branch, tab Tags, --recurse-submodules, push một commit lên branch remote bất kỳ
+- Thao tác remote có tiến trình và nút hủy; clone
 
 ## Ảnh chụp màn hình
 

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Toast, ToastBody, ToastTitle, useId, useToastController } from '@fluentui/react-components'
-import { api, errorMessage, type Status } from '../api'
+import { api, errorMessage, onRepoRefreshed, type BackgroundFetchEvent, type Status } from '../api'
+import { dialogGate, setDialogGateTarget } from './dialogGate'
 
 interface RepoCtx {
   /** Absolute path of the open repository, '' when none. */
@@ -17,6 +18,8 @@ interface RepoCtx {
   toasterId: string
   notify: (text: string, kind?: 'info' | 'error') => void
   /** Run an async action; on failure show an error toast. Refreshes afterwards when refreshAfter (default true). */
+  /** Last background fetch result for the open repository (null until one ran). */
+  bgFetch: BackgroundFetchEvent | null
   run: <R>(action: () => Promise<R>, refreshAfter?: boolean) => Promise<R | undefined>
 }
 
@@ -26,6 +29,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   const [root, setRoot] = useState('')
   const [status, setStatus] = useState<Status | null>(null)
   const [revision, setRevision] = useState(0)
+  const [bgFetch, setBgFetch] = useState<BackgroundFetchEvent | null>(null)
   const toasterId = useId('toaster')
   const { dispatchToast } = useToastController(toasterId)
 
@@ -43,6 +47,8 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   }, [dispatchToast])
 
   const refresh = useCallback(() => setRevision(r => r + 1), [])
+
+  useEffect(() => { setDialogGateTarget(refresh) }, [refresh])
 
   const run = useCallback(async <R,>(action: () => Promise<R>, refreshAfter = true) => {
     try {
@@ -77,6 +83,17 @@ export function RepoProvider({ children }: { children: ReactNode }) {
     return () => { live = false }
   }, [root, revision, notify])
 
+  // A background fetch finished: reload views when it changed something, but not under an open dialog.
+  useEffect(() => {
+    setBgFetch(null)
+    if (!root) return
+    return onRepoRefreshed(e => {
+      if (e.root !== root) return
+      setBgFetch(e)
+      if (e.changed) dialogGate.request()
+    })
+  }, [root])
+
   // Refresh when the window regains focus (files may have changed outside the app).
   useEffect(() => {
     const onFocus = () => root && refresh()
@@ -85,7 +102,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   }, [root, refresh])
 
   return (
-    <Ctx.Provider value={{ root, openRepo, closeRepo, status, revision, refresh, toasterId, notify, run }}>
+    <Ctx.Provider value={{ root, openRepo, closeRepo, status, revision, refresh, toasterId, notify, bgFetch, run }}>
       {children}
     </Ctx.Provider>
   )

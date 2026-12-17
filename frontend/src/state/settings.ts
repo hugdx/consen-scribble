@@ -47,6 +47,10 @@ export interface Settings {
   fileHistoryFollow: boolean
   /** File history: follow only exact (100%) renames. */
   fileHistoryExactRenames: boolean
+  /** Background fetch interval in minutes (0 = off). */
+  backgroundFetchMinutes: number
+  /** Prune deleted remote branches in background fetches. */
+  backgroundFetchPrune: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -76,7 +80,11 @@ export const DEFAULT_SETTINGS: Settings = {
   blameDetectMoves: 0,
   fileHistoryFollow: true,
   fileHistoryExactRenames: false,
+  backgroundFetchMinutes: 0,
+  backgroundFetchPrune: true,
 }
+
+export const BG_FETCH_MINUTES = [0, 5, 10, 15, 30, 60]
 
 export function viewPrefs(s: Settings): ViewPrefs {
   return {
@@ -92,7 +100,10 @@ const listeners = new Set<() => void>()
 function load(): Settings {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    return { ...DEFAULT_SETTINGS, ...(v && typeof v === 'object' ? v : {}) }
+    const s: Settings = { ...DEFAULT_SETTINGS, ...(v && typeof v === 'object' ? v : {}) }
+    if (!BG_FETCH_MINUTES.includes(s.backgroundFetchMinutes)) s.backgroundFetchMinutes = DEFAULT_SETTINGS.backgroundFetchMinutes
+    if (typeof s.backgroundFetchPrune !== 'boolean') s.backgroundFetchPrune = DEFAULT_SETTINGS.backgroundFetchPrune
+    return s
   } catch { return { ...DEFAULT_SETTINGS } }
 }
 
@@ -107,7 +118,7 @@ export function getSettings(): Settings { return current }
 
 export function setSettings(patch: Partial<Settings>) {
   current = { ...current, ...patch }
-  localStorage.setItem(KEY, JSON.stringify(current))
+  try { localStorage.setItem(KEY, JSON.stringify(current)) } catch { /* storage unavailable: keep in memory */ }
   applyCss(current)
   listeners.forEach(l => l())
 }

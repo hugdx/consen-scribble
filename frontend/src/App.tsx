@@ -6,7 +6,8 @@ import {
   ArrowClockwiseRegular, FolderOpenRegular, FolderAddRegular, HomeRegular, HistoryRegular,
   CheckmarkCircleRegular, FolderRegular, DismissRegular, WarningRegular, SettingsRegular,
 } from '@fluentui/react-icons'
-import { api, type RecentRepoInfo } from './api'
+import { api, errorMessage, type RecentRepoInfo } from './api'
+import { useSettings } from './state/settings'
 import { RepoProvider, useRepo } from './state/repo'
 import { HistoryView } from './features/history/HistoryView'
 import { WorktreeView } from './features/worktree/WorktreeView'
@@ -152,8 +153,14 @@ function Main() {
 }
 
 function Shell() {
-  const { root, toasterId, refresh, openRepo, closeRepo } = useRepo()
+  const { root, toasterId, refresh, openRepo, closeRepo, notify } = useRepo()
+  const s = useSettings()
   const [settings, setSettingsOpen] = useState<SettingsPage | null>(null)
+  // Only runs when the setting changes (and once on load): it restarts the scheduler.
+  useEffect(() => {
+    api.setBackgroundFetch(s.backgroundFetchMinutes, s.backgroundFetchPrune)
+      .catch(e => notify(errorMessage(e), 'error'))
+  }, [s.backgroundFetchMinutes, s.backgroundFetchPrune, notify])
   useCommand('settings', () => setSettingsOpen('code'))
   useEffect(() => {
     window.addEventListener('keydown', handleGlobalKey)

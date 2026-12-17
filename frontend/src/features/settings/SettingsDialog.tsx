@@ -1,16 +1,16 @@
 import { useState } from 'react'
-import { Button, Field, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, CodeRegular, EditRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
+import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
+import { ArrowResetRegular, CodeRegular, EditRegular, CloudRegular, InfoRegular, KeyboardRegular, KeyRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
-import { DEFAULT_SETTINGS, setSettings, useSettings } from '../../state/settings'
+import { BG_FETCH_MINUTES, DEFAULT_SETTINGS, setSettings, useSettings } from '../../state/settings'
 import { ShortcutsList } from './ShortcutsList'
 import { AboutPanel } from '../about/AboutDialog'
 import { SavedPassphrasesPanel } from '../askpass/SavedPassphrases'
 import './settings.css'
 
-export type SettingsPage = 'code' | 'commit' | 'shortcuts' | 'ssh' | 'about'
+export type SettingsPage = 'code' | 'commit' | 'remote' | 'shortcuts' | 'ssh' | 'about'
 
 const SAMPLE = `// Preview
 import { readFile } from 'node:fs/promises'
@@ -21,6 +21,8 @@ export async function countLines(path: string): Promise<number> {
 \treturn text.split('\\n').length // 42
 }
 `
+
+const bgLabel = (m: number) => (m === 0 ? 'Off' : `Every ${m} minutes`)
 
 /** Settings (Ctrl+,): code display, keyboard shortcuts (F1), remembered SSH passphrases and About. */
 export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () => void; initialPage?: SettingsPage }) {
@@ -36,6 +38,7 @@ export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () 
         <TabList vertical size="small" selectedValue={page} onTabSelect={(_, d) => setPage(d.value as SettingsPage)} className="settings-nav">
           <Tab value="code" icon={<CodeRegular />}>Code &amp; diff</Tab>
           <Tab value="commit" icon={<EditRegular />}>Commit dialog</Tab>
+          <Tab value="remote" icon={<CloudRegular />}>Remote</Tab>
           <Tab value="shortcuts" icon={<KeyboardRegular />}>Keyboard shortcuts</Tab>
           <Tab value="ssh" icon={<KeyRegular />}>SSH passphrases</Tab>
           <Tab value="about" icon={<InfoRegular />}>About</Tab>
@@ -93,6 +96,19 @@ export function SettingsDialog({ onClose, initialPage = 'code' }: { onClose: () 
                     onChange={(_, d) => setSettings({ commitWarnSecondLine: d.checked })} />
             <Switch label="Wrap long body lines when committing" checked={s.commitAutoWrap}
                     onChange={(_, d) => setSettings({ commitAutoWrap: d.checked })} />
+          </> : page === 'remote' ? <>
+            <Text as="h3" weight="semibold" size={400} block>Background fetch</Text>
+            <Field label="Fetch in the background">
+              <Dropdown value={bgLabel(s.backgroundFetchMinutes)} selectedOptions={[String(s.backgroundFetchMinutes)]}
+                        onOptionSelect={(_, d) => d.optionValue != null && setSettings({ backgroundFetchMinutes: Number(d.optionValue) })}>
+                {BG_FETCH_MINUTES.map(m => <Option key={m} value={String(m)}>{bgLabel(m)}</Option>)}
+              </Dropdown>
+            </Field>
+            <Switch label="Prune deleted remote branches" checked={s.backgroundFetchPrune} disabled={s.backgroundFetchMinutes === 0}
+                    onChange={(_, d) => setSettings({ backgroundFetchPrune: d.checked })} />
+            <Text size={200} className="muted" block>
+              Background fetches never ask for passwords; remembered SSH passphrases are used, other remotes are skipped.
+            </Text>
           </> : page === 'shortcuts' ? <ShortcutsList />
             : page === 'ssh' ? <><Text as="h3" weight="semibold" size={400} block>Remembered SSH passphrases</Text><SavedPassphrasesPanel /></>
             : <AboutPanel />}

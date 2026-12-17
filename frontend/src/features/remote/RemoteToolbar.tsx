@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactElement } from 'react'
 import { Button, CounterBadge, SplitButton, Tooltip } from '@fluentui/react-components'
+import { bgFetchLabel } from './bgFetchText'
 import { ArrowDownRegular, ArrowSyncRegular, ArrowUpRegular, CloudRegular } from '@fluentui/react-icons'
 import { api, errorMessage, type FetchOptions, type OpResult, type PullOptions, type PushOptions } from '../../api'
 import { useCommand } from '../../state/hotkeys'
@@ -24,7 +25,7 @@ const quickPushBase: PushOptions = {
 }
 
 function Split({ label, title, icon, onMain, onOptions, badge = 0 }: {
-  label: string; title: string; icon: ReactElement; onMain: () => void; onOptions: () => void; badge?: number
+  label: string; title: ReactElement; icon: ReactElement; onMain: () => void; onOptions: () => void; badge?: number
 }) {
   return (
     <Tooltip content={title} relationship="description">
@@ -38,7 +39,7 @@ function Split({ label, title, icon, onMain, onOptions, badge = 0 }: {
 }
 
 export function RemoteToolbar() {
-  const { status, notify } = useRepo()
+  const { status, notify, bgFetch } = useRepo()
   const [panel, setPanel] = useState<Panel>(null)
   const [job, setJob] = useState<Job | null>(null)
 
@@ -66,6 +67,8 @@ export function RemoteToolbar() {
     } catch (e) { notify(errorMessage(e), 'error') }
   }
   const quickPull = () => pull({ remote: '', url: '', branch: '', mode: '', autostash: false, prune: false })
+  const bgText = bgFetchLabel(bgFetch, Math.floor(Date.now() / 1000))
+  const fetchTitle = <span style={{ whiteSpace: 'pre-line' }}>{'Fetch all remotes (prune) — Ctrl+Shift+Down' + (bgText ? '\n' + bgText : '')}</span>
   const free = !job && !panel
   useCommand('pull', free ? () => setPanel('pull') : null)
   useCommand('push', free ? () => setPanel('push') : null)
@@ -77,9 +80,10 @@ export function RemoteToolbar() {
 
   return (
     <div className="remote-toolbar">
-      <Split label="Fetch" icon={<ArrowSyncRegular />} title="Fetch all remotes (prune) — Ctrl+Shift+Down" onMain={() => fetch({ remote: '', prune: true, tags: false, unshallow: false })} onOptions={() => setPanel('fetch')} />
-      <Split label="Pull" icon={<ArrowDownRegular />} title="Pull from upstream — Ctrl+Shift+P / F8 (options: Ctrl+Down)" onMain={quickPull} badge={status?.behind ?? 0} onOptions={() => setPanel('pull')} />
-      <Split label="Push" icon={<ArrowUpRegular />} title={`${status?.upstream ? `Push to ${status.upstream}` : 'Push and set upstream on origin'} — Ctrl+Shift+Up (options: Ctrl+Up)`}
+      <Split label="Fetch" title={fetchTitle}
+        icon={<span className="remote-fetch-icon"><ArrowSyncRegular />{bgFetch?.error && <span className="remote-bg-error" />}</span>} onMain={() => fetch({ remote: '', prune: true, tags: false, unshallow: false })} onOptions={() => setPanel('fetch')} />
+      <Split label="Pull" icon={<ArrowDownRegular />} title={<>Pull from upstream — Ctrl+Shift+P / F8 (options: Ctrl+Down)</>} onMain={quickPull} badge={status?.behind ?? 0} onOptions={() => setPanel('pull')} />
+      <Split label="Push" icon={<ArrowUpRegular />} title={<>{`${status?.upstream ? `Push to ${status.upstream}` : 'Push and set upstream on origin'} — Ctrl+Shift+Up (options: Ctrl+Up)`}</>}
         onMain={() => { void quickPush() }} badge={status?.ahead ?? 0}
         onOptions={() => setPanel('push')} />
       <Tooltip content="Manage remotes…" relationship="label">
