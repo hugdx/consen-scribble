@@ -25,7 +25,7 @@ import { buildHunkPatch, buildLinePatch } from './hunkPatch'
 import { nextLineSelection } from '../../components/lineSelection'
 import { useWorktreeMenu, type Area } from './useWorktreeMenu'
 import { MoreMenu } from './MoreMenu'
-import { filterChanges } from './fileFilter'
+import { canDestroy, filterChanges } from './fileFilter'
 import { FlaggedFilesDialog } from './FlaggedFilesDialog'
 import { CleanDialog } from './CleanDialog'
 import './worktree.css'
@@ -60,9 +60,12 @@ function FileRow({ f, selected, focused, onClick, onDoubleClick, onContextMenu, 
   /** Tree view: indentation level; the directory part is then not repeated. */
   depth?: number
 }) {
-  const i = f.path.lastIndexOf('/')
-  const dir = depth === undefined && i >= 0 ? f.path.slice(0, i + 1) : ''
-  const name = i >= 0 ? f.path.slice(i + 1) : f.path
+  // An ignored folder entry ("node_modules/") is shown as a leaf named "node_modules/".
+  const trail = f.path.endsWith('/') ? '/' : ''
+  const bare = trail ? f.path.slice(0, -1) : f.path
+  const i = bare.lastIndexOf('/')
+  const dir = depth === undefined && i >= 0 ? bare.slice(0, i + 1) : ''
+  const name = (i >= 0 ? bare.slice(i + 1) : bare) + trail
   return (
     <div className={`worktree-row${selected ? ' selected' : ''}${focused ? ' focused' : ''}`}
          style={depth !== undefined ? { paddingLeft: 8 + 16 + depth * INDENT } : undefined}
@@ -268,6 +271,11 @@ export function WorktreeView() {
 
   const selPaths = (a: Area) => lists[a].filter(f => sel[a].has(f.path)).map(f => f.path)
 
+  // Stage/unstage all: the fast path only when nothing is hidden or ignored.
+  const stageVisible = () => unstaged.length === unstagedAll.length && ignored.length === 0
+    ? run(() => api.stageAll()) : stagePaths(unstaged.map(f => f.path))
+  const unstageVisible = () => staged.length === (status?.staged.length ?? 0)
+    ? run(() => api.unstageAll()) : unstagePaths(staged.map(f => f.path))
   const stagePaths = (paths: string[]) => {
     if (paths.length === 0) return false
     const ign = new Set(unstaged.filter(f => f.state === 'ignored').map(f => f.path))
@@ -290,14 +298,12 @@ export function WorktreeView() {
     if (area === 'staged') unstagePaths([f.path]); else stagePaths([f.path])
   }
 
-  const askDiscard = () => {
-    const paths = selPaths('unstaged')
-    if (paths.length === 0) return
-    const untracked = unstaged.filter(f => sel.unstaged.has(f.path) && (f.state === 'untracked' || f.state === 'ignored')).length
-    setConfirm({ kind: 'files', paths, untracked })
-  }
+  const askDiscard = () => discardPaths(selPaths('unstaged'))
 
-  const discardPaths = (paths: string[]) => {
+  const discardPaths = (all: string[]) => {
+    // Ignored folder entries are view-only for destructive actions.
+    const blocked = new Set(unstaged.filter(f => !canDestroy([f])).map(f => f.path))
+    const paths = all.filter(p => !blocked.has(p))
     if (paths.length === 0) return
     const set = new Set(paths)
     setConfirm({ kind: 'files', paths, untracked: unstaged.filter(f => set.has(f.path) && (f.state === 'untracked' || f.state === 'ignored')).length })
@@ -540,7 +546,7 @@ export function WorktreeView() {
     else if (k === 'S' && area !== 'staged') { handled(); void stagePaths(selPaths(area)) }
     else if (k === 'U' && area === 'staged') { handled(); void unstagePaths(selPaths('staged')) }
     else if (k === 'R' && area === 'unstaged') { handled(); askDiscard() }
-    else if (k === 'Ctrl+S') { handled(); void run(() => api.stageAll()) }
+    else if (k === 'Ctrl+S') { handled(); void stageVisible() }
     else if (k === 'H' && focus) { handled(); setHistory({ path: focus.path, isDir: false }) }
     else if (k === 'Shift+F4' && focus) { handled(); void api.openWorkingFile(focus.path).catch(err => notify(errorMessage(err), 'error')) }
     else if (k === 'Enter' && focus) { handled(); if (area === 'conflicts') openResolveConflicts(); else onRowDouble(area, lists[area].find(f => f.path === focus.path)!) }
@@ -556,7 +562,7 @@ export function WorktreeView() {
       <IconBtn label="Stage selected" icon={<ArrowDownRegular />} disabled={sel.unstaged.size === 0}
         onClick={() => stagePaths(selPaths('unstaged'))} />
       <IconBtn label="Stage all" icon={<ChevronDoubleDownRegular />} disabled={unstaged.length === 0}
-        onClick={() => run(() => api.stageAll())} />
+        onClick={() => void stageVisible()} />
       <IconBtn label="Discard selected" icon={<ArrowUndoRegular />} disabled={sel.unstaged.size === 0}
         onClick={askDiscard} />
       <MoreMenu items={[
@@ -572,7 +578,7 @@ export function WorktreeView() {
       <IconBtn label="Unstage selected" icon={<ArrowUpRegular />} disabled={sel.staged.size === 0}
         onClick={() => unstagePaths(selPaths('staged'))} />
       <IconBtn label="Unstage all" icon={<ChevronDoubleUpRegular />} disabled={staged.length === 0}
-        onClick={() => run(() => api.unstageAll())} />
+        onClick={() => void unstageVisible()} />
     </>
   )
   const conflictBtns = (<>

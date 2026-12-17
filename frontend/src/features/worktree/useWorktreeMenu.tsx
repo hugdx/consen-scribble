@@ -16,6 +16,7 @@ import { ConfirmDialog, FindFileDialog } from '../history/FileTreeDialogs'
 import { driveToUnix } from '../history/useFileTreeMenu'
 import { openResolveConflicts } from '../conflicts/conflictsStore'
 import { buildHunkPatch } from './hunkPatch'
+import { canDestroy, canStashFiles } from './fileFilter'
 import { StashFilesDialog } from '../stash/StashMenu'
 import { FlaggedFilesDialog } from './FlaggedFilesDialog'
 
@@ -84,11 +85,12 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
   // ---- actions (shared by the menu and the hotkeys) ----
   const act = {
     resetHead: (t: Target) => {
-      const removed = t.files.filter(f => f.state === 'untracked' || f.state === 'added' || f.state === 'renamed' || f.state === 'copied').length
+      if (!canDestroy(t.files)) return
+      const removed = t.files.filter(f => f.state === 'untracked' || f.state === 'ignored' || f.state === 'added' || f.state === 'renamed' || f.state === 'copied').length
       setDlg({ kind: 'resetHead', paths: withOldPaths(t), removed })
     },
     open: (f: FileChange) => { api.openWorkingFile(f.path).catch(fail) },
-    delete: (t: Target) => setDlg({ kind: 'delete', paths: paths(t) }),
+    delete: (t: Target) => canDestroy(t.files) && setDlg({ kind: 'delete', paths: paths(t) }),
     history: (f: FileChange) => history(f.path, false),
     blame: (f: FileChange) => setDlg({ kind: 'blame', path: f.path }),
     find: () => setDlg({ kind: 'find' }),
@@ -133,7 +135,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
     }
 
     const stashFiles: MenuItem[] = [
-      { label: 'Stash selected files…', icon: <ArchiveRegular />,
+      { label: 'Stash selected files…', icon: <ArchiveRegular />, disabled: !canStashFiles(t.files),
         onClick: () => setDlg({ kind: 'stashFiles', paths: withOldPaths(t), untracked: t.files.some(x => x.state === 'untracked') }) },
     ]
     const head: MenuItem[] = t.area === 'unstaged' ? [
@@ -141,8 +143,8 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       {
         label: 'Reset file(s) to', icon: <ArrowUndoRegular />, onClick: () => {},
         children: [
-          { label: 'Index (discard unstaged changes)', shortcut: 'R', danger: true, onClick: () => discard(ps) },
-          { label: 'HEAD (discard all changes)', danger: true, onClick: () => act.resetHead(t) },
+          { label: 'Index (discard unstaged changes)', shortcut: 'R', danger: true, disabled: !canDestroy(t.files), onClick: () => discard(ps) },
+          { label: 'HEAD (discard all changes)', danger: true, disabled: !canDestroy(t.files), onClick: () => act.resetHead(t) },
         ],
       },
       ...stashFiles,
@@ -152,7 +154,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       { label: 'Unstage selected', icon: <ArrowUpRegular />, shortcut: 'U', onClick: () => unstage(ps) },
       {
         label: 'Reset file(s) to', icon: <ArrowUndoRegular />, onClick: () => {},
-        children: [{ label: 'HEAD (discard all changes)', danger: true, onClick: () => act.resetHead(t) }],
+        children: [{ label: 'HEAD (discard all changes)', danger: true, disabled: !canDestroy(t.files), onClick: () => act.resetHead(t) }],
       },
       ...stashFiles,
     ] : [
@@ -174,7 +176,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       ...head,
       SEP,
       { label: 'Open working directory file', icon: <OpenRegular />, shortcut: 'Shift+F4', disabled: !where || !exists, onClick: () => where && api.openWorkingFile(where).catch(fail) },
-      ...show(t.area !== 'conflicts', { label: 'Delete file', icon: <DeleteRegular />, shortcut: 'Del', danger: true, disabled: n > 1 ? false : !exists, onClick: () => act.delete(t) }),
+      ...show(t.area !== 'conflicts', { label: 'Delete file', icon: <DeleteRegular />, shortcut: 'Del', danger: true, disabled: !canDestroy(t.files) || (n > 1 ? false : !exists), onClick: () => act.delete(t) }),
       SEP,
       copyPaths,
       { label: 'Show in folder', icon: <FolderOpenRegular />, disabled: !where || !exists, onClick: () => where && api.showInFolder(where).catch(fail) },
