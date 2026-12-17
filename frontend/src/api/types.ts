@@ -251,3 +251,13 @@ export interface ReflogEntry { selector: string; hash: string; shortHash: string
 export type RepoFileKind = 'gitignore' | 'exclude' | 'gitattributes' | 'mailmap' | 'config'
 export interface RepoFile { kind: RepoFileKind; path: string; exists: boolean; content: string }
 export interface GitProcess { id: number; pid: number; dir: string; args: string[]; opId: string; started: number }
+
+export interface AuthorCount { name: string; email: string; commits: number }
+export interface LinesOptions { extensions: string[]; ignoreDirs: string[] }
+export interface LanguageLines { language: string; files: number; lines: number; testLines: number }
+export interface ImpactOptions { bucket: 'week' | 'month'; all: boolean; since: string }
+export interface ImpactPoint { bucket: number; commits: number; added: number; deleted: number }
+export interface ImpactAuthor { name: string; email: string; commits: number; added: number; deleted: number; points: ImpactPoint[] }
+export interface ImpactData { buckets: number[]; authors: ImpactAuthor[]; commits: number; truncated: boolean }
+export interface ReleaseLine { hash: string; shortHash: string; author: string; date: number; subject: string; body: string }
+export interface ReleaseNotesResult { lines: ReleaseLine[]; truncated: boolean }

@@ -1,7 +1,9 @@
 package gittests
 
 import (
+	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,4 +48,33 @@ func noProcs(t *testing.T, dir string) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// commitAt writes a file and commits it as the given author at a fixed time
+// (unix seconds, UTC). It uses t.Setenv, so tests that call it are not parallel.
+func commitAt(t *testing.T, r *Runner, rel, content, msg, name, email string, unix int64) string {
+	t.Helper()
+	date := fmt.Sprintf("@%d +0000", unix)
+	t.Setenv("GIT_AUTHOR_NAME", name)
+	t.Setenv("GIT_AUTHOR_EMAIL", email)
+	t.Setenv("GIT_AUTHOR_DATE", date)
+	t.Setenv("GIT_COMMITTER_DATE", date)
+	return commitFile(t, r, rel, content, msg)
+}
+
+// manyCommits builds n commits on main (each changing f.txt) through one
+// fast-import stream, then checks main out.
+func manyCommits(t *testing.T, r *Runner, n int) {
+	t.Helper()
+	var sb strings.Builder
+	for i := 1; i <= n; i++ {
+		msg := fmt.Sprintf("commit %d", i)
+		content := fmt.Sprintf("line %d\n", i)
+		fmt.Fprintf(&sb, "commit refs/heads/main\ncommitter T <t@x> %d +0000\ndata %d\n%s\n", 1700000000+i, len(msg), msg)
+		fmt.Fprintf(&sb, "M 644 inline f.txt\ndata %d\n%s\n", len(content), content)
+	}
+	if _, err := r.Run(context.Background(), strings.NewReader(sb.String()), "fast-import", "--quiet"); err != nil {
+		t.Fatalf("fast-import: %v", err)
+	}
+	mustGit(t, r, "reset", "-q", "--hard", "main")
 }
