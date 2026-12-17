@@ -26,6 +26,7 @@ import { ConflictsHost } from './features/conflicts/ConflictsHost'
 import { CheckoutHost } from './features/branches/CheckoutHost'
 import { MergeButton } from './features/branches/MergeButton'
 import { BisectBanner } from './features/bisect/BisectBanner'
+import { BisectProvider } from './features/bisect/BisectShared'
 import { useHistoryJumpRequests } from './state/historyJump'
 import { ToolsMenu } from './features/tools/ToolsMenu'
 import logo from './assets/logo.png'
@@ -192,5 +193,5 @@ function Shell() {
 }
 
 export default function App() {
-  return <RepoProvider><Shell /></RepoProvider>
+  return <RepoProvider><BisectProvider><Shell /></BisectProvider></RepoProvider>
 }

@@ -61,7 +61,7 @@ export function ApplyPatchDialog({ onClose }: { onClose: () => void }) {
         <Button disabled={busy} onClick={onClose}>Cancel</Button>
         <Button appearance="primary" disabled={!!error || busy} onClick={apply}>Apply</Button>
       </>}>
-      <div onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !error && !busy) { e.preventDefault(); void apply() } }}>
+      <div>
         <div className="patch-files">
           {f.files.length === 0 && <div className="patch-empty">No patch files added</div>}
           {f.files.map(p => (

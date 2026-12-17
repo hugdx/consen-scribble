@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Spinner } from '@fluentui/react-components'
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
+import { isTextEntry } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { bisectStartError, bisectStartOptions, firstLine, type BisectStartForm } from './bisectText'
 import './bisect.css'
@@ -32,7 +33,7 @@ export function BisectStartDialog({ bad, good, onClose }: { bad: string; good: s
         <Button disabled={busy} onClick={onClose}>Cancel</Button>
         <Button appearance="primary" disabled={!!error || busy} onClick={start}>Start</Button>
       </>}>
-      <div onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text' && !e.target.readOnly && !error && !busy) { e.preventDefault(); void start() } }}>
+      <div onKeyDown={e => { if (e.key === 'Enter' && isTextEntry(e.target as HTMLElement) && !error && !busy) { e.preventDefault(); void start() } }}>
         <Field label="Bad commit"><Input value={f.bad} disabled={busy} onChange={(_, d) => set({ bad: d.value })} /></Field>
         <Field label="Good commit(s)" hint="Separated by spaces."><Input value={f.good} disabled={busy} onChange={(_, d) => set({ good: d.value })} /></Field>
         <div className="bisect-caption">Leave both commits empty to mark them later from the graph.</div>

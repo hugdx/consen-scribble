@@ -5,14 +5,14 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { requestHistoryJump } from '../../state/historyJump'
 import { BisectRunDialog } from './BisectRunDialog'
-import { BisectResetConfirm, useBisectInfo, useBisectMark } from './BisectShared'
+import { BisectResetConfirm, useBisectLoad, useBisectMark } from './BisectShared'
 import { bisectMenuModel, bisectTitle, verdictLabel } from './bisectText'
 import './bisect.css'
 
 /** Shown while a bisect is in progress: remaining steps, the first bad commit, mark / run / stop. */
 export function BisectBanner() {
   const { status } = useRepo()
-  const b = useBisectInfo()
+  const { info: b, loading, error } = useBisectLoad()
   const mark = useBisectMark()
   const [busy, setBusy] = useState(false)
   const [runOpen, setRunOpen] = useState(false)
@@ -31,11 +31,11 @@ export function BisectBanner() {
   }, [shown])
 
   if (!status?.bisecting) return null
-  // The session info failed to load: still offer a way out.
+  // Loading, or the session info failed to load: still offer a way out.
   if (!b) {
     return (
       <MessageBar intent="info" layout="multiline" className="branches-banner">
-        <MessageBarBody><MessageBarTitle>Bisecting</MessageBarTitle>The bisect state could not be read.</MessageBarBody>
+        <MessageBarBody><MessageBarTitle>Bisecting</MessageBarTitle>{error && !loading && 'The bisect state could not be read.'}</MessageBarBody>
         <MessageBarActions>
           <Button size="small" onClick={() => setStopOpen(true)}>Stop bisect…</Button>
         </MessageBarActions>

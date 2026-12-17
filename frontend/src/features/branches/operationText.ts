@@ -18,9 +18,10 @@ export function operationTitle(op: OperationInfo): string {
 export function operationDetail(op: OperationInfo, conflicts: number): string {
   const c = commitLabel(op)
   if (op.kind === 'applying') {
-    if (conflicts > 0) return `${conflicts} conflicted file(s) while applying ${op.subject}`
-    if (op.stopped === 'patch') return `Patch "${op.subject}" did not apply. Fix the files and stage them, then Continue, or Skip this patch.`
-    return `Conflicts resolved. Continue to commit "${op.subject}", or Skip this patch.`
+    if (conflicts > 0) return `${conflicts} conflicted file(s) while applying ${op.subject || 'this patch'}`
+    if (op.stopped === 'patch') {
+      return `${op.subject ? `Patch "${op.subject}"` : 'This patch'} did not apply. Fix the files and stage them, then Continue, or Skip this patch.`
+    }
   }
   if (conflicts > 0) return `${conflicts} conflicted file(s)` + (c ? ` while applying ${c}` : '')
   if (op.stopped === 'edit') return `Stopped to edit ${c}. Change and stage files, then Continue.`

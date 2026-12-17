@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Radio, RadioGroup, Spinner } from '@fluentui/react-components'
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
+import { isTextEntry } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
@@ -74,7 +75,7 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
         <Button disabled={busy} onClick={onClose}>Cancel</Button>
         <Button appearance="primary" disabled={!!error || busy} onClick={create}>Create</Button>
       </>}>
-      <div onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text' && !e.target.readOnly && !error && !busy) { e.preventDefault(); void create() } }}>
+      <div onKeyDown={e => { if (e.key === 'Enter' && isTextEntry(e.target as HTMLElement) && !error && !busy) { e.preventDefault(); void create() } }}>
         <Field label="Commits"><Input readOnly value={label} /></Field>
         <Field label="Output">
           <RadioGroup value={f.output} onChange={(_, d) => set({ output: d.value as FormatForm['output'] })}>
@@ -86,7 +87,9 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
           <Input style={{ flex: 1 }} disabled={busy} aria-label={f.output === 'folder' ? 'Output folder' : 'Output file'}
                  placeholder={f.output === 'folder' ? 'Output folder' : 'Output file'}
                  value={f.output === 'folder' ? f.folder : f.file}
-                 onChange={(_, d) => set(f.output === 'folder' ? { folder: d.value } : { file: d.value })} />
+                 // The one-file path comes only from Browse…: the native save dialog confirms an overwrite.
+                 readOnly={f.output === 'file'}
+                 onChange={(_, d) => { if (f.output === 'folder') set({ folder: d.value }) }} />
           <Button disabled={busy} onClick={browse}>Browse…</Button>
         </div>
         <Checkbox label="Cover letter" checked={f.coverLetter} disabled={busy} onChange={(_, d) => set({ coverLetter: !!d.checked })} />

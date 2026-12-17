@@ -45,8 +45,10 @@ describe('applying (git am)', () => {
   it('patch did not apply', () => expect(operationDetail(op({ kind: 'applying', stopped: 'patch', subject: 'c2' }), 0))
     .toBe('Patch "c2" did not apply. Fix the files and stage them, then Continue, or Skip this patch.'))
   it('conflicts', () => expect(operationDetail(op({ kind: 'applying', stopped: 'conflict', subject: 'c2' }), 2)).toBe('2 conflicted file(s) while applying c2'))
-  it('no conflicts left', () => expect(operationDetail(op({ kind: 'applying', stopped: 'conflict', subject: 'c2' }), 0))
-    .toBe('Conflicts resolved. Continue to commit "c2", or Skip this patch.'))
+  it('empty subject', () => expect(operationDetail(op({ kind: 'applying', stopped: 'patch', subject: '' }), 0))
+    .toBe('This patch did not apply. Fix the files and stage them, then Continue, or Skip this patch.'))
+  it('empty subject with conflicts', () => expect(operationDetail(op({ kind: 'applying', stopped: 'conflict', subject: '' }), 1))
+    .toBe('1 conflicted file(s) while applying this patch'))
   it('abort text', () => {
     expect(abortText('applying')).toBe('Aborting restores the branch as it was before applying the patches; changes made by the patches are discarded.')
     expect(abortText('merging')).toBe('Aborting discards the work done so far by this operation.')

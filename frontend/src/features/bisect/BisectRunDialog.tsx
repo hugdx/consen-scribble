@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Field, Input, MessageBar, MessageBarBody } from '@fluentui/react-components'
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
+import { isTextEntry } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { isInsideRepo, splitArgs } from './bisectText'
@@ -33,7 +34,7 @@ export function BisectRunDialog({ termBad, termGood, onClose }: { termBad: strin
         <Button onClick={onClose}>Cancel</Button>
         <Button appearance="primary" disabled={!path} onClick={go}>Run</Button>
       </>}>
-      <div onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text' && !e.target.readOnly && path) { e.preventDefault(); go() } }}>
+      <div onKeyDown={e => { if (e.key === 'Enter' && isTextEntry(e.target as HTMLElement) && path) { e.preventDefault(); go() } }}>
         <Field label="Script">
           <div className="bisect-script">
             <Input style={{ flex: 1 }} value={script} onChange={(_, d) => setScript(d.value)} />
@@ -44,7 +45,7 @@ export function BisectRunDialog({ termBad, termGood, onClose }: { termBad: strin
           <Input value={args} onChange={(_, d) => setArgs(d.value)} />
         </Field>
         <div className="bisect-caption">
-          The script runs at each step from the repository root: exit 0 = {termGood}, 125 = skip, 1–127 = {termBad}, 128 or more stops the run.
+          The script runs at each step from the repository root: exit 0 = {termGood}, 125 = skip, 1–127 = {termBad}, 128 or more stops the run. The script must be executable.
         </div>
         {inside && (
           <MessageBar intent="warning"><MessageBarBody>

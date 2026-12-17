@@ -1,23 +1,38 @@
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, errorMessage, type BisectInfo, type BisectVerdict } from '../../api'
 import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { firstLine } from './bisectText'
 
-/** The bisect session, reloaded on every status change while bisecting (null otherwise). */
-export function useBisectInfo(): BisectInfo | null {
+export interface BisectLoad { info: BisectInfo | null; loading: boolean; error: boolean }
+const IDLE: BisectLoad = { info: null, loading: false, error: false }
+const BisectContext = createContext<BisectLoad>(IDLE)
+
+/** Loads the bisect session once per status change while bisecting; the banner and the graph share it (one call, one toast). */
+export function BisectProvider({ children }: { children: ReactNode }) {
   const { status, notify } = useRepo()
   const bisecting = !!status?.bisecting
-  const [info, setInfo] = useState<BisectInfo | null>(null)
+  const [load, setLoad] = useState<BisectLoad>(IDLE)
   useEffect(() => {
-    if (!bisecting) { setInfo(null); return }
+    if (!bisecting) { setLoad(IDLE); return }
     let live = true // ignore responses that arrive after a newer status
-    api.bisectState().then(b => { if (live) setInfo(b) })
-      .catch(e => { if (live) notify(errorMessage(e), 'error') })
+    // Keep the previous info while reloading so the banner does not flicker.
+    setLoad(cur => ({ info: cur.info, loading: true, error: false }))
+    api.bisectState().then(info => { if (live) setLoad({ info, loading: false, error: false }) })
+      .catch(e => {
+        if (!live) return
+        setLoad({ info: null, loading: false, error: true })
+        notify(errorMessage(e), 'error')
+      })
     return () => { live = false }
   }, [status, bisecting, notify])
-  return bisecting ? info : null
+  return <BisectContext.Provider value={bisecting ? load : IDLE}>{children}</BisectContext.Provider>
 }
+
+export const useBisectLoad = (): BisectLoad => useContext(BisectContext)
+
+/** The bisect session while bisecting (null otherwise or when it could not be read). */
+export const useBisectInfo = (): BisectInfo | null => useContext(BisectContext).info
 
 /** Marks `rev` ('' = the current commit) and reports git's one-line answer. */
 export function useBisectMark(): (rev: string, verdict: BisectVerdict) => Promise<void> {
