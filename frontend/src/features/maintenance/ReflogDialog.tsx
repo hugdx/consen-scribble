@@ -53,7 +53,7 @@ export function ReflogDialog({ onClose }: { onClose: () => void }) {
   // First page of the chosen ref. After a revision change the pages already loaded are fetched again (the selection is kept by identity).
   const first = useRef(true)
   useEffect(() => {
-    load(0, first.current ? PAGE : reflogReloadLimit(count.current, PAGE))
+    load(0, first.current ? PAGE : reflogReloadLimit(count.current, PAGE, 999))
     first.current = false
   }, [load, revision])
   useEffect(() => { count.current = entries.length }, [entries])

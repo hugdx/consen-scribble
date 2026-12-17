@@ -467,6 +467,16 @@ func (r *Runner) ReleaseNotes(ctx context.Context, from, to string, noMerges boo
 
 // LatestTag returns the nearest tag reachable from HEAD, or "" when there is none.
 func (r *Runner) LatestTag(ctx context.Context) (string, error) {
+	// An unborn branch has no commits to describe; describe would fail with
+	// "Not a valid object name HEAD" even when tags exist.
+	if !r.hasHead(ctx) {
+		if ctx.Err() != nil {
+			return "", ErrCancelled
+		}
+		if _, err := r.RunString(ctx, "symbolic-ref", "-q", "HEAD"); err == nil {
+			return "", nil
+		}
+	}
 	out, err := r.RunString(ctx, "describe", "--tags", "--abbrev=0", "HEAD")
 	if err != nil {
 		var ge *Error

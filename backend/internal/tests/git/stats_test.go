@@ -343,3 +343,15 @@ func TestLatestTagErrors(t *testing.T) {
 		t.Errorf("non-repository: tag %q, err nil", tag)
 	}
 }
+
+func TestLatestTagOrphanWithTags(t *testing.T) {
+	ctx := context.Background()
+	r := newTestRepo(t)
+	commitFile(t, r, "a.txt", "a\n", "first")
+	mustGit(t, r, "tag", "v1")
+	mustGit(t, r, "checkout", "-q", "--orphan", "fresh")
+	tag, err := r.LatestTag(ctx)
+	if err != nil || tag != "" {
+		t.Fatalf("orphan branch: tag %q, err %v; want \"\", nil", tag, err)
+	}
+}
