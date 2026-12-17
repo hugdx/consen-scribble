@@ -36,6 +36,7 @@ export const api = {
   // repository (app.go)
   appInfo: () => call<T.AppInfo>('GetAppInfo'),
   gitVersion: () => call<string>('GitVersion'),
+  gitFeatures: () => call<T.GitFeatures>('GitFeatures'),
   openRepository: (path: string) => call<string>('OpenRepository', path),
   initRepository: (path: string, bare: boolean) => call<string>('InitRepository', path, bare),
   currentRepository: () => call<string>('CurrentRepository'),

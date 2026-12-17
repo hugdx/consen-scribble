@@ -9,7 +9,7 @@ import (
 // Status returns branch information plus staged, unstaged (incl. untracked)
 // and conflicted files. Slices are never nil.
 func (r *Runner) Status(ctx context.Context) (Status, error) {
-	st := Status{Staged: []FileChange{}, Unstaged: []FileChange{}, Conflicts: []FileChange{}, State: RepoClean}
+	st := Status{Staged: []FileChange{}, Unstaged: []FileChange{}, Conflicts: []FileChange{}, State: RepoClean, Operation: OperationInfo{Kind: RepoClean}}
 	out, err := r.Run(ctx, nil, "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all")
 	if err != nil {
 		return st, err
@@ -24,6 +24,11 @@ func (r *Runner) Status(ctx context.Context) (Status, error) {
 	}
 	if state, err := r.RepoState(ctx); err == nil {
 		st.State = state
+		if state != RepoClean {
+			if op, err := r.Operation(ctx); err == nil {
+				st.Operation = op
+			}
+		}
 	}
 	return st, nil
 }

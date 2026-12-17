@@ -1,0 +1,53 @@
+package git
+
+import (
+	"context"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var versionRe = regexp.MustCompile(`^(\d+)\.(\d+)(?:\.(\d+))?`)
+
+// ParseGitVersion parses the output of `git --version`. A missing patch is 0.
+func ParseGitVersion(s string) (major, minor, patch int, ok bool) {
+	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "git version "))
+	m := versionRe.FindStringSubmatch(s)
+	if m == nil {
+		return 0, 0, 0, false
+	}
+	major, _ = strconv.Atoi(m[1])
+	minor, _ = strconv.Atoi(m[2])
+	if m[3] != "" {
+		patch, _ = strconv.Atoi(m[3])
+	}
+	return major, minor, patch, true
+}
+
+// VersionAtLeast reports whether git is at least major.minor; false when
+// `git --version` fails or cannot be parsed.
+func (r *Runner) VersionAtLeast(ctx context.Context, major, minor int) bool {
+	out, err := r.Version(ctx)
+	if err != nil {
+		return false
+	}
+	ma, mi, _, ok := ParseGitVersion(out)
+	if !ok {
+		return false
+	}
+	return ma > major || (ma == major && mi >= minor)
+}
+
+// Features lists git capabilities that depend on the installed version.
+type Features struct {
+	UpdateRefs bool `json:"updateRefs"` // git >= 2.38 (rebase --update-refs)
+	FixupAmend bool `json:"fixupAmend"` // git >= 2.32 (--fixup=amend: / reword:)
+}
+
+// Features detects the capabilities of the installed git.
+func (r *Runner) Features(ctx context.Context) Features {
+	return Features{
+		UpdateRefs: r.VersionAtLeast(ctx, 2, 38),
+		FixupAmend: r.VersionAtLeast(ctx, 2, 32),
+	}
+}

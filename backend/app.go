@@ -54,6 +54,12 @@ func (a *App) GitVersion() (string, error) {
 	return (&git.Runner{}).Version(a.ctx)
 }
 
+// GitFeatures reports which git features the installed version supports. It
+// works without an open repository (everything false when git is missing).
+func (a *App) GitFeatures() git.Features {
+	return (&git.Runner{}).Features(a.ctx)
+}
+
 // OpenRepository opens the repository containing path and returns its root.
 func (a *App) OpenRepository(path string) (string, error) {
 	abs, err := filepath.Abs(path)

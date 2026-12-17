@@ -45,7 +45,16 @@ export interface Status {
   detached: boolean; headHash: string
   staged: FileChange[]; unstaged: FileChange[]; conflicts: FileChange[]
   state: RepoState
+  operation: OperationInfo
 }
+
+export interface OperationInfo {
+  kind: RepoState; step: number; total: number; headName: string; onto: string
+  action: string; hash: string; subject: string; arg: string
+  stopped: 'conflict' | 'edit' | 'exec' | 'break' | ''; remaining: number
+}
+
+export interface GitFeatures { updateRefs: boolean; fixupAmend: boolean }
 
 export interface DiffLine { kind: 'context' | 'add' | 'delete' | 'noeol'; oldLine: number; newLine: number; text: string; prefix?: string }
 export interface DiffHunk {
@@ -101,7 +110,7 @@ export interface MergeOptions {
   log: number
   message: string
 }
-export interface OpResult { success: boolean; conflicts: string[]; output: string }
+export interface OpResult { success: boolean; conflicts: string[]; output: string; inProgress: boolean }
 
 export interface Remote { name: string; fetchUrl: string; pushUrl: string }
 export interface FetchOptions { remote: string; prune: boolean; tags: boolean }

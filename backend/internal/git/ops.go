@@ -41,14 +41,18 @@ func opOutput(stdout []byte, err error) string {
 func (r *Runner) runOp(ctx context.Context, args ...string) (OpResult, error) {
 	out, err := r.Run(ctx, nil, args...)
 	if err == nil {
-		return OpResult{Success: true, Conflicts: []string{}, Output: opOutput(out, nil)}, nil
+		st, _ := r.RepoState(ctx)
+		return OpResult{Success: true, InProgress: st != RepoClean, Conflicts: []string{}, Output: opOutput(out, nil)}, nil
 	}
 	var ge *Error
 	if !errors.As(err, &ge) {
 		return OpResult{}, err
 	}
 	if c := r.conflictPaths(ctx); len(c) > 0 {
-		return OpResult{Success: false, Conflicts: c, Output: opOutput(out, err)}, nil
+		return OpResult{Success: false, InProgress: true, Conflicts: c, Output: opOutput(out, err)}, nil
+	}
+	if st, _ := r.RepoState(ctx); st != RepoClean {
+		return OpResult{Success: false, InProgress: true, Conflicts: []string{}, Output: opOutput(out, err)}, nil
 	}
 	return OpResult{}, err
 }
@@ -139,7 +143,7 @@ func (r *Runner) ContinueOperation(ctx context.Context) (OpResult, error) {
 		return OpResult{}, err
 	}
 	if c := r.conflictPaths(ctx); len(c) > 0 {
-		return OpResult{Success: false, Conflicts: c, Output: "unresolved conflicts remain"}, nil
+		return OpResult{Success: false, InProgress: true, Conflicts: c, Output: "unresolved conflicts remain"}, nil
 	}
 	if st == RepoMerging {
 		return r.runOp(ctx, "commit", "--no-edit")

@@ -143,6 +143,8 @@ type Status struct {
 	Unstaged  []FileChange `json:"unstaged"` // includes untracked
 	Conflicts []FileChange `json:"conflicts"`
 	State     RepoState    `json:"state"`
+	// Operation details the operation in progress (set when State != RepoClean).
+	Operation OperationInfo `json:"operation"`
 }
 
 type RepoState string
@@ -262,6 +264,23 @@ type OpResult struct {
 	Success   bool     `json:"success"`
 	Conflicts []string `json:"conflicts"` // paths with conflicts, if stopped
 	Output    string   `json:"output"`
+	// InProgress is true when an operation is still in progress after the call.
+	InProgress bool `json:"inProgress"`
+}
+
+// OperationInfo describes the merge / rebase / cherry-pick / revert in progress.
+type OperationInfo struct {
+	Kind      RepoState `json:"kind"`      // RepoClean when nothing is in progress
+	Step      int       `json:"step"`      // rebase: rebase-merge/msgnum (rebase-apply/next); 0 unknown
+	Total     int       `json:"total"`     // rebase: rebase-merge/end (rebase-apply/last)
+	HeadName  string    `json:"headName"`  // rebase: short branch from head-name; "" when detached
+	Onto      string    `json:"onto"`      // rebase: full hash from onto
+	Action    string    `json:"action"`    // rebase: last done command word; "pick" / "revert" / "merge" otherwise
+	Hash      string    `json:"hash"`      // that command's commit / CHERRY_PICK_HEAD / REVERT_HEAD / first MERGE_HEAD; "" if none
+	Subject   string    `json:"subject"`   // subject of Hash ("" if none)
+	Arg       string    `json:"arg"`       // exec command / update-ref ref / fixup flag
+	Stopped   string    `json:"stopped"`   // "conflict" | "edit" | "exec" | "break" | ""
+	Remaining int       `json:"remaining"` // non-comment lines left in the rebase / sequencer todo
 }
 
 // ---------- Remotes ----------
