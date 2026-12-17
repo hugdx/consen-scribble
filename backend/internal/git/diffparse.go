@@ -62,6 +62,8 @@ func ParsePatch(raw string) []FileDiff {
 					flush(start)
 					rawStart = start
 					cur = &FileDiff{Path: path, OldPath: path, State: state, Submodule: true, Hunks: []DiffHunk{}}
+				} else if state != StateModified {
+					cur.State = state // "contains modified content" comes first, "(new submodule)" later
 				}
 				cur.Hunks = append(cur.Hunks, DiffHunk{Header: line, Lines: []DiffLine{}})
 				continue

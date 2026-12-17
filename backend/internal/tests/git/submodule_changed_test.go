@@ -60,3 +60,24 @@ func TestChangedSubmodules(t *testing.T) {
 		t.Error("an empty revision must be rejected")
 	}
 }
+
+func TestChangedSubmodulesIgnoreSettings(t *testing.T) {
+	top, _, _ := superWithSub(t)
+	ctx := context.Background()
+	before := mustGit(t, top, "rev-parse", "HEAD")
+	mustGit(t, top, "config", "-f", ".gitmodules", "submodule.sub ố.ignore", "all")
+	mustGit(t, top, "config", "diff.ignoreSubmodules", "all")
+	mustGit(t, top, "config", "submodule.sub ố.ignore", "all")
+	subDir := &Runner{Dir: top.Dir + "/sub ố"}
+	commitFile(t, subDir, "x.txt", "x\n", "move")
+	mustGit(t, top, "add", "--", "sub ố")
+	mustGit(t, top, "commit", "-q", "-m", "moves gitlink")
+	after := mustGit(t, top, "rev-parse", "HEAD")
+	got, err := top.ChangedSubmodules(ctx, before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, []string{"sub ố"}) {
+		t.Errorf("got %#v, want the moved gitlink despite ignore=all", got)
+	}
+}

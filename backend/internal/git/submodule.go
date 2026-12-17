@@ -314,7 +314,7 @@ func (r *Runner) ChangedSubmodules(ctx context.Context, from, to string) ([]stri
 	if err := checkRev(to); err != nil {
 		return nil, err
 	}
-	out, err := r.Run(ctx, nil, literal, "diff", "--raw", "--no-renames", "-z", from, to, "--")
+	out, err := r.Run(ctx, nil, literal, "diff", "--raw", "--no-renames", "--ignore-submodules=none", "-z", from, to, "--")
 	if err != nil {
 		return nil, err
 	}
@@ -387,12 +387,7 @@ func (r *Runner) modulesDirIn(ctx context.Context, name string, list []Submodule
 		return "", bad
 	}
 	overlap := fmt.Errorf("submodule repository folder overlaps another submodule's repository; remove it manually")
-	fold := func(x string) string {
-		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-			return strings.ToLower(x)
-		}
-		return x
-	}
+	fold := foldPath
 	for _, s := range list {
 		if s.Parent == "" && fold(s.Name) != fold(name) && strings.HasPrefix(fold(s.Name), fold(name)+"/") {
 			return "", overlap
@@ -780,7 +775,7 @@ func restoreClones(pending []pendingClone) error {
 		}
 		folder := p.sub.FullPath
 		fi, err := os.Lstat(folder)
-		if !p.folderEmpty || err != nil || !fi.IsDir() || !strictlyInside(p.root, folder) {
+		if p.modulesExists || !p.folderEmpty || err != nil || !fi.IsDir() || !strictlyInside(p.root, folder) {
 			continue
 		}
 		entries, err := os.ReadDir(folder)

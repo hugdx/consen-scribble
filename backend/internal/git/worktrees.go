@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -42,12 +43,16 @@ func normPath(p string) string {
 	return filepath.Clean(p)
 }
 
-func pathEq(a, b string) bool {
+// foldPath applies the case rule of path comparisons: lower case on Windows
+// and macOS, unchanged elsewhere.
+func foldPath(x string) string {
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-		return strings.EqualFold(a, b)
+		return strings.ToLower(x)
 	}
-	return a == b
+	return x
 }
+
+func pathEq(a, b string) bool { return foldPath(a) == foldPath(b) }
 
 // samePathOS reports whether two paths name the same folder: symlinks
 // resolved, cleaned, case-insensitive on Windows and macOS.
@@ -94,9 +99,9 @@ func parseWorktrees(out, current string) []Worktree {
 		case "bare":
 			cur.Bare = true
 		case "locked":
-			cur.Locked, cur.LockReason = true, val
+			cur.Locked, cur.LockReason = true, unquote(val)
 		case "prunable":
-			cur.Prunable, cur.PrunableReason = true, val
+			cur.Prunable, cur.PrunableReason = true, unquote(val)
 		}
 	}
 	if len(res) > 0 {
@@ -130,7 +135,35 @@ func (r *Runner) ListWorktrees(ctx context.Context) ([]Worktree, error) {
 			list[i].Current = !list[i].Bare && samePathOS(list[i].Path, loc.Root)
 		}
 	}
+	// git before 2.31 prints no "locked" line: read the lock files instead.
+	if locErr == nil && !r.VersionAtLeast(ctx, 2, 31) {
+		ApplyLockFiles(loc.CommonDir, list)
+	}
 	return list, nil
+}
+
+// ApplyLockFiles fills Locked and LockReason of the linked entries from
+// <commonDir>/worktrees/<id>/locked, where <id> is the folder named by the
+// "gitdir:" line of the worktree's .git file. Entries whose folder cannot be
+// read are left as they are.
+func ApplyLockFiles(commonDir string, list []Worktree) {
+	for i := range list {
+		if list[i].Main || list[i].Bare {
+			continue
+		}
+		link, err := os.ReadFile(filepath.Join(list[i].Path, ".git"))
+		if err != nil {
+			continue
+		}
+		dir, ok := strings.CutPrefix(strings.TrimSpace(string(link)), "gitdir:")
+		if !ok {
+			continue
+		}
+		id := filepath.Base(filepath.FromSlash(strings.TrimSpace(dir)))
+		if reason, err := os.ReadFile(filepath.Join(commonDir, "worktrees", id, "locked")); err == nil {
+			list[i].Locked, list[i].LockReason = true, strings.TrimSpace(string(reason))
+		}
+	}
 }
 
 // AddWorktree creates a linked worktree and returns its absolute path.

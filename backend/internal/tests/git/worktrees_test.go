@@ -273,3 +273,57 @@ func TestPruneWorktrees(t *testing.T) {
 		t.Errorf("empty prune = %#v, %v", out, err)
 	}
 }
+
+func TestListWorktreesQuotedLockReason(t *testing.T) {
+	ctx := context.Background()
+	r := oneCommit(t)
+	if !r.VersionAtLeast(ctx, 2, 31) {
+		t.Skip("git before 2.31 does not print lock reasons")
+	}
+	wt := mustAddWorktree(t, r, AddWorktreeOptions{Path: filepath.Join(t.TempDir(), "q"), Detach: true})
+	mustGit(t, r, "worktree", "lock", "--reason=say \"hi\"", "--", wt)
+	for _, w := range mustList(t, r) {
+		if filepath.Base(w.Path) == "q" && (!w.Locked || w.LockReason != `say "hi"`) {
+			t.Errorf("lock = %v %q, want the unquoted reason", w.Locked, w.LockReason)
+		}
+	}
+}
+
+// git before 2.31 prints no locked line; ApplyLockFiles reads the lock files.
+func TestApplyLockFiles(t *testing.T) {
+	ctx := context.Background()
+	r := oneCommit(t)
+	base := t.TempDir()
+	locked := mustAddWorktree(t, r, AddWorktreeOptions{Path: filepath.Join(base, "l"), Detach: true})
+	bare := mustAddWorktree(t, r, AddWorktreeOptions{Path: filepath.Join(base, "free"), Detach: true})
+	noReason := mustAddWorktree(t, r, AddWorktreeOptions{Path: filepath.Join(base, "nr"), Detach: true})
+	mustGit(t, r, "worktree", "lock", "--reason=usb drive", "--", locked)
+	mustGit(t, r, "worktree", "lock", "--", noReason)
+	_ = bare
+
+	want := mustList(t, r)
+	got := mustList(t, r)
+	for i := range got {
+		got[i].Locked, got[i].LockReason = false, ""
+	}
+	loc, err := r.Location(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ApplyLockFiles(loc.CommonDir, got)
+	for i := range got {
+		if got[i].Locked != want[i].Locked || got[i].LockReason != want[i].LockReason {
+			t.Errorf("%s: lock files give %v %q, git list gives %v %q", got[i].Path,
+				got[i].Locked, got[i].LockReason, want[i].Locked, want[i].LockReason)
+		}
+	}
+	n := 0
+	for _, w := range got {
+		if w.Locked {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Errorf("locked entries = %d, want 2", n)
+	}
+}

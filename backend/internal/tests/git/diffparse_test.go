@@ -179,3 +179,18 @@ func TestParsePatchSubmoduleAfterFile(t *testing.T) {
 		t.Errorf("sub = %+v", s)
 	}
 }
+
+func TestParsePatchSubmoduleMergedStateFollowsLaterLine(t *testing.T) {
+	raw := "Submodule n contains modified content\nSubmodule n 0000000...5555555 (new submodule)\n" +
+		"Submodule d contains modified content\nSubmodule d 6666666...0000000 (submodule deleted)\n"
+	files := ParsePatch(raw)
+	if len(files) != 2 {
+		t.Fatalf("files = %+v", files)
+	}
+	if files[0].Path != "n" || files[0].State != StateAdded || len(files[0].Hunks) != 2 {
+		t.Errorf("n = %+v, want state added with 2 hunks", files[0])
+	}
+	if files[1].Path != "d" || files[1].State != StateDeleted || len(files[1].Hunks) != 2 {
+		t.Errorf("d = %+v, want state deleted with 2 hunks", files[1])
+	}
+}
