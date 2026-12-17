@@ -51,3 +51,17 @@ func (a *App) FormatPatch(opID string, opts git.FormatPatchOptions) ([]string, e
 	files, err := r.FormatPatch(ctx, opts, onLine)
 	return files, finish(err)
 }
+
+// ParsePatchFile parses a patch file (format-patch mbox or plain diff) for viewing.
+func (a *App) ParsePatchFile(path string) ([]git.PatchCommit, error) {
+	return git.ParsePatchFile(path)
+}
+
+// AmCurrentPatch parses the patch git am is stopped on.
+func (a *App) AmCurrentPatch() ([]git.PatchCommit, error) {
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.AmCurrentPatch(a.ctx)
+}

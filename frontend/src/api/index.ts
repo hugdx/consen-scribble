@@ -91,6 +91,8 @@ export const api = {
   applyPatches: (paths: string[], opts: T.ApplyPatchOptions) => call<T.OpResult>('ApplyPatches', paths, opts),
   formatPatch: (opId: string, opts: T.FormatPatchOptions) => call<string[]>('FormatPatch', opId, opts),
   listPatchFiles: (dir: string) => call<string[]>('ListPatchFiles', dir),
+  parsePatchFile: (path: string) => call<T.PatchCommit[]>('ParsePatchFile', path),
+  amCurrentPatch: () => call<T.PatchCommit[]>('AmCurrentPatch'),
   pickFiles: (title: string, filterName: string, pattern: string) =>
     call<string[]>('PickFiles', title, filterName, pattern),
 

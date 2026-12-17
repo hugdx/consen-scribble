@@ -195,6 +195,17 @@ type FileDiff struct {
 	Combined bool       `json:"combined,omitempty"` // "diff --cc" output of a merge commit
 }
 
+// PatchCommit is one message of a patch file (or the whole of a plain diff).
+type PatchCommit struct {
+	Hash    string     `json:"hash"`   // from the "From <hash> Mon Sep 17 …" line; "" for plain diffs
+	Author  string     `json:"author"` // decoded name
+	Email   string     `json:"email"`
+	Date    string     `json:"date"`    // Date header as written
+	Subject string     `json:"subject"` // leading [PATCH …] groups removed
+	Message string     `json:"message"` // body before '---' (without the subject), trimmed
+	Files   []FileDiff `json:"files"`   // never nil
+}
+
 type CommitDetail struct {
 	Commit Commit       `json:"commit"`
 	Files  []FileChange `json:"files"` // vs first parent (or empty tree for root)

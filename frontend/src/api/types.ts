@@ -187,6 +187,7 @@ export interface Blame {
   lines: BlameLine[]; commits: Record<string, BlameCommit>
 }
 
+export interface PatchCommit { hash: string; author: string; email: string; date: string; subject: string; message: string; files: FileDiff[] }
 export interface ApplyPatchOptions { am: boolean; signOff: boolean; threeWay: boolean; ignoreWhitespace: boolean }
 export interface ArchiveOptions { revision: string; path: string; format: 'zip' | 'tar' | 'tar.gz'; output: string; prefix: string }
 export interface FormatPatchOptions { from: string; to: string; single: boolean; outDir: string; outFile: string; coverLetter: boolean; signOff: boolean }
