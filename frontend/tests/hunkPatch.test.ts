@@ -74,4 +74,8 @@ describe('buildLinePatch', () => {
     expect(buildLinePatch(noeol(), sel('0:1', '0:3'), false)!.endsWith(
       '@@ -1,2 +1,2 @@\n 1\n-2\n' + NOEOL + '\n+3\n' + NOEOL + '\n')).toBe(true)
   })
+  it('throws when a - marker is followed by several + lines', () => {
+    const d = mk(HEADER, [{ head: '@@ -1,2 +1,3 @@', oldStart: 1, newStart: 1, body: [' 1', '-2', NOEOL, '+3', '+4', NOEOL] }])
+    expect(() => buildLinePatch(d, sel('0:1', '0:3'), true)).toThrow(/whole hunk/)
+  })
 })

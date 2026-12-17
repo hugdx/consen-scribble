@@ -57,37 +57,39 @@ export function buildLinePatch(diff: FileDiff, selected: ReadonlySet<string>, re
     // Fate of the previous non-noeol line: dropped, emitted as context, or emitted as a '+' / '-' line.
     type Fate = 'drop' | 'ctx' | 'add' | 'del'
     let prevFate = 'ctx' as Fate
-    const keptNoeol: { at: number; owner: Fate }[] = [] // kept markers, by body index
+    // A kept marker ends one side of the file; nothing may follow on that side.
+    let oldEnded = false
+    let newEnded = false
+    const emit = (line: string, kind: 'ctx' | 'add' | 'del') => {
+      if ((kind === 'ctx' && (oldEnded || newEnded)) || (kind === 'del' && oldEnded) || (kind === 'add' && newEnded)) {
+        throw new Error(NOEOL_SPLIT)
+      }
+      body.push(line)
+    }
     h.lines.forEach((l, li) => {
       const line = raw[starts[hi] + 1 + li]
       if (l.kind === 'noeol') {
         if (prevFate === 'drop') return
-        keptNoeol.push({ at: body.length, owner: prevFate })
+        if (prevFate !== 'add') oldEnded = true
+        if (prevFate !== 'del') newEnded = true
         body.push(line)
         return
       }
       if (l.kind === 'context') {
-        body.push(line); oc++; nc++; prevFate = 'ctx'
+        emit(line, 'ctx'); oc++; nc++; prevFate = 'ctx'
         return
       }
       const isSel = selected.has(lineKey(hi, li))
       const isAdd = l.kind === 'add'
       if (isSel) {
-        body.push(line); prevFate = isAdd ? 'add' : 'del'
+        emit(line, isAdd ? 'add' : 'del'); prevFate = isAdd ? 'add' : 'del'
         if (isAdd) nc++; else oc++
       } else if (isAdd === reverse) { // unselected line that stays in the file as context
-        body.push(' ' + line.slice(1)); oc++; nc++; prevFate = 'ctx'
+        emit(' ' + line.slice(1), 'ctx'); oc++; nc++; prevFate = 'ctx'
       } else {
         prevFate = 'drop'
       }
     })
-    // A kept marker must end the hunk, except a '-' line's marker may be followed by a '+' line.
-    for (const { at, owner } of keptNoeol) {
-      if (at === body.length - 1) continue
-      if (owner === 'del' && body[at + 1].startsWith('+')) continue
-      throw new Error(NOEOL_SPLIT)
-    }
-
     const startOf = (n: number, count: number, orig: number) => (count === 0 ? orig : Math.max(n, 1))
     let os: number
     let ns: number
