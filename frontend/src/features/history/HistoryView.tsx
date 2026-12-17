@@ -420,11 +420,12 @@ export function HistoryView() {
     ] : []
     const normal = status?.state === 'normal'
     const picked = multi.length > 1 && multiSet.has(h) ? rows.filter(r => multiSet.has(r.commit.hash) && !r.commit.unreachable && !r.commit.refs?.some(x => x.kind === 'stash')).map(r => r.commit) : []
-    const multiItems: MenuItem[] = picked.length > 1 ? [
+    const range = picked.length > 1 ? pickedRange(picked) : null
+    const multiItems: MenuItem[] = range ? [
       { label: `Cherry-pick ${picked.length} commits…`, icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: picked }) },
       { label: `Revert ${picked.length} commits…`, icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: picked }) },
-      { label: `Format patches ${short8(pickedRange(picked).from)}..${short8(pickedRange(picked).to)}…`, onClick: () => {
-        const { from, to } = pickedRange(picked)
+      { label: `Format patches ${short8(range.from)}..${short8(range.to)}…`, onClick: () => {
+        const { from, to } = range
         setDlg({ kind: 'formatPatch', from, to, single: false, label: `${short8(from)}..${short8(to)} (range, inclusive)` })
       } },
       sep,

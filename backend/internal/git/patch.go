@@ -129,11 +129,9 @@ var patchExtensions = map[string]bool{".patch": true, ".diff": true, ".eml": tru
 
 // ListPatchFiles lists the patch files directly in dir (extension .patch, .diff,
 // .eml or .mbox, any case) as absolute paths sorted by file name. Never nil.
-func ListPatchFiles(dir string) ([]string, error) {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return nil, err
-	}
+// A relative dir is resolved against the repository, like FormatPatch's paths.
+func (r *Runner) ListPatchFiles(dir string) ([]string, error) {
+	abs := r.absPath(dir)
 	entries, err := os.ReadDir(abs)
 	if err != nil {
 		return nil, err

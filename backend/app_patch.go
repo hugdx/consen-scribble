@@ -19,7 +19,11 @@ func (a *App) ApplyPatches(paths []string, opts git.ApplyPatchOptions) (git.OpRe
 
 // ListPatchFiles lists the patch files directly in a folder.
 func (a *App) ListPatchFiles(dir string) ([]string, error) {
-	return git.ListPatchFiles(dir)
+	r, err := a.repo()
+	if err != nil {
+		return nil, err
+	}
+	return r.ListPatchFiles(dir)
 }
 
 // PickFiles shows the native multi-file open dialog. Returns an empty list if cancelled.

@@ -3,7 +3,7 @@ import {
   Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text,
 } from '@fluentui/react-components'
 import { DocumentRegular, FolderOpenRegular, SearchRegular } from '@fluentui/react-icons'
-import { api } from '../../api'
+import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { archivePrefix } from '../patch/patchForm'
@@ -41,7 +41,10 @@ export function ArchiveDialog({ rev, path, onClose }: { rev: string; path: strin
   const save = async () => {
     const f = FORMATS.find(x => x.id === format)!
     const what = restrict && restrictPath ? `-${restrictPath.replace(/[\\/]+$/, '').split('/').pop()}` : ''
-    const out = await api.pickSaveFile('Save archive as', `${repoName}${what}-${rev.slice(0, 8)}.${f.ext}`, `${f.label} archive`, `*.${f.ext}`).catch(() => '')
+    let out = ''
+    try {
+      out = await api.pickSaveFile('Save archive as', `${repoName}${what}-${rev.slice(0, 8)}.${f.ext}`, `${f.label} archive`, `*.${f.ext}`)
+    } catch (e) { notify(errorMessage(e), 'error'); return }
     if (!out) return
     setBusy(true)
     const ok = await run(() => api.archive({ revision: rev, path: restrict ? restrictPath.trim() : '', format, output: out, prefix: archivePrefix(prefix) }).then(() => true), false)

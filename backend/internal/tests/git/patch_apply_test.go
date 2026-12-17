@@ -303,6 +303,7 @@ func TestApplyPatchesRefusedDuringOperation(t *testing.T) {
 }
 
 func TestListPatchFiles(t *testing.T) {
+	r := newTestRepo(t)
 	dir := t.TempDir()
 	for _, n := range []string{"0002-b.patch", "0001-a.PATCH", "x.diff", "m.mbox", "notes.txt", "sub/0003.patch"} {
 		p := filepath.Join(dir, filepath.FromSlash(n))
@@ -313,16 +314,32 @@ func TestListPatchFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := ListPatchFiles(dir)
+	got, err := r.ListPatchFiles(dir)
 	want := []string{filepath.Join(dir, "0001-a.PATCH"), filepath.Join(dir, "0002-b.patch"), filepath.Join(dir, "m.mbox"), filepath.Join(dir, "x.diff")}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("ListPatchFiles = %v, %v; want %v", got, err, want)
 	}
-	if got, err := ListPatchFiles(t.TempDir()); err != nil || got == nil || len(got) != 0 {
+	if got, err := r.ListPatchFiles(t.TempDir()); err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("empty dir = %#v, %v", got, err)
 	}
-	if _, err := ListPatchFiles(filepath.Join(dir, "missing")); err == nil {
+	if _, err := r.ListPatchFiles(filepath.Join(dir, "missing")); err == nil {
 		t.Fatal("missing dir should fail")
+	}
+}
+
+// A relative folder is resolved against the repository, like FormatPatch does.
+func TestListPatchFilesRelative(t *testing.T) {
+	r := newTestRepo(t)
+	sub := filepath.Join(r.Dir, "out")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "0001-a.patch"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.ListPatchFiles("out")
+	if err != nil || !reflect.DeepEqual(got, []string{filepath.Join(sub, "0001-a.patch")}) {
+		t.Fatalf("ListPatchFiles(out) = %v, %v", got, err)
 	}
 }
 

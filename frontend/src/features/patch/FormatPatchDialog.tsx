@@ -56,6 +56,7 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
   })
   const done = (paths: string[]) => {
     const n = paths.length
+    if (n === 0) { notify('No patch was written (merge commits are skipped by git format-patch)'); return }
     notify(`Wrote ${n} patch file(s)` + (f.output === 'folder' ? ` to ${f.folder.trim()}` : `: ${f.file.trim()}`))
   }
 
@@ -73,7 +74,7 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
         <Button disabled={busy} onClick={onClose}>Cancel</Button>
         <Button appearance="primary" disabled={!!error || busy} onClick={create}>Create</Button>
       </>}>
-      <div onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !error && !busy) { e.preventDefault(); void create() } }}>
+      <div onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text' && !e.target.readOnly && !error && !busy) { e.preventDefault(); void create() } }}>
         <Field label="Commits"><Input readOnly value={label} /></Field>
         <Field label="Output">
           <RadioGroup value={f.output} onChange={(_, d) => set({ output: d.value as FormatForm['output'] })}>
