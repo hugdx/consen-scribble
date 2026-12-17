@@ -89,11 +89,18 @@ func (r *Runner) UndoLastCommit(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if state != RepoClean {
-		word := map[RepoState]string{
-			RepoMerging: "merge", RepoRebasing: "rebase",
-			RepoCherryPick: "cherry-pick", RepoReverting: "revert",
-		}[state]
-		return "", fmt.Errorf("cannot undo the last commit while a %s is in progress", word)
+		word := "an operation"
+		switch state {
+		case RepoMerging:
+			word = "a merge"
+		case RepoRebasing:
+			word = "a rebase"
+		case RepoCherryPick:
+			word = "a cherry-pick"
+		case RepoReverting:
+			word = "a revert"
+		}
+		return "", fmt.Errorf("cannot undo the last commit while %s is in progress", word)
 	}
 	if _, err := r.RunString(ctx, "rev-parse", "--verify", "-q", "HEAD~1"); err != nil {
 		return "", errors.New("cannot undo the first commit of the repository")

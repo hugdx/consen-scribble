@@ -26,6 +26,7 @@ import { nextLineSelection } from '../../components/lineSelection'
 import { useWorktreeMenu, type Area } from './useWorktreeMenu'
 import { MoreMenu } from './MoreMenu'
 import { canDestroy, filterChanges } from './fileFilter'
+import { canCommitState, shouldRefillAfterUndo, stageAllPlan } from './commitState'
 import { FlaggedFilesDialog } from './FlaggedFilesDialog'
 import { CleanDialog } from './CleanDialog'
 import './worktree.css'
@@ -182,6 +183,7 @@ export function WorktreeView() {
   const histDraft = useRef('')
   const templateErrShown = useRef(false)
   const templateRef = useRef('') // last prefilled template text
+  const amendRef = useRef(false) // current Amend state, readable from async callbacks
   const amendLoaded = useRef<string | null>(null) // HEAD message put in the box by Amend
 
   const lists: Record<Area, FileChange[]> = { unstaged, staged, conflicts }
@@ -272,8 +274,10 @@ export function WorktreeView() {
   const selPaths = (a: Area) => lists[a].filter(f => sel[a].has(f.path)).map(f => f.path)
 
   // Stage/unstage all: the fast path only when nothing is hidden or ignored.
-  const stageVisible = () => unstaged.length === unstagedAll.length && ignored.length === 0
-    ? run(() => api.stageAll()) : stagePaths(unstaged.map(f => f.path))
+  const stageVisible = () => {
+    const plan = stageAllPlan(unstaged, status?.unstaged ?? [])
+    return plan.fast ? run(() => api.stageAll()) : stagePaths(plan.paths)
+  }
   const unstageVisible = () => staged.length === (status?.staged.length ?? 0)
     ? run(() => api.unstageAll()) : unstagePaths(staged.map(f => f.path))
   const stagePaths = (paths: string[]) => {
@@ -430,7 +434,7 @@ export function WorktreeView() {
     ) : undefined
 
   // ----- commit -----
-  const canCommit = !busy && message.trim() !== '' && (staged.length > 0 || amend)
+  const canCommit = canCommitState({ busy, message, template: templateRef.current, stagedCount: status?.staged.length ?? 0, amend })
 
   // commit.template pre-fills an empty message box (not while amending).
   const loadTemplate = async () => {
@@ -470,10 +474,10 @@ export function WorktreeView() {
       const hash = await run(() => api.commit({
         message: settings.commitAutoWrap ? wrapBody(message, settings.commitLineLength) : message,
         amend, signOff, resetAuthor, ...extras,
-        author: extras.author.trim(), date: extras.date.trim(),
+        author: extras.author.trim(), date: extras.date.trim(), gpgSign: extras.gpgSign.trim(),
       }))
       if (hash) {
-        setMessage(''); setAmend(false); setResetAuthor(false); setExtras(NO_EXTRAS)
+        setMessage(''); setAmend(false); amendRef.current = false; amendLoaded.current = null; setResetAuthor(false); setExtras(NO_EXTRAS)
         void loadTemplate()
         notify(`Committed ${hash.slice(0, 7)}`)
         if (push && !runCommand('quickPush')) {
@@ -494,7 +498,8 @@ export function WorktreeView() {
     try {
       const m = await run(() => api.undoLastCommit())
       if (m !== undefined) {
-        if (message.trim() === '') setMessage(m)
+        setAmend(false); amendRef.current = false; setResetAuthor(false); amendLoaded.current = null
+        if (shouldRefillAfterUndo(message, templateRef.current)) setMessage(m)
         notify('Last commit undone')
       }
     } finally { setBusy(false) }
@@ -502,10 +507,12 @@ export function WorktreeView() {
 
   const onAmend = async (checked: boolean) => {
     setAmend(checked)
+    amendRef.current = checked
     if (!checked) setResetAuthor(false)
     if (checked && (message.trim() === '' || message === templateRef.current)) {
       try {
         const m = await api.lastCommitMessage()
+        if (!amendRef.current) return // unticked while loading
         amendLoaded.current = m
         setMessage(m)
       } catch { /* ignore */ }

@@ -95,7 +95,7 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
   const [confirmDrop, setConfirmDrop] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [restoreIndex, setRestoreIndex] = useState(false)
-  const [sub, setSub] = useState<'rename' | 'branch' | null>(null)
+  const [sub, setSub] = useState<{ kind: 'rename' | 'branch'; stash: Stash } | null>(null)
   const [listW, setListW, listInit] = useSplitSize('layout.stashListWidth', 280)
 
   const [reload, setReload] = useState(0)
@@ -139,8 +139,8 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
         <Button appearance="primary" className="btn-danger" onClick={() => { setConfirmDrop(false); void act.drop(cur.index) }}>Drop</Button>
       </> : <>
         <Checkbox label="Restore index" checked={restoreIndex} onChange={(_, d) => setRestoreIndex(!!d.checked)} />
-        <Button icon={<RenameRegular />} disabled={!cur} onClick={() => setSub('rename')}>Rename…</Button>
-        <Button icon={<BranchRegular />} disabled={!cur} onClick={() => setSub('branch')}>Create branch…</Button>
+        <Button icon={<RenameRegular />} disabled={!cur} onClick={() => cur && setSub({ kind: 'rename', stash: cur })}>Rename…</Button>
+        <Button icon={<BranchRegular />} disabled={!cur} onClick={() => cur && setSub({ kind: 'branch', stash: cur })}>Create branch…</Button>
         <Button icon={<DeleteDismissRegular />} className="stash-danger-text" disabled={!stashes?.length} onClick={() => setConfirmClear(true)}>Clear all…</Button>
         <span className="spacer" />
         <Button icon={<DeleteRegular />} disabled={!cur} onClick={() => setConfirmDrop(true)}>Drop</Button>
@@ -150,10 +150,10 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
       </>}
     </>}>
       <CreateStashForm />
-      {sub === 'rename' && cur && <TextPromptDialog title={`Rename ${cur.ref}`} label="Message" okLabel="Rename"
-        initial={cur.message.replace(/^(WIP on|On) [^:]*: /, '')} onClose={() => setSub(null)} onOk={t => void act.rename(cur, t)} />}
-      {sub === 'branch' && cur && <TextPromptDialog title={`Create branch from ${cur.ref}`} label="Branch name" okLabel="Create"
-        initial="" onClose={() => setSub(null)} onOk={n => void act.branch(cur, n)} />}
+      {sub?.kind === 'rename' && <TextPromptDialog title={`Rename ${sub.stash.ref}`} label="Message" okLabel="Rename"
+        initial={sub.stash.message.replace(/^(WIP on|On) [^:]*: /, '')} onClose={() => setSub(null)} onOk={t => void act.rename(sub.stash, t)} />}
+      {sub?.kind === 'branch' && <TextPromptDialog title={`Create branch from ${sub.stash.ref}`} label="Branch name" okLabel="Create"
+        initial="" onClose={() => setSub(null)} onOk={n => void act.branch(sub.stash, n)} />}
       <div className="stash-manage">
         <div className="stash-list" style={{ width: listW }}>
           {stashes?.length === 0 && <div className="muted stash-empty">No stashes</div>}

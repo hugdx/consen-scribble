@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Badge, Button, Checkbox, Dropdown, Field, Input, Option, Popover, PopoverSurface, PopoverTrigger,
 } from '@fluentui/react-components'
@@ -18,6 +18,8 @@ export function CommitOptionsPopover({ value, onChange }: {
   const modified = (Object.keys(NO_EXTRAS) as (keyof CommitExtras)[]).some(k => value[k] !== NO_EXTRAS[k])
   // "Sign with key ID…" stays selected while its (still empty) key field is being typed.
   const [keyMode, setKeyMode] = useState(false)
+  // Reset (or an external clear after commit) drops the key-ID mode too.
+  useEffect(() => { if (value.gpgSign === '' && value === NO_EXTRAS) setKeyMode(false) }, [value])
   const mode = value.gpgSign === 'default' ? 'default' : value.gpgSign !== '' || keyMode ? 'key' : 'config'
   const modeLabel = mode === 'default' ? GPG_DEFAULT : mode === 'key' ? GPG_KEY : GPG_CONFIG
 
@@ -53,7 +55,7 @@ export function CommitOptionsPopover({ value, onChange }: {
           </Field>
           {mode === 'key' && (
             <Input value={value.gpgSign} placeholder="Key ID" aria-label="GPG key ID"
-              onChange={(_, d) => set({ gpgSign: d.value.trim() })} />
+              onChange={(_, d) => set({ gpgSign: d.value })} />
           )}
           <Button appearance="transparent" size="small" style={{ alignSelf: 'flex-start' }}
             onClick={() => { setKeyMode(false); onChange(NO_EXTRAS) }}>Reset</Button>

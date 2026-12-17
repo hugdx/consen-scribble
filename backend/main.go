@@ -19,6 +19,7 @@ var assets embed.FS
 
 // appicon.png is a copy of ../build/appicon.png (go:embed cannot read outside the module);
 // TestAppIconCopyMatchesBuildIcon keeps the two in sync.
+//
 //go:embed appicon.png
 var appIcon []byte
 
