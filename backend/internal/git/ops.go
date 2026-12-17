@@ -36,7 +36,7 @@ func opOutput(stdout []byte, err error) string {
 			s += e
 		}
 	}
-	return s
+	return RedactURL(s)
 }
 
 // classifyOpResult turns the outcome of a git command that may stop on

@@ -127,15 +127,21 @@ func (r *Runner) VerifyTag(ctx context.Context, name string) (TagVerification, e
 	if strings.TrimSpace(name) == "" {
 		return TagVerification{}, errors.New("tag name is empty")
 	}
-	cmd, release, err := r.command(ctx, []string{"tag", "-v", "--", name})
+	cmd, ent, err := r.command(ctx, []string{"tag", "-v", "--", name})
 	if err != nil {
 		return TagVerification{}, err
 	}
-	defer release()
+	defer ent.release()
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
-	err = cmd.Run()
+	if err = startCmd(cmd, ent); err != nil {
+		return TagVerification{}, err
+	}
+	err = cmd.Wait()
+	if err != nil && ent.wasKilled() {
+		return TagVerification{}, ErrCancelled
+	}
 	text := strings.TrimSpace(out.String())
 	if err == nil {
 		return TagVerification{Valid: true, Output: text}, nil

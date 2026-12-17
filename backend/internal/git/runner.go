@@ -29,7 +29,7 @@ func (e *Error) Error() string {
 	if msg == "" {
 		msg = fmt.Sprintf("exit status %d", e.ExitCode)
 	}
-	return fmt.Sprintf("git %s: %s", strings.Join(e.Args, " "), msg)
+	return RedactURL(fmt.Sprintf("git %s: %s", strings.Join(e.Args, " "), msg))
 }
 
 // ErrGitNotFound means no git executable could be located.
@@ -105,13 +105,15 @@ func withEnv(ctx context.Context, env ...string) context.Context {
 	return context.WithValue(ctx, envKey{}, append(append([]string{}, prev...), env...))
 }
 
-// command builds the git process. The returned release must be called once
-// after the process has finished (it is never nil when err is nil).
-func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, release func(), err error) {
+// command builds the git process and registers it (see RunningProcesses). The
+// returned entry's release must be called once after the process has finished
+// (it is never nil when err is nil); start the process with startCmd.
+func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, ent *procEntry, err error) {
 	bin, err := r.gitPath()
 	if err != nil {
 		return nil, nil, err
 	}
+	ctx, cancel := context.WithCancel(ctx)
 	cmd = exec.CommandContext(ctx, bin, append(append([]string{}, baseArgs...), args...)...)
 	cmd.Dir = r.Dir
 	cmd.Env = append(os.Environ(),
@@ -122,7 +124,7 @@ func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, rel
 		"GIT_SEQUENCE_EDITOR=true",
 		"PATH="+EnrichedPath(os.Getenv("PATH")), // GUI apps may start with a minimal PATH
 	)
-	release = func() {}
+	ent = registerProc(r.Dir, args, OpIDFrom(ctx), cancel)
 	askpassEnv := AskpassEnv
 	if quiet, _ := ctx.Value(quietKey{}).(bool); quiet {
 		askpassEnv = AskpassQuietEnv
@@ -130,9 +132,7 @@ func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, rel
 	if askpassEnv != nil {
 		env, rel := askpassEnv(OpIDFrom(ctx))
 		cmd.Env = append(cmd.Env, env...)
-		if rel != nil {
-			release = rel
-		}
+		ent.rel = rel
 	}
 	if extra, _ := ctx.Value(envKey{}).([]string); len(extra) > 0 {
 		cmd.Env = append(cmd.Env, extra...)
@@ -141,21 +141,29 @@ func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, rel
 	// If a grandchild (ssh, git-remote-https) keeps our pipes open after git
 	// exits or is killed, stop waiting for them after a grace period.
 	cmd.WaitDelay = 3 * time.Second
-	return cmd, release, nil
+	return cmd, ent, nil
 }
 
 // Run executes git with args and returns stdout. stdin may be nil.
 func (r *Runner) Run(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error) {
-	cmd, release, err := r.command(ctx, args)
+	cmd, ent, err := r.command(ctx, args)
 	if err != nil {
 		return nil, err
 	}
-	defer release()
+	defer ent.release()
 	var stdout, stderr bytes.Buffer
-	cmd.Stdin = stdin
+	if err := feedStdin(cmd, stdin); err != nil {
+		return nil, err
+	}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := startCmd(cmd, ent); err != nil {
+		return nil, err
+	}
+	if err := cmd.Wait(); err != nil {
+		if ent.wasKilled() {
+			return nil, ErrCancelled
+		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
 			return stdout.Bytes(), &Error{Args: args, ExitCode: ee.ExitCode(), Stderr: stderr.String()}
@@ -175,7 +183,7 @@ func (r *Runner) RunString(ctx context.Context, args ...string) (string, error) 
 // stdout (progress output uses '\r' as a separator, which is also split on).
 // Used for long operations: clone, fetch, pull, push.
 func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args ...string) error {
-	cmd, release, err := r.command(ctx, args)
+	cmd, ent, err := r.command(ctx, args)
 	if err != nil {
 		return err
 	}
@@ -183,8 +191,8 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 	cmd.Stdout = pw
 	stderr := &tailWriter{max: maxStderrTail}
 	cmd.Stderr = io.MultiWriter(pw, stderr)
-	if err := cmd.Start(); err != nil {
-		release()
+	if err := startCmd(cmd, ent); err != nil {
+		ent.release()
 		return err
 	}
 	done := make(chan struct{})
@@ -195,16 +203,19 @@ func (r *Runner) RunStream(ctx context.Context, onLine func(line string), args .
 		sc.Split(ScanLinesCR)
 		for sc.Scan() {
 			if line := strings.TrimSpace(sc.Text()); line != "" && onLine != nil {
-				onLine(line)
+				onLine(RedactURL(line))
 			}
 		}
 		_, _ = io.Copy(io.Discard, pr)
 	}()
 	waitErr := cmd.Wait()
-	release()
+	ent.release()
 	_ = pw.Close()
 	<-done
 	if waitErr != nil {
+		if ent.wasKilled() {
+			return ErrCancelled
+		}
 		var ee *exec.ExitError
 		if errors.As(waitErr, &ee) {
 			return &Error{Args: args, ExitCode: ee.ExitCode(), Stderr: stderr.String()}
@@ -307,18 +318,18 @@ func (r *Runner) TopLevel(ctx context.Context) (string, error) {
 func (r *Runner) runCapped(ctx context.Context, maxBytes int, ok1 bool, args ...string) (out []byte, truncated bool, err error) {
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd, release, err := r.command(cctx, args)
+	cmd, ent, err := r.command(cctx, args)
 	if err != nil {
 		return nil, false, err
 	}
-	defer release()
+	defer ent.release()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, false, err
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startCmd(cmd, ent); err != nil {
 		return nil, false, err
 	}
 	out, readErr := io.ReadAll(io.LimitReader(pipe, int64(maxBytes)+1))
@@ -331,9 +342,15 @@ func (r *Runner) runCapped(ctx context.Context, maxBytes int, ok1 bool, args ...
 		return out, true, nil
 	}
 	if readErr != nil {
+		if ent.wasKilled() {
+			return nil, false, ErrCancelled
+		}
 		return nil, false, readErr
 	}
 	if waitErr != nil {
+		if ent.wasKilled() {
+			return nil, false, ErrCancelled
+		}
 		var ee *exec.ExitError
 		if errors.As(waitErr, &ee) {
 			if ok1 && ee.ExitCode() == 1 && len(out) == 0 {
@@ -344,4 +361,134 @@ func (r *Runner) runCapped(ctx context.Context, maxBytes int, ok1 bool, args ...
 		return nil, false, waitErr
 	}
 	return out, false, nil
+}
+
+// ErrStopStream, returned by StreamLines' onLine, stops the process early.
+var ErrStopStream = errors.New("stop stream")
+
+// maxStdoutLine bounds the StreamLines stdout scanner buffer; longer lines
+// arrive in pieces.
+const maxStdoutLine = 1 << 20
+
+// StreamLines runs git; onLine gets every stdout line ('\n'-split, '\r'
+// trimmed); stderr lines (split on '\r' and '\n', redacted) go to onProgress
+// when non-nil (from another goroutine than onLine) and its last 16 KiB are
+// kept for the *Error. onLine returning ErrStopStream kills the process and
+// returns nil; any other error kills it and is returned as-is. When the
+// caller's ctx is done, or KillProcesses killed the process, the result is
+// ErrCancelled even if git exited 0.
+func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(line string) error, onProgress func(line string), args ...string) error {
+	cmd, ent, err := r.command(ctx, args)
+	if err != nil {
+		return err
+	}
+	defer ent.release()
+	if err := feedStdin(cmd, stdin); err != nil {
+		return err
+	}
+	stderr := &tailWriter{max: maxStderrTail}
+	errPipe, err := cmd.StderrPipe()
+	if err != nil {
+		return err
+	}
+	outPipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := startCmd(cmd, ent); err != nil {
+		return err
+	}
+	errDone := make(chan struct{})
+	go func() {
+		defer close(errDone)
+		sc := bufio.NewScanner(errPipe)
+		sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+		sc.Split(ScanLinesCR)
+		for sc.Scan() {
+			line := RedactURL(sc.Text())
+			_, _ = stderr.Write([]byte(line + "\n"))
+			if t := strings.TrimSpace(line); t != "" && onProgress != nil {
+				onProgress(t)
+			}
+		}
+		_, _ = io.Copy(io.Discard, errPipe)
+	}()
+
+	var cbErr error // set when onLine asked to stop or failed
+	sc := bufio.NewScanner(outPipe)
+	sc.Buffer(make([]byte, 0, 64<<10), maxStdoutLine)
+	sc.Split(scanLinesLF)
+	for sc.Scan() {
+		if cbErr != nil {
+			continue // drain
+		}
+		if e := onLine(strings.TrimSuffix(sc.Text(), "\r")); e != nil {
+			cbErr = e
+			ent.cancel() // per-command context only
+		}
+	}
+	_, _ = io.Copy(io.Discard, outPipe)
+	<-errDone // all stderr must be read before Wait closes the pipe
+	waitErr := cmd.Wait()
+
+	if cbErr != nil && cbErr != ErrStopStream {
+		return cbErr
+	}
+	if ctx.Err() != nil || (ent.wasKilled() && cbErr == nil) {
+		return ErrCancelled
+	}
+	if cbErr == ErrStopStream {
+		return nil
+	}
+	if waitErr != nil {
+		if ent.wasKilled() {
+			return ErrCancelled
+		}
+		var ee *exec.ExitError
+		if errors.As(waitErr, &ee) {
+			return &Error{Args: args, ExitCode: ee.ExitCode(), Stderr: stderr.String()}
+		}
+		return waitErr
+	}
+	return nil
+}
+
+// scanLinesLF splits on '\n' only. A line longer than the scanner buffer is
+// returned in pieces.
+func scanLinesLF(data []byte, atEOF bool) (int, []byte, error) {
+	if atEOF && len(data) == 0 {
+		return 0, nil, nil
+	}
+	if i := bytes.IndexByte(data, '\n'); i >= 0 {
+		return i + 1, data[:i], nil
+	}
+	if atEOF {
+		return len(data), data, nil
+	}
+	if len(data) >= maxStdoutLine/2 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
+}
+
+// feedStdin connects stdin to cmd. A reader that is not a file is copied by our
+// own goroutine, so a killed process is not held in Wait by a Read that is
+// blocked on the reader (exec would wait for its own copy goroutine).
+func feedStdin(cmd *exec.Cmd, stdin io.Reader) error {
+	if stdin == nil {
+		return nil
+	}
+	if f, ok := stdin.(*os.File); ok {
+		cmd.Stdin = f
+		return nil
+	}
+	w, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	go func() {
+		_, _ = io.Copy(w, stdin)
+		_ = w.Close()
+	}()
+	return nil
 }
