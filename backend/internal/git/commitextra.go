@@ -12,7 +12,7 @@ func (r *Runner) Signature(ctx context.Context, hash string) (Signature, error) 
 	if err := checkRev(hash); err != nil {
 		return Signature{}, err
 	}
-	out, err := r.RunString(ctx, "show", "-s", "--no-color", "--format=%G?%x00%GS%x00%GK%x00%GF%x00%GT%x00%GG", hash, "--")
+	out, err := r.RunString(ctx, "show", "-s", "--no-color", "--no-show-signature", "--format=%G?%x00%GS%x00%GK%x00%GF%x00%GT%x00%GG", hash, "--")
 	if err != nil {
 		return Signature{}, err
 	}
@@ -20,10 +20,27 @@ func (r *Runner) Signature(ctx context.Context, hash string) (Signature, error) 
 	for len(f) < 6 {
 		f = append(f, "")
 	}
-	return Signature{
+	sig := Signature{
 		Status: strings.TrimSpace(f[0]), Signer: f[1], Key: f[2], Fingerprint: f[3], Trust: f[4],
 		Output: strings.TrimRight(f[5], "\r\n"),
-	}, nil
+	}
+	// Without a usable gpg git reports N (and exits 0) even for a signed commit:
+	// look for the signature header so it is not shown as "not signed".
+	if sig.Status == "N" {
+		if raw, err := r.RunString(ctx, "cat-file", "commit", hash); err == nil {
+			head, _, _ := strings.Cut(raw, "\n\n")
+			for _, l := range strings.Split(head, "\n") {
+				if strings.HasPrefix(l, "gpgsig ") || strings.HasPrefix(l, "gpgsig-sha256 ") {
+					sig.Status = "E"
+					if sig.Output == "" {
+						sig.Output = "The commit is signed, but git could not verify the signature (gpg is missing or failed)."
+					}
+					break
+				}
+			}
+		}
+	}
+	return sig, nil
 }
 
 // Notes returns the note attached to a commit ("" when there is none).

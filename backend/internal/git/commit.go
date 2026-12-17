@@ -75,7 +75,7 @@ func (r *Runner) LastCommitMessage(ctx context.Context) (string, error) {
 	if !r.hasHead(ctx) {
 		return "", nil
 	}
-	return r.RunString(ctx, "log", "-1", "--format=%B")
+	return r.RunString(ctx, "log", "-1", "--no-show-signature", "--format=%B")
 }
 
 // UndoLastCommit removes HEAD with `reset --soft HEAD~1` (its changes stay
@@ -105,7 +105,7 @@ func (r *Runner) UndoLastCommit(ctx context.Context) (string, error) {
 	if _, err := r.RunString(ctx, "rev-parse", "--verify", "-q", "HEAD~1"); err != nil {
 		return "", errors.New("cannot undo the first commit of the repository")
 	}
-	msg, err := r.RunString(ctx, "log", "-1", "--format=%B")
+	msg, err := r.RunString(ctx, "log", "-1", "--no-show-signature", "--format=%B")
 	if err != nil {
 		return "", err
 	}
@@ -124,7 +124,7 @@ func (r *Runner) RecentCommitMessages(ctx context.Context, n int) ([]string, err
 		return out, nil
 	}
 	n = max(1, min(100, n))
-	raw, err := r.Run(ctx, nil, "log", "-z", "-n", fmt.Sprint(n), "--format=%B", "HEAD")
+	raw, err := r.Run(ctx, nil, "log", "-z", "--no-show-signature", "-n", fmt.Sprint(n), "--format=%B", "HEAD")
 	if err != nil {
 		return nil, err
 	}

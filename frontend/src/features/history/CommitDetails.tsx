@@ -157,11 +157,16 @@ function ChipList({ items, empty }: { items: { name: string; kind: 'branch' | 'r
 /** Contained-in lines; fetched lazily for the one selected commit. */
 function ContainedLines({ hash }: { hash: string }) {
   const [res, setRes] = useState<{ hash: string; c: Containment } | null>(null)
+  const [err, setErr] = useState<{ hash: string; msg: string } | null>(null)
   useEffect(() => {
+    // Debounced so arrowing through the grid does not stack for-each-ref processes.
     let live = true
-    api.containedIn(hash).then(c => live && setRes({ hash, c })).catch(() => {})
-    return () => { live = false }
+    const t = setTimeout(() => {
+      api.containedIn(hash).then(c => live && setRes({ hash, c })).catch(e => live && setErr({ hash, msg: errorMessage(e) }))
+    }, 150)
+    return () => { live = false; clearTimeout(t) }
   }, [hash])
+  if (err?.hash === hash) return <div className="history-meta-line muted">Contained in: {err.msg}</div>
   if (res?.hash !== hash) return null
   const c = res.c
   const branches = [

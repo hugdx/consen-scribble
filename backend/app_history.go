@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"time"
@@ -188,7 +189,9 @@ func (a *App) GetSignature(hash string) (git.Signature, error) {
 	if err != nil {
 		return git.Signature{}, err
 	}
-	return r.Signature(a.ctx, hash)
+	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second) // a stuck gpg-agent must not hang the UI
+	defer cancel()
+	return r.Signature(ctx, hash)
 }
 
 // GetNotes returns the git note of a commit ("" when none).

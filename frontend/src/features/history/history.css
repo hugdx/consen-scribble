@@ -163,5 +163,5 @@
 .history-notes-text { margin-top: 2px; border-top: none; padding-top: 0; }
 .history-sig-status { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .history-sig-status.sig-good { color: var(--ok); }
-.history-sig-status.sig-warn { color: var(--colorPaletteYellowForeground2); }
+.history-sig-status.sig-warn { color: var(--warn); }
 .history-sig-status.sig-bad { color: var(--danger); }

@@ -12,7 +12,7 @@ import (
 
 // ListStashes returns stash entries, newest first (never nil).
 func (r *Runner) ListStashes(ctx context.Context) ([]Stash, error) {
-	out, err := r.RunString(ctx, "stash", "list", "--format=%gd%x00%H%x00%ct%x00%gs")
+	out, err := r.RunString(ctx, "stash", "list", "--no-show-signature", "--format=%gd%x00%H%x00%ct%x00%gs")
 	if err != nil {
 		return nil, err
 	}

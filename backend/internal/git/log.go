@@ -89,7 +89,7 @@ func (r *Runner) LogCommits(ctx context.Context, opts LogOptions) ([]Commit, boo
 	case opts.ShowNotes:
 		format = logFormatNotes
 	}
-	args := []string{"log", "--no-color", "--format=" + format,
+	args := []string{"log", "--no-color", "--no-show-signature", "--format=" + format,
 		"--skip=" + strconv.Itoa(skip), "-n", strconv.Itoa(limit + 1)}
 	if orderFlag != "" {
 		args = append(args, orderFlag)
@@ -459,7 +459,7 @@ type stashEntry struct{ ref, hash string } // ref is "stash@{n}"
 
 // stashEntries lists the stash reflog, newest first (empty without stashes).
 func (r *Runner) stashEntries(ctx context.Context) ([]stashEntry, error) {
-	out, err := r.RunString(ctx, "stash", "list", "--format=%gd %H")
+	out, err := r.RunString(ctx, "stash", "list", "--no-show-signature", "--format=%gd %H")
 	if err != nil {
 		return nil, err
 	}
