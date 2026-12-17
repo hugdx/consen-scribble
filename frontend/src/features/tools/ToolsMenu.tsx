@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
+import { Button, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
 import { BranchCompareRegular, DocumentRegular, WrenchRegular } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../api'
 import { useRepo } from '../../state/repo'
@@ -8,6 +8,9 @@ import { FormatPatchDialog } from '../patch/FormatPatchDialog'
 import { ArchiveDialog } from '../history/FileTreeDialogs'
 import { ViewPatchDialog } from '../patch/ViewPatchDialog'
 import { BisectStartDialog } from '../bisect/BisectStartDialog'
+import { LargeFilesDialog } from './LargeFilesDialog'
+import { ObsoleteBranchesDialog } from './ObsoleteBranchesDialog'
+import { TrackingBranchesDialog } from './TrackingBranchesDialog'
 
 /** Toolbar "Tools" menu (Git Extensions' Tools): patches, format-patch and archive of HEAD. */
 export function ToolsMenu() {
@@ -16,6 +19,7 @@ export function ToolsMenu() {
   const [format, setFormat] = useState(false)
   const [archive, setArchive] = useState(false)
   const [bisectStart, setBisectStart] = useState(false)
+  const [branchTool, setBranchTool] = useState<'obsolete' | 'tracking' | 'large' | null>(null)
   const [viewPath, setViewPath] = useState<string | null>(null)
 
   const viewFile = async () => {
@@ -40,6 +44,10 @@ export function ToolsMenu() {
           <MenuItem icon={<DocumentRegular />} onClick={() => setArchive(true)}>Archive…</MenuItem>
           <MenuItem icon={<BranchCompareRegular />} disabled={!status || status.bisecting || status.state !== 'normal'}
                     onClick={() => setBisectStart(true)}>Start bisect…</MenuItem>
+          <MenuDivider />
+          <MenuItem onClick={() => setBranchTool('obsolete')}>Delete obsolete branches…</MenuItem>
+          <MenuItem onClick={() => setBranchTool('tracking')}>Create local tracking branches…</MenuItem>
+          <MenuItem onClick={() => setBranchTool('large')}>Find large files…</MenuItem>
         </MenuList>
       </MenuPopover>
     </Menu>
@@ -47,6 +55,9 @@ export function ToolsMenu() {
     {format && <FormatPatchDialog from="" to="HEAD" single label="HEAD" onClose={() => setFormat(false)} />}
     {archive && <ArchiveDialog rev="HEAD" path="" onClose={() => setArchive(false)} />}
     {bisectStart && <BisectStartDialog bad="HEAD" good="" onClose={() => setBisectStart(false)} />}
+    {branchTool === 'obsolete' && <ObsoleteBranchesDialog onClose={() => setBranchTool(null)} />}
+    {branchTool === 'tracking' && <TrackingBranchesDialog onClose={() => setBranchTool(null)} />}
+    {branchTool === 'large' && <LargeFilesDialog onClose={() => setBranchTool(null)} />}
     {viewPath && <ViewPatchDialog source={{ kind: 'file', path: viewPath }} onClose={() => setViewPath(null)} />}
   </>
 }
