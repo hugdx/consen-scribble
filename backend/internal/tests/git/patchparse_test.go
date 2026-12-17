@@ -3,6 +3,7 @@ package gittests
 import (
 	. "consen-scribble/internal/git"
 
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,7 +120,8 @@ func TestParsePatchTextCoverLetterAndPrefixes(t *testing.T) {
 		return "From " + hashA + " Mon Sep 17 00:00:00 2001\nFrom: A <a@e.com>\nDate: Thu, 17 Dec 2026 15:06:15 +0700\nSubject: " + subject + "\n\n*** BLURB HERE ***\n\n f.txt | 1 +\n 1 file changed, 1 insertion(+)\n\n-- \n2.53.0\n\n"
 	}
 	cs := ParsePatchText(msg("[PATCH 0/2] *** SUBJECT HERE ***"))
-	if len(cs) != 1 || cs[0].Files == nil || len(cs[0].Files) != 0 || cs[0].Subject != "*** SUBJECT HERE ***" {
+	if len(cs) != 1 || cs[0].Files == nil || len(cs[0].Files) != 0 || cs[0].Subject != "*** SUBJECT HERE ***" ||
+		cs[0].Message != "*** BLURB HERE ***\n\n f.txt | 1 +\n 1 file changed, 1 insertion(+)" {
 		t.Fatalf("cover letter = %+v", cs)
 	}
 	for in, want := range map[string]string{
@@ -209,5 +211,70 @@ func TestAmCurrentPatch(t *testing.T) {
 	commitFile(t, clean, "f.txt", "1\n", "c1")
 	if _, err := clean.AmCurrentPatch(bctx); err == nil || err.Error() != "no patch application in progress" {
 		t.Fatalf("clean repo err = %v", err)
+	}
+}
+
+func mboxMsg(headers, body string) string {
+	return "From " + hashA + " Mon Sep 17 00:00:00 2001\nFrom: A <a@e.com>\nDate: Thu, 17 Dec 2026 15:06:15 +0700\nSubject: [PATCH] s\n" + headers + "\n" + body
+}
+
+func TestParsePatchTextQuotedPrintable(t *testing.T) {
+	body := "Message a=3Db and a very long soft=\n wrapped line.\n---\n f.txt | 1 +\n\ndiff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1,2 @@\n l1\n+a=3Db and =\nmore\n--=20\n2.53.0\n"
+	cs := ParsePatchText(mboxMsg("Content-Transfer-Encoding: quoted-printable\n", body))
+	if len(cs) != 1 || cs[0].Message != "Message a=b and a very long soft wrapped line." {
+		t.Fatalf("message = %+v", cs)
+	}
+	got := hunkLines(cs[0].Files[0])
+	if len(got) != 2 || got[1] != (lineKT{LineAdd, "a=b and more"}) {
+		t.Fatalf("lines = %+v", got)
+	}
+}
+
+func TestParsePatchTextBase64(t *testing.T) {
+	plain := "Msg \u1ed1.\n---\n f.txt | 1 +\n\ndiff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1,2 @@\n l1\n+l2\n-- \n2.53.0\n"
+	enc := base64.StdEncoding.EncodeToString([]byte(plain))
+	var wrapped strings.Builder
+	for i := 0; i < len(enc); i += 76 {
+		wrapped.WriteString(enc[i:min(i+76, len(enc))] + "\n")
+	}
+	cs := ParsePatchText(mboxMsg("Content-Transfer-Encoding: Base64\n", wrapped.String()))
+	if len(cs) != 1 || cs[0].Message != "Msg \u1ed1." || len(cs[0].Files) != 1 || len(hunkLines(cs[0].Files[0])) != 2 {
+		t.Fatalf("base64 = %+v", cs)
+	}
+	// An undecodable body falls back to the raw text.
+	bad := ParsePatchText(mboxMsg("Content-Transfer-Encoding: base64\n", "!!! not base64 !!!\n---\n"))
+	if len(bad) != 1 || bad[0].Message != "!!! not base64 !!!" {
+		t.Fatalf("bad base64 = %+v", bad)
+	}
+}
+
+func TestParsePatchTextUnparsableHeaders(t *testing.T) {
+	raw := "From " + hashA + " Mon Sep 17 00:00:00 2001\nthis is not a header\nSubject: x\n\nThe message.\n---\n"
+	cs := ParsePatchText(raw)
+	if len(cs) != 1 || cs[0].Message != "The message." {
+		t.Fatalf("message = %+v", cs)
+	}
+}
+
+func TestParsePatchTextLastLineDeletesDash(t *testing.T) {
+	raw := mboxMsg("", "m\n---\n f.txt | 1 +\n\ndiff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1 @@\n l1\n-- \n-- \n2.53.0\n")
+	cs := ParsePatchText(raw)
+	if len(cs) != 1 || len(cs[0].Files) != 1 {
+		t.Fatalf("parsed = %+v", cs)
+	}
+	got := hunkLines(cs[0].Files[0])
+	if len(got) != 2 || got[0] != (lineKT{LineContext, "l1"}) || got[1] != (lineKT{LineDelete, "- "}) {
+		t.Fatalf("lines = %+v", got)
+	}
+}
+
+func TestAmCurrentPatchMissingFile(t *testing.T) {
+	b, _ := amStopped(t)
+	dir := strings.TrimSpace(mustGit(t, b, "rev-parse", "--path-format=absolute", "--git-path", "rebase-apply"))
+	if err := os.Remove(filepath.Join(dir, "0001")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.AmCurrentPatch(bctx); err == nil || err.Error() != "no patch is being applied" {
+		t.Fatalf("err = %v", err)
 	}
 }

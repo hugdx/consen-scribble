@@ -1,11 +1,14 @@
 package git
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
+	"mime/quotedprintable"
 	"net/mail"
 	"os"
 	"path/filepath"
@@ -69,9 +72,11 @@ func parseMessage(text string, mbox bool) PatchCommit {
 			c.Author, c.Email = parseFrom(m.Header.Get("From"))
 			c.Date = m.Header.Get("Date")
 			c.Subject = cleanSubject(decodeHeader(m.Header.Get("Subject")))
-			if data, err := io.ReadAll(m.Body); err == nil {
+			if data, err := io.ReadAll(decodeBody(m.Body, m.Header.Get("Content-Transfer-Encoding"))); err == nil {
 				body = string(data)
 			}
+		} else if _, after, ok := strings.Cut(rest, "\n\n"); ok {
+			body = after // unparsable headers: keep them out of the message
 		}
 	}
 	msgPart, diffPart := splitMessageAndDiff(body, mbox)
@@ -114,7 +119,7 @@ func splitMessageAndDiff(body string, mbox bool) (string, string) {
 		msgEnd = 0
 	}
 	if diffAt < 0 {
-		return body[:msgEnd], ""
+		return cutSignature(body[:msgEnd]), "" // cover letter: drop the mail footer
 	}
 	diff := cutSignature(body[diffOff:])
 	diff = strings.TrimRight(diff, "\n")
@@ -142,6 +147,28 @@ func cutSignature(diff string) string {
 		return strings.Join(lines[:i], "")
 	}
 	return diff
+}
+
+// decodeBody undoes a quoted-printable or base64 Content-Transfer-Encoding. If
+// the body does not decode, the raw text is used.
+func decodeBody(r io.Reader, encoding string) io.Reader {
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return strings.NewReader("")
+	}
+	var dec io.Reader
+	switch strings.ToLower(strings.TrimSpace(encoding)) {
+	case "quoted-printable":
+		dec = quotedprintable.NewReader(bytes.NewReader(raw))
+	case "base64":
+		dec = base64.NewDecoder(base64.StdEncoding, strings.NewReader(strings.ReplaceAll(string(raw), "\n", "")))
+	default:
+		return bytes.NewReader(raw)
+	}
+	if out, err := io.ReadAll(dec); err == nil {
+		return bytes.NewReader(out)
+	}
+	return bytes.NewReader(raw)
 }
 
 var wordDecoder = new(mime.WordDecoder)
@@ -206,5 +233,9 @@ func (r *Runner) AmCurrentPatch(ctx context.Context) ([]PatchCommit, error) {
 		return nil, errors.New("no patch application in progress")
 	}
 	n := atoi(readTrim(filepath.Join(p[1], "next")))
-	return ParsePatchFile(filepath.Join(p[1], fmt.Sprintf("%04d", n)))
+	f := filepath.Join(p[1], fmt.Sprintf("%04d", n))
+	if n == 0 || !pathExists(f) {
+		return nil, errors.New("no patch is being applied")
+	}
+	return ParsePatchFile(f)
 }
