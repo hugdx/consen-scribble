@@ -9,8 +9,12 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 ## Tính năng (MVP)
 
 - Lịch sử commit dạng đồ thị, chi tiết commit, diff
-- Stage/unstage file và từng hunk, discard, commit/amend
-- Branch: tạo/xóa/đổi tên/checkout, merge, rebase, cherry-pick, revert, reset, stash
+- Repository: tạo repo thường hoặc bare (central), clone bare
+- Commit: stage/unstage/reset theo file, hunk hoặc từng dòng; amend, sign-off, reset author, author/ngày tùy chọn, bỏ qua hook (--no-verify), ký GPG; Commit & Push; undo commit cuối
+- Hộp message: lịch sử message gần đây (Ctrl+↑/↓), commit.template, vạch giới hạn độ dài dòng, cảnh báo dòng 2 không trống, tự xuống dòng
+- Danh sách file: lọc theo tên, hiện/ẩn untracked và ignored; assume-unchanged / skip-worktree; clean working directory có xem trước
+- Stash: có untracked, chỉ staged, keep index, chỉ file đã chọn, apply/pop có --index, đổi tên, tạo branch từ stash, xóa hết
+- Branch: tạo/xóa/đổi tên/checkout, merge, rebase, cherry-pick, revert, reset
 - Tag: lightweight / annotated / ký GPG, push tag lên remote, xóa tag (cả trên remote)
 - Remote: quản lý remote, fetch/pull/push (có tiến trình và nút hủy), clone
 
