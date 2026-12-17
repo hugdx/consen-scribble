@@ -37,3 +37,14 @@ func (a *App) BisectState() (git.BisectInfo, error) {
 	}
 	return r.BisectState(a.ctx)
 }
+
+// BisectRun runs a script on each bisect step (progress events, cancellable).
+func (a *App) BisectRun(opID, script string, args []string) (string, error) {
+	r, err := a.repo()
+	if err != nil {
+		return "", err
+	}
+	ctx, onLine, finish := a.beginOp(opID)
+	out, err := r.BisectRun(ctx, script, args, onLine)
+	return out, finish(err)
+}

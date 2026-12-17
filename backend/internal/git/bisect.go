@@ -84,31 +84,36 @@ func (r *Runner) bisectLog(ctx context.Context) string {
 	return string(data)
 }
 
-// RunBisectStep runs a bisect command that marks commits or runs a script
-// (not start) and returns its stdout. A failing git is still a success when
-// the command did its job: BISECT_LOG changed during the call and git exited
-// with 2 ("only skipped commits left"), or the re-read state shows a result
-// (FirstBad or Candidates). Without a log change the error stands, so a bad
-// revision is reported even after a result exists. before is the BISECT_LOG
-// snapshot taken before the call.
-func (r *Runner) RunBisectStep(ctx context.Context, before string, args ...string) (string, error) {
-	out, err := r.Run(ctx, nil, args...)
-	text := strings.TrimRight(string(out), "\r\n")
+// bisectStepError applies the success rule of a bisect command that marks
+// commits or runs a script (never start) to its error: a failing git is still
+// a success when the command did its job, i.e. BISECT_LOG changed during the
+// call and git exited with 2 ("only skipped commits left"), or the re-read
+// state shows a result (FirstBad or Candidates). Without a log change the
+// error stands, so a bad revision is reported even after a result exists.
+// before is the BISECT_LOG snapshot taken before the call.
+func (r *Runner) bisectStepError(ctx context.Context, err error, before string) error {
 	if err == nil {
-		return text, nil
+		return nil
 	}
 	var ge *Error
 	if !errors.As(err, &ge) || r.bisectLog(context.WithoutCancel(ctx)) == before {
-		return text, err
+		return err
 	}
 	if ge.ExitCode == 2 {
-		return text, nil
+		return nil
 	}
 	if info, ierr := r.BisectState(context.WithoutCancel(ctx)); ierr == nil && info.Active &&
 		(info.FirstBad != "" || len(info.Candidates) > 0) {
-		return text, nil
+		return nil
 	}
-	return text, err
+	return err
+}
+
+// runBisectStep runs a bisect command that marks commits and returns its
+// stdout; see bisectStepError for when a failing git still counts as success.
+func (r *Runner) runBisectStep(ctx context.Context, before string, args ...string) (string, error) {
+	out, err := r.Run(ctx, nil, args...)
+	return strings.TrimRight(string(out), "\r\n"), r.bisectStepError(ctx, err, before)
 }
 
 // BisectMark marks rev (HEAD when "") as good, bad or skip. good and bad are
@@ -141,7 +146,7 @@ func (r *Runner) BisectMark(ctx context.Context, rev, verdict string) (string, e
 	if rev != "" {
 		args = append(args, rev)
 	}
-	return r.RunBisectStep(ctx, info.Log, args...)
+	return r.runBisectStep(ctx, info.Log, args...)
 }
 
 // BisectReset ends the session and returns to where it started.
@@ -273,4 +278,62 @@ func (r *Runner) skippedOnly(ctx context.Context, revList []string, bad string, 
 		}
 	}
 	return cand
+}
+
+// maxBisectOutput is how much of a script run's output BisectRun returns.
+const maxBisectOutput = 64 << 10
+
+// BisectRun runs `git bisect run <script> <args...>`: git checks out each
+// commit and the script judges it (exit 0 good, 1-127 except 125 bad, 125
+// skip). Output lines stream to onLine; the last 64 KiB are returned. The
+// script is a file (made absolute against the repository), its arguments are
+// separate argv elements. Cancelling kills the run but leaves the bisect
+// active. Like BisectMark, git exiting with 2 or a reached result is success.
+func (r *Runner) BisectRun(ctx context.Context, script string, args []string, onLine func(string)) (string, error) {
+	if script == "" {
+		return "", errors.New("no script")
+	}
+	abs := r.absPath(script)
+	if st, err := os.Stat(abs); err != nil || st.IsDir() {
+		return "", fmt.Errorf("script not found: %s", abs)
+	}
+	if ctx.Err() != nil {
+		return "", ErrCancelled
+	}
+	info, err := r.BisectState(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !info.Active {
+		return "", ErrNotBisecting
+	}
+	if info.Bad == "" || len(info.Good) == 0 {
+		return "", errors.New("mark a bad and a good commit before running a script")
+	}
+	var tail strings.Builder
+	collect := func(line string) {
+		tail.WriteString(line)
+		tail.WriteByte('\n')
+		if tail.Len() > 2*maxBisectOutput { // keep memory bounded
+			s := tail.String()
+			tail.Reset()
+			tail.WriteString(s[len(s)-maxBisectOutput:])
+		}
+		if onLine != nil {
+			onLine(line)
+		}
+	}
+	err = r.RunStream(ctx, collect, append([]string{"bisect", "run", abs}, args...)...)
+	if err != nil && ctx.Err() != nil {
+		return "", ErrCancelled
+	}
+	err = r.bisectStepError(ctx, err, info.Log)
+	out := tail.String()
+	if len(out) > maxBisectOutput {
+		out = out[len(out)-maxBisectOutput:]
+		if i := strings.IndexByte(out, '\n'); i >= 0 { // drop a cut-off first line
+			out = out[i+1:]
+		}
+	}
+	return strings.TrimRight(out, "\n"), err
 }

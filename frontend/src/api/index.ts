@@ -99,6 +99,7 @@ export const api = {
   // bisect (app_bisect.go)
   bisectStart: (opts: T.BisectStartOptions) => call<string>('BisectStart', opts),
   bisectMark: (rev: string, verdict: T.BisectVerdict) => call<string>('BisectMark', rev, verdict),
+  bisectRun: (opId: string, script: string, args: string[]) => call<string>('BisectRun', opId, script, args),
   bisectReset: () => call<void>('BisectReset'),
   bisectState: () => call<T.BisectInfo>('BisectState'),
 

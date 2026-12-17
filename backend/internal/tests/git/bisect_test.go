@@ -268,6 +268,8 @@ func TestBisectMarkBadRevAfterResult(t *testing.T) {
 	}
 	if _, err := r.BisectMark(ctx, "nosuchrev", "bad"); err == nil {
 		t.Fatal("bad revision accepted after only-skipped-left")
+	} else if !strings.Contains(err.Error(), "nosuchrev") && !strings.Contains(err.Error(), "Bad rev input") {
+		t.Fatalf("error does not name the bad revision: %v", err)
 	}
 	if err := r.BisectReset(ctx); err != nil {
 		t.Fatal(err)
