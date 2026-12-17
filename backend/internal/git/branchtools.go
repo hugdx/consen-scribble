@@ -42,17 +42,13 @@ type TrackingResult struct {
 // flowBranches returns the branch names configured as git-flow master/develop.
 func (r *Runner) flowBranches(ctx context.Context) (map[string]bool, error) {
 	set := map[string]bool{}
-	out, err := r.Run(ctx, nil, "config", "-z", "--get-regexp", `^gitflow\.branch\.(master|develop)$`)
+	c, err := r.FlowGetConfig(ctx)
 	if err != nil {
-		var ge *Error
-		if errors.As(err, &ge) && ge.ExitCode == 1 { // no match
-			return set, nil
-		}
 		return nil, err
 	}
-	for _, rec := range strings.Split(string(out), "\x00") {
-		if _, v, ok := strings.Cut(rec, "\n"); ok && v != "" {
-			set[strings.TrimRight(v, "\r")] = true
+	for _, b := range []string{c.Master, c.Develop} {
+		if b != "" {
+			set[b] = true
 		}
 	}
 	return set, nil

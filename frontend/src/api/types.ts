@@ -261,3 +261,7 @@ export interface ImpactAuthor { name: string; email: string; commits: number; ad
 export interface ImpactData { buckets: number[]; authors: ImpactAuthor[]; commits: number; truncated: boolean }
 export interface ReleaseLine { hash: string; shortHash: string; author: string; date: number; subject: string; body: string }
 export interface ReleaseNotesResult { lines: ReleaseLine[]; truncated: boolean }
+
+export type FlowKind = 'feature' | 'release' | 'hotfix'
+export interface FlowConfig { initialized: boolean; master: string; develop: string; feature: string; release: string; hotfix: string; support: string; versionTag: string }
+export interface FlowFinishOptions { tagMessage: string; noTag: boolean; keepBranch: boolean }
