@@ -31,13 +31,8 @@ func (a *App) SaveIntegrations(i settings.Integrations) error {
 	if err != nil {
 		return err
 	}
-	return a.settings.SaveIntegrations(func(cur *settings.Integrations) error {
-		accounts := cur.Accounts
-		*cur = clean
-		cur.Accounts = accounts
-		return nil
-	})
-	// The avatar handler's provider pointer is refreshed here once it exists.
+	// TODO(T8): refresh the avatar handler's provider pointer here.
+	return a.settings.ReplaceIntegrations(clean)
 }
 
 // GetRepoIntegrations reads the open repository's integrations.

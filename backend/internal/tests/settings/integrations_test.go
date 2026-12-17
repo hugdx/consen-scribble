@@ -89,7 +89,16 @@ func TestSaveIntegrationsNewerVersionRefused(t *testing.T) {
 	if !errors.Is(err, ErrNewerVersion) {
 		t.Fatalf("err = %v, want ErrNewerVersion", err)
 	}
+	if data, _ := os.ReadFile(p); string(data) != `{"version":2,"values":{}}` {
+		t.Fatalf("newer file was rewritten: %s", data)
+	}
+	err = s.ReplaceIntegrations(Integrations{})
+	if !errors.Is(err, ErrNewerVersion) {
+		t.Fatalf("ReplaceIntegrations err = %v, want ErrNewerVersion", err)
+	}
 }
+
+const userinfoMsg = "URLs must not contain a user name or password; add a token in Settings › Hosting"
 
 func okServer() HostServer {
 	return HostServer{Kind: "gitlab", Hosts: []string{"git.corp.example"}, WebURL: "https://git.corp.example"}
@@ -150,12 +159,67 @@ func TestValidateIntegrations(t *testing.T) {
 		}), "web URL must be an absolute http(s) URL without query or fragment"},
 		{"webUrl relative", with(func(i *Integrations) { s := okServer(); s.WebURL = "git.corp.example"; i.Servers = []HostServer{s} }), "web URL must be an absolute http(s) URL without query or fragment"},
 		{"apiUrl not http", with(func(i *Integrations) { s := okServer(); s.APIURL = "ftp://x"; i.Servers = []HostServer{s} }), "API URL must be an absolute http(s) URL"},
+		{"host starts with dash", with(func(i *Integrations) { s := okServer(); s.Hosts = []string{"-a.example"}; i.Servers = []HostServer{s} }), `invalid host "-a.example"`},
+		{"host ends with dot", with(func(i *Integrations) { s := okServer(); s.Hosts = []string{"a.example."}; i.Servers = []HostServer{s} }), `invalid host "a.example."`},
+		{"port 0", with(func(i *Integrations) { s := okServer(); s.Hosts = []string{"a.example:0"}; i.Servers = []HostServer{s} }), "the port must be 1 to 65535"},
+		{"port 65536", with(func(i *Integrations) {
+			s := okServer()
+			s.Hosts = []string{"a.example:65536"}
+			i.Servers = []HostServer{s}
+		}), "the port must be 1 to 65535"},
+		{"port overlaps bare host", with(func(i *Integrations) {
+			a, b := okServer(), okServer()
+			a.Hosts, b.Hosts, b.Kind = []string{"a.example"}, []string{"a.example:22"}, "gitea"
+			i.Servers = []HostServer{a, b}
+		}), "host a.example:22 overlaps a.example"},
+		{"bare host overlaps port", with(func(i *Integrations) {
+			a, b := okServer(), okServer()
+			a.Hosts, b.Hosts, b.Kind = []string{"a.example:22"}, []string{"a.example"}, "gitea"
+			i.Servers = []HostServer{a, b}
+		}), "host a.example overlaps a.example:22"},
+		{"webUrl dot segment", with(func(i *Integrations) {
+			s := okServer()
+			s.WebURL = "https://git.corp.example/a/../b"
+			i.Servers = []HostServer{s}
+		}), "web URL must be an absolute http(s) URL without query or fragment"},
+		{"webUrl encoded dot segment", with(func(i *Integrations) {
+			s := okServer()
+			s.WebURL = "https://git.corp.example/%2e%2e/b"
+			i.Servers = []HostServer{s}
+		}), "web URL must be an absolute http(s) URL without query or fragment"},
+		{"apiUrl dot segment", with(func(i *Integrations) {
+			s := okServer()
+			s.APIURL = "https://git.corp.example/api/./v4"
+			i.Servers = []HostServer{s}
+		}), "API URL must be an absolute http(s) URL without . or .. segments"},
+		{"webUrl userinfo", with(func(i *Integrations) {
+			s := okServer()
+			s.WebURL = "https://user:pass@git.corp.example"
+			i.Servers = []HostServer{s}
+		}), userinfoMsg},
+		{"apiUrl userinfo", with(func(i *Integrations) {
+			s := okServer()
+			s.APIURL = "https://tok@git.corp.example/api"
+			i.Servers = []HostServer{s}
+		}), userinfoMsg},
+		{"custom avatar userinfo", with(func(i *Integrations) {
+			i.Avatars = Avatars{Provider: "custom", CustomURL: "https://u:p@a.example/{md5}"}
+		}), userinfoMsg},
+		{"revision link userinfo", with(func(i *Integrations) {
+			i.RevisionLinks = []LinkRule{{Name: "a", Pattern: "x", URL: "https://u:p@a.example/{0}"}}
+		}), userinfoMsg},
+		{"custom avatar too long in runes", with(func(i *Integrations) {
+			i.Avatars = Avatars{Provider: "custom", CustomURL: "https://a.example/{md5}" + strings.Repeat("x", 478)}
+		}), "avatar URL must be http(s)"},
 		{"21 servers", with(func(i *Integrations) { i.Servers = many(21) }), "at most 20 servers"},
-		{"bad revision link", with(func(i *Integrations) { i.RevisionLinks = []LinkRule{{Name: "", Pattern: "x", URL: "https://x"}} }), "link name"},
+		{"bad revision link", with(func(i *Integrations) { i.RevisionLinks = []LinkRule{{Name: "", Pattern: "x", URL: "https://x"}} }), "link name is empty"},
 	}
 	for _, c := range bad {
 		t.Run("rejects "+c.name, func(t *testing.T) {
 			_, err := ValidateIntegrations(c.in)
+			if c.name == "bad revision link" && (err == nil || err.Error() != c.want) {
+				t.Fatalf("err = %v, want exactly %q", err, c.want)
+			}
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v, want containing %q", err, c.want)
 			}
@@ -222,6 +286,8 @@ func TestValidateLinkRules(t *testing.T) {
 		{"empty pattern", []LinkRule{{Name: "a", Pattern: "", URL: "https://x"}}, `link "a": pattern is empty`},
 		{"ftp url", []LinkRule{{Name: "a", Pattern: "x", URL: "ftp://x"}}, `link "a": URL must start with`},
 		{"group out of range", []LinkRule{{Name: "a", Pattern: `(\d)`, URL: "https://x/{2}"}}, `link "a": {2} but the pattern has 1 group`},
+		{"duplicate name shown as typed", []LinkRule{{Name: "Jira", Pattern: "x", URL: "https://x"}, {Name: " JIRA ", Pattern: "y", URL: "https://x"}}, `link name "JIRA" is used twice`},
+		{"name too long in runes", []LinkRule{{Name: strings.Repeat("é", 101), Pattern: "x", URL: "https://x"}}, "at most 100"},
 		{"name too long", []LinkRule{{Name: strings.Repeat("n", 101), Pattern: "x", URL: "https://x"}}, "at most 100"},
 	}
 	for _, c := range bad {
@@ -232,6 +298,11 @@ func TestValidateLinkRules(t *testing.T) {
 			}
 		})
 	}
+	t.Run("100 multibyte characters pass", func(t *testing.T) {
+		if _, err := ValidateLinkRules([]LinkRule{{Name: strings.Repeat("é", 100), Pattern: "x", URL: "https://x"}}); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("rejects 51 rules", func(t *testing.T) {
 		var l []LinkRule
 		for k := 0; k < 51; k++ {
@@ -284,6 +355,15 @@ func TestValidateRepoIntegrations(t *testing.T) {
 		{"jenkins without url", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", Job: "a"}}, "needs a URL"},
 		{"definitions 1,a", RepoIntegrations{BuildServer: BuildServerConfig{Type: "azure", URL: "https://dev.azure.com/o", Project: "p", Definitions: "1,a"}}, "definitions must be numbers separated by commas"},
 		{"url not http", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "ftp://ci", Job: "a"}}, "must be an absolute http(s) URL"},
+		{"url userinfo", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "https://u:p@ci", Job: "a"}}, userinfoMsg},
+		{"azure url userinfo", RepoIntegrations{BuildServer: BuildServerConfig{Type: "azure", URL: "https://tok@dev.azure.com/o", Project: "p"}}, userinfoMsg},
+		{"url with query", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "https://ci?x=1", Job: "a"}}, "without query or fragment"},
+		{"url with fragment", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "https://ci#x", Job: "a"}}, "without query or fragment"},
+		{"jenkins job empty segment", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "https://ci", Job: "a//b"}}, "Jenkins job must be"},
+		{"jenkins job trailing slash", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "https://ci", Job: "a/"}}, "Jenkins job must be"},
+		{"jenkins job dot", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "https://ci", Job: "a/./b"}}, "Jenkins job must be"},
+		{"jenkins job dotdot", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "https://ci", Job: "../b"}}, "Jenkins job must be"},
+		{"link userinfo", RepoIntegrations{RevisionLinks: []LinkRule{{Name: "a", Pattern: "x", URL: "http://u@a.example"}}}, `link "a": ` + userinfoMsg},
 		{"bad link", RepoIntegrations{RevisionLinks: []LinkRule{{Name: "a", Pattern: "(", URL: "https://x"}}}, `link "a": error parsing regexp`},
 	}
 	for _, c := range bad {
@@ -434,5 +514,43 @@ func TestRepoIntegrationsNewerVersion(t *testing.T) {
 	}
 	if l, _ := LoadRepo(dir); string(l.Values["a"]) != "1" {
 		t.Fatalf("values: %v", l.Values)
+	}
+}
+
+func TestCustomAvatarURLClearedWhenNotCustom(t *testing.T) {
+	for _, p := range []string{"", "off", "initials", "gravatar"} {
+		got, err := ValidateIntegrations(Integrations{Avatars: Avatars{Provider: p, CustomURL: "https://u:pw@a.example/{md5}"}})
+		if err != nil || got.Avatars.CustomURL != "" {
+			t.Fatalf("provider %q: got %+v, %v", p, got.Avatars, err)
+		}
+	}
+	got, err := ValidateIntegrations(Integrations{Avatars: Avatars{Provider: "custom", CustomURL: "https://a.example/{md5}"}})
+	if err != nil || got.Avatars.CustomURL != "https://a.example/{md5}" {
+		t.Fatalf("custom: got %+v, %v", got.Avatars, err)
+	}
+}
+
+func TestReplaceIntegrationsKeepsAccounts(t *testing.T) {
+	s, _ := newStore(t)
+	stored := []HostAccount{{Kind: "github", Origin: "https://api.github.com", User: "", Login: "me"}}
+	if err := s.SaveIntegrations(func(i *Integrations) error { i.Accounts = stored; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	clean := Integrations{
+		Avatars:  Avatars{Provider: "gravatar"},
+		Accounts: []HostAccount{{Kind: "gitlab", Origin: "https://evil.example", Login: "x"}},
+	}
+	if err := s.ReplaceIntegrations(clean); err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.Peek()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Integrations.Avatars.Provider != "gravatar" || len(f.Integrations.Accounts) != 1 || f.Integrations.Accounts[0] != stored[0] {
+		t.Fatalf("accounts not kept: %+v", f.Integrations)
+	}
+	if f.Integrations.Servers == nil || f.Integrations.RevisionLinks == nil {
+		t.Fatalf("slices must be non-nil: %+v", f.Integrations)
 	}
 }

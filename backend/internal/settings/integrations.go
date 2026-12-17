@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // HostServer is a self-hosted Git server the user configured: GitHub
@@ -49,7 +51,9 @@ type BuildStatusPrefs struct {
 	Enabled bool `json:"enabled"`
 }
 
-// Integrations is the typed hosting section of settings.json.
+// Integrations is the typed hosting section of settings.json. Unknown fields
+// inside it that a same-version file carries are dropped when the section is
+// saved; that is by design (a newer schema bumps the version and is read-only).
 type Integrations struct {
 	Avatars       Avatars          `json:"avatars"`
 	Servers       []HostServer     `json:"servers"`
@@ -125,24 +129,80 @@ func (ri RepoIntegrations) isEmpty() bool {
 	return ri.BuildServer == (BuildServerConfig{}) && len(ri.RevisionLinks) == 0
 }
 
-// absHTTP reports whether s is an absolute http(s) URL with a host.
-func absHTTP(s string) (*url.URL, bool) {
-	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, false
+var (
+	errNotHTTP  = errors.New("not an absolute http(s) URL")
+	errUserinfo = errors.New("URLs must not contain a user name or password; add a token in Settings › Hosting")
+)
+
+// authorityHasUserinfo reports whether the text between "://" and the first
+// "/", "?" or "#" holds an "@". It works on the raw text, so a template with
+// placeholders is checked too.
+func authorityHasUserinfo(s string) bool {
+	rest := s
+	if i := strings.Index(rest, "://"); i >= 0 {
+		rest = rest[i+3:]
 	}
-	return u, true
+	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+		rest = rest[:end]
+	}
+	return strings.Contains(rest, "@")
 }
 
-var hostPattern = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?$`)
+func hasHTTPPrefix(s string) bool {
+	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
+}
 
-// builtinHost reports the public hosts that are detected without
-// configuration (the hosting package's table; settings cannot import it).
-func builtinHost(h string) bool {
-	switch h {
-	case "github.com", "www.github.com", "ssh.github.com", "gitlab.com", "bitbucket.org",
-		"dev.azure.com", "ssh.dev.azure.com", "vs-ssh.visualstudio.com", "codeberg.org", "gitea.com":
-		return true
+// parseHTTP parses an absolute http(s) URL with a host and no user info. The
+// error is errNotHTTP or errUserinfo and never echoes the text.
+func parseHTTP(s string) (*url.URL, error) {
+	if !hasHTTPPrefix(s) {
+		return nil, errNotHTTP
+	}
+	if authorityHasUserinfo(s) {
+		return nil, errUserinfo
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || u.User != nil {
+		return nil, errNotHTTP
+	}
+	return u, nil
+}
+
+// httpURL is parseHTTP with the caller's wording for the "not http(s)" case.
+func httpURL(s, notHTTP string) (*url.URL, error) {
+	u, err := parseHTTP(s)
+	if errors.Is(err, errNotHTTP) {
+		return nil, errors.New(notHTTP)
+	}
+	return u, err
+}
+
+// hasDotSegment reports a "." or ".." segment in a decoded URL path.
+func hasDotSegment(path string) bool {
+	for _, seg := range strings.Split(path, "/") {
+		if seg == "." || seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+var hostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$`)
+
+// BuiltinHosts are the public hosts that are detected without configuration
+// (the hosting package's table; settings cannot import it, and a test keeps the
+// two in step). Every host ending in ".visualstudio.com" is built in as well.
+var BuiltinHosts = []string{
+	"github.com", "www.github.com", "ssh.github.com", "gitlab.com", "bitbucket.org",
+	"dev.azure.com", "ssh.dev.azure.com", "vs-ssh.visualstudio.com", "codeberg.org", "gitea.com",
+}
+
+// BuiltinHost reports whether h (without a port) is a built-in host.
+func BuiltinHost(h string) bool {
+	for _, b := range BuiltinHosts {
+		if h == b {
+			return true
+		}
 	}
 	return strings.HasSuffix(h, ".visualstudio.com")
 }
@@ -154,11 +214,15 @@ func ValidateIntegrations(i Integrations) (Integrations, error) {
 	switch i.Avatars.Provider {
 	case "", "off":
 		out.Avatars.Provider = "off"
+		out.Avatars.CustomURL = ""
 	case "initials", "gravatar":
+		out.Avatars.CustomURL = "" // a template only belongs to the custom provider
 	case "custom":
 		u := i.Avatars.CustomURL
-		_, ok := absHTTP(u)
-		if !ok || len(u) > maxAvatarURL || !(strings.Contains(u, "{email}") || strings.Contains(u, "{md5}") || strings.Contains(u, "{sha256}")) {
+		if _, err := httpURL(u, avatarURLText); err != nil {
+			return Integrations{}, err
+		}
+		if utf8.RuneCountInString(u) > maxAvatarURL || !(strings.Contains(u, "{email}") || strings.Contains(u, "{md5}") || strings.Contains(u, "{sha256}")) {
 			return Integrations{}, errors.New(avatarURLText)
 		}
 	default:
@@ -168,7 +232,7 @@ func ValidateIntegrations(i Integrations) (Integrations, error) {
 		return Integrations{}, fmt.Errorf("at most %d servers can be configured", maxServers)
 	}
 	out.Servers = make([]HostServer, 0, len(i.Servers))
-	seen := map[string]bool{}
+	seen := map[string][]string{}
 	for _, s := range i.Servers {
 		c, err := validateServer(s, seen)
 		if err != nil {
@@ -185,24 +249,34 @@ func ValidateIntegrations(i Integrations) (Integrations, error) {
 	return out, nil
 }
 
-func validateServer(s HostServer, seen map[string]bool) (HostServer, error) {
+func validateServer(s HostServer, seen map[string][]string) (HostServer, error) {
 	switch s.Kind {
 	case "github", "gitlab", "gitea":
 	default:
 		return HostServer{}, fmt.Errorf("server kind %q is not supported (github, gitlab or gitea)", s.Kind)
 	}
 	web := strings.TrimRight(strings.TrimSpace(s.WebURL), "/")
-	if u, ok := absHTTP(web); !ok || u.RawQuery != "" || u.Fragment != "" || strings.Contains(web, "?") || strings.Contains(web, "#") {
-		return HostServer{}, errors.New("server web URL must be an absolute http(s) URL without query or fragment")
+	const webText = "server web URL must be an absolute http(s) URL without query or fragment"
+	u, err := httpURL(web, webText)
+	if err != nil {
+		return HostServer{}, err
+	}
+	if u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(web, "?#") || hasDotSegment(u.Path) {
+		return HostServer{}, errors.New(webText)
 	}
 	api := strings.TrimSpace(s.APIURL)
 	if api != "" {
-		if _, ok := absHTTP(api); !ok {
-			return HostServer{}, errors.New("server API URL must be an absolute http(s) URL")
+		const apiText = "server API URL must be an absolute http(s) URL without . or .. segments"
+		au, err := httpURL(api, apiText)
+		if err != nil {
+			return HostServer{}, err
+		}
+		if hasDotSegment(au.Path) {
+			return HostServer{}, errors.New(apiText)
 		}
 	}
 	if len(s.Hosts) == 0 {
-		return HostServer{}, fmt.Errorf("server %s needs at least one host", web)
+		return HostServer{}, fmt.Errorf("a %s server needs at least one host", s.Kind)
 	}
 	hosts := make([]string, 0, len(s.Hosts))
 	for _, h := range s.Hosts {
@@ -210,14 +284,26 @@ func validateServer(s HostServer, seen map[string]bool) (HostServer, error) {
 		if !hostPattern.MatchString(h) {
 			return HostServer{}, fmt.Errorf("invalid host %q", h)
 		}
-		name, _, _ := strings.Cut(h, ":")
-		if builtinHost(name) {
+		name, port, hasPort := strings.Cut(h, ":")
+		if hasPort {
+			if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+				return HostServer{}, fmt.Errorf("invalid host %q: the port must be 1 to 65535", h)
+			}
+		}
+		if BuiltinHost(name) {
 			return HostServer{}, fmt.Errorf("%s is built in", name)
 		}
-		if seen[h] {
-			return HostServer{}, fmt.Errorf("host %s is listed twice", h)
+		// An entry without a port matches every port, so it overlaps any entry
+		// with the same name.
+		for _, prev := range seen[name] {
+			if prev == h {
+				return HostServer{}, fmt.Errorf("host %s is listed twice", h)
+			}
+			if !hasPort || !strings.Contains(prev, ":") {
+				return HostServer{}, fmt.Errorf("host %s overlaps %s", h, prev)
+			}
 		}
-		seen[h] = true
+		seen[name] = append(seen[name], h)
 		hosts = append(hosts, h)
 	}
 	return HostServer{Kind: s.Kind, Hosts: hosts, WebURL: web, APIURL: api}, nil
@@ -233,24 +319,27 @@ func ValidateLinkRule(r LinkRule) (LinkRule, error) {
 	if r.Name == "" {
 		return LinkRule{}, errors.New("link name is empty")
 	}
-	if len(r.Name) > maxLinkName {
+	if utf8.RuneCountInString(r.Name) > maxLinkName {
 		return LinkRule{}, fmt.Errorf("link name must be at most %d characters", maxLinkName)
 	}
 	if r.Pattern == "" {
 		return LinkRule{}, fmt.Errorf("link %q: pattern is empty", r.Name)
 	}
-	if len(r.Pattern) > maxPattern {
+	if utf8.RuneCountInString(r.Pattern) > maxPattern {
 		return LinkRule{}, fmt.Errorf("link %q: pattern must be at most %d characters", r.Name, maxPattern)
 	}
 	re, err := regexp.Compile(r.Pattern)
 	if err != nil {
 		return LinkRule{}, fmt.Errorf("link %q: %v", r.Name, err)
 	}
-	if r.URL == "" || len(r.URL) > maxLinkURL {
+	if r.URL == "" || utf8.RuneCountInString(r.URL) > maxLinkURL {
 		return LinkRule{}, fmt.Errorf("link %q: URL must be 1 to %d characters", r.Name, maxLinkURL)
 	}
-	if !strings.HasPrefix(r.URL, "http://") && !strings.HasPrefix(r.URL, "https://") && !strings.HasPrefix(r.URL, "{RepoWebUrl}") {
+	if !hasHTTPPrefix(r.URL) && !strings.HasPrefix(r.URL, "{RepoWebUrl}") {
 		return LinkRule{}, fmt.Errorf("link %q: URL must start with http://, https:// or {RepoWebUrl}", r.Name)
+	}
+	if hasHTTPPrefix(r.URL) && authorityHasUserinfo(r.URL) {
+		return LinkRule{}, fmt.Errorf("link %q: %w", r.Name, errUserinfo)
 	}
 	n := re.NumSubexp()
 	for _, m := range groupRef.FindAllStringSubmatch(r.URL, -1) {
@@ -280,7 +369,7 @@ func ValidateLinkRules(list []LinkRule) ([]LinkRule, error) {
 		}
 		key := strings.ToLower(c.Name)
 		if names[key] {
-			return nil, fmt.Errorf("link name %q is used twice", key)
+			return nil, fmt.Errorf("link name %q is used twice", c.Name)
 		}
 		names[key] = true
 		out = append(out, c)
@@ -314,14 +403,26 @@ func ValidateRepoIntegrations(ri RepoIntegrations) (RepoIntegrations, error) {
 	}
 	b.URL = strings.TrimSpace(b.URL)
 	if b.URL != "" {
-		if _, ok := absHTTP(b.URL); !ok {
-			return RepoIntegrations{}, errors.New("build server URL must be an absolute http(s) URL")
+		const urlText = "build server URL must be an absolute http(s) URL without query or fragment"
+		u, err := httpURL(b.URL, urlText)
+		if err != nil {
+			return RepoIntegrations{}, err
+		}
+		if u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(b.URL, "?#") {
+			return RepoIntegrations{}, errors.New(urlText)
 		}
 	}
 	if !definitionsPattern.MatchString(b.Definitions) {
 		return RepoIntegrations{}, errors.New("definitions must be numbers separated by commas")
 	}
 	b.Remote, b.Project, b.Job = strings.TrimSpace(b.Remote), strings.TrimSpace(b.Project), strings.TrimSpace(b.Job)
+	if b.Type == "jenkins" {
+		for _, seg := range strings.Split(b.Job, "/") {
+			if seg == "" || seg == "." || seg == ".." {
+				return RepoIntegrations{}, errors.New("a Jenkins job must be folder/job names without empty, . or .. segments")
+			}
+		}
+	}
 	links, err := ValidateLinkRules(ri.RevisionLinks)
 	if err != nil {
 		return RepoIntegrations{}, err
@@ -336,6 +437,18 @@ func (s *Store) SaveIntegrations(fn func(*Integrations) error) error {
 		if err := fn(&f.Integrations); err != nil {
 			return err
 		}
+		normalizeIntegrations(&f.Integrations)
+		return nil
+	})
+}
+
+// ReplaceIntegrations stores clean (already validated) as the integrations
+// section but keeps the stored Accounts: only the token bindings change them.
+func (s *Store) ReplaceIntegrations(clean Integrations) error {
+	return s.update(func(f *File) error {
+		accounts := f.Integrations.Accounts
+		f.Integrations = clean
+		f.Integrations.Accounts = accounts
 		normalizeIntegrations(&f.Integrations)
 		return nil
 	})
