@@ -32,4 +32,15 @@ describe('relativesOf', () => {
   it('collects ancestors and descendants', () =>
     expect(relativesOf(rows, B.commit.hash)).toEqual(new Set([A.commit.hash, B.commit.hash, C.commit.hash])))
   it('unrelated commit is alone', () => expect(relativesOf(rows, D.commit.hash)).toEqual(new Set([D.commit.hash])))
+  it('does not depend on row order', () => {
+    // child A listed after its parent B (skewed dates).
+    expect(relativesOf([B, A, C, D], B.commit.hash)).toEqual(new Set([A.commit.hash, B.commit.hash, C.commit.hash]))
+  })
+  it('handles merge commits', () => {
+    const p1 = row('p1' + '0'.repeat(38), 'p1', 'x', [])
+    const p2 = row('p2' + '0'.repeat(38), 'p2', 'x', [])
+    const m = row('m0' + '0'.repeat(38), 'merge', 'x', [p1.commit.hash, p2.commit.hash])
+    expect(relativesOf([m, p1, p2], p1.commit.hash)).toEqual(new Set([m.commit.hash, p1.commit.hash]))
+    expect(relativesOf([m, p1, p2], m.commit.hash)).toEqual(new Set([m.commit.hash, p1.commit.hash, p2.commit.hash]))
+  })
 })

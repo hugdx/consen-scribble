@@ -263,10 +263,11 @@ export function HistoryView() {
     if (v) { lastQs.current = v; qsTimer.current = setTimeout(() => { qsRef.current = ''; setQs(''); setQsMiss(false) }, 1500) }
     else setQsMiss(false)
   }
-  const jump = (q: string, dir: 1 | -1, inclusive: boolean) => {
+  // `record`: add the previous selection to the Alt+Left history (once per search, not per keystroke).
+  const jump = (q: string, dir: 1 | -1, inclusive: boolean, record: boolean) => {
     const i = findRow(rows, q, selIndex < 0 ? 0 : selIndex, dir, inclusive)
     setQsMiss(i < 0)
-    if (i >= 0) select(rows[i].commit.hash)
+    if (i >= 0) select(rows[i].commit.hash, record)
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -275,7 +276,7 @@ export function HistoryView() {
     if (kn === 'Alt+Down' || kn === 'Alt+Up') {
       e.preventDefault()
       const q = qsRef.current || lastQs.current
-      if (q) { if (qsRef.current) setQuery(qsRef.current); jump(q, kn === 'Alt+Down' ? 1 : -1, false) }
+      if (q) { if (qsRef.current) setQuery(qsRef.current); jump(q, kn === 'Alt+Down' ? 1 : -1, false, true) }
       return
     }
     if (e.key === 'Escape' && qsRef.current) { e.preventDefault(); setQuery(''); return }
@@ -283,14 +284,15 @@ export function HistoryView() {
       e.preventDefault()
       const v = qsRef.current.slice(0, -1)
       setQuery(v)
-      if (v) jump(v, 1, true)
+      if (v) jump(v, 1, true, false)
       return
     }
     if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault()
+      const first = qsRef.current === ''
       const v = qsRef.current + e.key
       setQuery(v)
-      jump(v, 1, true)
+      jump(v, 1, true, first)
       return
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -474,7 +476,7 @@ export function HistoryView() {
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
                     <RefLabels refs={c.refs} currentBranch={status && !status.detached ? status.branch : undefined} />
                     <span className="history-subject">{c.subject}</span>
-                    {c.notes && <NoteRegular className="history-note" title={c.notes} />}
+                    {c.notes && <span className="history-note" title={c.notes}><NoteRegular /></span>}
                   </div>
                   <div className="history-c-author">{c.authorName}</div>
                   <div className="history-c-date" title={new Date(c.authorDate * 1000).toLocaleString()}>{relDate(c.authorDate)}</div>

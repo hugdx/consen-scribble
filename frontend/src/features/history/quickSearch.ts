@@ -32,10 +32,16 @@ export function relativesOf(rows: GraphRow[], hash: string): Set<string> {
     out.add(h)
     for (const p of byHash.get(h)?.commit.parents ?? []) if (byHash.has(p)) up.push(p)
   }
-  // Descendants: children appear before their parents (newest first).
-  const desc = new Set([hash])
-  for (const r of rows) {
-    if (r.commit.parents.some(p => desc.has(p))) { desc.add(r.commit.hash); out.add(r.commit.hash) }
+  // Descendants: breadth-first over a parent -> children map (independent of row order).
+  const children = new Map<string, string[]>()
+  for (const r of rows) for (const p of r.commit.parents) {
+    const l = children.get(p)
+    if (l) l.push(r.commit.hash); else children.set(p, [r.commit.hash])
+  }
+  const down = [hash]
+  const seen = new Set([hash])
+  while (down.length) {
+    for (const c of children.get(down.pop()!) ?? []) if (!seen.has(c)) { seen.add(c); out.add(c); down.push(c) }
   }
   return out
 }

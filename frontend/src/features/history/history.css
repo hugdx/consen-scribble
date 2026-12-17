@@ -135,6 +135,6 @@
 .history-row.nonrel { opacity: 0.45; }
 .history-row.unreachable .history-subject, .history-row.unreachable .history-c-author,
 .history-row.unreachable .history-c-date { color: var(--muted); font-style: italic; }
-.history-note { flex: none; color: var(--muted); }
+.history-note { flex: none; display: inline-flex; align-items: center; color: var(--muted); }
 .history-quicksearch { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 4px; font-size: var(--fontSizeBase200); pointer-events: none; }
 .history-quicksearch.miss { color: #d13438; }
