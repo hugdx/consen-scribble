@@ -162,3 +162,8 @@ func KillProcesses() int {
 	}
 	return len(list)
 }
+
+// PrepareChild gives a child process that is not git (a user script) the same
+// treatment as git children: no console window on Windows, its own process
+// group on Unix, and a Cancel that kills the whole tree.
+func PrepareChild(cmd *exec.Cmd) { hideWindow(cmd) }
