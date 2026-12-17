@@ -251,12 +251,39 @@ func (r *Runner) AmendCommit(ctx context.Context, hash string) (OpResult, error)
 		}
 		return OpResult{Success: true, Conflicts: []string{}}, nil
 	}
-	if _, err := r.CreateFixupCommit(ctx, full, "fixup", ""); err != nil {
+	if HelperExe == "" {
+		return OpResult{}, errNoHelper
+	}
+	fix, err := r.CreateFixupCommit(ctx, full, "fixup", "")
+	if err != nil {
 		return OpResult{}, err
 	}
-	o := RebaseOptions{Upstream: full + "^", Autosquash: true, Autostash: true}
-	if root {
-		o = RebaseOptions{Root: true, Autosquash: true, Autostash: true}
+	res, err := r.amendWithFixup(ctx, full, fix, root)
+	if err != nil || (!res.Success && !res.InProgress) {
+		// The rebase never started: give the changes back as staged.
+		if cur, herr := r.headHash(ctx); herr == nil && cur == fix {
+			if st, _ := r.RepoState(ctx); st == RepoClean {
+				if _, rerr := r.Run(ctx, nil, "reset", "--soft", "HEAD~1"); rerr != nil && err == nil {
+					err = rerr
+				}
+			}
+		}
 	}
-	return r.RebaseWith(ctx, o)
+	return res, err
+}
+
+// amendWithFixup replays full..HEAD with the fixup commit squashed into full;
+// other fixup!/squash! commits in the range stay untouched.
+func (r *Runner) amendWithFixup(ctx context.Context, full, fix string, root bool) (OpResult, error) {
+	todo, o, err := r.rewriteTodo(ctx, full, root, "pick")
+	if err != nil {
+		return OpResult{}, err
+	}
+	out := []TodoItem{todo[0], {Action: "fixup", Hash: fix}}
+	for _, it := range todo[1:] {
+		if it.Hash != fix {
+			out = append(out, it)
+		}
+	}
+	return r.startTodo(ctx, o, out, "")
 }

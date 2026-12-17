@@ -156,7 +156,7 @@ func TestCreateFixupCommits(t *testing.T) {
 		t.Fatalf("squash message = %q", got)
 	}
 	if r.Features(ctx).FixupAmend {
-		mustGit(t, r, "reset", "-q", "--hard", "HEAD~1") // drop the squash! commit: amend! alone
+		stage("2d\n")
 		if _, err := r.CreateFixupCommit(ctx, hs[1], "amend", "c2 better"); err != nil {
 			t.Fatal(err)
 		}
@@ -171,8 +171,9 @@ func TestCreateFixupCommits(t *testing.T) {
 				t.Fatalf("leftover %q", s)
 			}
 		}
-		if got := mustGit(t, r, "log", "-1", "--format=%B", "HEAD~1"); !strings.HasPrefix(strings.TrimSpace(got), "c2 better") {
-			t.Fatalf("message = %q", got)
+		// git's actual result for squash! "more" followed by amend! "c2 better".
+		if got := mustGit(t, r, "log", "-1", "--format=%B", "HEAD~1"); strings.TrimSpace(got) != "c2\n\nmore\n\nc2 better" {
+			t.Fatalf("chain message = %q", got)
 		}
 	}
 	if _, err := r.CreateFixupCommit(ctx, hs[1], "bogus", ""); err == nil {
@@ -246,5 +247,62 @@ func TestAmendOlderCommit(t *testing.T) {
 	}
 	if got := mustGit(t, r, "show", "HEAD~2:f1.txt"); got != "1b" {
 		t.Fatalf("f1.txt = %q", got)
+	}
+}
+
+func TestAmendFixupAlone(t *testing.T) {
+	ctx := context.Background()
+	r, hs := linearRepo(t, 3)
+	if !r.Features(ctx).FixupAmend {
+		t.Skip("needs git 2.32")
+	}
+	if _, err := r.CreateFixupCommit(ctx, hs[1], "amend", "c2 better"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := r.RebaseWith(ctx, RebaseOptions{Upstream: hs[0], Autosquash: true}); err != nil || !res.Success {
+		t.Fatalf("autosquash = %+v, %v", res, err)
+	}
+	if got := mustGit(t, r, "log", "-1", "--format=%B", "HEAD~1"); strings.TrimSpace(got) != "c2 better" {
+		t.Fatalf("message = %q", got)
+	}
+}
+
+func TestAmendKeepsOtherFixups(t *testing.T) {
+	ctx := context.Background()
+	r, hs := linearRepo(t, 3)
+	commitFile(t, r, "f4.txt", "4\n", "fixup! c1")
+	writeFile(t, r, "f2.txt", "2b\n")
+	mustGit(t, r, "add", "f2.txt")
+	if res, err := r.AmendCommit(ctx, hs[1]); err != nil || !res.Success {
+		t.Fatalf("AmendCommit = %+v, %v", res, err)
+	}
+	if got := strings.Join(subjectsFrom(t, r, 4), ","); got != "fixup! c1,c3,c2,c1" {
+		t.Fatalf("subjects = %s", got)
+	}
+	if got := mustGit(t, r, "rev-list", "--count", "HEAD"); got != "4" {
+		t.Fatalf("count = %s", got)
+	}
+	if got := mustGit(t, r, "show", "HEAD~2:f2.txt"); got != "2b" {
+		t.Fatalf("f2.txt = %q", got)
+	}
+}
+
+func TestAmendWithoutHelperKeepsStaged(t *testing.T) {
+	ctx := context.Background()
+	r, hs := linearRepo(t, 3)
+	writeFile(t, r, "f2.txt", "2b\n")
+	mustGit(t, r, "add", "f2.txt")
+	before := headHash(t, r)
+	saved := HelperExe
+	HelperExe = ""
+	defer func() { HelperExe = saved }()
+	if _, err := r.AmendCommit(ctx, hs[1]); err == nil {
+		t.Fatal("expected an error without the helper")
+	}
+	if headHash(t, r) != before {
+		t.Fatal("HEAD changed")
+	}
+	if findChange(mustStatus(t, r).Staged, "f2.txt") == nil {
+		t.Fatal("f2.txt is no longer staged")
 	}
 }
