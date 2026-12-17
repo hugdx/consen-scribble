@@ -50,7 +50,9 @@ export function BranchSwitcher() {
       trigger={
         <Button appearance="subtle" className="switcher-btn switcher-branch" icon={<BranchRegular />} title="Switch branch (Ctrl+.)">
           <span className="switcher-label">{label}</span>
-          {(status.ahead > 0 || status.behind > 0) && <Caption1 className="muted">↑{status.ahead} ↓{status.behind}</Caption1>}
+          {status.upstreamGone
+            ? <Caption1 className="muted">upstream gone</Caption1>
+            : (status.ahead > 0 || status.behind > 0) && <Caption1 className="muted">↑{status.ahead} ↓{status.behind}</Caption1>}
           <ChevronDownRegular className="switcher-chevron" />
         </Button>
       }

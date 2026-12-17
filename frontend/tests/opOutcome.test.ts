@@ -25,6 +25,11 @@ describe('opOutcome', () => {
     expect(o.kind).toBe('conflicts')
     expect(o.text).toBe('Rebase completed, but re-applying your local changes conflicted: resolve the files; your changes are also kept in the stash')
   })
+  it('a pull whose autostash re-apply conflicted is reported as conflicts, not completed', () => {
+    const o = opOutcome(res({ success: true, inProgress: false, conflicts: ['f'] }), 'Pull')
+    expect(o.kind).toBe('conflicts')
+    expect(o.text).toBe('Pull completed, but re-applying your local changes conflicted: resolve the files; your changes are also kept in the stash')
+  })
   it('failed', () =>
     expect(opOutcome(res({ output: 'x' }), 'Rebase')).toEqual({ kind: 'failed', text: 'Rebase failed:\nx' }))
 })
