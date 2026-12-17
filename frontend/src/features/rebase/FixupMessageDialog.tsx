@@ -1,0 +1,54 @@
+import { useEffect, useState } from 'react'
+import { Button, Field, Spinner, Text, Textarea } from '@fluentui/react-components'
+import { api } from '../../api'
+import { Dialog } from '../../components/Dialog'
+import { useRepo } from '../../state/repo'
+
+/** Message for a squash! (optional) or amend! (the replacement message) fixup commit. */
+export function FixupMessageDialog({ hash, kind, onClose }: { hash: string; kind: 'squash' | 'amend'; onClose: () => void }) {
+  const { run, notify } = useRepo()
+  const [original, setOriginal] = useState<string | null>(kind === 'amend' ? null : '')
+  const [message, setMessage] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const short = hash.slice(0, 7)
+
+  useEffect(() => {
+    if (kind !== 'amend') return
+    let live = true
+    api.getCommitDetail(hash).then(d => {
+      if (!live) return
+      const m = d.commit.subject + (d.commit.body ? '\n\n' + d.commit.body : '')
+      setOriginal(m); setMessage(m)
+    }, e => { if (live) setLoadError(String(e?.message ?? e)) })
+    return () => { live = false }
+  }, [hash, kind])
+
+  const ready = original !== null
+  const blank = kind === 'amend' && !message.trim()
+  const submit = async () => {
+    if (!ready || blank || busy) return
+    setBusy(true)
+    // An unchanged prefilled message is sent as '' (git then reuses the commit's own message).
+    const sent = kind === 'amend' && message === original ? '' : message
+    const ok = await run(async () => { await api.createFixupCommit(hash, kind, sent); return true })
+    setBusy(false)
+    if (ok) { notify(`Created ${kind}! commit`); onClose() }
+  }
+
+  return (
+    <Dialog wide title={`Create ${kind}! commit for ${short}`} ignoreBackdropClick onClose={() => { if (!busy) onClose() }} actions={<>
+      <Button disabled={busy} onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" disabled={!ready || blank || busy} icon={busy ? <Spinner size="tiny" /> : undefined} onClick={() => void submit()}>Create</Button></>}>
+      {!ready && !loadError && <Spinner size="tiny" label="Loading message…" />}
+      {loadError && <Text className="muted">{loadError}</Text>}
+      {ready && (
+        <Field label={kind === 'amend' ? 'New commit message' : 'Message (optional)'}>
+          <Textarea rows={kind === 'amend' ? 10 : 6} autoFocus resize="vertical" style={{ fontFamily: 'var(--mono)' }}
+                    value={message} onChange={(_, d) => setMessage(d.value)} />
+        </Field>
+      )}
+      {kind === 'amend' && <Text size={200} className="muted">When autosquashed, this message replaces the commit's message.</Text>}
+    </Dialog>
+  )
+}

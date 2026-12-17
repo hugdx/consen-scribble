@@ -1,4 +1,4 @@
-import type { GitFeatures, RebaseOptions } from '../../api/types'
+import type { Commit, GitFeatures, RebaseOptions } from '../../api/types'
 
 export interface RebaseForm {
   target: string; interactive: boolean; autosquash: boolean; autostash: boolean
@@ -42,4 +42,14 @@ export function rebaseFormError(f: RebaseForm, features: GitFeatures): string | 
   }
   if (f.updateRefs && !features.updateRefs) return 'Update refs needs git 2.38 or newer'
   return null
+}
+
+/** Options for an interactive rebase that starts at `commit` itself (its parent is the upstream; a root commit uses --root). */
+export function rewriteBase(commit: Pick<Commit, 'hash' | 'parents'>): RebaseOptions {
+  const root = commit.parents.length === 0
+  return {
+    upstream: root ? '' : commit.hash + '^', onto: '', root,
+    autosquash: false, autostash: false,
+    ignoreDate: false, committerDateIsAuthorDate: false, updateRefs: false,
+  }
 }

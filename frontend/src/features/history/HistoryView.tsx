@@ -4,12 +4,16 @@ import {
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
-  BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular,
+  BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular, WrenchRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type GraphRow, type Ref } from '../../api'
+import { api, errorMessage, type GitFeatures, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { RebaseDialog } from '../rebase/RebaseDialog'
+import { InteractiveRebaseDialog } from '../rebase/InteractiveRebaseDialog'
+import { RewordDialog } from '../rebase/RewordDialog'
+import { FixupMessageDialog } from '../rebase/FixupMessageDialog'
+import { rewriteBase } from '../rebase/rebaseForm'
 import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
@@ -39,6 +43,9 @@ type Dlg =
   | { kind: 'deleteBranch'; name: string; remote: boolean }
   | { kind: 'deleteTag'; tag: string }
   | { kind: 'rebase'; upstream: string }
+  | { kind: 'interactive'; opts: RebaseOptions; todo: TodoItem[]; title: string }
+  | { kind: 'reword'; hash: string }
+  | { kind: 'fixupMsg'; hash: string; fixup: 'squash' | 'amend' }
   | { kind: 'checkoutRemote'; ref: string }
   | { kind: 'checkoutCommit'; hash: string }
   | { kind: 'dropStash'; index: number; ref: string }
@@ -88,6 +95,7 @@ export function HistoryView() {
   const cmpReq = useRef(0)
   const setCmp = (c: { base: string; target: string } | null) => { cmpReq.current++; setCompare(c) }
   const [dlg, setDlg] = useState<Dlg>(null)
+  const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false })
   // Quick search: typed text in the focused grid selects the next matching loaded row.
   const [qs, setQs] = useState('')
   const [qsMiss, setQsMiss] = useState(false)
@@ -120,6 +128,12 @@ export function HistoryView() {
     return () => { alive = false }
   }, [root])
   useEffect(() => () => clearTimeout(qsTimer.current), [])
+  useEffect(() => {
+    if (!root) return
+    let alive = true
+    api.gitFeatures().then(f => { if (alive) setFeatures(f) }, () => {})
+    return () => { alive = false }
+  }, [root])
 
   useEffect(() => {
     const t = setTimeout(() => setQuickApplied(quick), 250)
@@ -338,6 +352,32 @@ export function HistoryView() {
     return { label: 'Compare', icon: <BranchCompareRegular />, onClick: () => {}, children: items }
   }
 
+  const advancedItem = (row: GraphRow, sep: MenuItem): MenuItem => {
+    const c = row.commit, h = c.hash, s = c.shortHash
+    const normal = status?.state === 'normal'
+    const staged = normal && (status?.staged?.length ?? 0) > 0
+    return {
+      label: 'Advanced', icon: <WrenchRegular />, onClick: () => {},
+      children: [
+        { label: 'Interactive rebase from here…', disabled: !normal, onClick: () => {
+          const opts = rewriteBase(c)
+          void run(() => api.getRebaseTodo({ ...opts, autostash: false }), false).then(todo => {
+            if (todo) setDlg({ kind: 'interactive', opts: { ...opts, autostash: false }, todo, title: `Interactive rebase from ${s}` })
+          })
+        } },
+        { label: 'Reword commit message…', disabled: !normal, onClick: () => setDlg({ kind: 'reword', hash: h }) },
+        { label: 'Edit commit (stop to amend)', disabled: !normal, onClick: () => { void op(() => api.editCommit(h), 'Edit commit') } },
+        sep,
+        { label: 'Create fixup! commit', disabled: !staged, onClick: () => {
+          void run(() => api.createFixupCommit(h, 'fixup', '')).then(r => { if (r !== undefined) notify('Created fixup! commit') })
+        } },
+        { label: 'Create squash! commit…', disabled: !staged, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'squash' }) },
+        ...(features.fixupAmend ? [{ label: 'Create amend! commit…', disabled: !staged, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'amend' }) }] : []),
+        { label: 'Amend this commit with staged changes', disabled: !staged, onClick: () => { void op(() => api.amendCommit(h), 'Amend commit') } },
+      ],
+    }
+  }
+
   const menuItems = (row: GraphRow, prev: string | null): MenuItem[] => {
     const h = row.commit.hash, s = row.commit.shortHash
     const sep: MenuItem = { label: '', sep: true, onClick: () => {} }
@@ -360,6 +400,7 @@ export function HistoryView() {
       mergeItem(row),
       { label: 'Rebase current branch onto this…', icon: <ArrowSortUpLinesRegular />, onClick: () => setDlg({ kind: 'rebase', upstream: h }) },
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, onClick: () => setDlg({ kind: 'reset', hash: h }) },
+      advancedItem(row, sep),
       sep,
       { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
       { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
@@ -550,6 +591,9 @@ export function HistoryView() {
       {dlg?.kind === 'deleteBranch' && <DeleteBranchDialog name={dlg.name} remote={dlg.remote} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.upstream} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'interactive' && <InteractiveRebaseDialog opts={dlg.opts} todo={dlg.todo} title={dlg.title} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'reword' && <RewordDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'fixupMsg' && <FixupMessageDialog hash={dlg.hash} kind={dlg.fixup} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'checkoutRemote' && <CheckoutRemoteDialog remoteRef={dlg.ref} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'checkoutCommit' && (
         <Dialog title="Checkout this commit" onClose={() => setDlg(null)} actions={<>

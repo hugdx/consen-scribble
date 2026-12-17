@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_REBASE_FORM, rebaseFormError, rebaseOptions } from '../src/features/rebase/rebaseForm'
+import { DEFAULT_REBASE_FORM, rebaseFormError, rebaseOptions, rewriteBase } from '../src/features/rebase/rebaseForm'
 
 const ok = { updateRefs: true, fixupAmend: true }
 
@@ -43,5 +43,20 @@ describe('rebaseFormError', () => {
   it('accepts a valid form', () => {
     expect(rebaseFormError({ ...DEFAULT_REBASE_FORM, target: 'main' }, ok)).toBeNull()
     expect(rebaseFormError({ ...DEFAULT_REBASE_FORM, range: true, from: 'a', onto: 'b' }, ok)).toBeNull()
+  })
+})
+
+describe('rewriteBase', () => {
+  it('rebases onto the parent of the commit', () => {
+    const o = rewriteBase({ hash: 'abc', parents: ['p'] })
+    expect(o).toEqual({
+      upstream: 'abc^', onto: '', root: false, autosquash: false, autostash: false,
+      ignoreDate: false, committerDateIsAuthorDate: false, updateRefs: false,
+    })
+  })
+  it('uses --root for a root commit', () => {
+    const o = rewriteBase({ hash: 'abc', parents: [] })
+    expect(o.upstream).toBe('')
+    expect(o.root).toBe(true)
   })
 })
