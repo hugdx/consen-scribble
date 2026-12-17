@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Tooltip } from '@fluentui/react-components'
 import { DismissRegular, MaximizeRegular, SquareMultipleRegular, SubtractRegular } from '@fluentui/react-icons'
+import { flushSettings } from '../state/settings'
 import { Quit, WindowIsMaximised, WindowMinimise, WindowToggleMaximise } from '../../wailsjs/runtime/runtime'
 
 /**
@@ -30,7 +31,7 @@ export function WindowControls() {
         <button className="window-btn" onClick={() => WindowToggleMaximise()}>{max ? <SquareMultipleRegular /> : <MaximizeRegular />}</button>
       </Tooltip>
       <Tooltip content="Close" relationship="label">
-        <button className="window-btn window-close" onClick={() => Quit()}><DismissRegular /></button>
+        <button className="window-btn window-close" onClick={() => void flushSettings().finally(Quit)}><DismissRegular /></button>
       </Tooltip>
     </div>
   )
