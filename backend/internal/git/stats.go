@@ -32,6 +32,9 @@ func revArgs(all bool) []string {
 
 // AuthorStats counts commits per author, most first.
 func (r *Runner) AuthorStats(ctx context.Context, all, noMerges bool) ([]AuthorCount, error) {
+	if !all && !r.hasHead(ctx) {
+		return []AuthorCount{}, nil
+	}
 	args := []string{"shortlog", "-sne"}
 	if noMerges {
 		args = append(args, "--no-merges")
@@ -142,6 +145,7 @@ func (r *Runner) LinesByLanguage(ctx context.Context, o LinesOptions) ([]Languag
 		}
 	}
 	byLang := map[string]*LanguageLines{}
+	seen := map[string]bool{} // unmerged paths are listed once per stage
 	for _, rec := range strings.Split(string(out), "\x00") {
 		meta, path, ok := strings.Cut(rec, "\t")
 		if !ok {
@@ -150,6 +154,10 @@ func (r *Runner) LinesByLanguage(ctx context.Context, o LinesOptions) ([]Languag
 		if mode, _, _ := strings.Cut(meta, " "); mode == "160000" || mode == "120000" {
 			continue
 		}
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
 		skip := false
 		for _, seg := range strings.Split(path, "/") {
 			if ignore[seg] {
@@ -277,6 +285,9 @@ func (r *Runner) Impact(ctx context.Context, o ImpactOptions, onLine func(string
 	month := o.Bucket == "month"
 	if ctx.Err() != nil {
 		return res, ErrCancelled
+	}
+	if !o.All && !r.hasHead(ctx) {
+		return res, nil
 	}
 	args := []string{"log", "--no-merges", "--numstat", "--no-show-signature", "--format=%x1e%H%x00%at%x00%aN%x00%aE"}
 	if o.Since != "" {
@@ -415,6 +426,9 @@ func (r *Runner) ReleaseNotes(ctx context.Context, from, to string, noMerges boo
 		to = "HEAD"
 	} else if err := checkRev(to); err != nil {
 		return res, err
+	}
+	if to == "HEAD" && !r.hasHead(ctx) {
+		return res, nil
 	}
 	rng := to
 	if from != "" {

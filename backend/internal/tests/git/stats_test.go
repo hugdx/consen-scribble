@@ -196,6 +196,9 @@ func TestImpactMergeAddsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(d.Authors) != 1 {
+		t.Fatalf("authors: %+v", d.Authors)
+	}
 	if d.Commits != 3 || d.Authors[0].Added != 4 || d.Authors[0].Commits != 3 {
 		t.Fatalf("merge counted: %+v", d)
 	}
@@ -264,5 +267,41 @@ func TestReleaseNotes(t *testing.T) {
 	}
 	if _, err := r.ReleaseNotes(ctx, "-x", "", false); err == nil || err.Error() != `invalid revision "-x"` {
 		t.Fatalf("err: %v", err)
+	}
+}
+
+func TestLinesByLanguageConflict(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "c.go", "1\n2\n3\n", "base")
+	mustGit(t, r, "checkout", "-q", "-b", "side")
+	commitFile(t, r, "c.go", "1\nside\n3\n", "side")
+	mustGit(t, r, "checkout", "-q", "main")
+	commitFile(t, r, "c.go", "1\nmain\n3\n", "main")
+	if _, err := r.RunString(context.Background(), "merge", "side"); err == nil {
+		t.Fatal("expected conflict")
+	}
+	got, err := r.LinesByLanguage(context.Background(), LinesOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Files != 1 || got[0].Lines != 7 {
+		t.Fatalf("conflicted file counted wrongly: %+v", got)
+	}
+}
+
+func TestStatsUnbornHead(t *testing.T) {
+	r := newTestRepo(t)
+	ctx := context.Background()
+	a, err := r.AuthorStats(ctx, false, false)
+	if err != nil || a == nil || len(a) != 0 {
+		t.Fatalf("AuthorStats: %v %v", a, err)
+	}
+	d, err := r.Impact(ctx, ImpactOptions{Bucket: "week"}, nil)
+	if err != nil || d.Authors == nil || d.Buckets == nil || d.Commits != 0 {
+		t.Fatalf("Impact: %+v %v", d, err)
+	}
+	n, err := r.ReleaseNotes(ctx, "", "", false)
+	if err != nil || n.Lines == nil || len(n.Lines) != 0 {
+		t.Fatalf("ReleaseNotes: %+v %v", n, err)
 	}
 }
