@@ -1,99 +1,210 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, Input, Table, TableBody, TableCell, TableCellLayout, TableHeader, TableHeaderCell, TableRow, Tooltip,
+  Badge, Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Spinner, Tab, TabList, Textarea,
 } from '@fluentui/react-components'
-import { AddRegular, CheckmarkRegular, DeleteRegular, DismissRegular, EditRegular } from '@fluentui/react-icons'
-import { api, errorMessage, type Remote } from '../../api'
+import { AddRegular } from '@fluentui/react-icons'
+import { api, errorMessage, type Branch, type Remote } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { ProgressDialog } from './ProgressDialog'
+import { useRemotesState } from './remoteControls'
+import { planRemoteSave } from './remoteForm'
+import { UpstreamCombobox } from './UpstreamCombobox'
 import './remote.css'
 
+type Tabs = 'remotes' | 'pull'
+
 export function RemotesDialog({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<Tabs>('remotes')
+  const [busy, setBusy] = useState(false)
+  return (
+    <Dialog title="Remotes" xwide ignoreBackdropClick onClose={busy ? () => {} : onClose}
+      actions={<Button disabled={busy} onClick={onClose}>Close</Button>}>
+      <TabList size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as Tabs)}>
+        <Tab value="remotes" disabled={busy}>Remotes</Tab>
+        <Tab value="pull" disabled={busy}>Default pull</Tab>
+      </TabList>
+      {tab === 'remotes' ? <RemotesTab busy={busy} setBusy={setBusy} /> : <DefaultPullTab busy={busy} setBusy={setBusy} />}
+    </Dialog>
+  )
+}
+
+function RemotesTab({ busy, setBusy }: { busy: boolean; setBusy: (b: boolean) => void }) {
   const { notify, refresh } = useRepo()
-  const [remotes, setRemotes] = useState<Remote[]>([])
-  const [editing, setEditing] = useState<string | null>(null)
-  const [editUrl, setEditUrl] = useState('')
-  const [confirmDel, setConfirmDel] = useState<string | null>(null)
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
+  const { remotes, error, reload } = useRemotesState()
+  const [selected, setSelected] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newUrl, setNewUrl] = useState('')
 
-  const load = useCallback(() => {
-    api.listRemotes().then(r => setRemotes(r ?? [])).catch(e => notify(errorMessage(e), 'error'))
-  }, [notify])
-  useEffect(load, [load])
+  const current = remotes.find(r => r.name === selected) ?? remotes[0]
 
-  const act = async (fn: () => Promise<void>) => {
-    try { await fn(); load(); refresh() } catch (e) { notify(errorMessage(e), 'error') }
+  /** Runs one mutation; reloads the list and refreshes the repo afterwards, notifies errors. */
+  const act = async (fn: () => Promise<void>): Promise<boolean> => {
+    setBusy(true)
+    try { await fn(); return true } catch (e) { notify(errorMessage(e), 'error'); return false } finally {
+      reload(); refresh(); setBusy(false)
+    }
   }
 
   return (
-    <Dialog title="Remotes" wide onClose={onClose} actions={<Button onClick={onClose}>Close</Button>}>
-      <div className="remote-list">
-        {remotes.length === 0 ? <div className="muted">No remotes configured.</div> : (
-          <Table size="small" className="remote-table" aria-label="Remotes">
-            <TableHeader>
-              <TableRow>
-                <TableHeaderCell style={{ width: 120 }}>Name</TableHeaderCell>
-                <TableHeaderCell>URL</TableHeaderCell>
-                <TableHeaderCell style={{ width: 100 }} />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {remotes.map(r => (
-                <TableRow key={r.name}>
-                  <TableCell><span className="remote-name">{r.name}</span></TableCell>
-                  {editing === r.name ? <>
-                    <TableCell>
-                      <Input size="small" style={{ width: '100%' }} value={editUrl} autoFocus onChange={(_, d) => setEditUrl(d.value)} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="remote-actions">
-                        <Tooltip content="Save" relationship="label">
-                          <Button size="small" appearance="primary" icon={<CheckmarkRegular />}
-                            onClick={() => act(async () => { await api.setRemoteURL(r.name, editUrl); setEditing(null) })} />
-                        </Tooltip>
-                        <Tooltip content="Cancel" relationship="label">
-                          <Button size="small" appearance="subtle" icon={<DismissRegular />} onClick={() => setEditing(null)} />
-                        </Tooltip>
-                      </div>
-                    </TableCell>
-                  </> : confirmDel === r.name ? <>
-                    <TableCell><TableCellLayout>Remove “{r.name}”?</TableCellLayout></TableCell>
-                    <TableCell>
-                      <div className="remote-actions">
-                        <Button size="small" className="remote-danger"
-                          onClick={() => act(async () => { await api.removeRemote(r.name); setConfirmDel(null) })}>Remove</Button>
-                        <Tooltip content="Cancel" relationship="label">
-                          <Button size="small" appearance="subtle" icon={<DismissRegular />} onClick={() => setConfirmDel(null)} />
-                        </Tooltip>
-                      </div>
-                    </TableCell>
-                  </> : <>
-                    <TableCell><span className="remote-url" title={r.fetchUrl}>{r.fetchUrl}</span></TableCell>
-                    <TableCell>
-                      <div className="remote-actions">
-                        <Tooltip content="Edit URL" relationship="label">
-                          <Button size="small" appearance="subtle" icon={<EditRegular />}
-                            onClick={() => { setEditing(r.name); setEditUrl(r.fetchUrl) }} />
-                        </Tooltip>
-                        <Tooltip content="Remove" relationship="label">
-                          <Button size="small" appearance="subtle" icon={<DeleteRegular />} onClick={() => setConfirmDel(r.name)} />
-                        </Tooltip>
-                      </div>
-                    </TableCell>
-                  </>}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        <div className="remote-row">
-          <Input placeholder="name" style={{ width: 120 }} value={name} onChange={(_, d) => setName(d.value)} />
-          <Input className="grow" placeholder="URL" value={url} onChange={(_, d) => setUrl(d.value)} />
-          <Button icon={<AddRegular />} disabled={!name.trim() || !url.trim()}
-            onClick={() => act(async () => { await api.addRemote(name, url); setName(''); setUrl('') })}>Add</Button>
+    <div className="remotes-split">
+      <div className="remotes-left">
+        {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
+        <div className="remotes-names" role="listbox" aria-label="Remotes">
+          {remotes.length === 0 && !error && <div className="muted">No remotes configured.</div>}
+          {remotes.map(r => (
+            <button key={r.name} type="button" role="option" aria-selected={r.name === current?.name} disabled={busy}
+              className={'remotes-item' + (r.name === current?.name ? ' selected' : '')} onClick={() => setSelected(r.name)}>
+              <span className="remote-name">{r.name}</span>
+              <span className="remote-url" title={r.fetchUrl}>{r.fetchUrl}</span>
+            </button>
+          ))}
+        </div>
+        <div className="remotes-add">
+          <Input placeholder="name" value={newName} disabled={busy} onChange={(_, d) => setNewName(d.value)} />
+          <Input placeholder="URL" value={newUrl} disabled={busy} onChange={(_, d) => setNewUrl(d.value)} />
+          <Button icon={<AddRegular />} disabled={busy || !newName.trim() || !newUrl.trim()}
+            onClick={async () => {
+              const name = newName.trim()
+              if (await act(() => api.addRemote(name, newUrl.trim()))) { setNewName(''); setNewUrl(''); setSelected(name) }
+            }}>Add</Button>
         </div>
       </div>
-    </Dialog>
+      <div className="remotes-right">
+        {current
+          ? <RemoteDetail key={current.name} remote={current} busy={busy} act={act} onRenamed={setSelected} />
+          : <div className="muted">Select or add a remote.</div>}
+      </div>
+    </div>
+  )
+}
+
+function RemoteDetail({ remote, busy, act, onRenamed }: {
+  remote: Remote; busy: boolean; act: (fn: () => Promise<void>) => Promise<boolean>; onRenamed: (name: string) => void
+}) {
+  const [name, setName] = useState(remote.name)
+  const [url, setUrl] = useState(remote.fetchUrl)
+  const [separate, setSeparate] = useState(remote.pushUrlSet)
+  const [pushUrl, setPushUrl] = useState(remote.pushUrlSet ? remote.pushUrl : '')
+  const [refspecs, setRefspecs] = useState(remote.fetchRefspecs.join('\n'))
+  const [confirm, setConfirm] = useState<'' | 'remove' | 'prune'>('')
+  const [pruning, setPruning] = useState(false)
+
+  // Resync the form when the stored remote changes (after Save / reload).
+  useEffect(() => {
+    setName(remote.name); setUrl(remote.fetchUrl); setSeparate(remote.pushUrlSet)
+    setPushUrl(remote.pushUrlSet ? remote.pushUrl : ''); setRefspecs(remote.fetchRefspecs.join('\n'))
+  }, [remote])
+
+  const plan = planRemoteSave(remote, { url, separatePush: separate, pushUrl, refspecs })
+  const trimmed = name.trim()
+
+  const save = () => act(async () => {
+    for (const s of plan) {
+      if (s.kind === 'url') await api.setRemoteURL(remote.name, s.value)
+      else if (s.kind === 'pushUrl') await api.setRemotePushURL(remote.name, s.value)
+      else await api.setRemoteFetchRefspecs(remote.name, s.value)
+    }
+  })
+
+  return (
+    <div className="remote-form">
+      <div className="remote-row">
+        <Field label="Name" className="grow">
+          <Input value={name} disabled={busy} onChange={(_, d) => setName(d.value)} />
+        </Field>
+        <Button disabled={busy || !trimmed || trimmed === remote.name}
+          onClick={async () => { if (await act(() => api.renameRemote(remote.name, trimmed))) onRenamed(trimmed) }}>Rename</Button>
+      </div>
+      <Field label="URL">
+        <Input value={url} disabled={busy} onChange={(_, d) => setUrl(d.value)} />
+      </Field>
+      <Field label="Push URL">
+        <Checkbox label="Use a separate push URL" checked={separate} disabled={busy} onChange={(_, d) => setSeparate(!!d.checked)} />
+        {separate && <Input value={pushUrl} disabled={busy} placeholder="Push URL" onChange={(_, d) => setPushUrl(d.value)} />}
+      </Field>
+      <Field label="Fetch refspecs" hint="One per line">
+        <Textarea rows={3} resize="vertical" value={refspecs} disabled={busy} onChange={(_, d) => setRefspecs(d.value)} />
+      </Field>
+      {confirm ? (
+        <div className="remote-row">
+          <span className="grow">{confirm === 'remove'
+            ? `Remove remote “${remote.name}”? Its remote-tracking branches are deleted.`
+            : `Delete remote-tracking branches of “${remote.name}” that no longer exist on the remote?`}</span>
+          <Button appearance="primary" className="btn-danger" disabled={busy}
+            onClick={async () => {
+              const c = confirm
+              setConfirm('')
+              if (c === 'remove') await act(() => api.removeRemote(remote.name))
+              else setPruning(true)
+            }}>{confirm === 'remove' ? 'Remove' : 'Prune'}</Button>
+          <Button disabled={busy} onClick={() => setConfirm('')}>Cancel</Button>
+        </div>
+      ) : (
+        <div className="remote-row">
+          <Button appearance="primary" disabled={busy || plan.length === 0} onClick={save}>Save</Button>
+          <Button disabled={busy} onClick={() => setConfirm('prune')}>Prune stale branches</Button>
+          <Button disabled={busy} onClick={() => setConfirm('remove')}>Remove…</Button>
+        </div>
+      )}
+      {pruning && (
+        <ProgressDialog title={`Prune ${remote.name}`} start={id => api.pruneRemote(id, remote.name)}
+          onClose={() => { setPruning(false); void act(async () => {}) }} />
+      )}
+    </div>
+  )
+}
+
+function DefaultPullTab({ busy, setBusy }: { busy: boolean; setBusy: (b: boolean) => void }) {
+  const { notify, refresh } = useRepo()
+  const [branches, setBranches] = useState<Branch[] | null>(null)
+  const [error, setError] = useState('')
+
+  const load = useCallback(() => {
+    api.listBranches().then(b => { setBranches(b ?? []); setError('') }).catch(e => setError(errorMessage(e)))
+  }, [])
+  useEffect(load, [load])
+
+  const local = useMemo(() => (branches ?? []).filter(b => !b.isRemote), [branches])
+  const remoteNames = useMemo(
+    () => (branches ?? []).filter(b => b.isRemote && !b.name.endsWith('/HEAD')).map(b => b.name), [branches])
+
+  const change = async (b: Branch, value: string): Promise<boolean> => {
+    setBusy(true)
+    try {
+      if (value === '') await api.unsetUpstream(b.name)
+      else await api.setUpstream(b.name, value)
+      return true
+    } catch (e) {
+      notify(errorMessage(e), 'error')
+      return false
+    } finally {
+      load(); refresh(); setBusy(false)
+    }
+  }
+
+  return (
+    <div className="remote-list">
+      {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
+      {branches === null && !error && <Spinner size="tiny" label="Loading branches…" />}
+      {branches !== null && local.length === 0 && <div className="muted">No local branches.</div>}
+      {local.length > 0 && (
+        <table className="push-table pull-table">
+          <thead><tr><th>Branch</th><th>Upstream</th><th /></tr></thead>
+          <tbody>
+            {local.map(b => (
+              <tr key={b.name}>
+                <td><span className="push-local" title={b.name}>{b.name}</span></td>
+                <td>
+                  <UpstreamCombobox value={b.upstream} options={remoteNames} disabled={busy}
+                    ariaLabel={`Upstream of ${b.name}`} onCommit={v => change(b, v)} />
+                </td>
+                <td>{b.upstreamGone && <Badge appearance="tint" color="danger" size="small">Gone</Badge>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   )
 }
