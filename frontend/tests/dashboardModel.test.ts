@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addCategory, categoryNameError, deleteCategory, dashboardSections, forgetRepo, moveToCategory, parseCollapsed,
-  renameCategory, toggleCollapsed, togglePin,
+  removeBlockedReason, renameCategory, renameCollapsed, toggleCollapsed, togglePin,
 } from '../src/features/dashboard/dashboardModel'
 import type { Dashboard, RecentRepoInfo } from '../src/api/types'
 
@@ -113,5 +113,31 @@ describe('collapsed sections', () => {
   it('toggles an id', () => {
     expect(toggleCollapsed(['a'], 'b')).toEqual(['a', 'b'])
     expect(toggleCollapsed(['a', 'b'], 'a')).toEqual(['b'])
+  })
+})
+
+describe('renameCollapsed', () => {
+  it('moves the key of a renamed category', () => {
+    expect(renameCollapsed(['pinned', 'cat:Work'], 'Work', ' Job ')).toEqual(['pinned', 'cat:Job'])
+  })
+  it('leaves the list alone when the category was not collapsed', () => {
+    expect(renameCollapsed(['pinned'], 'Work', 'Job')).toEqual(['pinned'])
+  })
+  it('does not touch another category with a similar name', () => {
+    expect(renameCollapsed(['cat:Work2'], 'Work', 'Job')).toEqual(['cat:Work2'])
+  })
+})
+
+describe('removeBlockedReason', () => {
+  const d = base()
+  it('allows everything when editable', () => {
+    expect(removeBlockedReason(d, '/c', false)).toBeNull()
+  })
+  it('blocks a pinned or categorised repository when read-only', () => {
+    expect(removeBlockedReason(d, '/c', true)).toMatch(/read-only/)
+    expect(removeBlockedReason(d, '/b', true)).toMatch(/read-only/)
+  })
+  it('lets a recent-only repository go when read-only', () => {
+    expect(removeBlockedReason(d, '/a', true)).toBeNull()
   })
 })

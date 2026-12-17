@@ -11,15 +11,15 @@ import { useDontAskAgain } from '../../state/useConfirm'
 import { archivePrefix } from '../patch/patchForm'
 
 /** Yes/No question (Git Extensions' MessageBox confirmations). */
-export function ConfirmDialog({ title, text, okLabel = 'OK', danger, confirmKey, onOk, onClose }: {
-  title: string; text: string; okLabel?: string; danger?: boolean; confirmKey?: ConfirmKey; onOk: () => void; onClose: () => void
+export function ConfirmDialog({ title, text, okLabel = 'OK', danger, confirmKey, disabled, onOk, onClose }: {
+  title: string; text: string; okLabel?: string; danger?: boolean; disabled?: boolean; confirmKey?: ConfirmKey; onOk: () => void; onClose: () => void
 }) {
   const { checkbox, commit } = useDontAskAgain(confirmKey ?? 'discardChanges')
   const dontAsk = confirmKey ? checkbox : null
   return (
     <Dialog title={title} onClose={onClose} actions={<>
       <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" className={danger ? 'btn-danger' : undefined}
+      <Button appearance="primary" className={danger ? 'btn-danger' : undefined} disabled={disabled}
               onClick={() => { if (confirmKey) commit(); onClose(); onOk() }}>{okLabel}</Button>
     </>}>
       <Text className="pre-wrap">{text}</Text>

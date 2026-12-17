@@ -92,3 +92,16 @@ export function parseCollapsed(raw: string | null): string[] {
 export function toggleCollapsed(collapsed: string[], id: string): string[] {
   return collapsed.includes(id) ? collapsed.filter(x => x !== id) : [...collapsed, id]
 }
+
+/** Keeps a renamed category's collapsed state: its key moves from `cat:<from>` to `cat:<to>`. */
+export function renameCollapsed(collapsed: string[], from: string, to: string): string[] {
+  const old = categoryId(from)
+  return collapsed.map(id => id === old ? categoryId(to.trim()) : id)
+}
+
+/** Why "Remove from dashboard" is unavailable in read-only mode, or null. Recent-only repositories can always go. */
+export function removeBlockedReason(d: Dashboard, path: string, readOnly: boolean): string | null {
+  if (!readOnly) return null
+  const kept = d.pinned.includes(path) || d.categories.some(c => c.repos.includes(path))
+  return kept ? 'The settings file is read-only, so pins and categories cannot change' : null
+}

@@ -13,52 +13,20 @@ type DashboardData struct {
 	Recent    []string           `json:"recent"`
 	Infos     []RecentRepoInfo   `json:"infos"`
 	Warning   string             `json:"warning"`
-	ReadOnly  bool               `json:"readOnly"` // the settings file is from a newer version; saving is refused
+	ReadOnly  bool               `json:"readOnly"` // newer-version or damaged settings file: edits are refused
 }
 
 // DashboardData reads the recent list and the dashboard section. It only peeks
 // at the settings file (App.LoadSettings alone moves a damaged file aside), so
-// a damaged file gives an empty dashboard and a warning.
+// a damaged file gives an empty, read-only dashboard and a warning (saving
+// would move it aside).
 func (a *App) DashboardData() DashboardData {
-	out := DashboardData{
-		Dashboard: settings.Dashboard{Categories: []settings.Category{}, Pinned: []string{}},
-		Recent:    recent.Load(),
-	}
-	if out.Recent == nil {
-		out.Recent = []string{}
-	}
 	f, err := a.settings.Peek()
-	switch {
-	case err != nil:
-		out.Warning = git.RedactURL(err.Error())
-	case f.Version > settings.Version:
-		out.ReadOnly = true
-		out.Warning = settings.ErrNewerVersion.Error()
-		out.Dashboard = f.Dashboard
-	default:
-		out.Dashboard = f.Dashboard
+	v := settings.BuildDashboardView(f, err, recent.Load(), git.RedactURL)
+	return DashboardData{
+		Dashboard: v.Dashboard, Recent: v.Recent, Infos: a.repoInfos(v.Paths),
+		Warning: v.Warning, ReadOnly: v.ReadOnly,
 	}
-	seen := map[string]bool{}
-	union := []string{}
-	add := func(p string) {
-		if p != "" && !seen[p] {
-			seen[p] = true
-			union = append(union, p)
-		}
-	}
-	for _, p := range out.Recent {
-		add(p)
-	}
-	for _, p := range out.Dashboard.Pinned {
-		add(p)
-	}
-	for _, c := range out.Dashboard.Categories {
-		for _, p := range c.Repos {
-			add(p)
-		}
-	}
-	out.Infos = a.repoInfos(union)
-	return out
 }
 
 // SaveDashboard validates and stores the categories and pins.

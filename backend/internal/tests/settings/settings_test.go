@@ -553,3 +553,55 @@ func TestRepoSettingsLinkedWorktreeAndSubmodule(t *testing.T) {
 		t.Fatal("submodule shares the main common dir")
 	}
 }
+
+func TestBuildDashboardViewNeverNil(t *testing.T) {
+	v := BuildDashboardView(File{}, nil, nil, func(s string) string { return s })
+	if v.Recent == nil || v.Paths == nil || v.Dashboard.Categories == nil || v.Dashboard.Pinned == nil {
+		t.Fatalf("nil slice in %+v", v)
+	}
+	b, _ := json.Marshal(v.Recent)
+	if string(b) != "[]" {
+		t.Fatalf("recent = %s", b)
+	}
+	if v.ReadOnly || v.Warning != "" {
+		t.Fatalf("unexpected %+v", v)
+	}
+}
+
+func TestBuildDashboardViewUnionKeepsOrderOnce(t *testing.T) {
+	f := File{Dashboard: Dashboard{Pinned: []string{"/c", ""}, Categories: []Category{{Name: "W", Repos: []string{"/b", "/d"}}}}}
+	v := BuildDashboardView(f, nil, []string{"/a", "/b", "/c"}, func(s string) string { return s })
+	want := []string{"/a", "/b", "/c", "/d"}
+	if strings.Join(v.Paths, ",") != strings.Join(want, ",") {
+		t.Fatalf("paths = %v, want %v", v.Paths, want)
+	}
+}
+
+func TestBuildDashboardViewDamagedIsReadOnlyAndRedacted(t *testing.T) {
+	err := errors.New("settings file https://user:secret@example.com/x is damaged")
+	f := File{Dashboard: Dashboard{Pinned: []string{"/leak"}}}
+	v := BuildDashboardView(f, err, []string{"/a"}, git.RedactURL)
+	if !v.ReadOnly {
+		t.Fatal("a damaged file must be read-only")
+	}
+	if strings.Contains(v.Warning, "secret") || !strings.Contains(v.Warning, "damaged") {
+		t.Fatalf("warning = %q", v.Warning)
+	}
+	if len(v.Dashboard.Pinned) != 0 || len(v.Dashboard.Categories) != 0 || v.Dashboard.Pinned == nil {
+		t.Fatalf("dashboard should be the empty defaults: %+v", v.Dashboard)
+	}
+	if strings.Join(v.Paths, ",") != "/a" {
+		t.Fatalf("paths = %v", v.Paths)
+	}
+}
+
+func TestBuildDashboardViewNewerVersionIsReadOnly(t *testing.T) {
+	f := File{Version: Version + 1, Dashboard: Dashboard{Pinned: []string{"/p"}}}
+	v := BuildDashboardView(f, nil, nil, func(s string) string { return s })
+	if !v.ReadOnly || v.Warning != ErrNewerVersion.Error() {
+		t.Fatalf("got %+v", v)
+	}
+	if strings.Join(v.Dashboard.Pinned, ",") != "/p" || strings.Join(v.Paths, ",") != "/p" {
+		t.Fatalf("content lost: %+v", v)
+	}
+}
