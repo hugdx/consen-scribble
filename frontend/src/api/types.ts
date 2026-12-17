@@ -308,6 +308,14 @@ export interface DefaultHosted { remote: HostedRemote; found: boolean }
 export interface AvatarPrefs { provider: 'off' | 'initials' | 'gravatar' | 'custom'; customUrl: string }
 export interface HostServer { kind: 'github' | 'gitlab' | 'gitea'; hosts: string[]; webUrl: string; apiUrl: string }
 export interface HostAccount { kind: string; origin: string; user: string; login: string }
+export type TokenKind = 'github' | 'gitlab' | 'azure' | 'jenkins'
+/** Where a token is kept: the system keyring, memory for this session, or '' when there is none. */
+export interface TokenStorage { where: 'keyring' | 'session' | ''; note: string }
+export interface AccountInput { kind: TokenKind; url: string; user: string; token: string }
+/** What the UI may see of a saved account; the token itself never comes back. */
+export interface AccountView {
+  kind: TokenKind; origin: string; user: string; login: string; hasToken: boolean; storage: TokenStorage
+}
 export interface LinkRule { name: string; pattern: string; url: string; enabled: boolean }
 export interface Integrations {
   avatars: AvatarPrefs; servers: HostServer[]; accounts: HostAccount[]

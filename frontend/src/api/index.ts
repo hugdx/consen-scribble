@@ -74,6 +74,12 @@ export const api = {
   getRepoIntegrations: () => call<T.RepoIntegrationsSnapshot>('GetRepoIntegrations'),
   saveRepoIntegrations: (root: string, ri: T.RepoIntegrations) => call<void>('SaveRepoIntegrations', root, ri),
 
+  // hosting tokens (app_tokens.go)
+  hostAccounts: () => call<T.AccountView[]>('HostAccounts'),
+  setHostToken: (opId: string, input: T.AccountInput) => call<T.AccountView>('SetHostToken', opId, input),
+  removeHostToken: (kind: T.TokenKind, origin: string) => call<void>('RemoveHostToken', kind, origin),
+  retryKeyring: () => call<void>('RetryKeyring'),
+
   setWindowBackground: (dark: boolean) => call<void>('SetWindowBackground', dark),
 
   // scripts (app_scripts.go)

@@ -16,6 +16,7 @@ import (
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/recent"
 	"consen-scribble/internal/settings"
+	"consen-scribble/internal/tokens"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -40,6 +41,8 @@ type App struct {
 
 	net netState // shared HTTP client and its cached proxy setting (app_net.go)
 
+	tokens *tokens.Store // hosting tokens: OS keyring, else memory (app_tokens.go); never nil
+
 	// scriptsCtx bounds background and after-event scripts; shutdown cancels it.
 	scriptsCtx    context.Context
 	scriptsCancel context.CancelFunc
@@ -49,7 +52,7 @@ var errNoRepo = errors.New("no repository is open")
 
 func NewApp() *App {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &App{settings: settings.NewStore(settings.DefaultPath()), scriptsCtx: ctx, scriptsCancel: cancel}
+	return &App{settings: settings.NewStore(settings.DefaultPath()), tokens: tokens.NewStore(tokens.Keyring()), scriptsCtx: ctx, scriptsCancel: cancel}
 }
 
 func (a *App) startup(ctx context.Context) {
