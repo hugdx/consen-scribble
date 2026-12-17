@@ -60,8 +60,9 @@ func (r *Runner) CheckSetup(ctx context.Context) []SetupIssue {
 			issues := SetupIssues(out, nil, "-", "-", "-")
 			return append(issues, SetupIssue{
 				ID: "config-error", Severity: "error",
-				Message: "Git configuration could not be read: " + RedactURL(err.Error()),
-				Fix:     "Fix the file with a text editor or run git config --global --edit in a terminal.",
+				Message: "Git configuration could not be read: " + RedactURL(err.Error()) +
+					". Fix the file with a text editor or run git config --global --edit in a terminal.",
+				Fix: "",
 			})
 		}
 		vals[i] = v.Value

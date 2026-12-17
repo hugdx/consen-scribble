@@ -103,7 +103,8 @@ func TestCheckSetupConfigError(t *testing.T) {
 	}
 	is := issues[0]
 	if is.Severity != "error" || !strings.HasPrefix(is.Message, "Git configuration could not be read: ") ||
-		is.Fix != "Fix the file with a text editor or run git config --global --edit in a terminal." {
+		!strings.HasSuffix(is.Message, ". Fix the file with a text editor or run git config --global --edit in a terminal.") ||
+		is.Fix != "" {
 		t.Fatalf("issue = %+v", is)
 	}
 }
