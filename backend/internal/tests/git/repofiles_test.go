@@ -258,3 +258,21 @@ func TestRepoFilesWriteSizeCap(t *testing.T) {
 	}
 	noTmp(t, r.Dir)
 }
+
+// Item 8: the CRLF conversion can push a file over the cap; check again after it.
+func TestRepoFilesWriteSizeCapAfterCRLF(t *testing.T) {
+	r := oneCommit(t)
+	p := filepath.Join(r.Dir, ".gitignore")
+	if err := os.WriteFile(p, []byte("x\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	content := strings.Repeat("a\n", 400000) // 800 kB as LF, 1.2 MB as CRLF
+	err := r.WriteRepoFile(context.Background(), "gitignore", content, "x\r\n")
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("err = %v", err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "x\r\n" {
+		t.Errorf("file changed: %d bytes", len(b))
+	}
+	noTmp(t, r.Dir)
+}

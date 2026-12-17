@@ -298,3 +298,138 @@ func TestFlowGetConfigEmptyValue(t *testing.T) {
 		t.Fatalf("config = %+v, %v", c, err)
 	}
 }
+
+// Item 13: a tag named like the branch must not shadow it in the merge.
+func TestFlowFinishTagShadowsBranchName(t *testing.T) {
+	ctx := context.Background()
+	r := flowRepo(t)
+	if _, err := r.FlowStart(ctx, "feature", "t", ""); err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, r, "t.txt", "t\n", "feature work")
+	tip := gitOut(t, r, "rev-parse", "refs/heads/feature/t")
+	mustGit(t, r, "tag", "feature/t", "main") // an older commit, same short name
+	res, err := r.FlowFinish(ctx, "feature", "t", FlowFinishOptions{})
+	if err != nil || !res.Success {
+		t.Fatalf("finish = %+v, %v", res, err)
+	}
+	mustGit(t, r, "merge-base", "--is-ancestor", tip, "develop")
+
+	// The back-merge of master must not pick a tag named like master either.
+	if _, err := r.FlowStart(ctx, "release", "5", ""); err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, r, "r.txt", "r\n", "release work")
+	mustGit(t, r, "tag", "main", "develop~1")
+	res, err = r.FlowFinish(ctx, "release", "5", FlowFinishOptions{})
+	if err != nil || !res.Success {
+		t.Fatalf("release finish = %+v, %v", res, err)
+	}
+	mustGit(t, r, "merge-base", "--is-ancestor", "refs/heads/main", "refs/heads/develop")
+}
+
+// Item 13: a finish needs master and develop free in this worktree; refuse before any merge.
+func TestFlowFinishRefusesBranchInOtherWorktree(t *testing.T) {
+	ctx := context.Background()
+	r := flowRepo(t)
+	if _, err := r.FlowStart(ctx, "feature", "w", ""); err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, r, "w.txt", "w\n", "feature work")
+	mustGit(t, r, "worktree", "add", "-q", t.TempDir()+"/wt", "develop")
+	before := gitOut(t, r, "rev-parse", "refs/heads/develop")
+	_, err := r.FlowFinish(ctx, "feature", "w", FlowFinishOptions{})
+	wantErr(t, err, "develop is checked out in another worktree")
+	if after := gitOut(t, r, "rev-parse", "refs/heads/develop"); after != before {
+		t.Errorf("develop moved from %s to %s", before, after)
+	}
+	if cur := gitOut(t, r, "symbolic-ref", "--short", "HEAD"); cur != "feature/w" {
+		t.Errorf("current = %q", cur)
+	}
+
+	// Releases need master too.
+	r2 := flowRepo(t)
+	if _, err := r2.FlowStart(ctx, "release", "1", ""); err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, r2, "x.txt", "x\n", "x")
+	mustGit(t, r2, "worktree", "add", "-q", t.TempDir()+"/wm", "main")
+	_, err = r2.FlowFinish(ctx, "release", "1", FlowFinishOptions{})
+	wantErr(t, err, "main is checked out in another worktree")
+}
+
+// Item 13: after a conflicting back-merge, the resumed finish keeps the tag and does not report it again.
+func TestFlowReleaseTagSkippedOnResume(t *testing.T) {
+	ctx := context.Background()
+	r := flowRepo(t)
+	if _, err := r.FlowStart(ctx, "release", "8", ""); err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, r, "a.txt", "release\n", "release change")
+	mustGit(t, r, "switch", "-q", "develop")
+	commitFile(t, r, "a.txt", "develop\n", "develop change")
+
+	res, err := r.FlowFinish(ctx, "release", "8", FlowFinishOptions{})
+	if err != nil || res.Success || !res.InProgress {
+		t.Fatalf("first finish = %+v, %v (want the back-merge to conflict)", res, err)
+	}
+	tag := gitOut(t, r, "rev-parse", "refs/tags/v8")
+	writeFile(t, r, "a.txt", "resolved\n")
+	mustGit(t, r, "add", "a.txt")
+	mustGit(t, r, "commit", "-q", "--no-edit")
+	res, err = r.FlowFinish(ctx, "release", "8", FlowFinishOptions{})
+	if err != nil || !res.Success {
+		t.Fatalf("resume = %+v, %v", res, err)
+	}
+	if strings.Contains(res.Output, "Tagged") {
+		t.Errorf("resume reports the tag again: %q", res.Output)
+	}
+	if now := gitOut(t, r, "rev-parse", "refs/tags/v8"); now != tag {
+		t.Errorf("tag moved from %s to %s", tag, now)
+	}
+}
+
+// Item 13: where a started branch begins, per kind and base.
+func TestFlowStartPoints(t *testing.T) {
+	ctx := context.Background()
+	r := flowRepo(t)
+	mustGit(t, r, "switch", "-q", "develop")
+	commitFile(t, r, "d.txt", "d\n", "develop ahead")
+	mustGit(t, r, "switch", "-q", "main")
+	dev := gitOut(t, r, "rev-parse", "refs/heads/develop")
+	main := gitOut(t, r, "rev-parse", "refs/heads/main")
+	if dev == main {
+		t.Fatal("fixture: develop must be ahead of main")
+	}
+	tip := func(b string) string { return gitOut(t, r, "rev-parse", "refs/heads/"+b) }
+
+	b, err := r.FlowStart(ctx, "feature", "f", "")
+	if err != nil || tip(b) != dev {
+		t.Errorf("feature starts at %s (%v), want develop %s", tip(b), err, dev)
+	}
+	mustGit(t, r, "switch", "-q", "main")
+	b, err = r.FlowStart(ctx, "release", "1", "")
+	if err != nil || tip(b) != dev {
+		t.Errorf("release starts at %s (%v), want develop %s", tip(b), err, dev)
+	}
+	mustGit(t, r, "switch", "-q", "main")
+	b, err = r.FlowStart(ctx, "hotfix", "1", "")
+	if err != nil || tip(b) != main {
+		t.Errorf("hotfix starts at %s (%v), want master %s", tip(b), err, main)
+	}
+	mustGit(t, r, "switch", "-q", "main")
+	b, err = r.FlowStart(ctx, "feature", "g", "main")
+	if err != nil || tip(b) != main {
+		t.Errorf("feature with base main starts at %s (%v), want %s", tip(b), err, main)
+	}
+}
+
+// Item 13: the "finish X first" guard must see a release branch even when a tag has its short name.
+func TestFlowStartGuardWithAmbiguousName(t *testing.T) {
+	ctx := context.Background()
+	r := flowRepo(t)
+	mustGit(t, r, "branch", "release/1", "develop")
+	mustGit(t, r, "tag", "release/1", "develop")
+	_, err := r.FlowStart(ctx, "release", "2", "")
+	wantErr(t, err, "finish release/1 first")
+}

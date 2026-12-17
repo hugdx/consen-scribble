@@ -136,7 +136,7 @@ func (r *Runner) VerifyTag(ctx context.Context, name string) (TagVerification, e
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	if err = startCmd(cmd, ent); err != nil {
-		return TagVerification{}, err
+		return TagVerification{}, cancelled(ctx, err)
 	}
 	err = cmd.Wait()
 	if err != nil && ent.wasKilled() {

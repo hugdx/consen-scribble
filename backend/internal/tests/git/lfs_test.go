@@ -61,6 +61,12 @@ func TestParseLfsTrack(t *testing.T) {
 	if !reflect.DeepEqual(unbal, wantU) {
 		t.Errorf("unbalanced = %+v", unbal)
 	}
+	// Item 14: ".git/" inside a pattern or a directory name is not the info/attributes source.
+	gitDir := ParseLfsTrack("Listing tracked patterns\n    a (.git/*.bin (a (.git/.gitattributes)\n    z.bin (.git/info/attributes)\n")
+	if len(gitDir) != 2 || gitDir[0].Pattern != "a (.git/*.bin" || gitDir[0].Source != "a (.git/.gitattributes" ||
+		gitDir[1].Pattern != "z.bin" || gitDir[1].Source != ".git/info/attributes" {
+		t.Errorf("gitDir = %+v", gitDir)
+	}
 	// A pattern containing parentheses and spaces parses from the right.
 	odd := ParseLfsTrack("Listing tracked patterns\n    a (b) c.bin [lockable] (.gitattributes)\n")
 	if len(odd) != 1 || odd[0].Pattern != "a (b) c.bin" || !odd[0].Lockable || odd[0].Source != ".gitattributes" {
@@ -253,5 +259,22 @@ func TestLfsInfoWithoutLfs(t *testing.T) {
 	info, err := nr.LfsInfo(context.Background())
 	if err != nil || info.Available || info.Patterns == nil {
 		t.Fatalf("info = %+v, %v", info, err)
+	}
+	if nr.LfsAvailable(context.Background()) {
+		t.Error("LfsAvailable = true without git-lfs")
+	}
+}
+
+// Item 27: the menu probe is just the cached version check.
+func TestLfsAvailable(t *testing.T) {
+	lfsIsolate(t)
+	r := newTestRepo(t)
+	if !r.LfsAvailable(context.Background()) {
+		t.Skip("git-lfs is not installed")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if !r.LfsAvailable(ctx) { // the version is cached: no process needed
+		t.Error("cached LfsAvailable should not depend on ctx")
 	}
 }

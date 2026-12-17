@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,22 +31,37 @@ type ObjectPreview struct {
 
 const previewCap = 64 << 10
 
+// LostObjectsCap bounds the list (a var so tests can lower it); fsck is stopped
+// once that many dangling objects were seen.
+var LostObjectsCap = 10000
+
+// LostObjectsResult is the capped list of dangling objects.
+type LostObjectsResult struct {
+	Objects   []LostObject `json:"objects"`
+	Truncated bool         `json:"truncated"`
+}
+
 // LostObjects lists the dangling objects. --no-reflogs is required (a commit
 // lost by `reset --hard` is still in the HEAD reflog); --connectivity-only
 // keeps it fast on large repositories and still reports dangling objects.
 // onLine receives fsck's progress. Order: commits newest first, then tags,
 // then blobs and trees in fsck order.
-func (r *Runner) LostObjects(ctx context.Context, onLine func(string)) ([]LostObject, error) {
+func (r *Runner) LostObjects(ctx context.Context, onLine func(string)) (LostObjectsResult, error) {
 	var found []LostObject
+	truncated := false
 	err := r.StreamLines(ctx, nil, func(line string) error {
 		f := strings.Fields(line)
 		if len(f) == 3 && f[0] == "dangling" {
+			if len(found) >= LostObjectsCap {
+				truncated = true
+				return ErrStopStream
+			}
 			found = append(found, LostObject{Hash: f[2], Type: f[1]})
 		}
 		return nil
 	}, onLine, "fsck", "--connectivity-only", "--no-reflogs", "--progress")
 	if err != nil {
-		return nil, err
+		return LostObjectsResult{}, err
 	}
 	var commits, tags, rest []LostObject
 	for _, o := range found {
@@ -59,23 +75,23 @@ func (r *Runner) LostObjects(ctx context.Context, onLine func(string)) ([]LostOb
 		}
 	}
 	if ctx.Err() != nil {
-		return nil, ErrCancelled
+		return LostObjectsResult{}, ErrCancelled
 	}
 	if err := r.fillCommits(ctx, commits); err != nil {
-		return nil, err
+		return LostObjectsResult{}, err
 	}
 	sort.SliceStable(commits, func(i, j int) bool { return commits[i].Date > commits[j].Date })
 	if ctx.Err() != nil {
-		return nil, ErrCancelled
+		return LostObjectsResult{}, ErrCancelled
 	}
 	if err := r.fillTags(ctx, tags); err != nil {
-		return nil, err
+		return LostObjectsResult{}, err
 	}
 	res := make([]LostObject, 0, len(found))
 	res = append(res, commits...)
 	res = append(res, tags...)
 	res = append(res, rest...)
-	return res, nil
+	return LostObjectsResult{Objects: res, Truncated: truncated}, nil
 }
 
 func hashesInput(l []LostObject) *strings.Reader {
@@ -240,6 +256,14 @@ func (r *Runner) SaveLostBlob(ctx context.Context, hash, dest string) error {
 		return err
 	}
 	err = r.catBlobTo(ctx, hash, f)
+	if err == nil && runtime.GOOS != "windows" {
+		// CreateTemp makes 0600; keep the mode of the file being replaced.
+		mode := os.FileMode(0o644)
+		if st, serr := os.Stat(dest); serr == nil {
+			mode = st.Mode().Perm()
+		}
+		err = f.Chmod(mode)
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

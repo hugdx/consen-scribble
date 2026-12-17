@@ -147,12 +147,14 @@ func (r *Runner) FlowStart(ctx context.Context, kind, name, base string) (string
 		return "", errors.New("name is empty")
 	}
 	if kind != "feature" {
-		heads, err := r.RunString(ctx, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+		// %(refname) is always the full name; refname:short prints heads/x when a tag shares the name.
+		heads, err := r.RunString(ctx, "for-each-ref", "--format=%(refname)", "refs/heads")
 		if err != nil {
 			return "", err
 		}
 		for _, h := range strings.Split(heads, "\n") {
-			if h = strings.TrimRight(h, "\r"); h != "" && strings.HasPrefix(h, prefix) {
+			h = strings.TrimPrefix(strings.TrimRight(h, "\r"), "refs/heads/")
+			if h != "" && strings.HasPrefix(h, prefix) {
 				return "", fmt.Errorf("finish %s first", h)
 			}
 		}
@@ -197,6 +199,18 @@ func (r *Runner) FlowFinish(ctx context.Context, kind, name string, o FlowFinish
 		}
 	}
 
+	// A branch checked out in another worktree cannot be switched to: refuse
+	// before anything is merged, so no half-finished state is left behind.
+	needs := []string{c.Develop}
+	if kind != "feature" {
+		needs = []string{c.Master, c.Develop}
+	}
+	for _, b := range needs {
+		if err := r.requireFreeBranch(ctx, b); err != nil {
+			return OpResult{}, err
+		}
+	}
+
 	var steps []string
 	// mergeInto merges src into target unless target already contains it.
 	// ok is false when the merge stopped; res then carries its result.
@@ -208,7 +222,7 @@ func (r *Runner) FlowFinish(ctx context.Context, kind, name string, o FlowFinish
 		if err := r.flowSwitch(ctx, target); err != nil {
 			return res, false, err
 		}
-		res, err = r.Merge(ctx, MergeOptions{Branch: src, NoFF: true})
+		res, err = r.Merge(ctx, MergeOptions{Branch: "refs/heads/" + src, NoFF: true})
 		if err != nil || !res.Success || res.InProgress {
 			return res, false, err
 		}
@@ -247,6 +261,23 @@ func (r *Runner) FlowFinish(ctx context.Context, kind, name string, o FlowFinish
 		steps = append(steps, "Deleted "+branch)
 	}
 	return OpResult{Success: true, Conflicts: []string{}, Output: strings.Join(steps, "\n")}, nil
+}
+
+// requireFreeBranch fails when the local branch is checked out in a worktree
+// other than the one this Runner works in.
+func (r *Runner) requireFreeBranch(ctx context.Context, branch string) error {
+	full := "refs/heads/" + branch
+	out, err := r.RunString(ctx, "for-each-ref", "--format=%(refname)%00%(worktreepath)%00%(HEAD)", full)
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		f := strings.Split(line, "\x00")
+		if len(f) == 3 && f[0] == full && f[1] != "" && f[2] != "*" {
+			return fmt.Errorf("%s is checked out in another worktree", branch)
+		}
+	}
+	return nil
 }
 
 // flowSwitch switches to a local branch unless it is already checked out.

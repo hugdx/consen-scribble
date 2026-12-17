@@ -36,7 +36,10 @@ type BlobCommit struct {
 // lower it.
 var LargeFilesCap = 1000
 
-const pathProgressEvery = 50000
+const (
+	pathProgressEvery = 50000
+	maxBlobCommits    = 1000
+)
 
 // blobHeap is a min-heap by size: the root is the smallest kept blob.
 type blobHeap []LargeBlob
@@ -71,6 +74,10 @@ func (r *Runner) LargeFiles(ctx context.Context, minBytes int64, onLine func(str
 		return res, ErrCancelled
 	}
 
+	keep := LargeFilesCap
+	if keep <= 0 {
+		keep = 1000 // a non-positive cap would make heap[0] panic
+	}
 	h := &blobHeap{}
 	err := r.StreamLines(ctx, nil, func(line string) error {
 		f := strings.Fields(line)
@@ -84,7 +91,7 @@ func (r *Runner) LargeFiles(ctx context.Context, minBytes int64, onLine func(str
 		}
 		b := LargeBlob{Hash: f[1], Size: size, DiskSize: disk}
 		switch {
-		case h.Len() < LargeFilesCap:
+		case h.Len() < keep:
 			heap.Push(h, b)
 		default:
 			res.Truncated = true
@@ -144,13 +151,16 @@ func (r *Runner) LargeFiles(ctx context.Context, minBytes int64, onLine func(str
 }
 
 // BlobCommits lists the commits that add or remove the blob, newest first.
-// limit <= 0 means 50.
+// limit <= 0 means 50; more than 1000 is cut to 1000.
 func (r *Runner) BlobCommits(ctx context.Context, hash string, limit int) ([]BlobCommit, error) {
 	if err := checkRev(hash); err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 50
+	}
+	if limit > maxBlobCommits {
+		limit = maxBlobCommits
 	}
 	out, err := r.Run(ctx, nil, "log", "--no-show-signature", "--all", "--find-object="+hash,
 		"--format=%H%x00%h%x00%ct%x00%s", "-n", strconv.Itoa(limit), "--")

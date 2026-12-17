@@ -66,14 +66,16 @@ func (a *App) KillGitProcesses() int {
 	}
 	opsMu.Unlock()
 
-	release := func() {}
 	if a.bg != nil {
+		// Block first, so no new fetch can start while we wait or if the wait
+		// times out; the release is deferred so every path unblocks.
+		unblock := a.bg.Block()
+		defer unblock()
 		a.bg.CancelRunning()
-		// Hold keeps the scheduler from starting a new fetch that the kill
-		// below would hit; it returns once the cancelled fetch has ended.
+		// Hold only waits for the cancelled fetch to end; it gives up after 2 s.
 		hctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		if rel, err := a.bg.Hold(hctx); err == nil {
-			release = rel
+			defer rel()
 		}
 		cancel()
 	}
@@ -83,20 +85,19 @@ func (a *App) KillGitProcesses() int {
 		time.Sleep(100 * time.Millisecond)
 	}
 	git.KillProcesses()
-	release()
 	return n
 }
 
 // LostObjects lists dangling objects; fsck runs as a cancellable operation.
-func (a *App) LostObjects(opID string) ([]git.LostObject, error) {
+func (a *App) LostObjects(opID string) (git.LostObjectsResult, error) {
 	r, err := a.repo()
 	if err != nil {
-		return nil, err
+		return git.LostObjectsResult{Objects: []git.LostObject{}}, err
 	}
 	ctx, onLine, finish := a.beginOp(opID)
 	res, err := r.LostObjects(ctx, onLine)
-	if res == nil {
-		res = []git.LostObject{}
+	if res.Objects == nil {
+		res.Objects = []git.LostObject{}
 	}
 	return res, finish(err)
 }

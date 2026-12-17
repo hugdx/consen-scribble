@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strings"
@@ -118,6 +119,10 @@ func (r *Runner) ObsoleteBranches(ctx context.Context, o ObsoleteOptions) ([]Obs
 	if err != nil {
 		return nil, err
 	}
+	target, err := r.resolveMergeTarget(ctx, o.Into)
+	if err != nil {
+		return nil, err
+	}
 
 	args := []string{"for-each-ref", "--merged=" + into,
 		"--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(authorname)%00%(subject)%00%(worktreepath)%00%(HEAD)",
@@ -132,7 +137,14 @@ func (r *Runner) ObsoleteBranches(ctx context.Context, o ObsoleteOptions) ([]Obs
 
 	var cutoff int64
 	if o.OlderThanDays > 0 {
-		cutoff = time.Now().Add(-time.Duration(o.OlderThanDays) * 24 * time.Hour).Unix()
+		// Guard the multiplication first: a huge day count would wrap around.
+		if int64(o.OlderThanDays) > math.MaxInt32 {
+			return []ObsoleteBranch{}, nil
+		}
+		cutoff = time.Now().Unix() - int64(o.OlderThanDays)*86400
+		if cutoff <= 0 {
+			return []ObsoleteBranch{}, nil // older than the epoch: nothing qualifies
+		}
 	}
 	local, remote := []ObsoleteBranch{}, []ObsoleteBranch{}
 	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
@@ -165,7 +177,7 @@ func (r *Runner) ObsoleteBranches(ctx context.Context, o ObsoleteOptions) ([]Obs
 		if head == "*" || worktree != "" || flow[short] {
 			continue
 		}
-		if into == short || into == b.Name || into == full || "refs/heads/"+into == full || "refs/remotes/"+into == full {
+		if into == short || into == b.Name || into == full || "refs/heads/"+into == full || "refs/remotes/"+into == full || target.is(full, b.Hash) {
 			continue
 		}
 		if prot != nil && prot.MatchString(short) {
@@ -212,6 +224,10 @@ func (r *Runner) DeleteMergedBranches(ctx context.Context, into string, names []
 	if err != nil {
 		return res, err
 	}
+	mt, err := r.resolveMergeTarget(ctx, into)
+	if err != nil {
+		return res, err
+	}
 	fail := func(name, msg string, unmerged bool) {
 		res.Failed = append(res.Failed, BranchDeleteFailure{Name: name, Error: msg, Unmerged: unmerged})
 	}
@@ -227,16 +243,16 @@ func (r *Runner) DeleteMergedBranches(ctx context.Context, into string, names []
 		// Format has no newline inside a field; the exact-match test below
 		// guards against for-each-ref's prefix and glob matching.
 		out, err := r.RunString(ctx, "for-each-ref", "--merged="+target,
-			"--format=%(refname)%00%(worktreepath)%00%(HEAD)", full)
+			"--format=%(refname)%00%(worktreepath)%00%(HEAD)%00%(objectname)", full)
 		if err != nil {
 			return res, cancelled(ctx, err)
 		}
-		var worktree, head string
+		var worktree, head, tip string
 		merged := false
 		for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
 			f := strings.Split(line, "\x00")
-			if len(f) == 3 && f[0] == full {
-				merged, worktree, head = true, f[1], f[2]
+			if len(f) == 4 && f[0] == full {
+				merged, worktree, head, tip = true, f[1], f[2], f[3]
 			}
 		}
 		switch {
@@ -248,7 +264,7 @@ func (r *Runner) DeleteMergedBranches(ctx context.Context, into string, names []
 			fail(n, "checked out in a worktree: "+worktree, false)
 		case flow[n]:
 			fail(n, "git-flow branch", false)
-		case into == n || into == full:
+		case into == n || into == full || mt.is(full, tip):
 			fail(n, "it is the target branch", false)
 		default:
 			if _, err := r.Run(ctx, nil, "branch", "-D", "--", n); err != nil {
@@ -259,6 +275,48 @@ func (r *Runner) DeleteMergedBranches(ctx context.Context, into string, names []
 		}
 	}
 	return res, nil
+}
+
+// mergeTarget identifies what a free-text "merged into" revision points at, so
+// the target branch can be refused whatever alias spelled it (heads/rel, rel^0).
+type mergeTarget struct {
+	ref string // refs/heads/X or refs/remotes/X when into names a branch
+	tip string // commit of into when it names no ref (rel^0, rel~0, a hash)
+}
+
+func (r *Runner) resolveMergeTarget(ctx context.Context, into string) (mergeTarget, error) {
+	var t mergeTarget
+	if into == "" {
+		return t, nil
+	}
+	out, err := r.RunString(ctx, "rev-parse", "--symbolic-full-name", into)
+	if err != nil {
+		if e := cancelled(ctx, err); e == ErrCancelled {
+			return t, e
+		}
+		out = "" // not a ref name: fall back to the commit below
+	}
+	for _, l := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "refs/heads/") || strings.HasPrefix(l, "refs/remotes/") {
+			t.ref = l
+			return t, nil
+		}
+		if l != "" {
+			return t, nil // a tag or another ref: no branch to exclude by name
+		}
+	}
+	tip, err := r.RunString(ctx, "rev-parse", "--verify", "--end-of-options", into+"^{commit}")
+	if err != nil {
+		return t, cancelled(ctx, err)
+	}
+	t.tip = strings.TrimSpace(tip)
+	return t, nil
+}
+
+// is reports whether the ref (full name) with the given tip is the target.
+func (t mergeTarget) is(full, tip string) bool {
+	return (t.ref != "" && t.ref == full) || (t.tip != "" && t.tip == tip)
 }
 
 func displayInto(into string) string {

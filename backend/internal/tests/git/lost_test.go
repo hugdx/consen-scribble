@@ -3,8 +3,10 @@ package gittests
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -34,7 +36,8 @@ func TestRecoverCommitLostByResetHard(t *testing.T) {
 	ctx := context.Background()
 	head := mustGit(t, r, "rev-parse", "HEAD")
 
-	l, err := r.LostObjects(ctx, nil)
+	lr, err := r.LostObjects(ctx, nil)
+	l := lr.Objects
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +58,8 @@ func TestRecoverCommitLostByResetHard(t *testing.T) {
 	if got := mustGit(t, r, "rev-parse", "HEAD"); got != head {
 		t.Errorf("HEAD moved to %s", got)
 	}
-	l, err = r.LostObjects(ctx, nil)
+	lr, err = r.LostObjects(ctx, nil)
+	l = lr.Objects
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +98,8 @@ func TestRecoverTagAndBlob(t *testing.T) {
 	tagHash := mustGit(t, r, "rev-parse", "lt")
 	mustGit(t, r, "tag", "-d", "lt")
 
-	l, err := r.LostObjects(ctx, nil)
+	lr, err := r.LostObjects(ctx, nil)
+	l := lr.Objects
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,6 +219,67 @@ func TestStreamLinesPreCancelled(t *testing.T) {
 	}
 	if _, err := r.Run(ctx, nil, "status"); !errors.Is(err, ErrCancelled) {
 		t.Errorf("Run err = %v", err)
+	}
+	noProcs(t, r.Dir)
+}
+
+// Item 6: the saved blob keeps the mode of the file it replaces (0644 for a new file).
+func TestSaveLostBlobMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX modes")
+	}
+	r := oneCommit(t)
+	ctx := context.Background()
+	h, err := r.Run(ctx, strings.NewReader("m\n"), "hash-object", "-w", "--stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := strings.TrimSpace(string(h))
+	dir := t.TempDir()
+	fresh := filepath.Join(dir, "fresh")
+	if err := r.SaveLostBlob(ctx, hash, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(fresh); st.Mode().Perm() != 0o644 {
+		t.Errorf("new file mode = %v, want 0644", st.Mode().Perm())
+	}
+	exe := filepath.Join(dir, "exe")
+	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(exe, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SaveLostBlob(ctx, hash, exe); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(exe); st.Mode().Perm() != 0o755 {
+		t.Errorf("replaced file mode = %v, want 0755", st.Mode().Perm())
+	}
+}
+
+// Item 7: the list is capped; Truncated says so.
+func TestLostObjectsCap(t *testing.T) {
+	defer func(old int) { LostObjectsCap = old }(LostObjectsCap)
+	r := oneCommit(t)
+	ctx := context.Background()
+	for i := 0; i < 4; i++ {
+		if _, err := r.Run(ctx, strings.NewReader(fmt.Sprintf("blob %d\n", i)), "hash-object", "-w", "--stdin"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	LostObjectsCap = 3
+	res, err := r.LostObjects(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Objects) != 3 || !res.Truncated {
+		t.Errorf("capped: %d objects, truncated=%v", len(res.Objects), res.Truncated)
+	}
+	LostObjectsCap = 4
+	res, err = r.LostObjects(ctx, nil)
+	if err != nil || len(res.Objects) != 4 || res.Truncated {
+		t.Errorf("exactly at the cap: %d objects, truncated=%v, err=%v", len(res.Objects), res.Truncated, err)
 	}
 	noProcs(t, r.Dir)
 }

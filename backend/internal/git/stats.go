@@ -229,7 +229,7 @@ type ImpactOptions struct {
 
 // ImpactPoint is one author's activity in one bucket (index into Buckets).
 type ImpactPoint struct {
-	Bucket  int   `json:"bucket"`
+	Bucket  int   `json:"bucket"` // index into ImpactData.Buckets
 	Commits int   `json:"commits"`
 	Added   int64 `json:"added"`
 	Deleted int64 `json:"deleted"`
@@ -287,7 +287,13 @@ func (r *Runner) Impact(ctx context.Context, o ImpactOptions, onLine func(string
 		return res, ErrCancelled
 	}
 	if !o.All && !r.hasHead(ctx) {
+		if ctx.Err() != nil { // hasHead reports false for a cancelled run
+			return res, ErrCancelled
+		}
 		return res, nil
+	}
+	if ctx.Err() != nil {
+		return res, ErrCancelled
 	}
 	args := []string{"log", "--no-merges", "--numstat", "--no-show-signature", "--format=%x1e%H%x00%at%x00%aN%x00%aE"}
 	if o.Since != "" {
@@ -464,7 +470,8 @@ func (r *Runner) LatestTag(ctx context.Context) (string, error) {
 	out, err := r.RunString(ctx, "describe", "--tags", "--abbrev=0", "HEAD")
 	if err != nil {
 		var ge *Error
-		if errors.As(err, &ge) && ge.ExitCode == 128 && ctx.Err() == nil {
+		if errors.As(err, &ge) && ge.ExitCode == 128 && ctx.Err() == nil &&
+			(strings.Contains(ge.Stderr, "No names found") || strings.Contains(ge.Stderr, "No tags can describe")) {
 			return "", nil
 		}
 		return "", cancelled(ctx, err)

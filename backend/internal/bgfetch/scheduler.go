@@ -147,6 +147,23 @@ func (s *Scheduler) Hold(ctx context.Context) (release func(), err error) {
 	return release, nil
 }
 
+// Block stops new fetches from starting right away and does not wait for a
+// running one (pair it with CancelRunning and Hold to wait). The returned
+// release func is idempotent. Holds and blocks nest.
+func (s *Scheduler) Block() (release func()) {
+	s.mu.Lock()
+	s.holds++
+	s.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.mu.Lock()
+			s.holds--
+			s.mu.Unlock()
+		})
+	}
+}
+
 // Stop disables the ticker, cancels a running fetch and waits for it to end.
 // Later RunOnce calls return false.
 func (s *Scheduler) Stop() {

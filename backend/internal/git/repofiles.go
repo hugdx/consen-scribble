@@ -156,6 +156,9 @@ func (r *Runner) WriteRepoFile(ctx context.Context, kind, content, original stri
 	if strings.Contains(original, "\r\n") && !strings.Contains(content, "\r") {
 		content = strings.ReplaceAll(content, "\n", "\r\n")
 	}
+	if len(content) > maxRepoFile { // the CRLF conversion can push it over
+		return fail(errors.New("content is too large to save here (over 1 MiB)"))
+	}
 	if content == "" && !exists {
 		return fail(nil)
 	}

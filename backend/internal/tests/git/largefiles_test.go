@@ -92,15 +92,6 @@ func TestLargeFiles(t *testing.T) {
 	}
 }
 
-func mustGitStdin(t *testing.T, r *Runner, in string, args ...string) string {
-	t.Helper()
-	out, err := r.Run(context.Background(), strings.NewReader(in), args...)
-	if err != nil {
-		t.Fatalf("git %v: %v", args, err)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 func TestLargeFilesCap(t *testing.T) {
 	old := LargeFilesCap
 	LargeFilesCap = 2
@@ -131,4 +122,43 @@ func TestLargeFilesCancel(t *testing.T) {
 		t.Errorf("err = %v, want ErrCancelled", err)
 	}
 	noProcs(t, r.Dir)
+}
+
+// Item 28: cancel while the second stream (rev-list --objects) is the one running.
+func TestLargeFilesCancelFindingPaths(t *testing.T) {
+	r := oneCommit(t)
+	commitFile(t, r, "big.bin", bigBlob(1<<20+1), "big")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var lines []string
+	_, err := r.LargeFiles(ctx, 1<<20, func(l string) {
+		lines = append(lines, l)
+		if strings.HasPrefix(l, "Finding paths") {
+			cancel()
+		}
+	})
+	if !errors.Is(err, ErrCancelled) {
+		t.Errorf("err = %v, want ErrCancelled (lines %v)", err, lines)
+	}
+	noProcs(t, r.Dir)
+}
+
+// Item 12: a non-positive cap must not panic, and a huge BlobCommits limit is accepted.
+func TestLargeFilesCapNonPositive(t *testing.T) {
+	old := LargeFilesCap
+	defer func() { LargeFilesCap = old }()
+	r := oneCommit(t)
+	commitFile(t, r, "big.bin", bigBlob(1<<20+1), "big")
+	for _, c := range []int{0, -5} {
+		LargeFilesCap = c
+		res, err := r.LargeFiles(context.Background(), 1<<20, nil)
+		if err != nil || len(res.Blobs) != 1 || res.Truncated {
+			t.Errorf("cap %d: %+v %v", c, res, err)
+		}
+	}
+	h := mustGit(t, r, "rev-parse", "HEAD:big.bin")
+	cs, err := r.BlobCommits(context.Background(), h, 1<<30)
+	if err != nil || len(cs) != 1 {
+		t.Errorf("BlobCommits huge limit: %+v %v", cs, err)
+	}
 }

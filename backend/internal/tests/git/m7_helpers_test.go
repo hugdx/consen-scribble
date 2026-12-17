@@ -78,3 +78,12 @@ func manyCommits(t *testing.T, r *Runner, n int) {
 	}
 	mustGit(t, r, "reset", "-q", "--hard", "main")
 }
+
+func mustGitStdin(t *testing.T, r *Runner, in string, args ...string) string {
+	t.Helper()
+	out, err := r.Run(context.Background(), strings.NewReader(in), args...)
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimSpace(string(out))
+}

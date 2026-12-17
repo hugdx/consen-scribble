@@ -150,11 +150,15 @@ func (r *Runner) DeleteIndexLock(ctx context.Context) error {
 	if procs := RunningProcesses(); len(procs) > 0 {
 		return fmt.Errorf("%w: git %s", ErrGitBusy, strings.Join(procs[0].Args, " "))
 	}
-	if _, err := os.Stat(p); err != nil {
+	st, err := os.Lstat(p)
+	if err != nil {
 		if os.IsNotExist(err) {
 			return errors.New("no index.lock to delete")
 		}
 		return err
+	}
+	if !st.Mode().IsRegular() {
+		return errors.New("index.lock is not a regular file")
 	}
 	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 		return err

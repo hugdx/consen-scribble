@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +101,39 @@ func TestGcCancel(t *testing.T) {
 	noProcs(t, r.Dir)
 }
 
+// Item 28: cancel after gc has started (a stand-in git that makes gc sleep).
+func TestGcCancelMidRun(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX shell")
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not found")
+	}
+	r := oneCommit(t)
+	fake := filepath.Join(t.TempDir(), "fakegit")
+	script := "#!/bin/sh\nfor a in \"$@\"; do if [ \"$a\" = gc ]; then exec sleep 30; fi; done\nexec \"" + real + "\" \"$@\"\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fr := &Runner{Dir: r.Dir, GitPath: fake}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	errc := make(chan error, 1)
+	go func() { _, err := fr.Gc(ctx, GcOptions{}, nil); errc <- err }()
+	waitProc(t, r.Dir, "gc")
+	cancel()
+	select {
+	case err := <-errc:
+		if !errors.Is(err, ErrCancelled) {
+			t.Errorf("Gc cancelled mid-run = %v, want ErrCancelled", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Gc did not stop after cancel")
+	}
+	noProcs(t, r.Dir)
+}
+
 func TestDeleteIndexLockRefusesWhileGitRuns(t *testing.T) {
 	r := oneCommit(t)
 	ctx := context.Background()
@@ -185,5 +220,34 @@ func TestIndexLockLinkedWorktree(t *testing.T) {
 	}
 	if _, err := os.Stat(mainLock); err != nil {
 		t.Errorf("main repository lock was touched: %v", err)
+	}
+}
+
+// Item 5: a symlink named index.lock must not be followed or removed blindly.
+func TestDeleteIndexLockRefusesNonRegular(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	r := oneCommit(t)
+	ctx := context.Background()
+	info, err := r.IndexLock(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.WriteFile(target, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, info.Path); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DeleteIndexLock(ctx); err == nil || !strings.Contains(err.Error(), "index.lock is not a regular file") {
+		t.Errorf("DeleteIndexLock on a symlink = %v", err)
+	}
+	if _, err := os.Lstat(info.Path); err != nil {
+		t.Errorf("symlink removed: %v", err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "keep" {
+		t.Errorf("target = %q", b)
 	}
 }

@@ -151,11 +151,35 @@ func TestRunningProcessArgsRedacted(t *testing.T) {
 	noProcs(t, r.Dir)
 }
 
+// Item 15: a panic in a callback must come back as an error, not crash the app,
+// and must not look like a user cancel.
+func TestStreamLinesCallbackPanic(t *testing.T) {
+	r := oneCommit(t)
+	commitFile(t, r, "b.txt", "b\n", "c2")
+	ctx := context.Background()
+
+	err := r.StreamLines(ctx, nil, func(string) error { panic("boom in onLine") }, nil, "log", "--format=%s")
+	if err == nil || errors.Is(err, ErrCancelled) || !strings.Contains(err.Error(), "internal error: boom in onLine") {
+		t.Errorf("onLine panic err = %v", err)
+	}
+	noProcs(t, r.Dir)
+
+	// fsck --progress writes to stderr; onProgress runs on the other goroutine.
+	err = r.StreamLines(ctx, nil, func(string) error { return nil }, func(string) { panic("boom in progress") }, "fsck", "--progress")
+	if err == nil || errors.Is(err, ErrCancelled) || !strings.Contains(err.Error(), "internal error: boom in progress") {
+		t.Errorf("onProgress panic err = %v", err)
+	}
+	noProcs(t, r.Dir)
+}
+
 // A grandchild that keeps the pipes open must not hold StreamLines past
 // WaitDelay (3 s).
 func TestStreamLinesSurvivingGrandchild(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("needs a POSIX shell")
+	}
+	if _, err := exec.LookPath("setsid"); err != nil {
+		t.Skip("needs setsid")
 	}
 	dir := t.TempDir()
 	fake := filepath.Join(dir, "fakegit")

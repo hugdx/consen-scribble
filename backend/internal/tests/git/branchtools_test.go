@@ -2,6 +2,7 @@ package gittests
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -81,8 +82,33 @@ func TestObsoleteBranches(t *testing.T) {
 	eqStrings(t, "into rel", obsoleteNames(t, r, ObsoleteOptions{Into: "rel", Protected: prot}),
 		[]string{"fb", "feat/ố", "old"})
 
+	// Item 2: an alias of the target (heads/rel, rel^0, rel~0) must not list or delete it.
+	for _, alias := range []string{"heads/rel", "rel^0", "rel~0"} {
+		for _, n := range obsoleteNames(t, r, ObsoleteOptions{Into: alias}) {
+			if n == "rel" {
+				t.Errorf("Into %q lists the target rel", alias)
+			}
+		}
+	}
+	for _, alias := range []string{"heads/rel", "rel^0", "refs/heads/rel"} {
+		res, err := r.DeleteMergedBranches(ctx, alias, []string{"rel"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Deleted) != 0 || len(res.Failed) != 1 || res.Failed[0].Error != "it is the target branch" {
+			t.Errorf("DeleteMergedBranches into %q: %+v", alias, res)
+		}
+		if !r.RefExists(ctx, "refs/heads/rel") {
+			t.Fatalf("rel was deleted through the alias %q", alias)
+		}
+	}
+
 	// Age filter: every tip is new.
 	eqStrings(t, "older", obsoleteNames(t, r, ObsoleteOptions{OlderThanDays: 3650}), []string{})
+	// Item 3: a huge day count must not overflow into "everything is older".
+	for _, d := range []int{1 << 40, 1<<63 - 1, 200000} {
+		eqStrings(t, fmt.Sprintf("older %d", d), obsoleteNames(t, r, ObsoleteOptions{OlderThanDays: d}), []string{})
+	}
 
 	if _, err := r.ObsoleteBranches(ctx, ObsoleteOptions{Into: "-x"}); err == nil || !strings.Contains(err.Error(), "invalid revision") {
 		t.Errorf("Into -x: %v", err)

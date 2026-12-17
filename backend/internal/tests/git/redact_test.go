@@ -49,10 +49,11 @@ func TestErrorRedactsCredentials(t *testing.T) {
 	if !errors.As(err, &ge) {
 		t.Fatalf("merge err = %v", err)
 	}
-	if !strings.Contains(ge.Stderr, "s3cret") {
-		t.Skipf("this git does not echo the argument: %q", ge.Stderr)
+	if strings.Contains(err.Error(), "s3cret") {
+		t.Errorf("Error() leaks: %q", err.Error())
 	}
-	if strings.Contains(err.Error(), "s3cret") || !strings.Contains(err.Error(), "https://***@h/x") {
+	// Only this check depends on git echoing the argument on stderr.
+	if strings.Contains(ge.Stderr, "s3cret") && !strings.Contains(err.Error(), "https://***@h/x") {
 		t.Errorf("Error() = %q", err.Error())
 	}
 

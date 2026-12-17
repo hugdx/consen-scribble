@@ -397,6 +397,7 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 		return cancelled(ctx, err)
 	}
 	errDone := make(chan struct{})
+	var progErr error // a panic in onProgress, read after errDone
 	go func() {
 		defer close(errDone)
 		sc := bufio.NewScanner(errR)
@@ -405,8 +406,11 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 		for sc.Scan() {
 			line := RedactURL(sc.Text())
 			_, _ = stderr.Write([]byte(line + "\n"))
-			if t := strings.TrimSpace(line); t != "" && onProgress != nil {
-				onProgress(t)
+			if t := strings.TrimSpace(line); t != "" && onProgress != nil && progErr == nil {
+				if e := safeCall(func() error { onProgress(t); return nil }); e != nil {
+					progErr = e
+					ent.cancel() // per-command context only
+				}
 			}
 		}
 		_, _ = io.Copy(io.Discard, errR)
@@ -423,7 +427,8 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 			if cbErr != nil {
 				continue // drain
 			}
-			if e := onLine(strings.TrimSuffix(sc.Text(), "\r")); e != nil {
+			line := strings.TrimSuffix(sc.Text(), "\r")
+			if e := safeCall(func() error { return onLine(line) }); e != nil {
 				cbErr = e
 				ent.cancel() // per-command context only
 			}
@@ -438,6 +443,9 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 
 	if cbErr != nil && cbErr != ErrStopStream {
 		return cbErr
+	}
+	if progErr != nil {
+		return progErr // our own cancel above must not read as a user cancel
 	}
 	if ctx.Err() != nil || (ent.wasKilled() && cbErr == nil) {
 		return ErrCancelled
@@ -456,6 +464,17 @@ func (r *Runner) StreamLines(ctx context.Context, stdin io.Reader, onLine func(l
 		return waitErr
 	}
 	return nil
+}
+
+// safeCall runs f and turns a panic into an error: a callback bug must not take
+// the whole app down from a background goroutine.
+func safeCall(f func() error) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("internal error: %v", p)
+		}
+	}()
+	return f()
 }
 
 // scanLinesLF splits on '\n' only. A line longer than the scanner buffer is

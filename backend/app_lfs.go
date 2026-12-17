@@ -18,6 +18,16 @@ func (a *App) LfsInfo() (git.LfsInfo, error) {
 	return r.LfsInfo(a.ctx)
 }
 
+// LfsAvailable is the cheap check behind the menu entry: git-lfs is installed
+// (cached `git lfs version`); no repository scan, no error.
+func (a *App) LfsAvailable() bool {
+	r, err := a.repo()
+	if err != nil {
+		return false
+	}
+	return r.LfsAvailable(a.ctx)
+}
+
 // LfsInstall installs the LFS hooks for this repository.
 func (a *App) LfsInstall() error {
 	r, err := a.repo()

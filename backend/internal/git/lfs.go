@@ -79,7 +79,7 @@ func ParseLfsTrack(out string) []LfsPattern {
 // trailing "(<source>)" of s (which ends with ")"), or -1. git-lfs prints
 // pattern and source unescaped, so either may contain " (" or unbalanced
 // parentheses. Candidates are tried right to left and accepted when the source
-// is a root attributes file (no "/", or under ".git/"), or ends with
+// is a root attributes file (no "/", or ".git/info/attributes"), or ends with
 // "/.gitattributes" and the pattern starts with that directory. Otherwise the
 // last " (" is used.
 func lfsSourceStart(s string) int {
@@ -93,7 +93,7 @@ func lfsSourceStart(s string) int {
 			last = i
 		}
 		src := inner[i+2:]
-		if !strings.Contains(src, "/") || strings.HasPrefix(src, ".git/") {
+		if !strings.Contains(src, "/") || src == ".git/info/attributes" {
 			return i
 		}
 		if dir, ok := strings.CutSuffix(src, "/.gitattributes"); ok && strings.HasPrefix(inner[:i], dir+"/") {
@@ -142,6 +142,13 @@ func (r *Runner) lfsVersion(ctx context.Context) (string, error) {
 		lfsVersions.Store(bin, out)
 	}
 	return out, err
+}
+
+// LfsAvailable reports whether git-lfs is installed, from the cached
+// `git lfs version`. Any failure counts as "not available"; nothing else is read.
+func (r *Runner) LfsAvailable(ctx context.Context) bool {
+	_, err := r.lfsVersion(ctx)
+	return err == nil
 }
 
 // LfsInfo detects Git LFS. A missing git-lfs is not an error: Available is false.

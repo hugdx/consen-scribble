@@ -56,8 +56,11 @@ func TestAuthorStats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[1].Name != "Robert" {
+	if len(got) != 2 || got[1].Name != "Robert" || got[1].Email != "bob@x" || got[1].Commits != 1 {
 		t.Fatalf("mailmap: %+v", got)
+	}
+	if got[0] != want[0] {
+		t.Fatalf("mailmap changed Alice: %+v", got[0])
 	}
 }
 
@@ -159,10 +162,20 @@ func TestImpact(t *testing.T) {
 	if len(a.Points) != 2 || a.Points[0].Bucket != 0 || a.Points[1].Bucket != 2 {
 		t.Fatalf("alice points: %+v", a.Points)
 	}
+	if d.Buckets[2] != unixUTC(2026, 1, 19, 0) {
+		t.Fatalf("Buckets[2] = %d, want 2026-01-19", d.Buckets[2])
+	}
+	// alice: a.go +3 (week 0); a.go +1 -1 and the 4-line test file (week 2)
+	if a.Points[0] != (ImpactPoint{Bucket: 0, Commits: 1, Added: 3}) || a.Points[1] != (ImpactPoint{Bucket: 2, Commits: 2, Added: 5, Deleted: 1}) {
+		t.Fatalf("alice point values: %+v", a.Points)
+	}
 	b := d.Authors[1]
 	// binary counts 0; b.py 2 + vendor 10
-	if b.Name != "Bob" || b.Commits != 1 || b.Added != 12 {
+	if b.Name != "Bob" || b.Commits != 1 || b.Added != 12 || b.Deleted != 0 {
 		t.Fatalf("bob: %+v", b)
+	}
+	if len(b.Points) != 1 || b.Points[0] != (ImpactPoint{Bucket: 0, Commits: 1, Added: 12}) {
+		t.Fatalf("bob points: %+v", b.Points)
 	}
 
 	m, err := r.Impact(ctx, ImpactOptions{Bucket: "month"}, nil)
@@ -268,6 +281,12 @@ func TestReleaseNotes(t *testing.T) {
 	if _, err := r.ReleaseNotes(ctx, "-x", "", false); err == nil || err.Error() != `invalid revision "-x"` {
 		t.Fatalf("err: %v", err)
 	}
+	if _, err := r.ReleaseNotes(ctx, "", "-x", false); err == nil || err.Error() != `invalid revision "-x"` {
+		t.Fatalf("to -x: %v", err)
+	}
+	if _, err := r.ReleaseNotes(ctx, "v1", "-x", true); err == nil || err.Error() != `invalid revision "-x"` {
+		t.Fatalf("from + to -x: %v", err)
+	}
 }
 
 func TestLinesByLanguageConflict(t *testing.T) {
@@ -303,5 +322,24 @@ func TestStatsUnbornHead(t *testing.T) {
 	n, err := r.ReleaseNotes(ctx, "", "", false)
 	if err != nil || n.Lines == nil || len(n.Lines) != 0 {
 		t.Fatalf("ReleaseNotes: %+v %v", n, err)
+	}
+}
+
+// Item 10: a cancelled run on an unborn branch is a cancel, not an empty result.
+func TestImpactCancelledUnborn(t *testing.T) {
+	r := newTestRepo(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := r.Impact(ctx, ImpactOptions{Bucket: "week"}, nil); !errors.Is(err, ErrCancelled) {
+		t.Errorf("err = %v, want ErrCancelled", err)
+	}
+}
+
+// Item 11: only "no tags" means no tag; other exit-128 failures are errors.
+func TestLatestTagErrors(t *testing.T) {
+	ctx := context.Background()
+	nr := &Runner{Dir: t.TempDir()}
+	if tag, err := nr.LatestTag(ctx); err == nil {
+		t.Errorf("non-repository: tag %q, err nil", tag)
 	}
 }

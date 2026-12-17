@@ -197,3 +197,46 @@ func TestSchedulerTimeout(t *testing.T) {
 		t.Fatal("RunOnce ignored the timeout")
 	}
 }
+
+// Item 4 (R9): Block keeps a new fetch from starting even while a running one
+// is still ending, and does not wait; Hold(ctx) timing out must not undo it.
+func TestSchedulerBlock(t *testing.T) {
+	var n atomic.Int32
+	s := New(Config{Fetch: func(ctx context.Context) { n.Add(1) }})
+	defer s.Stop()
+	release := s.Block()
+	if s.RunOnce() || n.Load() != 0 {
+		t.Fatalf("RunOnce ran while blocked (count %d)", n.Load())
+	}
+	// A Hold that gives up (timeout) leaves the block in place.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if rel, err := s.Hold(ctx); err == nil {
+		rel()
+	}
+	if s.RunOnce() {
+		t.Fatal("RunOnce ran after a Hold gave up")
+	}
+	release()
+	release() // idempotent
+	if !s.RunOnce() || n.Load() != 1 {
+		t.Fatalf("RunOnce after release: count %d", n.Load())
+	}
+}
+
+func TestSchedulerBlockDoesNotWait(t *testing.T) {
+	started, finish := make(chan struct{}), make(chan struct{})
+	s := New(Config{Fetch: func(ctx context.Context) { close(started); <-finish }})
+	defer s.Stop()
+	go s.RunOnce()
+	<-started
+	done := make(chan func())
+	go func() { done <- s.Block() }()
+	select {
+	case rel := <-done:
+		defer rel()
+	case <-time.After(time.Second):
+		t.Fatal("Block waited for the running fetch")
+	}
+	close(finish)
+}
