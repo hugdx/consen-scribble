@@ -47,8 +47,17 @@ func TestGitConfigGlobal(t *testing.T) {
 	if err := r.GitConfigSet(ctx, "global", "", "v"); err == nil {
 		t.Fatal("empty key must fail")
 	}
-	if err := r.GitConfigSet(ctx, "global", "-x.y", "v"); err == nil {
-		t.Fatal("key starting with - must fail")
+	if err := r.GitConfigSet(ctx, "global", "-x.y", "-v"); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := r.GitConfigGet(ctx, "global", "-x.y"); err != nil || v != (ConfigValue{Value: "-v", Set: true}) {
+		t.Fatalf("dash key/value Get = %+v, %v", v, err)
+	}
+	if err := r.GitConfigUnset(ctx, "global", "-x.y"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := r.GitConfigGet(ctx, "global", "-x.y"); v.Set {
+		t.Fatal("dash key still set after unset")
 	}
 }
 
@@ -90,11 +99,27 @@ func TestGitConfigMultiValueAndList(t *testing.T) {
 	if !has["v.flag="] {
 		t.Fatalf("valueless key missing: %+v", list)
 	}
+	if err := r.GitConfigSet(ctx, "local", "a.c", "l1\nl2\n"); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := r.GitConfigGet(ctx, "local", "a.c"); err != nil || v.Value != "l1\nl2\n" {
+		t.Fatalf("trailing newline lost: %+v, %v", v, err)
+	}
+	if err := r.GitConfigUnset(ctx, "local", "a.c"); err != nil {
+		t.Fatal(err)
+	}
 	if err := r.GitConfigSet(ctx, "local", "a.b", "3"); err != nil {
 		t.Fatal(err)
 	}
 	if got := mustGit(t, r, "config", "--get-all", "a.b"); got != "3" {
 		t.Fatalf("after Set a.b = %q", got)
+	}
+	mustGit(t, r, "config", "--add", "--", "a.b", "4")
+	if err := r.GitConfigUnset(ctx, "local", "a.b"); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := r.GitConfigGet(ctx, "local", "a.b"); err != nil || v.Set {
+		t.Fatalf("multi-valued key after Unset = %+v, %v", v, err)
 	}
 }
 

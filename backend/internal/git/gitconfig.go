@@ -37,9 +37,6 @@ func checkConfigKey(key string) error {
 	if strings.TrimSpace(key) == "" {
 		return errors.New("config key is empty")
 	}
-	if strings.HasPrefix(key, "-") {
-		return fmt.Errorf("invalid config key %q", RedactURL(key))
-	}
 	return nil
 }
 
@@ -62,7 +59,7 @@ func (r *Runner) GitConfigGet(ctx context.Context, scope, key string) (ConfigVal
 		return ConfigValue{}, err
 	}
 	args := append([]string{"config"}, flag...)
-	args = append(args, "--get", "--", key)
+	args = append(args, "-z", "--get", "--", key)
 	out, err := r.Run(ctx, nil, args...)
 	if err != nil {
 		var ge *Error
@@ -74,7 +71,7 @@ func (r *Runner) GitConfigGet(ctx context.Context, scope, key string) (ConfigVal
 		}
 		return ConfigValue{}, err
 	}
-	return ConfigValue{Value: strings.TrimRight(string(out), "\r\n"), Set: true}, nil
+	return ConfigValue{Value: strings.TrimSuffix(string(out), "\x00"), Set: true}, nil
 }
 
 // GitConfigSet replaces every value of key in scope (global, local or system).

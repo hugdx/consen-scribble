@@ -51,9 +51,20 @@ func (r *Runner) CheckSetup(ctx context.Context) []SetupIssue {
 	if err != nil {
 		return SetupIssues("", err, "", "", "")
 	}
-	get := func(key string) string {
-		v, _ := r.GitConfigGet(ctx, "", key)
-		return v.Value
+	vals := make([]string, 3)
+	for i, key := range []string{"user.name", "user.email", "merge.tool"} {
+		v, err := r.GitConfigGet(ctx, "", key)
+		if err != nil {
+			// Unreadable configuration: report it instead of claiming the
+			// identity is missing. Only the version issues remain.
+			issues := SetupIssues(out, nil, "-", "-", "-")
+			return append(issues, SetupIssue{
+				ID: "config-error", Severity: "error",
+				Message: "Git configuration could not be read: " + RedactURL(err.Error()),
+				Fix:     "Fix the file with a text editor or run git config --global --edit in a terminal.",
+			})
+		}
+		vals[i] = v.Value
 	}
-	return SetupIssues(out, nil, get("user.name"), get("user.email"), get("merge.tool"))
+	return SetupIssues(out, nil, vals[0], vals[1], vals[2])
 }

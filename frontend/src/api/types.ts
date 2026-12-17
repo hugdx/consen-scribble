@@ -278,4 +278,4 @@ export interface SparseInfo { enabled: boolean; cone: boolean; patterns: string[
 export type ConfigScope = 'global' | 'local' | 'system'
 export interface ConfigEntry { key: string; value: string }
 export interface ConfigValue { value: string; set: boolean }
-export interface SetupIssue { id: string; severity: 'error' | 'warning' | 'info'; message: string; fix: 'install-git' | 'gitconfig' }
+export interface SetupIssue { id: string; severity: 'error' | 'warning' | 'info'; message: string; fix: string }

@@ -5,7 +5,9 @@ import (
 
 	"context"
 	"errors"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -45,6 +47,20 @@ func TestSetupIssues(t *testing.T) {
 			}
 		}
 	}
+	msgs := map[string]string{
+		"user-name":  "user.name is not set: commits will fail.",
+		"user-email": "user.email is not set: commits will fail.",
+		"merge-tool": "No merge tool is configured (merge.tool); conflicts can be resolved in the app or by hand.",
+	}
+	for _, is := range SetupIssues("git version 2.53.0", nil, "", "", "") {
+		if is.Message != msgs[is.ID] || is.Fix != "gitconfig" {
+			t.Fatalf("issue %s = %+v", is.ID, is)
+		}
+	}
+	miss := SetupIssues("", errors.New("exec: not found"), "", "", "")[0]
+	if miss.Message != "git was not found (exec: not found). Install git 2.30 or newer and make sure it is on PATH." || miss.Fix != "install-git" {
+		t.Fatalf("git-missing = %+v", miss)
+	}
 	got := SetupIssues("git version 2.29.2", nil, "n", "e", "t")
 	if got[0].Message != "git 2.29.2 is older than 2.30; some features will fail. Update git." || got[0].Fix != "install-git" {
 		t.Fatalf("git-old = %+v", got[0])
@@ -73,5 +89,21 @@ func TestCheckSetup(t *testing.T) {
 	ids = issueIDs((&Runner{GitPath: "/nonexistent/git"}).CheckSetup(ctx))
 	if !reflect.DeepEqual(ids, []string{"git-missing"}) {
 		t.Fatalf("missing git: ids = %v", ids)
+	}
+}
+
+func TestCheckSetupConfigError(t *testing.T) {
+	global := isolateGitConfig(t)
+	if err := os.WriteFile(global, []byte("[broken\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	issues := (&Runner{Dir: t.TempDir()}).CheckSetup(context.Background())
+	if ids := issueIDs(issues); !reflect.DeepEqual(ids, []string{"config-error"}) {
+		t.Fatalf("ids = %v", ids)
+	}
+	is := issues[0]
+	if is.Severity != "error" || !strings.HasPrefix(is.Message, "Git configuration could not be read: ") ||
+		is.Fix != "Fix the file with a text editor or run git config --global --edit in a terminal." {
+		t.Fatalf("issue = %+v", is)
 	}
 }
