@@ -8,6 +8,7 @@ import { api, errorMessage, type Conflict, type ConflictFile, type ConflictSideN
 import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { opOutcome } from '../branches/opOutcome'
 import { FileHistoryDialog } from '../history/FileHistoryDialog'
 import './conflicts.css'
 import { DiffWrapToggle, useDiffWrap } from '../../components/DiffView'
@@ -282,6 +283,7 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
         onClose()
         const res = await run(() => api.continueOperation())
         if (res && !res.success) notify(res.conflicts.length ? `${res.conflicts.length} new conflicted file(s).` : (res.output || 'Could not continue'), 'error')
+        else if (res && res.conflicts.length > 0) notify(opOutcome(res, 'Continue').text, 'error') // autostash re-apply conflicted
         else if (res) notify(state === 'merging' ? 'Merge committed' : 'Continued')
       }
       const text = state === 'merging' ? 'All merge conflicts are resolved, you can commit.\nDo you want to commit now?'

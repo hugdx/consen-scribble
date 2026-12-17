@@ -504,3 +504,31 @@ func TestContinueReportsAutostashConflict(t *testing.T) {
 		t.Fatal("the stash should be kept")
 	}
 }
+
+// With no message server installed (it failed to start), squash keeps git's
+// default combined message so Continue keeps working; reword stops visibly.
+func TestNoServerSquashCompletesRewordStops(t *testing.T) {
+	old := MessageEditorEnv
+	MessageEditorEnv = nil
+	t.Cleanup(func() { MessageEditorEnv = old })
+
+	r, hs := linearRepo(t, 4)
+	todo := []TodoItem{{Action: "pick", Hash: hs[1]}, {Action: "squash", Hash: hs[2]}, {Action: "pick", Hash: hs[3]}}
+	res, err := r.StartInteractiveRebase(bctx, RebaseOptions{Upstream: hs[0]}, todo)
+	if err != nil || !res.Success || res.InProgress {
+		t.Fatalf("squash = %+v, %v", res, err)
+	}
+	if msg := strings.TrimSpace(mustGit(t, r, "log", "-1", "--format=%B", "HEAD~1")); msg != "c2\n\nc3" {
+		t.Fatalf("combined message = %q", msg)
+	}
+
+	r2, hs2 := linearRepo(t, 3)
+	res, err = r2.StartInteractiveRebase(bctx, RebaseOptions{Upstream: hs2[0]},
+		[]TodoItem{{Action: "reword", Hash: hs2[1]}, {Action: "pick", Hash: hs2[2]}})
+	if err != nil {
+		t.Fatalf("reword err = %v", err)
+	}
+	if !res.InProgress {
+		t.Fatalf("reword without a server should leave the rebase in progress: %+v", res)
+	}
+}

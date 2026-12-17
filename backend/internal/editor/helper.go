@@ -110,9 +110,12 @@ func runMessage(file string) int {
 			}
 			return write(file, strings.ReplaceAll(m, "\r\n", "\n")+"\n")
 		}
-		// A message is needed but nobody can supply it: stop the rebase
-		// visibly instead of silently keeping git's default text.
-		return 1
+		// A reword needs the user's text: stop the rebase visibly. Squash and
+		// fixup -c fall back to git's own default message (as with GIT_EDITOR=true),
+		// so Continue keeps working when the prompt server is unavailable.
+		if action == "reword" {
+			return 1
+		}
 	}
 	msg, _ := SplitComments(text)
 	return write(file, msg+"\n")
