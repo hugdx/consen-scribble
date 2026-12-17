@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 
 	"consen-scribble/internal/git"
@@ -142,6 +143,7 @@ func (a *App) RunGource(extraArgs string) error {
 	}
 	cmd := exec.Command(path, tools.GourceArgs(r.Dir, extraArgs)...)
 	cmd.Dir = r.Dir
+	cmd.Env = append(os.Environ(), "PATH="+git.EnrichedPath(os.Getenv("PATH")))
 	if err := cmd.Start(); err != nil {
 		return err
 	}

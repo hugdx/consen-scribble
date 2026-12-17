@@ -60,6 +60,9 @@ func (r *Runner) SparseList(ctx context.Context) (SparseInfo, error) {
 func (r *Runner) SparseSet(ctx context.Context, patterns []string, cone bool) (string, error) {
 	var lines []string
 	for _, p := range patterns {
+		if strings.ContainsAny(p, "\r\n") {
+			return "", errors.New("a pattern cannot contain a line break")
+		}
 		if cone {
 			p = strings.Trim(strings.ReplaceAll(p, `\`, "/"), "/")
 		}

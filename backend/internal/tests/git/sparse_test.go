@@ -105,3 +105,15 @@ func TestSparseRefusedDuringMerge(t *testing.T) {
 		t.Errorf("SparseDisable = %v", err)
 	}
 }
+
+func TestSparseSetRejectsLineBreak(t *testing.T) {
+	r := newTestRepo(t)
+	commitFile(t, r, "a.txt", "a\n", "c1")
+	for _, cone := range []bool{true, false} {
+		for _, p := range []string{"a\nb", "a\rb"} {
+			if _, err := r.SparseSet(context.Background(), []string{p}, cone); err == nil || err.Error() != "a pattern cannot contain a line break" {
+				t.Errorf("cone=%v %q: %v", cone, p, err)
+			}
+		}
+	}
+}

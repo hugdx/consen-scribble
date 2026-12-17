@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -55,7 +56,7 @@ func ParseLfsTrack(out string) []LfsPattern {
 		if !strings.HasSuffix(s, ")") {
 			continue
 		}
-		open := strings.LastIndex(s, " (")
+		open := lfsSourceStart(s)
 		if open < 0 {
 			continue
 		}
@@ -74,8 +75,33 @@ func ParseLfsTrack(out string) []LfsPattern {
 	return res
 }
 
+// lfsSourceStart returns the index of the space before the "(" that opens the
+// trailing "(<source>)" of s (which ends with ")"), balancing nested
+// parentheses inside the source; -1 when there is none.
+func lfsSourceStart(s string) int {
+	depth := 0
+	for i := len(s) - 1; i >= 0; i-- {
+		switch s[i] {
+		case ')':
+			depth++
+		case '(':
+			depth--
+			if depth == 0 {
+				if i > 0 && s[i-1] == ' ' {
+					return i - 1
+				}
+				return -1
+			}
+		}
+	}
+	return -1
+}
+
 // ParseLfsLocks reads the JSON of `git lfs locks --json`.
 func ParseLfsLocks(data []byte) ([]LfsLock, error) {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return []LfsLock{}, nil
+	}
 	var raw []struct {
 		ID    string `json:"id"`
 		Path  string `json:"path"`
@@ -173,7 +199,7 @@ func (r *Runner) LfsUntrack(ctx context.Context, patterns []string) error {
 func (r *Runner) LfsLocks(ctx context.Context) ([]LfsLock, error) {
 	out, err := r.Run(ctx, nil, "lfs", "locks", "--json")
 	if err != nil {
-		return []LfsLock{}, err
+		return []LfsLock{}, cancelled(ctx, err)
 	}
 	return ParseLfsLocks(out)
 }
@@ -181,7 +207,7 @@ func (r *Runner) LfsLocks(ctx context.Context) ([]LfsLock, error) {
 // LfsLock locks a file on the server.
 func (r *Runner) LfsLock(ctx context.Context, path string) error {
 	_, err := r.Run(ctx, nil, "lfs", "lock", "--json", "--", path)
-	return err
+	return cancelled(ctx, err)
 }
 
 // LfsUnlock releases a lock; force also releases locks owned by others.
@@ -191,7 +217,7 @@ func (r *Runner) LfsUnlock(ctx context.Context, path string, force bool) error {
 		args = append(args, "--force")
 	}
 	_, err := r.Run(ctx, nil, append(args, "--", path)...)
-	return err
+	return cancelled(ctx, err)
 }
 
 // LfsFetch downloads LFS objects (all refs when all is set), streaming progress.
@@ -200,10 +226,10 @@ func (r *Runner) LfsFetch(ctx context.Context, all bool, onLine func(string)) er
 	if all {
 		args = append(args, "--all")
 	}
-	return r.RunStream(ctx, onLine, args...)
+	return cancelled(ctx, r.RunStream(ctx, onLine, args...))
 }
 
 // LfsPull fetches LFS objects and checks them out, streaming progress.
 func (r *Runner) LfsPull(ctx context.Context, onLine func(string)) error {
-	return r.RunStream(ctx, onLine, "lfs", "pull")
+	return cancelled(ctx, r.RunStream(ctx, onLine, "lfs", "pull"))
 }

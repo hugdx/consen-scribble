@@ -2,6 +2,7 @@ package gittests
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +45,11 @@ func TestParseLfsTrack(t *testing.T) {
 	if len(nested) != 1 || nested[0].Pattern != "sub/*.zip" || nested[0].Source != "sub/.gitattributes" {
 		t.Errorf("nested = %+v", nested)
 	}
+	paren := ParseLfsTrack("Listing tracked patterns\n    My Folder (old)/*.zip (My Folder (old)/.gitattributes)\n    My Folder (old)/*.psd [lockable] (My Folder (old)/.gitattributes)\n")
+	if len(paren) != 2 || paren[0].Pattern != "My Folder (old)/*.zip" || paren[0].Source != "My Folder (old)/.gitattributes" || paren[0].Lockable ||
+		paren[1].Pattern != "My Folder (old)/*.psd" || paren[1].Source != "My Folder (old)/.gitattributes" || !paren[1].Lockable {
+		t.Errorf("paren = %+v", paren)
+	}
 	// A pattern containing parentheses and spaces parses from the right.
 	odd := ParseLfsTrack("Listing tracked patterns\n    a (b) c.bin [lockable] (.gitattributes)\n")
 	if len(odd) != 1 || odd[0].Pattern != "a (b) c.bin" || !odd[0].Lockable || odd[0].Source != ".gitattributes" {
@@ -60,6 +66,11 @@ func TestParseLfsLocks(t *testing.T) {
 	empty, err := ParseLfsLocks([]byte(`[]`))
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Errorf("empty = %#v, %v", empty, err)
+	}
+	for _, in := range []string{"", " \n"} {
+		if l, err := ParseLfsLocks([]byte(in)); err != nil || l == nil || len(l) != 0 {
+			t.Errorf("blank %q = %#v, %v", in, l, err)
+		}
 	}
 	if _, err := ParseLfsLocks([]byte("x")); err == nil {
 		t.Error("garbage should fail")
@@ -78,7 +89,7 @@ func TestLfsTrackUntrack(t *testing.T) {
 	if err := r.LfsInstall(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if info, _ = r.LfsInfo(ctx); !info.Installed {
+	if info, err = r.LfsInfo(ctx); err != nil || !info.Installed {
 		t.Fatalf("not installed: %+v", info)
 	}
 
@@ -89,7 +100,10 @@ func TestLfsTrackUntrack(t *testing.T) {
 	if !strings.Contains(string(attrs), "-x.bin filter=lfs") {
 		t.Errorf(".gitattributes = %q", attrs)
 	}
-	info, _ = r.LfsInfo(ctx)
+	info, err = r.LfsInfo(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(info.Patterns) != 3 {
 		t.Fatalf("patterns = %+v", info.Patterns)
 	}
@@ -104,7 +118,10 @@ func TestLfsTrackUntrack(t *testing.T) {
 	if err := r.LfsTrack(ctx, []string{"*.png"}, true); err != nil {
 		t.Fatal(err)
 	}
-	info, _ = r.LfsInfo(ctx)
+	info, err = r.LfsInfo(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	lockable := false
 	for _, p := range info.Patterns {
 		if p.Pattern == "*.png" {
@@ -118,7 +135,10 @@ func TestLfsTrackUntrack(t *testing.T) {
 	if err := r.LfsUntrack(ctx, []string{"sp[[:space:]]ố/*.dat", "-x.bin"}); err != nil {
 		t.Fatal(err)
 	}
-	info, _ = r.LfsInfo(ctx)
+	info, err = r.LfsInfo(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(info.Patterns) != 2 {
 		t.Errorf("after untrack = %+v", info.Patterns)
 	}
@@ -131,7 +151,7 @@ func TestLfsTrackUntrack(t *testing.T) {
 	}
 }
 
-func TestLfsFetchPullLocalRemote(t *testing.T) {
+func TestLfsFetchPullSmokeLocalRemote(t *testing.T) {
 	lfsIsolate(t)
 	ctx := context.Background()
 	r := newTestRepo(t)
@@ -142,13 +162,41 @@ func TestLfsFetchPullLocalRemote(t *testing.T) {
 	if err := r.LfsInstall(ctx); err != nil {
 		t.Fatal(err)
 	}
+	var lines []string
 	for name, run := range map[string]func() error{
-		"fetch":     func() error { return r.LfsFetch(ctx, false, func(string) {}) },
+		"fetch":     func() error { return r.LfsFetch(ctx, false, func(l string) { lines = append(lines, l) }) },
 		"fetch all": func() error { return r.LfsFetch(ctx, true, nil) },
 		"pull":      func() error { return r.LfsPull(ctx, nil) },
 	} {
 		if err := run(); err != nil {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, l := range lines {
+		if low := strings.ToLower(l); strings.Contains(low, "error") || strings.Contains(low, "fatal") {
+			t.Errorf("error line in output: %q", l)
+		}
+	}
+}
+
+func TestLfsCancelled(t *testing.T) {
+	lfsIsolate(t)
+	r := newTestRepo(t)
+	if err := r.LfsInstall(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	checks := map[string]error{
+		"fetch":  r.LfsFetch(ctx, false, nil),
+		"pull":   r.LfsPull(ctx, nil),
+		"lock":   r.LfsLock(ctx, "a.psd"),
+		"unlock": r.LfsUnlock(ctx, "a.psd", false),
+	}
+	_, checks["locks"] = r.LfsLocks(ctx)
+	for name, err := range checks {
+		if !errors.Is(err, ErrCancelled) {
+			t.Errorf("%s: %v, want ErrCancelled", name, err)
 		}
 	}
 }
