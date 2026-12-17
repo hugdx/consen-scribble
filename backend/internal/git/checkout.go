@@ -72,16 +72,16 @@ func (r *Runner) CheckoutWith(ctx context.Context, o CheckoutOptions) (OpResult,
 	}
 	switch mode {
 	case "merge":
-		res, err := r.runOp(ctx, append([]string{"switch", "--merge"}, target...)...)
+		// `switch --merge` exits 0 even when the merge conflicted, so any
+		// non-zero exit is a refusal (e.g. unmerged entries already in the index).
+		out, err := r.Run(ctx, nil, append([]string{"switch", "--merge"}, target...)...)
 		if err != nil {
 			return OpResult{}, err
 		}
-		// git exits 0 when the merge conflicted. Nothing was stashed, so the
-		// result is not a success: the conflicts are in the working tree.
-		if len(res.Conflicts) > 0 {
-			res.Success = false
-		}
-		return res, nil
+		// Nothing was stashed, so a conflicted merge is not a success: the
+		// conflicts are in the working tree.
+		conflicts := r.conflictPaths(ctx)
+		return OpResult{Success: len(conflicts) == 0, Conflicts: conflicts, Output: opOutput(out, nil)}, nil
 	case "reset":
 		return r.plainSwitch(ctx, append([]string{"switch", "--discard-changes"}, target...))
 	case "stash":
@@ -106,13 +106,20 @@ func (r *Runner) switchStashing(ctx context.Context, o CheckoutOptions, target [
 	if status == "" {
 		return r.plainSwitch(ctx, append([]string{"switch"}, target...))
 	}
+	before := r.stashTop(ctx)
 	stashOut, err := r.Run(ctx, nil, "stash", "push", "-m", "Auto stash before checkout of "+o.Ref)
 	if err != nil {
 		return OpResult{}, err
 	}
+	// git stash ignores some changes the status check saw (a dirty submodule):
+	// "No local changes to save" exits 0 without an entry. Popping then would
+	// apply an older, unrelated stash, so behave like keep.
+	if r.stashTop(ctx) == before {
+		return r.plainSwitch(ctx, append([]string{"switch"}, target...))
+	}
 	swOut, err := r.Run(ctx, nil, append([]string{"switch"}, target...)...)
 	if err != nil {
-		if _, perr := r.Run(ctx, nil, "stash", "pop"); perr != nil {
+		if _, perr := r.popStash(ctx); perr != nil {
 			return OpResult{}, fmt.Errorf("%w; your changes are in the stash", err)
 		}
 		return OpResult{}, fmt.Errorf("%w (your changes were restored from the stash)", err)
@@ -121,7 +128,7 @@ func (r *Runner) switchStashing(ctx context.Context, o CheckoutOptions, target [
 	if !o.PopStash {
 		return OpResult{Success: true, Conflicts: []string{}, Output: output}, nil
 	}
-	popOut, err := r.Run(ctx, nil, "stash", "pop")
+	popOut, err := r.popStash(ctx)
 	output = joinOutput(output, opOutput(popOut, err))
 	conflicts := r.conflictPaths(ctx)
 	if err != nil && len(conflicts) == 0 {
@@ -129,6 +136,27 @@ func (r *Runner) switchStashing(ctx context.Context, o CheckoutOptions, target [
 	}
 	// A conflicting pop keeps the stash; the switch itself succeeded.
 	return OpResult{Success: true, Conflicts: conflicts, Output: output}, nil
+}
+
+// stashTop returns the hash of refs/stash ("" when there is no stash).
+func (r *Runner) stashTop(ctx context.Context) string {
+	out, err := r.RunString(ctx, "rev-parse", "-q", "--verify", "refs/stash")
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// popStash pops the newest stash, keeping the staged / unstaged split
+// (--index) when possible. If --index fails without leaving conflicts (the
+// index cannot be restored), it retries as a plain pop; with conflicts it does
+// not retry, so the conflict result stays unambiguous.
+func (r *Runner) popStash(ctx context.Context) ([]byte, error) {
+	out, err := r.Run(ctx, nil, "stash", "pop", "--index")
+	if err == nil || len(r.conflictPaths(ctx)) > 0 {
+		return out, err
+	}
+	return r.Run(ctx, nil, "stash", "pop")
 }
 
 // CreateOrphanBranch creates a branch without history and switches to it. With

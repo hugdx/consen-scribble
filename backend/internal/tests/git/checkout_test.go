@@ -283,3 +283,70 @@ func TestCreateOrphanBranch(t *testing.T) {
 		t.Fatal("invalid name must fail")
 	}
 }
+
+func TestCheckoutWithMergeRefusedWithUnmergedIndex(t *testing.T) {
+	bctx := context.Background()
+	r := twoBranches(t)
+	writeFile(t, r, "a.txt", "1\n2\nmine\n")
+	res, err := r.CheckoutWith(bctx, CheckoutOptions{Ref: "other", LocalChanges: "merge"})
+	if err != nil || res.Success || len(res.Conflicts) != 1 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	// Unmerged entries remain: git refuses, which must surface as an error.
+	if _, err := r.CheckoutWith(bctx, CheckoutOptions{Ref: "main", LocalChanges: "merge"}); err == nil {
+		t.Fatal("second merge-mode switch must be refused")
+	}
+	if b := mustGit(t, r, "branch", "--show-current"); b != "other" {
+		t.Fatalf("branch %q", b)
+	}
+}
+
+func TestCheckoutWithStashNothingStashed(t *testing.T) {
+	bctx := context.Background()
+	r := twoBranches(t)
+	// An older, unrelated stash.
+	writeFile(t, r, "b.txt", "older\n")
+	mustGit(t, r, "stash", "push", "-q", "-m", "older")
+	// A dirty submodule is seen by status but ignored by stash push.
+	sub := newTestRepo(t)
+	commitFile(t, sub, "s.txt", "s\n", "s1")
+	mustGit(t, r, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.Dir, "sm")
+	mustGit(t, r, "commit", "-q", "-m", "add sm")
+	mustGit(t, r, "switch", "-q", "other")
+	mustGit(t, r, "switch", "-q", "main")
+	writeFile(t, &Runner{Dir: filepath.Join(r.Dir, "sm")}, "s.txt", "dirty\n")
+	if out := mustGit(t, r, "status", "--porcelain", "--untracked-files=no"); out == "" {
+		t.Skip("status does not report the dirty submodule")
+	}
+	res, err := r.CheckoutWith(bctx, CheckoutOptions{Ref: "other", LocalChanges: "stash", PopStash: true})
+	if err != nil || !res.Success || len(res.Conflicts) != 0 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if stashCount(t, r) != 1 || !strings.Contains(mustGit(t, r, "stash", "list"), "older") {
+		t.Fatalf("older stash must remain: %q", mustGit(t, r, "stash", "list"))
+	}
+	if got := readRepoFile(t, r, "b.txt"); got != "b\n" {
+		t.Fatalf("older stash was applied: b.txt %q", got)
+	}
+}
+
+func TestCheckoutWithStashRestoreKeepsIndex(t *testing.T) {
+	bctx := context.Background()
+	r := twoBranches(t)
+	mustGit(t, r, "switch", "-q", "other")
+	commitFile(t, r, "new.txt", "tracked on other\n", "o2")
+	mustGit(t, r, "switch", "-q", "main")
+	writeFile(t, r, "new.txt", "untracked\n")
+	writeFile(t, r, "b.txt", "staged\n")
+	mustGit(t, r, "add", "b.txt")
+	writeFile(t, r, "a.txt", "1x\n2\n3\n")
+	if _, err := r.CheckoutWith(bctx, CheckoutOptions{Ref: "other", LocalChanges: "stash"}); err == nil {
+		t.Fatal("expected failure")
+	}
+	if got := mustGit(t, r, "diff", "--cached", "--name-only"); got != "b.txt" {
+		t.Fatalf("staged %q", got)
+	}
+	if got := mustGit(t, r, "diff", "--name-only"); got != "a.txt" {
+		t.Fatalf("unstaged %q", got)
+	}
+}
