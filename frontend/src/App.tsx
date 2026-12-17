@@ -20,6 +20,7 @@ import { BranchSwitcher, RepoSwitcher, pickAndOpenRepo } from './features/switch
 import { StashMenu } from './features/stash/StashMenu'
 import { useAppInfo } from './features/about/AboutDialog'
 import { AskpassHost } from './features/askpass/AskpassHost'
+import { MessagePromptHost } from './features/rebase/MessagePromptHost'
 import { ConflictsHost } from './features/conflicts/ConflictsHost'
 import { MergeButton } from './features/branches/MergeButton'
 import logo from './assets/logo.png'
@@ -169,6 +170,7 @@ function Shell() {
     {root ? <Main /> : <Welcome />}
     <Toaster toasterId={toasterId} position="bottom-end" limit={5} />
     <AskpassHost />
+    <MessagePromptHost />
     {settings && <SettingsDialog initialPage={settings} onClose={() => setSettingsOpen(null)} />}
   </>
 }

@@ -6,7 +6,7 @@ import {
   ArrowRedoRegular, ArrowResetRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
   BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, TagRegular, CheckmarkRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type GraphRow, type OpResult, type Ref } from '../../api'
+import { api, EMPTY_REBASE, errorMessage, type GraphRow, type Ref } from '../../api'
 import { useRepo } from '../../state/repo'
 import { Dialog } from '../../components/Dialog'
 import { MergeDialog } from '../../components/MergeDialog'
@@ -18,7 +18,7 @@ import { RefLabels } from './RefLabel'
 import { DeleteTagDialog } from '../branches/DeleteTagDialog'
 import { Splitter, useSplitSize } from '../../components/Splitter'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
-import { askResolveConflicts } from '../conflicts/conflictsStore'
+import { useOp } from '../branches/useOp'
 import { keyName, useCommand } from '../../state/hotkeys'
 import { useSettings, viewPrefs } from '../../state/settings'
 import { ComparePanel } from './ComparePanel'
@@ -319,13 +319,7 @@ export function HistoryView() {
     select(rows[next].commit.hash)
   }
 
-  const op = async (fn: () => Promise<OpResult>, what: string) => {
-    const res = await run(fn)
-    if (res && !res.success) {
-      if (res.conflicts?.length) { notify(`${what} stopped with conflicts in ${res.conflicts.length} file(s)`, 'error'); askResolveConflicts() }
-      else notify(`${what} failed:\n${res.output}`, 'error')
-    }
-  }
+  const op = useOp()
 
   const compareItem = (row: GraphRow, prev: string | null): MenuItem => {
     const h = row.commit.hash
@@ -363,7 +357,7 @@ export function HistoryView() {
       ...checkoutBranchItem(row),
       sep,
       mergeItem(row),
-      { label: 'Rebase current branch onto this', icon: <ArrowSortUpLinesRegular />, onClick: () => { op(() => api.rebase(h), 'Rebase') } },
+      { label: 'Rebase current branch onto this', icon: <ArrowSortUpLinesRegular />, onClick: () => { op(() => api.rebase({ ...EMPTY_REBASE, upstream: h }), 'Rebase') } },
       { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, onClick: () => setDlg({ kind: 'reset', hash: h }) },
       sep,
       { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
@@ -557,7 +551,7 @@ export function HistoryView() {
       {dlg?.kind === 'rebase' && (
         <Dialog title="Rebase" onClose={() => setDlg(null)} actions={<>
           <Button onClick={() => setDlg(null)}>Cancel</Button>
-          <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); void op(() => api.rebase(h), 'Rebase') }}>Rebase</Button></>}>
+          <Button appearance="primary" onClick={() => { const h = dlg.hash; setDlg(null); void op(() => api.rebase({ ...EMPTY_REBASE, upstream: h }), 'Rebase') }}>Rebase</Button></>}>
           <Text>Rebase {curBranch ? <b>{curBranch}</b> : 'the current branch'} onto <code>{dlg.hash.slice(0, 10)}</code>?</Text>
         </Dialog>
       )}

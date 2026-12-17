@@ -32,6 +32,10 @@ type UI interface {
 // ErrUnknownPrompt is returned by Answer for a prompt that is not open.
 var ErrUnknownPrompt = errors.New("editor: unknown prompt")
 
+// ErrMessageTooLarge is returned by Answer for a message the helper could not
+// read back (the wire line is limited); the prompt stays open.
+var ErrMessageTooLarge = errors.New("editor: message too large")
+
 // requestTimeout bounds how long a helper may take to send its request.
 const requestTimeout = 10 * time.Second
 
@@ -204,6 +208,11 @@ func (s *Server) drop(id string) {
 
 // Answer delivers the user's message to prompt id, or cancels it.
 func (s *Server) Answer(id, message string, cancelled bool) error {
+	if !cancelled {
+		if b, err := json.Marshal(response{OK: true, Message: message}); err != nil || len(b)+1 > maxLine {
+			return ErrMessageTooLarge
+		}
+	}
 	s.mu.Lock()
 	p := s.pending[id]
 	delete(s.pending, id)
@@ -217,6 +226,19 @@ func (s *Server) Answer(id, message string, cancelled bool) error {
 		p.reply <- response{OK: true, Message: message}
 	}
 	return nil
+}
+
+// CancelAll fails every pending prompt (the helpers exit non-zero) and keeps
+// the server running; used when the repository changes.
+func (s *Server) CancelAll() {
+	s.mu.Lock()
+	pend := s.pending
+	s.pending = map[string]*pending{}
+	s.mu.Unlock()
+	for _, p := range pend {
+		p.reply <- response{}
+		s.ui.Cancel(p.prompt.ID)
+	}
 }
 
 // Close stops accepting helpers, fails every pending prompt and removes the

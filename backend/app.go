@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"consen-scribble/internal/askpass"
+	"consen-scribble/internal/editor"
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/recent"
 
@@ -27,6 +28,7 @@ type App struct {
 
 	askpass     *askpass.Server       // nil if the server failed to start
 	passCache   *askpass.SessionCache // remembered SSH passphrases (memory only)
+	editor      *editor.Server        // nil if the server failed to start
 	askpassDown atomic.Bool           // set once shutdown starts; silences askpass UI events
 }
 
@@ -37,6 +39,7 @@ func NewApp() *App { return &App{} }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.startAskpass()
+	a.startEditor()
 }
 
 // repo returns a Runner bound to the open repository.
@@ -79,6 +82,7 @@ func (a *App) OpenRepository(path string) (string, error) {
 	a.mu.Lock()
 	a.root = root
 	a.mu.Unlock()
+	a.cancelEditorPrompts()
 	recent.Add(root)
 	runtime.WindowSetTitle(a.ctx, filepath.Base(root)+" — "+appName)
 	return root, nil
@@ -108,6 +112,7 @@ func (a *App) CloseRepository() {
 	a.mu.Lock()
 	a.root = ""
 	a.mu.Unlock()
+	a.cancelEditorPrompts()
 	runtime.WindowSetTitle(a.ctx, appName)
 }
 

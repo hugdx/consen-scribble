@@ -54,6 +54,23 @@ export interface OperationInfo {
   stopped: 'conflict' | 'edit' | 'exec' | 'break' | ''; remaining: number
 }
 
+export interface RebaseOptions {
+  upstream: string; onto: string; root: boolean; autosquash: boolean; autostash: boolean
+  ignoreDate: boolean; committerDateIsAuthorDate: boolean; updateRefs: boolean
+}
+export type TodoAction = 'pick' | 'reword' | 'edit' | 'squash' | 'fixup' | 'drop' | 'exec' | 'break' | 'update-ref'
+export interface TodoItem {
+  action: TodoAction
+  /** commit actions only */
+  hash: string
+  /** display only */
+  subject: string
+  /** fixup: '' | '-C' | '-c'; exec: command; update-ref: ref */
+  arg: string
+}
+/** A commit message git asks the user to edit during a rebase. */
+export interface MessagePrompt { id: string; action: string; hash: string; message: string; comments: string }
+
 export interface GitFeatures { updateRefs: boolean; fixupAmend: boolean }
 
 export interface DiffLine { kind: 'context' | 'add' | 'delete' | 'noeol'; oldLine: number; newLine: number; text: string; prefix?: string }

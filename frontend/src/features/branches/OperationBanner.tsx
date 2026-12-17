@@ -3,10 +3,11 @@ import {
   Button, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, Spinner, Tooltip,
 } from '@fluentui/react-components'
 import { ArrowSyncRegular, DismissCircleRegular, NextRegular, PlayRegular, WarningRegular } from '@fluentui/react-icons'
-import { api } from '../../api'
+import { api, type OpResult } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
-import { askResolveConflicts, openResolveConflicts } from '../conflicts/conflictsStore'
+import { openResolveConflicts } from '../conflicts/conflictsStore'
+import { useOp } from './useOp'
 import './branches.css'
 
 const TITLES: Record<string, string> = {
@@ -17,7 +18,8 @@ const TITLES: Record<string, string> = {
 }
 
 export function OperationBanner() {
-  const { status, run, refresh, notify } = useRepo()
+  const { status, run, refresh } = useRepo()
+  const op = useOp()
   const [confirmAbort, setConfirmAbort] = useState(false)
   const [busy, setBusy] = useState(false)
   const [lastConflicts, setLastConflicts] = useState<string[] | null>(null)
@@ -41,19 +43,11 @@ export function OperationBanner() {
     )
   }
 
-  const handle = async (fn: () => Promise<{ success: boolean; conflicts: string[]; output: string }>, doneText: string) => {
+  const handle = async (fn: () => Promise<OpResult>, what: string) => {
     setBusy(true)
     try {
-      const res = await run(fn)
-      if (!res) return
-      if (res.success) { setLastConflicts(null); notify(doneText) }
-      else {
-        setLastConflicts(res.conflicts)
-        if (res.conflicts.length > 0) askResolveConflicts()
-        notify(res.conflicts.length > 0
-          ? `${res.conflicts.length} conflicted file(s) remain. Resolve them, stage, then Continue.`
-          : (res.output || 'Operation did not complete'), 'error')
-      }
+      const res = await op(fn, what)
+      if (res) setLastConflicts(res.success ? null : res.conflicts)
     } finally { setBusy(false) }
   }
 
@@ -76,9 +70,9 @@ export function OperationBanner() {
           <Button size="small" appearance="primary" icon={<WarningRegular />} disabled={busy} onClick={openResolveConflicts}>Resolve conflicts…</Button>
         )}
         <Button size="small" appearance={conflicts > 0 ? 'secondary' : 'primary'} icon={<PlayRegular />} disabled={busy}
-                onClick={() => handle(() => api.continueOperation(), 'Operation continued')}>Continue</Button>
+                onClick={() => handle(() => api.continueOperation(), 'Continue')}>Continue</Button>
         {state !== 'merging' && (
-          <Button size="small" icon={<NextRegular />} disabled={busy} onClick={() => handle(() => api.skipOperation(), 'Skipped')}>Skip</Button>
+          <Button size="small" icon={<NextRegular />} disabled={busy} onClick={() => handle(() => api.skipOperation(), 'Skip')}>Skip</Button>
         )}
         <Button size="small" icon={<DismissCircleRegular />} className="branches-danger-text" disabled={busy}
                 onClick={() => setConfirmAbort(true)}>Abort</Button>

@@ -6,11 +6,11 @@ import {
   AddRegular, ArchiveRegular, ArrowDownRegular, ArrowUpRegular, BranchRegular, CheckmarkCircleFilled,
   CloudRegular, CopyRegular, FolderRegular, SearchRegular, TagRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type Branch, type OpResult, type Stash, type Tag } from '../../api'
+import { api, EMPTY_REBASE, errorMessage, type Branch, type Stash, type Tag } from '../../api'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
 import { MergeDialog } from '../../components/MergeDialog'
-import { askResolveConflicts } from '../conflicts/conflictsStore'
+import { useOp } from './useOp'
 import { DeleteBranchDialog } from './DeleteBranchDialog'
 import { DeleteTagDialog } from './DeleteTagDialog'
 import { useRepo } from '../../state/repo'
@@ -77,15 +77,10 @@ export function BranchesSidebar() {
     onOpenChange: (_: unknown, d: { open: boolean }) => setOpen(key, d.open),
   })
 
-  const reportOp = useCallback((res: OpResult | undefined, okText: string) => {
-    if (!res) return
-    if (res.success) notify(okText)
-    else if (res.conflicts.length > 0) { notify(`${res.conflicts.length} conflicted file(s)`, 'error'); askResolveConflicts() }
-    else notify(res.output || 'Operation failed', 'error')
-  }, [notify])
+  const op = useOp()
 
   const checkout = (ref: string) => run(() => api.checkout(ref))
-  const doRebase = async (onto: string) => reportOp(await run(() => api.rebase(onto)), `Rebased onto ${onto}`)
+  const doRebase = async (onto: string) => op(() => api.rebase({ ...EMPTY_REBASE, upstream: onto }), `Rebase onto ${onto}`)
 
   const openMenu = (e: React.MouseEvent, items: MenuItem[]) => {
     e.preventDefault(); e.stopPropagation()
@@ -123,8 +118,8 @@ export function BranchesSidebar() {
     copyName(t.name),
   ]
   const stashMenu = (s: Stash): MenuItem[] => [
-    { label: 'Apply', onClick: async () => reportOp(await run(() => api.stashApply(s.index, false, false)), 'Stash applied') },
-    { label: 'Pop', onClick: async () => reportOp(await run(() => api.stashApply(s.index, true, false)), 'Stash popped') },
+    { label: 'Apply', onClick: () => op(() => api.stashApply(s.index, false, false), 'Stash apply') },
+    { label: 'Pop', onClick: () => op(() => api.stashApply(s.index, true, false), 'Stash pop') },
     { label: 'Drop…', danger: true, onClick: () => setDlg({ kind: 'dropStash', stash: s }) },
   ]
 
@@ -256,7 +251,7 @@ export function BranchesSidebar() {
         onClose={() => setDlg(null)}
         onSubmit={async v => { const old = dlg.branch; setDlg(null); await run(() => api.renameBranch(old, v)) }} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.branch} current={current} onClose={() => setDlg(null)}
-        onSubmit={async opts => { setDlg(null); reportOp(await run(() => api.merge(opts)), `Merged ${opts.branch}`) }} />}
+        onSubmit={opts => { setDlg(null); void op(() => api.merge(opts), `Merge ${opts.branch}`) }} />}
       {dlg?.kind === 'stash' && <StashDialog onClose={() => setDlg(null)}
         onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave({ message: msg, includeUntracked: u, keepIndex: false, staged: false, paths: [] })) !== undefined) notify('Changes stashed') }} />}
       {dlg?.kind === 'delete' && <DeleteBranchDialog name={dlg.branch} remote={!!dlg.remote} onClose={() => setDlg(null)} />}

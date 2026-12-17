@@ -1,0 +1,10 @@
+.rebase-prompt-body { display: flex; flex-direction: column; gap: 10px; }
+.rebase-msg textarea { font-family: var(--mono); }
+.rebase-notes summary { cursor: pointer; color: var(--colorNeutralForeground3); }
+.rebase-notes pre {
+  margin: 6px 0 0; padding: 8px; max-height: 200px; overflow: auto;
+  white-space: pre-wrap; word-break: break-word;
+  font-family: var(--mono); font-size: var(--fontSizeBase300);
+  background: var(--colorNeutralBackground3); border-radius: 4px;
+}
+.rebase-prompt-count { color: var(--colorNeutralForeground3); }

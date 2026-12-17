@@ -60,14 +60,6 @@ func (a *App) Merge(opts git.MergeOptions) (git.OpResult, error) {
 	return r.Merge(a.ctx, opts)
 }
 
-func (a *App) Rebase(onto string) (git.OpResult, error) {
-	r, err := a.repo()
-	if err != nil {
-		return git.OpResult{}, err
-	}
-	return r.Rebase(a.ctx, onto)
-}
-
 func (a *App) CherryPick(opts git.CherryPickOptions) (git.OpResult, error) {
 	r, err := a.repo()
 	if err != nil {

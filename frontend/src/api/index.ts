@@ -32,6 +32,12 @@ export const EMPTY_LOG_FILTERS = {
   reflog: false, showNotes: false, follow: false, followExact: false,
 }
 
+/** Empty values for RebaseOptions. */
+export const EMPTY_REBASE: T.RebaseOptions = {
+  upstream: '', onto: '', root: false, autosquash: false, autostash: false,
+  ignoreDate: false, committerDateIsAuthorDate: false, updateRefs: false,
+}
+
 export const api = {
   // repository (app.go)
   appInfo: () => call<T.AppInfo>('GetAppInfo'),
@@ -127,7 +133,13 @@ export const api = {
   deleteBranch: (name: string, force: boolean) => call<void>('DeleteBranch', name, force),
   renameBranch: (oldName: string, newName: string) => call<void>('RenameBranch', oldName, newName),
   merge: (opts: T.MergeOptions) => call<T.OpResult>('Merge', opts),
-  rebase: (onto: string) => call<T.OpResult>('Rebase', onto),
+  rebase: (opts: T.RebaseOptions) => call<T.OpResult>('Rebase', opts),
+  getRebaseTodo: (opts: T.RebaseOptions) => call<T.TodoItem[]>('GetRebaseTodo', opts),
+  startInteractiveRebase: (opts: T.RebaseOptions, todo: T.TodoItem[]) => call<T.OpResult>('StartInteractiveRebase', opts, todo),
+  rewordCommit: (hash: string, message: string) => call<T.OpResult>('RewordCommit', hash, message),
+  editCommit: (hash: string) => call<T.OpResult>('EditCommit', hash),
+  createFixupCommit: (hash: string, kind: 'fixup' | 'squash' | 'amend', message: string) => call<string>('CreateFixupCommit', hash, kind, message),
+  amendCommit: (hash: string) => call<T.OpResult>('AmendCommit', hash),
   cherryPick: (opts: T.CherryPickOptions) => call<T.OpResult>('CherryPick', opts),
   revert: (opts: T.RevertOptions) => call<T.OpResult>('Revert', opts),
   continueOperation: () => call<T.OpResult>('ContinueOperation'),
@@ -158,6 +170,9 @@ export const api = {
   clone: (opId: string, opts: T.CloneOptions) => call<string>('Clone', opId, opts),
   cancelOperation: (opId: string) => call<void>('CancelOperation', opId),
 
+  // commit message prompts during rebases (app_editor.go)
+  answerMessage: (id: string, message: string, cancelled: boolean) => call<void>('AnswerMessage', id, message, cancelled),
+
   // ssh askpass prompts
   answerPrompt: (id: string, answer: string, remember: boolean, cancelled: boolean) =>
     call<void>('AnswerPrompt', id, answer, remember, cancelled),
@@ -185,6 +200,20 @@ export function onAskpassCancel(cb: (id: string) => void): () => void {
   const rt = (window as any)?.runtime
   if (!rt?.EventsOn) return () => {}
   return rt.EventsOn('askpass:cancel', (e: { id: string }) => cb(e.id))
+}
+
+/** Subscribe to "editor:prompt" events (git asks for a commit message). */
+export function onMessagePrompt(cb: (p: T.MessagePrompt) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('editor:prompt', cb)
+}
+
+/** Subscribe to "editor:cancel" events (prompt withdrawn on the Go side). */
+export function onMessagePromptCancel(cb: (id: string) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('editor:cancel', (e: { id: string }) => cb(e.id))
 }
 
 let opCounter = 0

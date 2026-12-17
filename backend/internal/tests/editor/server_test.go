@@ -160,3 +160,57 @@ func TestServerCloseTwice(t *testing.T) {
 	fx.srv.Close()
 	fx.srv.Close()
 }
+
+func TestServerCancelAllReleasesEveryPrompt(t *testing.T) {
+	fx := newServerFixture(t)
+	env, release := fx.srv.Issue("")
+	defer release()
+	exit := fx.start(t, env)
+	p := fx.ui.nextShow(t)
+	fx.srv.CancelAll()
+	select {
+	case id := <-fx.ui.cancels:
+		if id != p.ID {
+			t.Errorf("cancelled %q, want %q", id, p.ID)
+		}
+	case <-time.After(waitTimeout):
+		t.Fatal("timed out waiting for Cancel")
+	}
+	if c := waitExit(t, exit); c != 1 {
+		t.Fatalf("exit = %d", c)
+	}
+	if err := fx.srv.Answer(p.ID, "x", false); !errors.Is(err, ErrUnknownPrompt) {
+		t.Errorf("Answer err = %v", err)
+	}
+	// The server keeps working for later commands.
+	env2, release2 := fx.srv.Issue("")
+	defer release2()
+	exit2 := fx.start(t, env2)
+	p2 := fx.ui.nextShow(t)
+	if err := fx.srv.Answer(p2.ID, "again", false); err != nil {
+		t.Fatal(err)
+	}
+	if c := waitExit(t, exit2); c != 0 {
+		t.Fatalf("exit2 = %d", c)
+	}
+}
+
+func TestServerAnswerTooLargeKeepsPromptOpen(t *testing.T) {
+	fx := newServerFixture(t)
+	env, release := fx.srv.Issue("")
+	defer release()
+	exit := fx.start(t, env)
+	p := fx.ui.nextShow(t)
+	if err := fx.srv.Answer(p.ID, strings.Repeat("x", 2<<20), false); !errors.Is(err, ErrMessageTooLarge) {
+		t.Fatalf("Answer err = %v, want ErrMessageTooLarge", err)
+	}
+	if err := fx.srv.Answer(p.ID, "short", false); err != nil {
+		t.Fatalf("prompt should still be open: %v", err)
+	}
+	if c := waitExit(t, exit); c != 0 {
+		t.Fatalf("exit = %d", c)
+	}
+	if got := read(t, fx.file); got != "short\n" {
+		t.Errorf("file = %q", got)
+	}
+}

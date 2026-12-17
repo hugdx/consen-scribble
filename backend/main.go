@@ -6,6 +6,7 @@ import (
 	"runtime"
 
 	"consen-scribble/internal/askpass"
+	"consen-scribble/internal/editor"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -25,6 +26,10 @@ var appIcon []byte
 
 func main() {
 	// Helper mode must run before anything else so Wails/GTK never initialise.
+	// Before askpass: git children inherit the askpass environment.
+	if editor.IsHelperInvocation(os.Args[1:]) {
+		os.Exit(editor.RunHelper(os.Args[2:]))
+	}
 	if askpass.HelperRequested() {
 		os.Exit(askpass.RunHelper(os.Args[1:], os.Stdout))
 	}

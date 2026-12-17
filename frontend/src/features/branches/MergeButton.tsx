@@ -4,12 +4,13 @@ import { MergeRegular } from '@fluentui/react-icons'
 import { api } from '../../api'
 import { MergeDialog } from '../../components/MergeDialog'
 import { useRepo } from '../../state/repo'
-import { askResolveConflicts } from '../conflicts/conflictsStore'
+import { useOp } from './useOp'
 import { useCommand } from '../../state/hotkeys'
 
 /** Toolbar "Merge…" (Git Extensions' Commands › Merge branches…). */
 export function MergeButton() {
-  const { status, run, notify } = useRepo()
+  const { status, notify } = useRepo()
+  const op = useOp()
   const [open, setOpen] = useState(false)
   const busy = !!status && status.state !== 'normal'
   useCommand('merge', busy ? null : () => setOpen(true))
@@ -20,11 +21,8 @@ export function MergeButton() {
     {open && <MergeDialog branch="" current={status?.detached ? undefined : status?.branch} onClose={() => setOpen(false)}
       onSubmit={async o => {
         setOpen(false)
-        const res = await run(() => api.merge(o))
-        if (!res) return
-        if (res.success) notify(o.noCommit || o.squash ? `Merged ${o.branch} (not committed yet: commit in the Commit tab)` : `Merged ${o.branch}`)
-        else if (res.conflicts.length) { notify(`Merge stopped with conflicts in ${res.conflicts.length} file(s)`, 'error'); askResolveConflicts() }
-        else notify(res.output || 'Merge failed', 'error')
+        const res = await op(() => api.merge(o), `Merge ${o.branch}`)
+        if (res?.success && !res.inProgress && (o.noCommit || o.squash)) notify('Not committed yet: commit in the Commit tab')
       }} />}
   </>
 }

@@ -56,6 +56,7 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.askpass != nil {
 		_ = a.askpass.Close()
 	}
+	a.closeEditor()
 }
 
 // AnswerPrompt delivers the user's answer to a pending passphrase prompt.
