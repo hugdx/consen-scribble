@@ -56,7 +56,9 @@ describe('rewriteBase', () => {
   })
   it('uses --root for a root commit', () => {
     const o = rewriteBase({ hash: 'abc', parents: [] })
-    expect(o.upstream).toBe('')
-    expect(o.root).toBe(true)
+    expect(o).toEqual({
+      upstream: '', onto: '', root: true, autosquash: false, autostash: false,
+      ignoreDate: false, committerDateIsAuthorDate: false, updateRefs: false,
+    })
   })
 })

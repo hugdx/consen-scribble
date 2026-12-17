@@ -355,6 +355,7 @@ export function HistoryView() {
   const advancedItem = (row: GraphRow, sep: MenuItem): MenuItem => {
     const c = row.commit, h = c.hash, s = c.shortHash
     const normal = status?.state === 'normal'
+    const isMerge = c.parents.length >= 2
     const staged = normal && (status?.staged?.length ?? 0) > 0
     return {
       label: 'Advanced', icon: <WrenchRegular />, onClick: () => {},
@@ -365,15 +366,15 @@ export function HistoryView() {
             if (todo) setDlg({ kind: 'interactive', opts: { ...opts, autostash: false }, todo, title: `Interactive rebase from ${s}` })
           })
         } },
-        { label: 'Reword commit message…', disabled: !normal, onClick: () => setDlg({ kind: 'reword', hash: h }) },
-        { label: 'Edit commit (stop to amend)', disabled: !normal, onClick: () => { void op(() => api.editCommit(h), 'Edit commit') } },
+        { label: 'Reword commit message…', disabled: !normal || isMerge, onClick: () => setDlg({ kind: 'reword', hash: h }) },
+        { label: 'Edit commit (stop to amend)', disabled: !normal || isMerge, onClick: () => { void op(() => api.editCommit(h), 'Edit commit') } },
         sep,
         { label: 'Create fixup! commit', disabled: !staged, onClick: () => {
           void run(() => api.createFixupCommit(h, 'fixup', '')).then(r => { if (r !== undefined) notify('Created fixup! commit') })
         } },
         { label: 'Create squash! commit…', disabled: !staged, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'squash' }) },
-        ...(features.fixupAmend ? [{ label: 'Create amend! commit…', disabled: !staged, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'amend' }) }] : []),
-        { label: 'Amend this commit with staged changes', disabled: !staged, onClick: () => { void op(() => api.amendCommit(h), 'Amend commit') } },
+        ...(features.fixupAmend ? [{ label: 'Create amend! commit…', disabled: !normal, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'amend' }) }] : []),
+        { label: 'Amend this commit with staged changes', disabled: !staged || isMerge, onClick: () => { void op(() => api.amendCommit(h), 'Amend commit') } },
       ],
     }
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Field, Spinner, Text, Textarea } from '@fluentui/react-components'
-import { api } from '../../api'
+import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { useOp } from '../branches/useOp'
@@ -11,28 +11,31 @@ export function RewordDialog({ hash, onClose }: { hash: string; onClose: () => v
   const op = useOp()
   const [message, setMessage] = useState<string | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [busy, setBusy] = useState(false)
   const short = hash.slice(0, 7)
 
   useEffect(() => {
     let live = true
     api.getCommitDetail(hash).then(d => {
       if (live) setMessage(d.commit.subject + (d.commit.body ? '\n\n' + d.commit.body : ''))
-    }, e => { if (live) setLoadError(String(e?.message ?? e)) })
+    }, e => { if (live) setLoadError(errorMessage(e)) })
     return () => { live = false }
   }, [hash])
 
   const isHead = status?.headHash === hash
   const ready = message !== null
-  const submit = () => {
-    if (message === null || !message.trim()) return
-    onClose()
-    void op(() => api.rewordCommit(hash, message), 'Reword')
+  const submit = async () => {
+    if (message === null || !message.trim() || busy) return
+    setBusy(true)
+    const res = await op(() => api.rewordCommit(hash, message), 'Reword')
+    setBusy(false)
+    if (res !== undefined) onClose() // on a refusal the dialog stays so the typed message is kept
   }
 
   return (
-    <Dialog wide title={`Reword ${short}`} ignoreBackdropClick onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!ready || !message.trim()} onClick={submit}>Reword</Button></>}>
+    <Dialog wide title={`Reword ${short}`} ignoreBackdropClick onClose={() => { if (!busy) onClose() }} actions={<>
+      <Button disabled={busy} onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" disabled={!ready || !message.trim() || busy} icon={busy ? <Spinner size="tiny" /> : undefined} onClick={() => void submit()}>Reword</Button></>}>
       {!ready && !loadError && <Spinner size="tiny" label="Loading message…" />}
       {loadError && <Text className="muted">{loadError}</Text>}
       {ready && (

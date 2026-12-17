@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Field, Spinner, Text, Textarea } from '@fluentui/react-components'
-import { api } from '../../api'
+import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 
@@ -20,7 +20,7 @@ export function FixupMessageDialog({ hash, kind, onClose }: { hash: string; kind
       if (!live) return
       const m = d.commit.subject + (d.commit.body ? '\n\n' + d.commit.body : '')
       setOriginal(m); setMessage(m)
-    }, e => { if (live) setLoadError(String(e?.message ?? e)) })
+    }, e => { if (live) setLoadError(errorMessage(e)) })
     return () => { live = false }
   }, [hash, kind])
 
@@ -48,7 +48,7 @@ export function FixupMessageDialog({ hash, kind, onClose }: { hash: string; kind
                     value={message} onChange={(_, d) => setMessage(d.value)} />
         </Field>
       )}
-      {kind === 'amend' && <Text size={200} className="muted">When autosquashed, this message replaces the commit's message.</Text>}
+      {kind === 'amend' && !loadError && <Text size={200} className="muted">When autosquashed, this message replaces the commit's message. Staged changes, if any, are included.</Text>}
     </Dialog>
   )
 }
