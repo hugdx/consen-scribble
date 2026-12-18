@@ -13,8 +13,10 @@
     "@fluentui/react-components": "^9.75.3",
     "@fluentui/react-icons": "^2.0.348",
     "highlight.js": "^11.13.0",
+    "i18next": "27.2.13",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "react-i18next": "18.0.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

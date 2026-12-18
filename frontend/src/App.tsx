@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Button, Caption1, CounterBadge, Tab, TabList, Title1, Toaster, Tooltip,
 } from '@fluentui/react-components'
@@ -54,6 +55,7 @@ import type { SetupIssue } from './api/types'
 type Tab = 'history' | 'commit'
 
 function Welcome() {
+  const { t } = useTranslation()
   const { openRepo, notify } = useRepo()
   const [gitVersion, setGitVersion] = useState('')
   const [initOpen, setInitOpen] = useState(false)
@@ -63,7 +65,7 @@ function Welcome() {
   }, [])
   const pick = async () => {
     let dir = ''
-    try { dir = await api.pickDirectory('Open repository') } catch (e) { notify(errorMessage(e), 'error'); return }
+    try { dir = await api.pickDirectory(t('app.pickRepository')) } catch (e) { notify(errorMessage(e), 'error'); return }
     if (dir) await openRepo(dir)
   }
   return (
@@ -71,15 +73,15 @@ function Welcome() {
       <div className="welcome-brand">
         <img src={logo} alt="" draggable={false} />
         <div>
-          <Title1>{info?.name ?? 'Consen - Scribble'}</Title1>
-          {info && <div className="about-version">Version {info.version}</div>}
+          <Title1>{info?.name ?? 'Consen - Scribble' /* i18n-ignore */}</Title1>
+          {info && <div className="about-version">{t('app.version', { version: info.version })}</div>}
         </div>
-        <span className="welcome-about"><Button appearance="subtle" icon={<SettingsRegular />} title="Settings (Ctrl+,)" onClick={() => runCommand('settings')} /></span>
+        <span className="welcome-about"><Button appearance="subtle" icon={<SettingsRegular />} title={t('app.settingsTooltip')} onClick={() => runCommand('settings')} /></span>
       </div>
-      <Caption1 className="muted">{gitVersion || 'git was not found — install git and add it to PATH'}</Caption1>
+      <Caption1 className="muted">{gitVersion || t('app.gitNotFound')}</Caption1>
       <div className="welcome-actions">
-        <Button appearance="primary" icon={<FolderOpenRegular />} onClick={pick}>Open repository…</Button>
-        <Button icon={<FolderAddRegular />} onClick={() => setInitOpen(true)}>Create new repository…</Button>
+        <Button appearance="primary" icon={<FolderOpenRegular />} onClick={pick}>{t('app.openRepository')}</Button>
+        <Button icon={<FolderAddRegular />} onClick={() => setInitOpen(true)}>{t('app.createRepository')}</Button>
         <CloneButton />
       </div>
       {initOpen && <InitRepoDialog onClose={() => setInitOpen(false)} />}
@@ -89,6 +91,7 @@ function Welcome() {
 }
 
 function Main({ banner }: { banner: ReactNode }) {
+  const { t } = useTranslation()
   const { root, status, refresh, closeRepo } = useRepo()
   const [tab, setTab] = useState<Tab>('history')
   const [sideW, setSideW, sideInit] = useSplitSize('layout.sidebarWidth', 240)
@@ -107,7 +110,7 @@ function Main({ banner }: { banner: ReactNode }) {
   return (
     <div className="main">
       <header className={`toolbar drag-area${IS_MAC ? ' mac' : ''}`} onDoubleClick={onDragAreaDoubleClick}>
-        <Tooltip content="Close repository" relationship="label">
+        <Tooltip content={t('app.closeRepository')} relationship="label">
           <Button appearance="subtle" icon={<HomeRegular />} onClick={closeRepo} />
         </Tooltip>
         <CloneButton compact />
@@ -121,10 +124,10 @@ function Main({ banner }: { banner: ReactNode }) {
         <ToolsMenu />
         <ScriptsMenu />
         <span className="spacer" />
-        <Tooltip content="Refresh (F5)" relationship="label">
+        <Tooltip content={t('app.refresh')} relationship="label">
           <Button appearance="subtle" icon={<ArrowClockwiseRegular />} onClick={refresh} />
         </Tooltip>
-        <Tooltip content="Settings (Ctrl+,)" relationship="label">
+        <Tooltip content={t('app.settingsTooltip')} relationship="label">
           <Button appearance="subtle" icon={<SettingsRegular />} onClick={() => runCommand('settings')} />
         </Tooltip>
         <WindowControls />
@@ -140,9 +143,9 @@ function Main({ banner }: { banner: ReactNode }) {
         <section className="content">
           <div className="main-tabs-row">
           <TabList className="main-tabs" size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as Tab)}>
-            <Tab value="history" icon={<HistoryRegular />}>History</Tab>
+            <Tab value="history" icon={<HistoryRegular />}>{t('app.history')}</Tab>
             <Tab value="commit" icon={<CheckmarkCircleRegular />}>
-              Commit {changes > 0 && <CounterBadge size="small" count={changes} overflowCount={999} />}
+              {t('app.commit')} {changes > 0 && <CounterBadge size="small" count={changes} overflowCount={999} />}
             </Tab>
           </TabList>
             <StashMenu />

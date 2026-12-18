@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Field, Input, Radio, RadioGroup, Spinner, SpinButton, Switch, Text } from '@fluentui/react-components'
+import { useTranslation } from 'react-i18next'
+import { Button, Dropdown, Field, Input, Option, Radio, RadioGroup, Spinner, SpinButton, Switch, Text } from '@fluentui/react-components'
 import { ArrowResetRegular } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../../api'
 import type { AvatarCacheInfo, AvatarPrefs } from '../../../api/types'
@@ -10,7 +11,7 @@ import { avatarShown, avatarUrlChanged } from '../../hosting/avatarModel'
 import { saveIntegrations, useIntegrations } from '../../hosting/integrationsStore'
 import { formatBytes } from '../../maintenance/maintenanceText'
 import { fontFamilyError as fontError } from '../../../state/themePalette'
-import { DEFAULT_SETTINGS, setGlobalSettings, useSettingsLayers, type Settings, type ThemeMode } from '../../../state/settings'
+import { DEFAULT_SETTINGS, setGlobalSettings, useSettingsLayers, type LanguageSetting, type Settings, type ThemeMode } from '../../../state/settings'
 import { useSettingField } from '../useSettingField'
 
 const SAMPLE = `// Preview
@@ -23,7 +24,7 @@ export async function countLines(path: string): Promise<number> {
 }
 `
 
-const KEYS: (keyof Settings)[] = ['theme', 'codeFontFamily', 'codeFontSize', 'relativeDates']
+const KEYS: (keyof Settings)[] = ['language', 'theme', 'codeFontFamily', 'codeFontSize', 'relativeDates']
 
 type AvatarProvider = AvatarPrefs['provider']
 
@@ -134,6 +135,8 @@ function AvatarsSection() {
 
 /** Settings > Appearance: theme, code font and size, date format (global settings). */
 export function AppearancePage() {
+  const { t } = useTranslation()
+  const language = useSettingField('language', 'global')
   const theme = useSettingField('theme', 'global')
   const family = useSettingField('codeFontFamily', 'global')
   const size = useSettingField('codeFontSize', 'global')
@@ -142,8 +145,18 @@ export function AppearancePage() {
   const [draft, setDraft] = useState<string | null>(null)
   const shown = draft ?? family.value
   const err = draft === null ? '' : fontError(draft)
+  const languageNames: Record<LanguageSetting, string> = { system: t('settings.appearance.languageSystem'), en: 'English', vi: 'Tiếng Việt' } // i18n-ignore
   return <>
-    <Text as="h3" weight="semibold" size={400} block>Theme</Text>
+    <Field label={t('settings.appearance.language')} hint={t('settings.appearance.languageHint')}>
+      <Dropdown value={languageNames[language.value]} selectedOptions={[language.value]}
+                onOptionSelect={(_, d) => language.set(d.optionValue as LanguageSetting)}>
+        <Option value="system" text={languageNames.system}>{languageNames.system}</Option>
+        <Option value="en" text="English">English{/* i18n-ignore */}</Option>
+        <Option value="vi" text="Tiếng Việt">Tiếng Việt{/* i18n-ignore */}</Option>
+      </Dropdown>
+    </Field>
+
+    <Text as="h3" weight="semibold" size={400} block className="settings-h">Theme</Text>
     <Field hint="Same as the system follows the operating system live. If the window does not report a preference, the light theme is used.">
       <RadioGroup value={theme.value} onChange={(_, d) => theme.set(d.value as ThemeMode)}>
         <Radio value="dark" label="Dark" />

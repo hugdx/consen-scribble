@@ -9,6 +9,7 @@ import { SURFACE, graphColors, monoStack, resolveTheme, type GraphColorKey, type
 
 export { BG_FETCH_MINUTES, DEFAULT_SETTINGS, REPO_KEYS, viewPrefs } from './settingsModel'
 export type { Settings, ThemeMode } from './settingsModel'
+export type { LanguageSetting } from '../i18n/language'
 
 const LEGACY_KEY = 'settings.v1'
 const WRITE_DELAY_MS = 300

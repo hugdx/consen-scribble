@@ -1,0 +1,134 @@
+{
+  "common": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "close": "Close",
+    "save": "Save",
+    "yes": "Yes",
+    "no": "No",
+    "retry": "Retry",
+    "browse": "Browse…",
+    "loading": "Loading…",
+    "help": "Help",
+    "none": "(none)",
+    "on": "on",
+    "off": "off"
+  },
+  "app": {
+    "openRepository": "Open repository…",
+    "createRepository": "Create new repository…",
+    "version": "Version {{version}}",
+    "gitNotFound": "git was not found — install git and add it to PATH",
+    "settingsTooltip": "Settings (Ctrl+,)",
+    "pickRepository": "Open repository",
+    "closeRepository": "Close repository",
+    "refresh": "Refresh (F5)",
+    "history": "History",
+    "commit": "Commit"
+  },
+  "binary": {
+    "before": "Before",
+    "after": "After",
+    "tooLarge": "Too large to preview",
+    "summary": "Binary file {{path}}: {{oldSize}} → {{newSize}}"
+  },
+  "diffToolbar": {
+    "whitespace": "Whitespace",
+    "ws": {
+      "show": "Show all",
+      "all": "Ignore all whitespace (-w)",
+      "change": "Ignore whitespace changes (-b)",
+      "eol": "Ignore whitespace at end of line"
+    },
+    "algorithm": {
+      "default": "Default",
+      "myers": "Myers",
+      "minimal": "Minimal",
+      "patience": "Patience",
+      "histogram": "Histogram"
+    },
+    "stagingOffWhitespace": "Staging off: whitespace ignored",
+    "stagingOffWhitespaceTip": "Hunk and line staging need the exact diff; set Whitespace to Show all",
+    "stagingOffText": "Staging off: treat as text",
+    "stagingOffTextTip": "Hunk and line staging need the exact diff; turn off Treat as text",
+    "fewerContext": "Fewer context lines",
+    "moreContext": "More context lines",
+    "contextDefaultTip": "Context lines: git default (3)",
+    "contextTip": "Context lines: {{count}}",
+    "contextLabel": "Context: {{value}}",
+    "contextDefault": "default",
+    "fullFile": "Full file",
+    "wordDiff": "Word diff",
+    "sideBySide": "Side by side",
+    "showNonPrinting": "Show non-printing",
+    "toggleTip": "{{label}}: {{state}}",
+    "moreOptions": "More diff options",
+    "treatAsText": "Treat all files as text",
+    "submoduleLog": "Show submodule commit log",
+    "diffAlgorithm": "Diff algorithm"
+  },
+  "diffView": {
+    "wrapOn": "Wrap long lines: on",
+    "wrapOff": "Wrap long lines: off",
+    "selectFile": "Select a file to see its changes",
+    "binaryFile": "Binary file {{path}}",
+    "noChanges": "No textual changes",
+    "findPlaceholder": "Find in diff",
+    "matchCase": "Match case",
+    "hitOf": "{{index}} of {{total}}",
+    "found": "{{count}} found",
+    "noResults": "No results",
+    "previousMatch": "Previous match",
+    "nextMatch": "Next match",
+    "closeFind": "Close find",
+    "gotoLine": "Go to line (new file)",
+    "loadingMore": "Loading more lines… ({{shown}} of {{total}})"
+  },
+  "fileView": {
+    "showAs": "Show files as",
+    "flat": "Flat list",
+    "tree": "Group by folder (tree)"
+  },
+  "mergeDialog": {
+    "title": "Merge branches",
+    "merge": "Merge",
+    "mergeBranch": "Merge branch",
+    "target": "Branch, tag or commit",
+    "commitOption": "Commit {{label}}",
+    "branches": "Branches",
+    "remoteBranches": "Remote branches",
+    "tags": "Tags",
+    "into": "Into current branch <0>{{branch}}</0>",
+    "detached": "HEAD (detached)",
+    "fastForward": "Keep a single branch line if possible (fast forward)",
+    "noFastForward": "Always create a new merge commit",
+    "noCommit": "Do not commit",
+    "showAdvanced": "Show advanced options",
+    "squash": "Squash commits",
+    "unrelated": "Allow unrelated histories",
+    "useStrategy": "Use non-default merge strategy",
+    "strategy": "Strategy",
+    "strategyOption": "Strategy option (-X)",
+    "optionHint": "An option name, optionally =value (e.g. find-renames=70)",
+    "optionPlaceholder": "e.g. theirs",
+    "addLog": "Add log messages",
+    "specifyMessage": "Specify merge message",
+    "messagePlaceholder": "Merge commit message",
+    "noCommitNote": "The merge stops before committing: review the result in the Commit tab, then commit."
+  },
+  "quickPicker": {
+    "empty": "Nothing found"
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore"
+  },
+  "settings": {
+    "appearance": {
+      "language": "Language",
+      "languageSystem": "System default",
+      "languageHint": "Applies at once. Git output and messages from git stay in English."
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Input, ToggleButton, Tooltip } from '@fluentui/react-components'
 import { ArrowDownRegular, ArrowUpRegular, DismissRegular, TextWrapRegular } from '@fluentui/react-icons'
 import type { DiffHunk, DiffLine, FileDiff } from '../api'
@@ -26,9 +27,10 @@ export function useDiffWrap(): [boolean, (v: boolean) => void] {
 
 /** Toggle for wrapping long lines in every code view and diff (no horizontal scrollbar). */
 export function DiffWrapToggle() {
+  const { t } = useTranslation()
   const [wrap, setWrap] = useDiffWrap()
   return (
-    <Tooltip content={wrap ? 'Wrap long lines: on' : 'Wrap long lines: off'} relationship="label">
+    <Tooltip content={wrap ? t('diffView.wrapOn') : t('diffView.wrapOff')} relationship="label">
       <ToggleButton size="small" appearance="subtle" icon={<TextWrapRegular />} checked={wrap}
                     onClick={() => setWrap(!wrap)} className="diff-wrap-toggle" />
     </Tooltip>
@@ -78,6 +80,7 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   /** When set, the line-number and sign cells of add/delete rows are clickable. */
   onLineClick?: (key: string, e: React.MouseEvent) => void
 }) {
+  const { t } = useTranslation()
   const [wrap] = useDiffWrap()
   const [prefs] = useDiffPrefs()
   const { diffRulerColumn } = useSettings()
@@ -173,9 +176,9 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
     return () => io.disconnect()
   }, [limit, total])
 
-  if (!diff) return <div className="diff-empty">Select a file to see its changes</div>
-  if (diff.binary) return <div className="diff-empty">Binary file {diff.path}</div>
-  if (diff.hunks.length === 0) return <div className="diff-empty">No textual changes</div>
+  if (!diff) return <div className="diff-empty">{t('diffView.selectFile')}</div>
+  if (diff.binary) return <div className="diff-empty">{t('diffView.binaryFile', { path: diff.path })}</div>
+  if (diff.hunks.length === 0) return <div className="diff-empty">{t('diffView.noChanges')}</div>
   /** Word-diff segments of a paired line (cached per diff). */
   const segsOf = (i: number, j: number): Seg[] | null => {
     const key = lineKey(i, j), partner = pairs[i]?.get(key)
@@ -252,21 +255,21 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
          }}>
       {findOpen && (
         <div className="diff-find" onMouseDown={e => e.stopPropagation()}>
-          <Input size="small" autoFocus ref={findInput} placeholder="Find in diff" value={query} onChange={(_, d) => setQuery(d.value)}
+          <Input size="small" autoFocus ref={findInput} placeholder={t('diffView.findPlaceholder')} value={query} onChange={(_, d) => setQuery(d.value)}
                  onKeyDown={e => {
                    if (e.key === 'Enter' || (e.key === 'F3' && !e.ctrlKey && !e.altKey && !e.metaKey)) { e.preventDefault(); e.stopPropagation(); goHit(hitIdx + (e.shiftKey ? -1 : 1)) }
                    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind() }
                  }} />
-          <ToggleButton size="small" appearance="subtle" checked={matchCase} onClick={() => setMatchCase(v => !v)} aria-label="Match case">Aa</ToggleButton>
-          <span className="diff-find-count">{hits.length ? (current && hitKeys.has(current) ? `${hitIdx + 1} of ${hits.length}` : `${hits.length} found`) : query ? 'No results' : ''}</span>
-          <Button size="small" appearance="subtle" icon={<ArrowUpRegular />} aria-label="Previous match" onClick={() => goHit(hitIdx - 1)} />
-          <Button size="small" appearance="subtle" icon={<ArrowDownRegular />} aria-label="Next match" onClick={() => goHit(hitIdx + 1)} />
-          <Button size="small" appearance="subtle" icon={<DismissRegular />} aria-label="Close find" onClick={closeFind} />
+          <ToggleButton size="small" appearance="subtle" checked={matchCase} onClick={() => setMatchCase(v => !v)} aria-label={t('diffView.matchCase')}>Aa{/* i18n-ignore */}</ToggleButton>
+          <span className="diff-find-count">{hits.length ? (current && hitKeys.has(current) ? t('diffView.hitOf', { index: hitIdx + 1, total: hits.length }) : t('diffView.found', { count: hits.length })) : query ? t('diffView.noResults') : ''}</span>
+          <Button size="small" appearance="subtle" icon={<ArrowUpRegular />} aria-label={t('diffView.previousMatch')} onClick={() => goHit(hitIdx - 1)} />
+          <Button size="small" appearance="subtle" icon={<ArrowDownRegular />} aria-label={t('diffView.nextMatch')} onClick={() => goHit(hitIdx + 1)} />
+          <Button size="small" appearance="subtle" icon={<DismissRegular />} aria-label={t('diffView.closeFind')} onClick={closeFind} />
         </div>
       )}
       {gotoOpen && (
         <div className="diff-find" onMouseDown={e => e.stopPropagation()}>
-          <Input size="small" autoFocus ref={gotoInput} type="number" placeholder="Go to line (new file)" aria-invalid={gotoBad}
+          <Input size="small" autoFocus ref={gotoInput} type="number" placeholder={t('diffView.gotoLine')} aria-invalid={gotoBad}
                  onChange={() => setGotoBad(false)}
                  onBlur={() => setGotoBad(false)}
                  onKeyDown={e => {
@@ -299,7 +302,7 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
           </div>
         )
       })}
-      {limit < total && <div ref={sentinel} className="diff-more">Loading more lines… ({limit.toLocaleString()} of {total.toLocaleString()})</div>}
+      {limit < total && <div ref={sentinel} className="diff-more">{t('diffView.loadingMore', { shown: limit.toLocaleString(), total: total.toLocaleString() })}</div>}
     </div>
   )
 }

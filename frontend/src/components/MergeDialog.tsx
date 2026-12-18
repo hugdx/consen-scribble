@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import {
   Button, Checkbox, Combobox, Dropdown, Field, Link, Option, OptionGroup, Radio, RadioGroup, SpinButton, Text, Textarea,
 } from '@fluentui/react-components'
@@ -35,6 +36,7 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
   onSubmit: (o: MergeOptions) => void
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const [prefs] = useState(loadPrefs)
   const [target, setTarget] = useState(branch)
   const [query, setQuery] = useState(label ?? branch)
@@ -100,58 +102,60 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
   }
 
   return (
-    <Dialog wide title="Merge branches" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!what || (useStrategy && !strategy) || optionBad} onClick={submit}>Merge</Button></>}>
+    <Dialog wide title={t('mergeDialog.title')} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!what || (useStrategy && !strategy) || optionBad} onClick={submit}>{t('mergeDialog.merge')}</Button></>}>
       <div className="merge-grid">
-        <Field label="Merge branch">
-          <Combobox freeform autoFocus={!branch} value={query} placeholder="Branch, tag or commit"
+        <Field label={t('mergeDialog.mergeBranch')}>
+          <Combobox freeform autoFocus={!branch} value={query} placeholder={t('mergeDialog.target')}
                     onChange={e => { setQuery(e.target.value); setTarget(e.target.value) }}
                     onOptionSelect={(_, d) => { if (d.optionValue) { setTarget(d.optionValue); setQuery(d.optionText ?? d.optionValue) } }}>
-            {label && label !== branch && <Option value={branch} text={label}>Commit {label}</Option>}
-            {local.some(b => match(b.name)) && <OptionGroup label="Branches">
+            {label && label !== branch && <Option value={branch} text={label}>{t('mergeDialog.commitOption', { label })}</Option>}
+            {local.some(b => match(b.name)) && <OptionGroup label={t('mergeDialog.branches')}>
               {local.filter(b => match(b.name)).map(b => <Option key={b.name} value={b.name}>{b.name}</Option>)}
             </OptionGroup>}
-            {remote.some(b => match(b.name)) && <OptionGroup label="Remote branches">
+            {remote.some(b => match(b.name)) && <OptionGroup label={t('mergeDialog.remoteBranches')}>
               {remote.filter(b => match(b.name)).map(b => <Option key={b.name} value={b.name}>{b.name}</Option>)}
             </OptionGroup>}
-            {tags.some(t => match(t.name)) && <OptionGroup label="Tags">
+            {tags.some(t => match(t.name)) && <OptionGroup label={t('mergeDialog.tags')}>
               {tags.filter(t => match(t.name)).map(t => <Option key={`t:${t.name}`} value={t.name}>{t.name}</Option>)}
             </OptionGroup>}
           </Combobox>
         </Field>
-        <div className="merge-into">Into current branch <b>{current || 'HEAD (detached)'}</b></div>
+        <div className="merge-into">
+          <Trans i18nKey="mergeDialog.into" values={{ branch: current || t('mergeDialog.detached') }} components={[<b key="branch" />]} />
+        </div>
       </div>
 
       <RadioGroup value={noFF ? 'noff' : 'ff'} onChange={(_, d) => { const v = d.value === 'noff'; setNoFF(v); if (v) setSquash(false) }}>
-        <Radio value="ff" label="Keep a single branch line if possible (fast forward)" />
-        <Radio value="noff" label="Always create a new merge commit" />
+        <Radio value="ff" label={t('mergeDialog.fastForward')} />
+        <Radio value="noff" label={t('mergeDialog.noFastForward')} />
       </RadioGroup>
-      <Checkbox label="Do not commit" checked={noCommit} onChange={(_, d) => setNoCommit(!!d.checked)} />
-      <Checkbox label="Show advanced options" checked={advanced} onChange={(_, d) => toggleAdvanced(!!d.checked)} />
+      <Checkbox label={t('mergeDialog.noCommit')} checked={noCommit} onChange={(_, d) => setNoCommit(!!d.checked)} />
+      <Checkbox label={t('mergeDialog.showAdvanced')} checked={advanced} onChange={(_, d) => toggleAdvanced(!!d.checked)} />
 
       {advanced && (
         <div className="merge-advanced">
-          <Checkbox label="Squash commits" disabled={noFF} checked={squash} onChange={(_, d) => setSquash(!!d.checked)} />
-          <Checkbox label="Allow unrelated histories" checked={unrelated} onChange={(_, d) => setUnrelated(!!d.checked)} />
+          <Checkbox label={t('mergeDialog.squash')} disabled={noFF} checked={squash} onChange={(_, d) => setSquash(!!d.checked)} />
+          <Checkbox label={t('mergeDialog.unrelated')} checked={unrelated} onChange={(_, d) => setUnrelated(!!d.checked)} />
           <div className="merge-row">
-            <Checkbox label="Use non-default merge strategy" checked={useStrategy}
+            <Checkbox label={t('mergeDialog.useStrategy')} checked={useStrategy}
                       onChange={(_, d) => { setUseStrategy(!!d.checked); if (!d.checked) setStrategy('') }} />
             {useStrategy && <>
-              <Dropdown size="small" placeholder="Strategy" value={strategy} selectedOptions={strategy ? [strategy] : []}
+              <Dropdown size="small" placeholder={t('mergeDialog.strategy')} value={strategy} selectedOptions={strategy ? [strategy] : []}
                         onOptionSelect={(_, d) => setStrategy((d.optionValue ?? '') as MergeOptions['strategy'])}>
                 {strategies.map(s => <Option key={s} value={s}>{s}</Option>)}
               </Dropdown>
-              <Link href="https://git-scm.com/docs/git-merge#_merge_strategies" target="_blank">Help</Link>
+              <Link href="https://git-scm.com/docs/git-merge#_merge_strategies" target="_blank">{t('common.help')}</Link>
             </>}
           </div>
           <div className="merge-row">
-            <Checkbox label="Strategy option (-X)" checked={useOption}
+            <Checkbox label={t('mergeDialog.strategyOption')} checked={useOption}
                       onChange={(_, d) => { setUseOption(!!d.checked); if (!d.checked) setOption('') }} />
             {useOption && (
               <Field validationState={optionBad && optionValue ? 'error' : 'none'}
-                     validationMessage={optionBad && optionValue ? 'An option name, optionally =value (e.g. find-renames=70)' : undefined}>
-                <Combobox freeform size="small" value={option} placeholder="e.g. theirs"
+                     validationMessage={optionBad && optionValue ? t('mergeDialog.optionHint') : undefined}>
+                <Combobox freeform size="small" value={option} placeholder={t('mergeDialog.optionPlaceholder')}
                           onChange={e => setOption(e.target.value)}
                           onOptionSelect={(_, d) => setOption(d.optionValue ?? '')}>
                   {STRATEGY_OPTIONS.map(o => <Option key={o} value={o}>{o}</Option>)}
@@ -160,15 +164,15 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
             )}
           </div>
           <div className="merge-row">
-            <Checkbox label="Add log messages" checked={addLog} onChange={(_, d) => setAddLog(!!d.checked)} />
+            <Checkbox label={t('mergeDialog.addLog')} checked={addLog} onChange={(_, d) => setAddLog(!!d.checked)} />
             <SpinButton size="small" disabled={!addLog} min={1} max={1000} value={logCount} className="merge-log"
                         onChange={(_, d) => { const v = d.value ?? Number(d.displayValue); if (Number.isFinite(v)) setLogCount(v as number) }} />
           </div>
-          <Checkbox label="Specify merge message" checked={addMessage} onChange={(_, d) => setAddMessage(!!d.checked)} />
-          <Textarea rows={4} disabled={!addMessage} value={message} onChange={(_, d) => setMessage(d.value)} placeholder="Merge commit message" />
+          <Checkbox label={t('mergeDialog.specifyMessage')} checked={addMessage} onChange={(_, d) => setAddMessage(!!d.checked)} />
+          <Textarea rows={4} disabled={!addMessage} value={message} onChange={(_, d) => setMessage(d.value)} placeholder={t('mergeDialog.messagePlaceholder')} />
         </div>
       )}
-      {noCommit && <Text size={200} className="muted">The merge stops before committing: review the result in the Commit tab, then commit.</Text>}
+      {noCommit && <Text size={200} className="muted">{t('mergeDialog.noCommitNote')}</Text>}
     </Dialog>
   )
 }

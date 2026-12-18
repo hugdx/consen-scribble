@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Tooltip } from '@fluentui/react-components'
 import { DismissRegular, MaximizeRegular, SquareMultipleRegular, SubtractRegular } from '@fluentui/react-icons'
 import { flushSettings } from '../state/settings'
@@ -13,6 +14,7 @@ import { Quit, WindowIsMaximised, WindowMinimise, WindowToggleMaximise } from '.
 export const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent)
 
 export function WindowControls() {
+  const { t } = useTranslation()
   const [max, setMax] = useState(false)
   useEffect(() => {
     if (IS_MAC) return
@@ -24,13 +26,13 @@ export function WindowControls() {
   if (IS_MAC) return null
   return (
     <div className="window-controls">
-      <Tooltip content="Minimize" relationship="label">
+      <Tooltip content={t('window.minimize')} relationship="label">
         <button className="window-btn" onClick={() => WindowMinimise()}><SubtractRegular /></button>
       </Tooltip>
-      <Tooltip content={max ? 'Restore' : 'Maximize'} relationship="label">
+      <Tooltip content={max ? t('window.restore') : t('window.maximize')} relationship="label">
         <button className="window-btn" onClick={() => WindowToggleMaximise()}>{max ? <SquareMultipleRegular /> : <MaximizeRegular />}</button>
       </Tooltip>
-      <Tooltip content="Close" relationship="label">
+      <Tooltip content={t('common.close')} relationship="label">
         <button className="window-btn window-close" onClick={() => void flushSettings().finally(Quit)}><DismissRegular /></button>
       </Tooltip>
     </div>

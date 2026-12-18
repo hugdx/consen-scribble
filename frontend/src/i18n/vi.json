@@ -1,0 +1,134 @@
+{
+  "common": {
+    "ok": "OK",
+    "cancel": "Hủy",
+    "close": "Đóng",
+    "save": "Lưu",
+    "yes": "Có",
+    "no": "Không",
+    "retry": "Thử lại",
+    "browse": "Duyệt…",
+    "loading": "Đang tải…",
+    "help": "Trợ giúp",
+    "none": "(không có)",
+    "on": "bật",
+    "off": "tắt"
+  },
+  "app": {
+    "openRepository": "Mở kho…",
+    "createRepository": "Tạo kho mới…",
+    "version": "Phiên bản {{version}}",
+    "gitNotFound": "Không tìm thấy git — hãy cài git và thêm vào PATH",
+    "settingsTooltip": "Cài đặt (Ctrl+,)",
+    "pickRepository": "Mở kho",
+    "closeRepository": "Đóng kho",
+    "refresh": "Làm mới (F5)",
+    "history": "Lịch sử",
+    "commit": "Commit"
+  },
+  "binary": {
+    "before": "Trước",
+    "after": "Sau",
+    "tooLarge": "Quá lớn để xem trước",
+    "summary": "Tệp nhị phân {{path}}: {{oldSize}} → {{newSize}}"
+  },
+  "diffToolbar": {
+    "whitespace": "Khoảng trắng",
+    "ws": {
+      "show": "Hiện tất cả",
+      "all": "Bỏ qua mọi khoảng trắng (-w)",
+      "change": "Bỏ qua thay đổi khoảng trắng (-b)",
+      "eol": "Bỏ qua khoảng trắng ở cuối dòng"
+    },
+    "algorithm": {
+      "default": "Mặc định",
+      "myers": "Myers",
+      "minimal": "Minimal",
+      "patience": "Patience",
+      "histogram": "Histogram"
+    },
+    "stagingOffWhitespace": "Tắt stage: bỏ qua khoảng trắng",
+    "stagingOffWhitespaceTip": "Stage theo hunk và theo dòng cần diff chính xác; đặt Khoảng trắng thành Hiện tất cả",
+    "stagingOffText": "Tắt stage: coi như văn bản",
+    "stagingOffTextTip": "Stage theo hunk và theo dòng cần diff chính xác; hãy tắt Coi mọi tệp là văn bản",
+    "fewerContext": "Ít dòng ngữ cảnh hơn",
+    "moreContext": "Nhiều dòng ngữ cảnh hơn",
+    "contextDefaultTip": "Dòng ngữ cảnh: mặc định của git (3)",
+    "contextTip": "Dòng ngữ cảnh: {{count}}",
+    "contextLabel": "Ngữ cảnh: {{value}}",
+    "contextDefault": "mặc định",
+    "fullFile": "Toàn bộ tệp",
+    "wordDiff": "Diff theo từ",
+    "sideBySide": "Song song",
+    "showNonPrinting": "Hiện ký tự ẩn",
+    "toggleTip": "{{label}}: {{state}}",
+    "moreOptions": "Thêm tùy chọn diff",
+    "treatAsText": "Coi mọi tệp là văn bản",
+    "submoduleLog": "Hiện nhật ký commit của submodule",
+    "diffAlgorithm": "Thuật toán diff"
+  },
+  "diffView": {
+    "wrapOn": "Ngắt dòng dài: bật",
+    "wrapOff": "Ngắt dòng dài: tắt",
+    "selectFile": "Chọn một tệp để xem thay đổi",
+    "binaryFile": "Tệp nhị phân {{path}}",
+    "noChanges": "Không có thay đổi văn bản",
+    "findPlaceholder": "Tìm trong diff",
+    "matchCase": "Phân biệt hoa thường",
+    "hitOf": "{{index}} / {{total}}",
+    "found": "Tìm thấy {{count}}",
+    "noResults": "Không có kết quả",
+    "previousMatch": "Kết quả trước",
+    "nextMatch": "Kết quả sau",
+    "closeFind": "Đóng tìm kiếm",
+    "gotoLine": "Đến dòng (tệp mới)",
+    "loadingMore": "Đang tải thêm dòng… ({{shown}} / {{total}})"
+  },
+  "fileView": {
+    "showAs": "Hiện tệp dạng",
+    "flat": "Danh sách phẳng",
+    "tree": "Nhóm theo thư mục (cây)"
+  },
+  "mergeDialog": {
+    "title": "Merge branch",
+    "merge": "Merge",
+    "mergeBranch": "Merge branch",
+    "target": "Branch, tag hoặc commit",
+    "commitOption": "Commit {{label}}",
+    "branches": "Branch",
+    "remoteBranches": "Branch remote",
+    "tags": "Tag",
+    "into": "Vào branch hiện tại <0>{{branch}}</0>",
+    "detached": "HEAD (detached)",
+    "fastForward": "Giữ một đường branch duy nhất nếu có thể (fast forward)",
+    "noFastForward": "Luôn tạo commit merge mới",
+    "noCommit": "Không commit",
+    "showAdvanced": "Hiện tùy chọn nâng cao",
+    "squash": "Squash các commit",
+    "unrelated": "Cho phép các lịch sử không liên quan",
+    "useStrategy": "Dùng chiến lược merge khác mặc định",
+    "strategy": "Chiến lược",
+    "strategyOption": "Tùy chọn chiến lược (-X)",
+    "optionHint": "Tên tùy chọn, có thể kèm =giá trị (ví dụ find-renames=70)",
+    "optionPlaceholder": "ví dụ theirs",
+    "addLog": "Thêm thông điệp log",
+    "specifyMessage": "Chỉ định thông điệp merge",
+    "messagePlaceholder": "Thông điệp commit merge",
+    "noCommitNote": "Merge dừng lại trước khi commit: hãy xem kết quả trong tab Commit rồi commit."
+  },
+  "quickPicker": {
+    "empty": "Không tìm thấy gì"
+  },
+  "window": {
+    "minimize": "Thu nhỏ",
+    "maximize": "Phóng to",
+    "restore": "Khôi phục"
+  },
+  "settings": {
+    "appearance": {
+      "language": "Ngôn ngữ",
+      "languageSystem": "Mặc định của hệ thống",
+      "languageHint": "Áp dụng ngay. Kết quả của git và các thông báo từ git vẫn bằng tiếng Anh."
+    }
+  }
+}

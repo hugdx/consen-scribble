@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Divider, Input, Popover, PopoverSurface, PopoverTrigger, Spinner } from '@fluentui/react-components'
 import { SearchRegular } from '@fluentui/react-icons'
 import { useCommand, type Command } from '../state/hotkeys'
@@ -20,7 +21,7 @@ export interface PickAction { key: string; label: string; icon?: ReactElement; s
  * actions below it (Git Extensions' repository / branch switchers).
  * Items are loaded by `load` each time the dropdown opens.
  */
-export function QuickPicker({ trigger, load, onPick, actions = [], placeholder, numbered, emptyText = 'Nothing found', width = 520, command }: {
+export function QuickPicker({ trigger, load, onPick, actions = [], placeholder, numbered, emptyText, width = 520, command }: {
   trigger: ReactElement
   load: () => Promise<PickItem[]>
   onPick: (item: PickItem) => void
@@ -33,6 +34,7 @@ export function QuickPicker({ trigger, load, onPick, actions = [], placeholder, 
   /** Keyboard command that opens the dropdown. */
   command?: Command
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   useCommand(command ?? 'checkoutBranch', command ? () => setOpen(true) : null)
   const [items, setItems] = useState<PickItem[] | null>(null)
@@ -72,8 +74,8 @@ export function QuickPicker({ trigger, load, onPick, actions = [], placeholder, 
   }
 
   let list: ReactNode
-  if (items === null) list = <div className="qp-empty"><Spinner size="tiny" label="Loading…" /></div>
-  else if (shown.length === 0) list = <div className="qp-empty">{emptyText}</div>
+  if (items === null) list = <div className="qp-empty"><Spinner size="tiny" label={t('common.loading')} /></div>
+  else if (shown.length === 0) list = <div className="qp-empty">{emptyText ?? t('quickPicker.empty')}</div>
   else list = shown.map((it, i) => (
     <div key={it.key} data-idx={i} role="option" aria-selected={i === active} aria-disabled={it.disabled}
          className={`qp-item${i === active ? ' active' : ''}${it.current ? ' current' : ''}${it.disabled ? ' disabled' : ''}`}

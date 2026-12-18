@@ -1,4 +1,5 @@
 import type { LogOrder } from '../api/types'
+import type { LanguageSetting } from '../i18n/language'
 import type { ViewPrefs } from '../features/history/logFilter'
 import { isConfirmKey } from './confirmations'
 import { GRAPH_COLORS, fontFamilyError, isHexColor, stripFontQuotes, type GraphColorOverrides } from './themePalette'
@@ -77,6 +78,8 @@ export interface Settings {
   hotkeys: Record<string, string>
   /** Run the setup check when the app starts. */
   checkSetupAtStartup: boolean
+  /** UI language; 'system' follows the operating system. Global only (not a repository key). */
+  language: LanguageSetting
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -117,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmations: {},
   hotkeys: {},
   checkSetupAtStartup: true,
+  language: 'system',
 }
 
 export const BG_FETCH_MINUTES = [0, 5, 10, 15, 30, 60]
@@ -189,6 +193,7 @@ const NORMALIZERS: { [K in keyof Settings]: Norm<Settings[K]> } = {
   },
   hotkeys: hotkeyNorm,
   checkSetupAtStartup: bool,
+  language: oneOf<LanguageSetting>(['system', 'en', 'vi']),
 }
 
 const ALL_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]

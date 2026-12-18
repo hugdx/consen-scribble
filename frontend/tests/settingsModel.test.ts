@@ -36,6 +36,23 @@ describe('normalizeSettings', () => {
   })
 })
 
+describe('language setting', () => {
+  it('defaults to system and rejects unknown values', () => {
+    expect(DEFAULT_SETTINGS.language).toBe('system')
+    expect(normalizeSettings({}).language).toBe('system')
+    expect(normalizeSettings({ language: 'xx' }).language).toBe('system')
+    expect(normalizeSettings({ language: 3 }).language).toBe('system')
+  })
+  it('keeps en, vi and system', () => {
+    for (const l of ['en', 'vi', 'system']) expect(normalizeSettings({ language: l }).language).toBe(l)
+  })
+  it('is global only', () => {
+    expect(REPO_KEYS).not.toContain('language')
+    expect(normalizeRepoValues({ language: 'vi' })).toEqual({})
+    expect(writeTarget('language', { tabSize: 2 })).toBe('global')
+  })
+})
+
 describe('code font validation', () => {
   it('rejects quotes, backslash and !', () => {
     for (const f of ['a"b"c', "a'b", 'a\\b', 'a!b']) expect(normalizeSettings({ codeFontFamily: f }).codeFontFamily).toBe('')
