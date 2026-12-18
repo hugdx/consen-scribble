@@ -18,7 +18,7 @@ type CLIRequest = clireq.Request
 const cliTakeWait = 5 * time.Second
 
 // requestContext is the context for resolving a request. A second launch can
-// arrive before startup stored the window context.
+// arrive before the ServiceStartup context is stored.
 func (a *App) requestContext() context.Context {
 	if c := a.loadCtx(); c != nil {
 		return c

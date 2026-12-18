@@ -97,6 +97,16 @@ func main() {
 		OnShutdown: app.shutdown,
 	})
 	app.wails.app.Store(wapp)
+	if runtime.GOOS == "darwin" {
+		// v3's default macOS menu adds File > Close Window (Cmd+W) and View
+		// (Cmd+R reload, Cmd+0 reset zoom), which clash with the app's own
+		// shortcuts. Keep v2's set: app, edit and window menus only.
+		m := application.NewMenu()
+		m.AddRole(application.AppMenu)
+		m.AddRole(application.EditMenu)
+		m.AddRole(application.WindowMenu)
+		wapp.Menu.SetApplicationMenu(m)
+	}
 
 	win := wapp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            appName,

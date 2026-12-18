@@ -14,4 +14,4 @@ trap 'kill "$vite" 2>/dev/null || true' EXIT
 tags=()
 [ "$(uname -s)" = "Linux" ] && tags=(-tags gtk3)
 cd backend
-FRONTEND_DEVSERVER_URL=http://localhost:5173 go run "${tags[@]}" . "$@"
+FRONTEND_DEVSERVER_URL=http://localhost:5173 go run ${tags[@]+"${tags[@]}"} . "$@"
