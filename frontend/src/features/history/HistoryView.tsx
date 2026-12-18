@@ -328,7 +328,7 @@ export function HistoryView() {
     const startRoot = shownRoot.current
     const id = tabId
     // A quiet restore does not page far for a commit that may be gone.
-    for (let n = 0; n < (quiet ? 5 : 40) && !rowsRef.current.some(r => r.commit.hash === hash) && hasMoreRef.current; n++) {
+    for (let n = 0; n < (quiet ? 5 : 40) && shownRoot.current === startRoot && !rowsRef.current.some(r => r.commit.hash === hash) && hasMoreRef.current; n++) {
       loadingRef.current = false
       await fetchPage(false)
     }

@@ -21,7 +21,7 @@ export function RepoTabs() {
   useEffect(() => {
     const el = list.current
     if (!el) return
-    const onWheel = (e: WheelEvent) => { if (e.deltaY !== 0 && el.scrollWidth > el.clientWidth) { e.preventDefault(); el.scrollLeft += e.deltaY } }
+    const onWheel = (e: WheelEvent) => { if (el.scrollWidth > el.clientWidth) { e.preventDefault(); el.scrollLeft += e.deltaX || e.deltaY } }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
