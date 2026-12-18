@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, Checkbox, Field, Input, SpinButton, Tooltip } from '@fluentui/react-components'
-import { ArrowDownloadRegular, FolderOpenRegular, KeyRegular } from '@fluentui/react-icons'
+import { ArrowDownloadRegular, FolderOpenRegular, KeyRegular, SearchRegular } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { RepoSearchDialog } from '../hosting/RepoSearchDialog'
 import { ProgressDialog } from './ProgressDialog'
 import './remote.css'
 
@@ -29,12 +30,11 @@ function dirname(p: string): string {
   return i > 0 ? t.slice(0, i) : t
 }
 
-/** compact: icon-only toolbar button; defaults the parent dir to the open repo's parent. */
-export function CloneButton({ compact }: { compact?: boolean } = {}) {
+/** The Clone dialog: the form, then the progress of the clone. `initialUrl` fills the address. */
+export function CloneDialog({ initialUrl, onClose }: { initialUrl?: string; onClose: () => void }) {
   const { root, openRepo, notify } = useRepo()
-  const [open, setOpen] = useState(false)
-  const [url, setUrl] = useState('')
-  const [parent, setParent] = useState('')
+  const [url, setUrl] = useState(initialUrl ?? '')
+  const [parent, setParent] = useState(() => (root ? dirname(root) : ''))
   const [name, setName] = useState('')
   const [nameEdited, setNameEdited] = useState(false)
   const [branch, setBranch] = useState('')
@@ -43,15 +43,12 @@ export function CloneButton({ compact }: { compact?: boolean } = {}) {
   const [bare, setBare] = useState(false)
   const [sshKey, setSshKey] = useState('')
   const [job, setJob] = useState<{ dir: string } | null>(null)
+  const [searching, setSearching] = useState(false)
+  const finished = useRef(false) // the clone succeeded: closing its progress dialog closes everything
 
   const folder = nameEdited ? name : repoNameFromUrl(url)
   const dir = folder && parent ? joinPath(parent, folder) : ''
   const depthN = parseInt(depth, 10)
-
-  const openDialog = () => {
-    if (!parent && root) setParent(dirname(root))
-    setOpen(true)
-  }
 
   const browse = async () => {
     try {
@@ -75,18 +72,16 @@ export function CloneButton({ compact }: { compact?: boolean } = {}) {
 
   return (
     <>
-      {compact
-        ? <Tooltip content="Clone repository…" relationship="label">
-            <Button appearance="subtle" icon={<ArrowDownloadRegular />} onClick={openDialog} />
-          </Tooltip>
-        : <Button appearance="subtle" icon={<ArrowDownloadRegular />} onClick={openDialog}>Clone repository…</Button>}
-      {open && !job && (
-        <Dialog title="Clone repository" onClose={() => setOpen(false)} actions={<>
-          <Button onClick={() => setOpen(false)}>Cancel</Button>
+      {!job && (
+        <Dialog title="Clone repository" onClose={onClose} actions={<>
+          <Button onClick={onClose}>Cancel</Button>
           <Button appearance="primary" disabled={!url.trim() || !dir} onClick={() => setJob({ dir })}>Clone</Button></>}>
           <div className="remote-form">
             <Field label="Repository URL">
-              <Input autoFocus placeholder="https://github.com/org/repo.git" value={url} onChange={(_, d) => setUrl(d.value)} />
+              <div className="remote-row">
+                <Input className="grow" autoFocus placeholder="https://github.com/org/repo.git" value={url} onChange={(_, d) => setUrl(d.value)} />
+                <Button icon={<SearchRegular />} onClick={() => setSearching(true)}>Search GitHub…</Button>
+              </div>
             </Field>
             <Field label="Parent directory">
               <div className="remote-row">
@@ -121,17 +116,33 @@ export function CloneButton({ compact }: { compact?: boolean } = {}) {
                       onChange={(_, d) => { setBare(!!d.checked); if (d.checked) setRecursive(false) }} />
             <Checkbox label="Recurse submodules" checked={recursive} disabled={bare} onChange={(_, d) => setRecursive(!!d.checked)} />
           </div>
+          {searching && <RepoSearchDialog onClose={() => setSearching(false)} onPick={u => { setUrl(u); setNameEdited(false); setSearching(false) }} />}
         </Dialog>
       )}
       {job && (
         <ProgressDialog title="Clone" start={start}
           onSuccess={root => {
-            setOpen(false)
+            finished.current = true
             if (root) void openRepo(root as string)
             else notify(`Cloned bare repository into ${job.dir}`)
           }}
-          onClose={() => setJob(null)} />
+          onClose={() => { if (finished.current) onClose(); else setJob(null) }} />
       )}
+    </>
+  )
+}
+
+/** compact: icon-only toolbar button. */
+export function CloneButton({ compact }: { compact?: boolean } = {}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      {compact
+        ? <Tooltip content="Clone repository…" relationship="label">
+            <Button appearance="subtle" icon={<ArrowDownloadRegular />} onClick={() => setOpen(true)} />
+          </Tooltip>
+        : <Button appearance="subtle" icon={<ArrowDownloadRegular />} onClick={() => setOpen(true)}>Clone repository…</Button>}
+      {open && <CloneDialog onClose={() => setOpen(false)} />}
     </>
   )
 }

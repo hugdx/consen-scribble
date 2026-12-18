@@ -1,0 +1,109 @@
+import { useMemo, useState } from 'react'
+import { Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Select, Spinner, Text } from '@fluentui/react-components'
+import { api, errorMessage } from '../../api'
+import type { ForkResult, Outgoing } from '../../api/types'
+import { Dialog } from '../../components/Dialog'
+import { enterToSubmit } from '../../components/textEntry'
+import { useRepo } from '../../state/repo'
+import { useDefaultRemote } from '../remote/useDefaultRemote'
+import { accountForApi, accountLabel, forkOwner, forkRemoteName } from './hostingText'
+import { useAccounts, useCancellableOp, useCloseOnRootChange } from './hostingHooks'
+import { OutgoingPreview } from './OutgoingPreview'
+import { useHostedRemotes } from './useHostedRemotes'
+import './hosting.css'
+
+/** Fork the repository of a GitHub remote: options, the exact request for review, then the result. */
+export function ForkDialog({ onClose }: { onClose: () => void }) {
+  const { notify, run } = useRepo()
+  useCloseOnRootChange(onClose)
+  const { list, current } = useHostedRemotes()
+  const { remotes: remoteNames } = useDefaultRemote()
+  const { accounts, loaded, error: accountsError } = useAccounts()
+  const github = useMemo(() => list.filter(h => h.repo.kind === 'github' && h.api), [list])
+  const [remoteSel, setRemoteSel] = useState('')
+  const hosted = github.find(h => h.remote === remoteSel) ?? github.find(h => h.remote === current?.remote) ?? github[0] ?? null
+  const remote = hosted?.remote ?? ''
+  const account = hosted ? accountForApi(accounts, hosted.repo.apiUrl) : null
+
+  const [organization, setOrganization] = useState('')
+  const [addRemote, setAddRemote] = useState(true)
+  const [nameSel, setNameSel] = useState<string | null>(null)
+  const remoteName = nameSel ?? forkRemoteName(forkOwner(organization, account), remoteNames)
+
+  const [plan, setPlan] = useState<{ outgoing: Outgoing; organization: string } | null>(null)
+  const [error, setError] = useState('')
+  const [planning, setPlanning] = useState(false)
+  const [result, setResult] = useState<ForkResult | null>(null)
+  const op = useCancellableOp()
+
+  const next = async () => {
+    if (!remote || planning || (addRemote && !remoteName.trim())) return
+    setError(''); setPlanning(true)
+    try { setPlan({ outgoing: await api.planFork(remote, organization), organization }) } catch (e) { setError(errorMessage(e)) } finally { setPlanning(false) }
+  }
+  const fork = async () => {
+    if (!plan || op.busy) return
+    setError('')
+    const go = () => op.send('fork', opId => api.forkRepository(opId, remote, plan.organization, addRemote ? remoteName.trim() : '', plan.outgoing))
+    // Adding the remote changes the git config: that goes through the busy gate.
+    const res = addRemote ? await run(go) : await go()
+    if (!res) return // refused while another command runs (already shown)
+    if (res.ok) setResult(res.value)
+    else setError(res.error)
+  }
+  const open = (url: string) => { api.openUrl(url).catch(e => notify(errorMessage(e), 'error')) }
+
+  if (result) {
+    return (
+      <Dialog title="Repository forked" ignoreBackdropClick onClose={onClose} actions={<>
+        {result.repo.htmlUrl && <Button onClick={() => open(result.repo.htmlUrl)}>Open in browser</Button>}
+        <Button appearance="primary" onClick={onClose}>Close</Button></>}>
+        <Text>Forked as <b>{result.repo.fullName}</b>.</Text>
+        {result.remoteName && !result.remoteError && <Text>Remote <b>{result.remoteName}</b> was added.</Text>}
+        {result.remoteError && <MessageBar intent="warning"><MessageBarBody className="remote-error">The remote was not added: {result.remoteError}</MessageBarBody></MessageBar>}
+      </Dialog>
+    )
+  }
+
+  if (plan) {
+    const noToken = loaded && !account
+    return (
+      <Dialog title="Fork repository: review" ignoreBackdropClick onClose={op.busy ? () => {} : onClose} actions={<>
+        {op.busy && <Spinner size="tiny" />}
+        {op.busy ? <Button onClick={op.cancel}>Cancel</Button> : <Button onClick={() => { setPlan(null); setError('') }}>Back</Button>}
+        <Button appearance="primary" disabled={op.busy || !account} onClick={fork}
+                title={noToken ? 'Add a GitHub token in Settings › Hosting first' : undefined}>Fork</Button></>}>
+        <Text>This request will be sent to GitHub.</Text>
+        <OutgoingPreview outgoing={plan.outgoing} account={account ? accountLabel(account) : ''} />
+        {noToken && <MessageBar intent="warning"><MessageBarBody>Add a GitHub token in Settings › Hosting first.</MessageBarBody></MessageBar>}
+        {accountsError && <MessageBar intent="warning"><MessageBarBody className="remote-error">{accountsError}</MessageBarBody></MessageBar>}
+        {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
+      </Dialog>
+    )
+  }
+
+  return (
+    <Dialog title="Fork repository" ignoreBackdropClick onClose={planning ? () => {} : onClose} actions={<>
+      <Button onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" disabled={!remote || planning || (addRemote && !remoteName.trim())} onClick={next}>Next</Button></>}>
+      <div className="remote-form">
+        {github.length === 0 && <MessageBar intent="info"><MessageBarBody>No GitHub remote with API access.</MessageBarBody></MessageBar>}
+        <Field label="Repository of remote">
+          <Select value={remote} onChange={(_, d) => setRemoteSel(d.value)}>
+            {github.map(h => <option key={h.remote} value={h.remote}>{`${h.remote} (${h.repo.owner}/${h.repo.name})`}</option>)}
+          </Select>
+        </Field>
+        <Field label="Organisation (optional)" hint="Empty forks into your own account.">
+          <Input autoFocus value={organization} onChange={(_, d) => setOrganization(d.value)} onKeyDown={enterToSubmit(next)} />
+        </Field>
+        <Checkbox label="Add a remote for the fork" checked={addRemote} onChange={(_, d) => setAddRemote(!!d.checked)} />
+        {addRemote && (
+          <Field label="Remote name">
+            <Input value={remoteName} onChange={(_, d) => setNameSel(d.value)} onKeyDown={enterToSubmit(next)} />
+          </Field>
+        )}
+        {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
+      </div>
+    </Dialog>
+  )
+}

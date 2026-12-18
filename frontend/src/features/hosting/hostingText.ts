@@ -1,4 +1,4 @@
-import type { AccountView, Branch, HostedRemote, HostKind, TokenKind, WebTarget } from '../../api/types'
+import type { AccountView, Branch, HostedRemote, HostKind, HostServer, RepoInfo, TokenKind, WebTarget } from '../../api/types'
 
 export const HOST_LABEL: Record<HostKind, string> = {
   github: 'GitHub', gitlab: 'GitLab', azure: 'Azure DevOps', bitbucket: 'Bitbucket', gitea: 'Gitea',
@@ -60,4 +60,54 @@ export function prHeadState(branches: Branch[], head: string, remote: string): {
 /** The remote whose repository is `prRepo` (owner/name), else ''. */
 export function fetchSourceFor(prRepo: string, hosted: HostedRemote[]): string {
   return hosted.find(h => `${h.repo.owner}/${h.repo.name}` === prRepo)?.remote ?? ''
+}
+
+/** The title suggested for a pull request: the subject of its only commit, else the branch name as words. */
+export function defaultPrTitle(branch: string, subjects: string[]): string {
+  if (subjects.length === 1 && subjects[0].trim()) return subjects[0].trim()
+  const words = branch.replace(/[-_]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+const GITHUB_API = 'https://api.github.com'
+const trimSlash = (u: string) => u.trim().replace(/\/+$/, '')
+
+/** The API base of a configured GitHub server (mirror of Go's GitHubAPIBase for a known server). */
+export function githubApiBase(server: HostServer): string {
+  return trimSlash(server.apiUrl) || `${trimSlash(server.webUrl)}/api/v3`
+}
+
+export interface SearchServer { label: string; apiUrl: string }
+
+const hostOf = (u: string) => { try { return new URL(u).host } catch { return u } }
+
+/** The servers the repository search offers: github.com (apiUrl ''), then the configured GitHub servers. */
+export function searchServers(servers: HostServer[]): SearchServer[] {
+  return [
+    { label: 'github.com', apiUrl: '' },
+    ...servers.filter(s => s.kind === 'github').map(s => ({ label: hostOf(s.webUrl), apiUrl: githubApiBase(s) })),
+  ]
+}
+
+/** The address a search result is cloned from ('' when the server gave none that Go accepted). */
+export function cloneUrlOf(info: Pick<RepoInfo, 'cloneUrl' | 'sshUrl'>, ssh: boolean): string {
+  return ssh ? info.sshUrl : info.cloneUrl
+}
+
+/** The saved GitHub account whose token is sent to `apiUrl` ('' = github.com), when it has one. */
+export function accountForApi(accounts: AccountView[], apiUrl: string): AccountView | null {
+  let origin: string
+  try { origin = new URL(apiUrl.trim() || GITHUB_API).origin } catch { return null }
+  return accounts.find(a => a.kind === 'github' && a.hasToken && a.origin === origin) ?? null
+}
+
+/** The remote ref of a base branch (`<remote>/<base>`) when it exists locally, else ''. */
+export function baseRefFor(branches: Branch[], remote: string, base: string): string {
+  const ref = `${remote}/${base}`
+  return branches.some(b => b.isRemote && b.name === ref) ? ref : ''
+}
+
+/** The name a fork's remote is derived from: the organisation, else the account's login (or user). */
+export function forkOwner(organization: string, account: AccountView | null): string {
+  return organization.trim() || account?.login || account?.user || ''
 }

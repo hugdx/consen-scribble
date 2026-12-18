@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountView, Branch, HostedRemote } from '../src/api/types'
 import {
+  accountForApi, baseRefFor, cloneUrlOf, defaultPrTitle, forkOwner, githubApiBase, searchServers,
   HOST_LABEL, TOKEN_KIND_LABEL, accountLabel, browserTargets, fetchSourceFor, forkRemoteName, pickHostedRemote, prHeadState,
 } from '../src/features/hosting/hostingText'
 import { scopedValue } from '../src/features/submodules/submoduleText'
@@ -93,5 +94,67 @@ describe('fetchSourceFor', () => {
 describe('scoped hosted remotes', () => {
   it('never shows one repository\'s remotes for another', () => {
     expect(scopedValue({ root: '/a', value: [origin] }, '/b', [] as HostedRemote[])).toEqual([])
+  })
+})
+
+describe('defaultPrTitle', () => {
+  it('one commit: its subject', () => expect(defaultPrTitle('x', ['Fix bug'])).toBe('Fix bug'))
+  it('else the branch as words', () => {
+    expect(defaultPrTitle('feature/add-login_page', ['a', 'b'])).toBe('Feature/add login page')
+    expect(defaultPrTitle('fix-it', [])).toBe('Fix it')
+  })
+})
+
+describe('search servers', () => {
+  const ghe = { kind: 'github' as const, hosts: [], webUrl: 'https://ghe.corp/', apiUrl: '' }
+  it('github.com first, then the GitHub servers with their API base', () => {
+    const gl = { kind: 'gitlab' as const, hosts: [], webUrl: 'https://gl.corp', apiUrl: '' }
+    expect(githubApiBase(ghe)).toBe('https://ghe.corp/api/v3')
+    expect(githubApiBase({ ...ghe, apiUrl: 'https://api.corp.example/' })).toBe('https://api.corp.example')
+    expect(searchServers([gl, ghe])).toEqual([
+      { label: 'github.com', apiUrl: '' }, { label: 'ghe.corp', apiUrl: 'https://ghe.corp/api/v3' },
+    ])
+  })
+})
+
+describe('cloneUrlOf', () => {
+  const info = { cloneUrl: 'https://github.com/o/r.git', sshUrl: 'git@github.com:o/r.git' }
+  it('picks the protocol; empty when Go dropped it', () => {
+    expect(cloneUrlOf(info, false)).toBe(info.cloneUrl)
+    expect(cloneUrlOf(info, true)).toBe(info.sshUrl)
+    expect(cloneUrlOf({ ...info, sshUrl: '' }, true)).toBe('')
+  })
+})
+
+describe('accountForApi', () => {
+  const acc = (origin: string, hasToken = true): AccountView => ({
+    kind: 'github', origin, user: '', login: 'octo', hasToken, storage: { where: 'keyring', note: '' },
+  })
+  it('matches by the origin of the API address', () => {
+    const list = [acc('https://ghe.corp'), acc('https://api.github.com')]
+    expect(accountForApi(list, '')?.origin).toBe('https://api.github.com')
+    expect(accountForApi(list, 'https://api.github.com')?.origin).toBe('https://api.github.com')
+    expect(accountForApi(list, 'https://ghe.corp/api/v3')?.origin).toBe('https://ghe.corp')
+    expect(accountForApi(list, 'https://other.corp/api/v3')).toBeNull()
+  })
+  it('an account without a token is not one', () => expect(accountForApi([acc('https://api.github.com', false)], '')).toBeNull())
+  it('only GitHub accounts', () => {
+    expect(accountForApi([{ ...acc('https://api.github.com'), kind: 'gitlab' }], '')).toBeNull()
+  })
+})
+
+describe('baseRefFor / forkOwner', () => {
+  it('the ref only when the remote branch exists', () => {
+    const bs = [branch('origin/main', { isRemote: true })]
+    expect(baseRefFor(bs, 'origin', 'main')).toBe('origin/main')
+    expect(baseRefFor(bs, 'origin', 'dev')).toBe('')
+    expect(baseRefFor(bs, 'up', 'main')).toBe('')
+  })
+  it('organisation, else login, else user', () => {
+    const a: AccountView = { kind: 'github', origin: 'x', user: 'u', login: 'octo', hasToken: true, storage: { where: '', note: '' } }
+    expect(forkOwner(' acme ', a)).toBe('acme')
+    expect(forkOwner('', a)).toBe('octo')
+    expect(forkOwner('', { ...a, login: '' })).toBe('u')
+    expect(forkOwner('', null)).toBe('')
   })
 })

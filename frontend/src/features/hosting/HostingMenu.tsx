@@ -6,6 +6,9 @@ import { useRepo } from '../../state/repo'
 import { openSettingsPage } from '../../state/settingsNav'
 import { HOST_LABEL } from './hostingText'
 import { openInBrowser } from './OpenInBrowser'
+import { AddUpstreamDialog } from './AddUpstreamDialog'
+import { CreatePullRequestDialog } from './CreatePullRequestDialog'
+import { ForkDialog } from './ForkDialog'
 import { PullRequestsDialog } from './PullRequestsDialog'
 import { useHostedRemotes } from './useHostedRemotes'
 
@@ -38,7 +41,7 @@ export function HostingMenu() {
   const { list, current } = useHostedRemotes()
   const open = (remote: string, t: WebTarget) => { void openInBrowser(remote, t, notify) }
   const head = status && !status.detached ? status.branch : ''
-  const [prs, setPrs] = useState(false)
+  const [dialog, setDialog] = useState<'' | 'prs' | 'create' | 'fork' | 'upstream'>('')
   const apiRemote = list.some(h => h.repo.kind === 'github' && h.api)
   return (
     <>
@@ -58,18 +61,20 @@ export function HostingMenu() {
                         onPick={r => open(r, { kind: 'newPullRequest', ref: head, path: '', line: 0, base: '' })} />
           {apiRemote && <>
             <MenuDivider />
-            {/* The other items open the dialogs of later pull-request tasks; disabled until they exist. */}
-            <MenuItem onClick={() => setPrs(true)}>Pull requests…</MenuItem>
-            <MenuItem disabled>Create pull request…</MenuItem>
-            <MenuItem disabled>Fork repository…</MenuItem>
-            <MenuItem disabled>Add upstream remote…</MenuItem>
+            <MenuItem onClick={() => setDialog('prs')}>Pull requests…</MenuItem>
+            <MenuItem onClick={() => setDialog('create')}>Create pull request…</MenuItem>
+            <MenuItem onClick={() => setDialog('fork')}>Fork repository…</MenuItem>
+            <MenuItem onClick={() => setDialog('upstream')}>Add upstream remote…</MenuItem>
           </>}
           <MenuDivider />
           <MenuItem onClick={() => openSettingsPage('hosting')}>Hosting settings…</MenuItem>
         </MenuList>
       </MenuPopover>
     </Menu>
-    {prs && <PullRequestsDialog onClose={() => setPrs(false)} />}
+    {dialog === 'prs' && <PullRequestsDialog onClose={() => setDialog('')} />}
+    {dialog === 'create' && <CreatePullRequestDialog onClose={() => setDialog('')} />}
+    {dialog === 'fork' && <ForkDialog onClose={() => setDialog('')} />}
+    {dialog === 'upstream' && <AddUpstreamDialog onClose={() => setDialog('')} />}
     </>
   )
 }

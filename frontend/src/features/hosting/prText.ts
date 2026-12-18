@@ -46,7 +46,7 @@ export function accumulate(prev: PrList | null, key: string, pageNumber: number,
 }
 
 /** The page to request next: one after what was accumulated for `key`, else 1 (a failed page is asked for again). */
-export function nextPage(acc: PrList | null, key: string): number {
+export function nextPage(acc: { key: string; pages: number } | null, key: string): number {
   return acc && acc.key === key ? acc.pages + 1 : 1
 }
 

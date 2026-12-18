@@ -36,3 +36,12 @@
 .pr-comments { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .pr-comment { border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }
 .pr-comment-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+
+.outgoing { display: flex; flex-direction: column; gap: 6px; }
+.outgoing-line { overflow-wrap: anywhere; user-select: text; }
+.outgoing-body { margin: 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; user-select: text; }
+.repo-results { display: flex; flex-direction: column; gap: 2px; min-height: 240px; max-height: 50vh; overflow-y: auto; }
+.repo-item { padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.repo-item:hover { background: var(--colorSubtleBackgroundHover); }
+.repo-item.selected { background: var(--colorSubtleBackgroundSelected); }
+.repo-item-desc { overflow-wrap: anywhere; font-size: 12px; }
