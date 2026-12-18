@@ -299,7 +299,6 @@ func TestAccountOrigin(t *testing.T) {
 		{"github", "https://ghe.corp/api/v3/", "", "https://ghe.corp"},
 		{"azure", "", "", "https://dev.azure.com"},
 		{"azure", "https://dev.azure.com/org", "", "https://dev.azure.com"},
-		{"azure", "https://org.visualstudio.com", "", "https://org.visualstudio.com"},
 		{"gitlab", "", "", "https://gitlab.com"},
 		{"gitlab", "https://gitlab.corp/api/v4", "", "https://gitlab.corp"},
 		{"jenkins", "https://ci.corp:8443/job/x", "bob", "https://ci.corp:8443"},
@@ -316,6 +315,7 @@ func TestAccountOrigin(t *testing.T) {
 		{"x", "https://h", "", "unknown"},
 		{"azure", "https://evil.example/org", "", "Azure DevOps"},
 		{"azure", "https://a.b.visualstudio.com", "", "Azure DevOps"},
+		{"azure", "https://org.visualstudio.com", "", "use https://dev.azure.com/<organization> for Azure DevOps tokens"},
 		{"github", "ftp://ghe.corp", "", "http"},
 		{"github", "https://u:p@ghe.corp", "", "user name"},
 	}

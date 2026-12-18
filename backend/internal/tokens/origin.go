@@ -104,7 +104,9 @@ func AccountOrigin(kind, rawURL, user string) (string, error) {
 			return origin, nil
 		}
 		if label, ok := strings.CutSuffix(host, ".visualstudio.com"); ok && label != "" && !strings.ContainsAny(label, ".:") {
-			return origin, nil
+			// The detected remote always uses dev.azure.com/<org>, so a token
+			// saved for <org>.visualstudio.com would never be found.
+			return "", errors.New("use https://dev.azure.com/<organization> for Azure DevOps tokens")
 		}
 		return "", errors.New("an Azure DevOps address is dev.azure.com or <organisation>.visualstudio.com")
 	case KindJenkins:
