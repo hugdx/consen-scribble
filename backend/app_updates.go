@@ -14,9 +14,14 @@ import (
 // otherwise it returns NotChecked. A manual check always asks. A successful
 // check stores the time; if that save fails the result is still returned.
 func (a *App) CheckForUpdates(opID string, manual bool) (updates.Result, error) {
+	// Peek gives the defaults along with its error. An automatic check fails closed on a
+	// damaged settings file; a manual one (the user asked) goes on with the defaults.
 	f, err := a.settings.Peek()
 	if err != nil {
-		return updates.Result{}, err
+		if !manual {
+			return updates.Result{}, err
+		}
+		log.Printf("update check: settings unreadable, using defaults: %v", err)
 	}
 	done, res, ok := a.updateGate.Enter(f.Updates, time.Now(), version, manual)
 	if !ok {
