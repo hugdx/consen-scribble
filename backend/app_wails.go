@@ -1,13 +1,35 @@
 package main
 
 import (
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"context"
+	"sync/atomic"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // This file is the only place (besides main.go and app_cli.go) that talks to
-// the Wails runtime. Every helper takes the window context from loadCtx and
-// does nothing while it is nil: v2's runtime calls log.Fatalf on a nil one,
-// and a second launch can arrive before startup stored it.
+// the Wails runtime. Every helper does nothing while the window or the
+// application does not exist yet (a second launch can arrive early).
+
+// wailsHost holds the Wails application and its main window. main stores both
+// before Run; the window is nil until then.
+type wailsHost struct {
+	app *application.App
+	win atomic.Pointer[application.WebviewWindow]
+}
+
+// mainWindow returns the main window, nil until main created it.
+func (a *App) mainWindow() *application.WebviewWindow {
+	return a.wails.win.Load()
+}
+
+// ServiceStartup is called by Wails when the application starts; App is the
+// one bound service. ctx is cancelled when the application shuts down.
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+	a.ctx = ctx
+	a.begin()
+	return nil
+}
 
 // fileFilter is one entry of a file dialog's type list.
 type fileFilter struct{ Name, Pattern string }
@@ -19,78 +41,107 @@ type dialogOpts struct {
 	Filters              []fileFilter
 }
 
-func (o dialogOpts) open() runtime.OpenDialogOptions {
-	return runtime.OpenDialogOptions{Title: o.Title, DefaultDirectory: o.Dir, DefaultFilename: o.Filename, ShowHiddenFiles: o.ShowHidden, Filters: toRuntimeFilters(o.Filters)}
-}
-
-func (o dialogOpts) save() runtime.SaveDialogOptions {
-	return runtime.SaveDialogOptions{Title: o.Title, DefaultDirectory: o.Dir, DefaultFilename: o.Filename, ShowHiddenFiles: o.ShowHidden, Filters: toRuntimeFilters(o.Filters)}
-}
-
-func toRuntimeFilters(fs []fileFilter) []runtime.FileFilter {
+func toV3Filters(fs []fileFilter) []application.FileFilter {
 	if len(fs) == 0 {
 		return nil
 	}
-	out := make([]runtime.FileFilter, len(fs))
+	out := make([]application.FileFilter, len(fs))
 	for i, f := range fs {
-		out[i] = runtime.FileFilter{DisplayName: f.Name, Pattern: f.Pattern}
+		out[i] = application.FileFilter{DisplayName: f.Name, Pattern: f.Pattern}
 	}
 	return out
 }
 
+// isDialogCancel reports Windows' cancel error: v3 returns it instead of an
+// empty result (wails/v3/internal/go-common-file-dialog/cfd/errors.go, which
+// is internal and cannot be imported).
+func isDialogCancel(err error) bool { return err != nil && err.Error() == "cancelled by user" }
+
 // emit sends a Go to JS event.
 func (a *App) emit(name string, data ...any) {
-	if ctx := a.loadCtx(); ctx != nil {
-		runtime.EventsEmit(ctx, name, data...)
+	if a.wails.app != nil {
+		a.wails.app.Event.Emit(name, data...)
 	}
 }
 
 func (a *App) setWindowTitle(title string) {
-	if ctx := a.loadCtx(); ctx != nil {
-		runtime.WindowSetTitle(ctx, title)
+	if w := a.mainWindow(); w != nil {
+		w.SetTitle(title)
 	}
 }
 
 // setWindowBackground sets the native window colour (opaque).
 func (a *App) setWindowBackground(r, g, b uint8) {
-	if ctx := a.loadCtx(); ctx != nil {
-		runtime.WindowSetBackgroundColour(ctx, r, g, b, 255)
+	if w := a.mainWindow(); w != nil {
+		w.SetBackgroundColour(application.NewRGB(r, g, b))
 	}
 }
 
-// raiseWindow unminimises and shows the window; nothing before startup.
+// raiseWindow unminimises, shows and focuses the window; nothing before
+// startup finished (Show on a window without a native handle would compete
+// with the pending run). A request from that time stays queued.
 func (a *App) raiseWindow() {
-	if ctx := a.loadCtx(); ctx != nil {
-		runtime.WindowUnminimise(ctx)
-		runtime.WindowShow(ctx)
+	select {
+	case <-a.started:
+	default:
+		return
+	}
+	if w := a.mainWindow(); w != nil {
+		w.UnMinimise()
+		w.Show()
+		w.Focus()
 	}
 }
+
+func (a *App) openDialog(o dialogOpts, dirs bool) *application.OpenFileDialogStruct {
+	return a.wails.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		CanChooseDirectories: dirs,
+		CanChooseFiles:       !dirs,
+		CanCreateDirectories: dirs,
+		ShowHiddenFiles:      o.ShowHidden,
+		Title:                o.Title,
+		Directory:            o.Dir,
+		Filters:              toV3Filters(o.Filters),
+		Window:               a.mainWindow(),
+	})
+}
+
+// dialogReady reports whether a dialog can be shown.
+func (a *App) dialogReady() bool { return a.wails.app != nil && a.mainWindow() != nil }
 
 // dialogPickDir shows the folder chooser; "" when cancelled.
 func (a *App) dialogPickDir(o dialogOpts) (string, error) {
-	ctx := a.loadCtx()
-	if ctx == nil {
+	if !a.dialogReady() {
 		return "", nil
 	}
-	return runtime.OpenDirectoryDialog(ctx, o.open())
+	p, err := a.openDialog(o, true).PromptForSingleSelection()
+	if isDialogCancel(err) {
+		return "", nil
+	}
+	return p, err
 }
 
 // dialogOpenFile shows the file chooser; "" when cancelled.
 func (a *App) dialogOpenFile(o dialogOpts) (string, error) {
-	ctx := a.loadCtx()
-	if ctx == nil {
+	if !a.dialogReady() {
 		return "", nil
 	}
-	return runtime.OpenFileDialog(ctx, o.open())
+	p, err := a.openDialog(o, false).PromptForSingleSelection()
+	if isDialogCancel(err) {
+		return "", nil
+	}
+	return p, err
 }
 
 // dialogOpenFiles shows the multi-file chooser; empty (never nil) when cancelled.
 func (a *App) dialogOpenFiles(o dialogOpts) ([]string, error) {
-	ctx := a.loadCtx()
-	if ctx == nil {
+	if !a.dialogReady() {
 		return []string{}, nil
 	}
-	files, err := runtime.OpenMultipleFilesDialog(ctx, o.open())
+	files, err := a.openDialog(o, false).PromptForMultipleSelection()
+	if isDialogCancel(err) {
+		return []string{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -102,17 +153,28 @@ func (a *App) dialogOpenFiles(o dialogOpts) ([]string, error) {
 
 // dialogSaveFile shows the save dialog; "" when cancelled.
 func (a *App) dialogSaveFile(o dialogOpts) (string, error) {
-	ctx := a.loadCtx()
-	if ctx == nil {
+	if !a.dialogReady() {
 		return "", nil
 	}
-	return runtime.SaveFileDialog(ctx, o.save())
+	p, err := a.wails.app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+		Title:                o.Title,
+		Directory:            o.Dir,
+		Filename:             o.Filename,
+		ShowHiddenFiles:      o.ShowHidden,
+		Filters:              toV3Filters(o.Filters),
+		CanCreateDirectories: true,
+		Window:               a.mainWindow(),
+	}).PromptForSingleSelection()
+	if isDialogCancel(err) {
+		return "", nil
+	}
+	return p, err
 }
 
 // openBrowser opens url in the system browser.
 func (a *App) openBrowser(url string) error {
-	if ctx := a.loadCtx(); ctx != nil {
-		runtime.BrowserOpenURL(ctx, url)
+	if a.wails.app == nil {
+		return nil
 	}
-	return nil
+	return a.wails.app.Browser.OpenURL(url)
 }

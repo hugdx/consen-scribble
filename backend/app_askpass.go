@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"log"
 	"os"
@@ -50,7 +49,7 @@ func (a *App) startAskpass() {
 	git.AskpassQuietEnv = srv.IssueQuiet
 }
 
-func (a *App) shutdown(ctx context.Context) {
+func (a *App) shutdown() {
 	a.scriptsCancel() // first: scripts must not emit events while the window closes
 	a.askpassDown.Store(true)
 	a.terms.Shutdown() // after the gate so no Exit event reaches the closing window; before askpass closes

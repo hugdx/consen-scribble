@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"runtime"
 
@@ -12,11 +13,7 @@ import (
 	"consen-scribble/internal/clireq"
 	"consen-scribble/internal/editor"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/linux"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:frontend/dist
@@ -57,54 +54,49 @@ func main() {
 	// Create an instance of the app structure
 	app := NewApp()
 	app.startInv = out.Inv
-	uniqueID := clireq.UniqueID(version)
-	app.deferStart = singleInstanceOwned(uniqueID)
 
 	// The window colour must match the theme before the first paint. Peek
 	// never renames a damaged file, so the frontend's LoadSettings still sees it.
-	bg := &options.RGBA{R: 30, G: 31, B: 34, A: 255}
+	bg := application.NewRGB(30, 31, 34)
 	if f, err := app.settings.Peek(); err == nil {
 		var theme string
 		if json.Unmarshal(f.Values["theme"], &theme) == nil && theme == "light" {
-			bg = &options.RGBA{R: 255, G: 255, B: 255, A: 255}
+			bg = application.NewRGB(255, 255, 255)
 		}
 	}
 
-	// Create application with options
-	err = wails.Run(&options.App{
-		Title:  appName,
-		Width:  1280,
-		Height: 800,
-		AssetServer: &assetserver.Options{
-			Assets:     assets,
+	wapp := application.New(application.Options{
+		Name:        appName,
+		Description: appDescription,
+		Icon:        appIcon,
+		Services:    []application.Service{application.NewService(app)},
+		Assets: application.AssetOptions{
+			Handler:    application.AssetFileServerFS(assets),
 			Middleware: avatar.Middleware(app.avatarHandler()),
 		},
+		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Linux:      application.LinuxOptions{ProgramName: "consen-scribble"}, // WM_CLASS, matches the .desktop StartupWMClass
+		OnShutdown: app.shutdown,
+	})
+	app.wails.app = wapp
+
+	win := wapp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            appName,
+		Width:            1280,
+		Height:           800,
+		URL:              "/",
 		BackgroundColour: bg,
 		// No system title bar: the app's toolbar is the title bar (drag area,
 		// minimise / maximise / close buttons; frameless windows stay
 		// resizable from their edges). macOS keeps its traffic lights over
 		// a hidden, inset title bar instead.
 		Frameless: runtime.GOOS != "darwin",
-		Mac: &mac.Options{
-			TitleBar: mac.TitleBarHiddenInset(),
-		},
-		OnStartup:  app.startup,
-		OnDomReady: app.domReady,
-		OnShutdown: app.shutdown,
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId:               uniqueID,
-			OnSecondInstanceLaunch: app.onSecondInstance,
-		},
-		Linux: &linux.Options{
-			Icon:        appIcon,
-			ProgramName: "consen-scribble", // WM_CLASS, matches the .desktop StartupWMClass
-		},
-		Bind: []interface{}{
-			app,
-		},
+		Mac:       application.MacWindow{TitleBar: application.MacTitleBarHiddenInset},
 	})
+	app.wails.win.Store(win)
 
-	if err != nil {
-		println("Error:", err.Error())
+	if err := wapp.Run(); err != nil {
+		log.Printf("Error: %v", err)
+		os.Exit(1)
 	}
 }

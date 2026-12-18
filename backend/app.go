@@ -61,16 +61,14 @@ type App struct {
 	scriptsCancel context.CancelFunc
 
 	// Command line (app_cli.go). startInv is the parsed command line of this
-	// process; cliQueue holds requests until the frontend takes them. With
-	// deferStart (another instance owns the lock, Linux) startup only stores
-	// the context and the real start-up work waits for domReady, which never
-	// fires when Wails exits after forwarding. started closes when it is done.
-	startInv   cli.Invocation
-	cliQueue   *clireq.Queue
-	deferStart bool
-	winCtx     atomic.Pointer[context.Context] // a.ctx for the single-instance goroutine
-	startOnce  sync.Once
-	started    chan struct{}
+	// process; cliQueue holds requests until the frontend takes them. started
+	// closes when start-up (begin) is done.
+	startInv  cli.Invocation
+	cliQueue  *clireq.Queue
+	startOnce sync.Once
+	started   chan struct{}
+
+	wails wailsHost // the Wails application and window (app_wails.go)
 }
 
 var errNoRepo = errors.New("no repository is open")
@@ -81,21 +79,6 @@ func NewApp() *App {
 	a.avatarCache = avatar.NewCache(avatar.DefaultDir(), a.fetchAvatar)
 	a.terms = a.newTerminals()
 	return a
-}
-
-func (a *App) startup(ctx context.Context) {
-	a.ctx = ctx
-	a.winCtx.Store(&ctx)
-	if !a.deferStart {
-		a.begin()
-	}
-}
-
-// domReady runs the deferred start-up work (see deferStart).
-func (a *App) domReady(context.Context) {
-	if a.deferStart {
-		a.begin()
-	}
 }
 
 // begin does the start-up work once: scripts, background fetch, the askpass

@@ -8,7 +8,7 @@ import (
 	"consen-scribble/internal/cli"
 	"consen-scribble/internal/clireq"
 
-	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // CLIRequest is a command line the window should act on (the "cli:request"
@@ -42,7 +42,7 @@ func (a *App) TakeCLIRequests() []CLIRequest {
 
 // onSecondInstance runs in the first instance when another process was
 // launched. It always raises the window; a command is queued and announced.
-func (a *App) onSecondInstance(d options.SecondInstanceData) {
+func (a *App) onSecondInstance(d application.SecondInstanceData) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("cli: second instance: %v", r)
@@ -52,7 +52,7 @@ func (a *App) onSecondInstance(d options.SecondInstanceData) {
 		return
 	}
 	a.raiseWindow()
-	req, ok := clireq.FromSecondInstance(a.requestContext(), d.Args, d.WorkingDirectory, clireq.IsDir)
+	req, ok := clireq.FromSecondInstance(a.requestContext(), d.Args, d.WorkingDir, clireq.IsDir)
 	if !ok {
 		return
 	}
@@ -60,11 +60,14 @@ func (a *App) onSecondInstance(d options.SecondInstanceData) {
 	a.emit("cli:request")
 }
 
-// loadCtx returns the window context, nil until startup stored it. It is safe
-// to call from the single-instance goroutine.
+// loadCtx returns the application context once start-up is done, else nil.
+// It is safe to call from the single-instance goroutine: started closes after
+// ServiceStartup stored a.ctx.
 func (a *App) loadCtx() context.Context {
-	if p := a.winCtx.Load(); p != nil {
-		return *p
+	select {
+	case <-a.started:
+		return a.ctx
+	default:
+		return nil
 	}
-	return nil
 }
