@@ -5,9 +5,10 @@ import { FolderOpenRegular } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import type { OpenMode } from '../tabs/tabsModel'
 import '../remote/remote.css'
 
-export function InitRepoDialog({ initialPath, onClose }: { initialPath?: string; onClose: () => void }) {
+export function InitRepoDialog({ initialPath, mode = 'current', onClose }: { initialPath?: string; mode?: OpenMode; onClose: () => void }) {
   const { t } = useTranslation()
   const { openRepo, notify } = useRepo()
   const [dir, setDir] = useState(initialPath ?? '')
@@ -27,7 +28,7 @@ export function InitRepoDialog({ initialPath, onClose }: { initialPath?: string;
     setBusy(true)
     try {
       const root = await api.initRepository(target, bare)
-      if (root) await openRepo(root)
+      if (root) await openRepo(root, mode)
       else notify(t('init.createdBare', { path: target }))
       onClose()
     } catch (e) {

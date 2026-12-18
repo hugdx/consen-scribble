@@ -7,6 +7,7 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { RepoSearchDialog } from '../hosting/RepoSearchDialog'
 import { ProgressDialog } from './ProgressDialog'
+import type { OpenMode } from '../tabs/tabsModel'
 import './remote.css'
 
 /** Derive a folder name from a clone URL (https, ssh://, scp-like git@host:org/repo.git, local paths). */
@@ -32,7 +33,7 @@ function dirname(p: string): string {
 }
 
 /** The Clone dialog: the form, then the progress of the clone. `initialUrl` fills the address, `initialParent` the parent folder. */
-export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl?: string; initialParent?: string; onClose: () => void }) {
+export function CloneDialog({ initialUrl, initialParent, mode = 'current', onClose }: { initialUrl?: string; initialParent?: string; mode?: OpenMode; onClose: () => void }) {
   const { t } = useTranslation()
   const { root, openRepo, notify } = useRepo()
   const [url, setUrl] = useState(initialUrl ?? '')
@@ -125,7 +126,7 @@ export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl
         <ProgressDialog title={t('remote.clone.clone')} start={start}
           onSuccess={root => {
             finished.current = true
-            if (root) void openRepo(root as string)
+            if (root) void openRepo(root as string, mode)
             else notify(t('remote.clone.clonedBare', { dir: job.dir }))
           }}
           onClose={() => { if (finished.current) onClose(); else setJob(null) }} />

@@ -69,7 +69,7 @@ export function CliHost() {
   }, [])
 
   return <>
-    {clone && <CloneDialog initialUrl={clone.url} initialParent={clone.parentDir} onClose={() => setClone(null)} />}
-    {init !== null && <InitRepoDialog initialPath={init} onClose={() => setInit(null)} />}
+    {clone && <CloneDialog initialUrl={clone.url} initialParent={clone.parentDir} mode="new" onClose={() => setClone(null)} />}
+    {init !== null && <InitRepoDialog initialPath={init} mode="new" onClose={() => setInit(null)} />}
   </>
 }
