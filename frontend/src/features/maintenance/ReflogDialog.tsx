@@ -65,16 +65,17 @@ export function ReflogDialog({ onClose }: { onClose: () => void }) {
   const locked = sub !== null
   const normal = status?.state === 'normal'
   const askCheckout = useCheckoutCommit()
-  const showInHistory = t('maintenance.reflog.showInHistory')
-  const items = (e: ReflogEntry): MenuItem[] => [
+  const showFor = (e: ReflogEntry): MenuItem => ({ label: t('maintenance.reflog.showInHistory'), onClick: () => { onClose(); requestHistoryJump(e.hash) } })
+  const items = (e: ReflogEntry, showItem: MenuItem = showFor(e)): MenuItem[] => [
     { label: t('maintenance.reflog.checkout'), disabled: !normal || locked, onClick: () => askCheckout(e.hash, () => setSub({ kind: 'checkout', hash: e.hash })) },
     { label: t('maintenance.reflog.reset'), disabled: !normal || locked, onClick: () => setSub({ kind: 'reset', hash: e.hash }) },
     { label: t('maintenance.reflog.createBranch'), disabled: locked, onClick: () => setSub({ kind: 'branch', hash: e.hash }) },
     SEP,
-    { label: showInHistory, onClick: () => { onClose(); requestHistoryJump(e.hash) } },
+    showItem,
     { label: t('maintenance.reflog.copyHash'), onClick: () => { copyText(e.hash).catch(err => notify(errorMessage(err), 'error')) } },
   ]
 
+  const showItem = sel ? showFor(sel) : undefined
   return (
     <Dialog title={t('maintenance.reflog.title')} xwide ignoreBackdropClick onClose={onClose} actions={<Button appearance="primary" onClick={onClose}>{t('common.close')}</Button>}>
       <div className="maint-split">
@@ -107,8 +108,8 @@ export function ReflogDialog({ onClose }: { onClose: () => void }) {
         )}
         {full && <div><Button disabled={loading} onClick={() => load(entries.length, PAGE)}>{t('hosting.prs.loadMore')}</Button></div>}
         <div className="maint-actions">
-          {(sel ? items(sel) : []).filter(i => !i.sep).map(i => (
-            i.label === showInHistory
+          {(sel ? items(sel, showItem) : []).filter(i => !i.sep).map(i => (
+            i === showItem
               ? <Tooltip key={i.label} content={t('maintenance.reflog.unreachableTip')} relationship="description">
                   <Button disabled={i.disabled} onClick={i.onClick}>{i.label}</Button></Tooltip>
               : <Button key={i.label} disabled={i.disabled} onClick={i.onClick}>{i.label}</Button>

@@ -49,8 +49,7 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
         })
     }
     return () => { alive.current = false; off() }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [t])
 
   const scanning = objects === null
   const visible = useMemo(() => {

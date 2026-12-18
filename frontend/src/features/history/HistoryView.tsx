@@ -23,7 +23,7 @@ import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
 import { BuildStatusIcon } from '../buildstatus/BuildStatusIcon'
-import { statusTitle } from '../buildstatus/buildModel'
+import { STATE_LABEL } from '../buildstatus/buildModel'
 import { useIntegrations } from '../hosting/integrationsStore'
 import { useBuildStatuses } from '../buildstatus/useBuildStatuses'
 import { DeleteBranchDialog, useDeleteBranchOpener } from '../branches/DeleteBranchDialog'
@@ -780,7 +780,7 @@ export function HistoryView() {
                   {(buildOn || buildProblem) && (() => {
                     const bs = build.statuses[c.hash]
                     return (
-                      <div className="history-c-build" title={statusTitle(bs) || undefined}
+                      <div className="history-c-build" title={bs ? `${t(`build.state.${bs.state in STATE_LABEL ? bs.state : 'unknown'}`)}${bs.summary ? `: ${bs.summary}` : ''}` : undefined}
                            onClick={e => { if (buildOn && !(e.shiftKey || e.ctrlKey || e.metaKey)) { setTabReq(q => ({ tab: 'build', seq: (q?.seq ?? 0) + 1 })) } }}>
                         {bs && buildOn && <BuildStatusIcon state={bs.state} />}
                       </div>)

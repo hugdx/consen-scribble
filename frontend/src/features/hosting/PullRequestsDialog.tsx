@@ -13,11 +13,15 @@ import { useHostedRemotes } from './useHostedRemotes'
 import { useNetLoad } from './useNetLoad'
 import './hosting.css'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
 type PrState = 'open' | 'closed' | 'all'
 type PrTab = 'description' | 'files' | 'comments'
 
 const when = (secs: number) => (secs > 0 ? new Date(secs * 1000).toLocaleString() : '')
+/** The badge text of a pull request, translated by its state (the English label from prText stays the identifier). */
+const prBadge = (t: TFunction, p: Pick<PullRequest, 'state' | 'draft'>): string =>
+  t(`hosting.prs.badge.${p.state === 'merged' ? 'merged' : p.state === 'closed' ? 'closed' : p.draft ? 'draft' : 'open'}`)
 const stateColor = (l: string) => (l === 'Open' ? 'success' : l === 'Merged' ? 'brand' : l === 'Closed' ? 'danger' : 'informative')
 
 /** Asks for the local branch a pull request is fetched into. Free names only; Enter starts. */
@@ -84,7 +88,7 @@ function Detail({ detail, onOpen }: { detail: PullRequestDetail; onOpen: (url: s
     <div className="pr-detail">
       <div className="pr-head">
         <Text weight="bold" size={400}>{info.title} <span className="muted">#{info.number}</span></Text>
-        <Text className="muted">{info.author} · {info.head} → {info.base} · {prStateLabel(info)} · +{info.additions} −{info.deletions} {t('hosting.prs.inFiles', { count: info.changedFiles })}</Text>
+        <Text className="muted">{info.author} · {info.head} → {info.base} · {prBadge(t, info)} · +{info.additions} −{info.deletions} {t('hosting.prs.inFiles', { n: info.changedFiles })}</Text>
       </div>
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as PrTab)}>
         <Tab value="description">{t('hosting.create.description')}</Tab>
@@ -210,7 +214,7 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
               <div key={p.number} className={`pr-item${p.number === number ? ' selected' : ''}`} onClick={() => setSelSel({ key: selKey, n: p.number })}>
                 <div className="pr-item-title"><span className="muted">#{p.number}</span> {p.title}</div>
                 <div className="pr-item-meta">
-                  <Badge size="small" appearance="tint" color={stateColor(label)}>{label}</Badge>
+                  <Badge size="small" appearance="tint" color={stateColor(label)}>{prBadge(t, p)}</Badge>
                   <span className="muted">{p.author} · {when(p.updated)}</span>
                 </div>
               </div>

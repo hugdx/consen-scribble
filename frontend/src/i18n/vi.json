@@ -1969,7 +1969,7 @@
     "sentAs": "Gửi với tư cách {{account}}",
     "sentWithoutToken": "Gửi không kèm token",
     "back": "Quay lại",
-    "next": "Sau",
+    "next": "Tiếp",
     "openInBrowser": "Mở trong trình duyệt",
     "addTokenFirstTip": "Hãy thêm token GitHub trong Cài đặt › Dịch vụ lưu trữ trước",
     "addTokenFirst": "Hãy thêm token GitHub trong Cài đặt › Dịch vụ lưu trữ trước.",
@@ -2026,7 +2026,6 @@
       "fetch": "Fetch",
       "localBranch": "Branch cục bộ",
       "open": "Mở",
-      "inFiles_other": "trong {{count}} tệp",
       "filesTab": "Tệp ({{n}})",
       "commentsTab": "Bình luận ({{n}})",
       "noDescription": "Không có mô tả.",
@@ -2036,7 +2035,7 @@
       "moreComments": "Còn thêm bình luận trên GitHub.",
       "repository": "Kho",
       "state": "Trạng thái",
-      "stateOpen": "Mở",
+      "stateOpen": "Đang mở",
       "stateClosed": "Đã đóng",
       "stateAll": "Tất cả",
       "none": "Không có pull request nào.",
@@ -2047,7 +2046,14 @@
       "notLoaded": "Pull request chưa được tải.",
       "noSource": "Không có remote hoặc địa chỉ clone cho kho này",
       "fetchToBranch": "Fetch vào branch…",
-      "fetched": "Đã fetch pull request #{{number}} vào {{branch}}"
+      "fetched": "Đã fetch pull request #{{number}} vào {{branch}}",
+      "inFiles": "trong {{n}} tệp",
+      "badge": {
+        "open": "Đang mở",
+        "merged": "Đã merge",
+        "closed": "Đã đóng",
+        "draft": "Bản nháp"
+      }
     },
     "search": {
       "title": "Tìm trên GitHub",
@@ -2127,7 +2133,7 @@
       "none": "Không tìm thấy object nào bị mất.",
       "showAll": "Hiện blob và tree",
       "filter": "Lọc theo hash, tác giả hoặc tiêu đề",
-      "shown": "Hiển thị {{n}}",
+      "shown": "Đang hiển thị {{n}}",
       "colType": "Loại",
       "colHash": "Hash",
       "colDate": "Ngày",
@@ -2250,7 +2256,8 @@
       "total": "Tổng",
       "period": "Giai đoạn",
       "barsHint": "{{label}}. Dùng phím mũi tên để chuyển giữa các thanh.",
-      "periodsHint": "{{label}}. Dùng phím mũi tên để chuyển giữa các giai đoạn."
+      "periodsHint": "{{label}}. Dùng phím mũi tên để chuyển giữa các giai đoạn.",
+      "other": "Khác"
     },
     "stat": {
       "other": "Khác ({{n}} tác giả)",
@@ -2287,8 +2294,8 @@
       "commits": "Commit",
       "linesChanged": "Dòng thay đổi",
       "truncated": "Chỉ đếm 200 000 commit mới nhất.",
-      "added": "Thêm",
-      "deleted": "Xóa",
+      "added": "Đã thêm",
+      "deleted": "Đã xóa",
       "aria": {
         "commits": {
           "week": "Commit theo tuần của từng tác giả",
@@ -2304,7 +2311,7 @@
       "copied": "Đã sao chép",
       "title": "Ghi chú phát hành",
       "from": "Từ",
-      "fromHint": "Để trống = toàn bộ lịch sử cho đến Đến.",
+      "fromHint": "Để trống = toàn bộ lịch sử cho đến ô «Đến».",
       "fromPlaceholder": "tag, branch hoặc commit",
       "to": "Đến",
       "generate": "Tạo",

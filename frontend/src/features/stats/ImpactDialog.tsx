@@ -50,7 +50,7 @@ export function ImpactDialog({ onClose }: { onClose: () => void }) {
     } finally { if (alive.current) setRunning(false) }
   }
 
-  const series = useMemo(() => (result ? stackSeries(result.data, metric) : []), [result, metric])
+  const series = useMemo(() => (result ? stackSeries(result.data, metric).map(s => (s.key === 'other' ? { ...s, label: t('stats.chart.other') } : s)) : []), [result, metric, t])
   const labels = useMemo(() => (result ? result.data.buckets.map(b => bucketLabel(b, result.bucket)) : []), [result])
   const empty = !!result && (result.data.authors.length === 0 || result.data.buckets.length === 0)
 

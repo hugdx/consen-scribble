@@ -2042,8 +2042,6 @@
       "fetch": "Fetch",
       "localBranch": "Local branch",
       "open": "Open",
-      "inFiles_one": "in {{count}} file",
-      "inFiles_other": "in {{count}} files",
       "filesTab": "Files ({{n}})",
       "commentsTab": "Comments ({{n}})",
       "noDescription": "No description.",
@@ -2064,7 +2062,14 @@
       "notLoaded": "The pull request was not loaded.",
       "noSource": "No remote or clone address for this repository",
       "fetchToBranch": "Fetch to branch…",
-      "fetched": "Fetched pull request #{{number}} into {{branch}}"
+      "fetched": "Fetched pull request #{{number}} into {{branch}}",
+      "inFiles": "in {{n}} files",
+      "badge": {
+        "open": "Open",
+        "merged": "Merged",
+        "closed": "Closed",
+        "draft": "Draft"
+      }
     },
     "search": {
       "title": "Search GitHub",
@@ -2267,7 +2272,8 @@
       "total": "Total",
       "period": "Period",
       "barsHint": "{{label}}. Arrow keys move between bars.",
-      "periodsHint": "{{label}}. Arrow keys move between periods."
+      "periodsHint": "{{label}}. Arrow keys move between periods.",
+      "other": "Other"
     },
     "stat": {
       "other": "Other ({{n}} authors)",
