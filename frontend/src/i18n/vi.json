@@ -215,5 +215,24 @@
     "discardOk": "Bỏ",
     "showAll_other": "Hiện thêm {{count}} dòng",
     "conflictGone": "{{path}} không còn trong danh sách xung đột."
+  },
+  "updates": {
+    "askText": "Consen - Scribble có thể hỏi GitHub xem có bản phát hành mới hơn không. Không có gì được gửi đi cho đến khi bạn chọn.",
+    "enable": "Tự động kiểm tra",
+    "checkNow": "Kiểm tra ngay",
+    "decline": "Không, cảm ơn",
+    "bannerText": "Đã có phiên bản {{version}}.",
+    "whatsNew": "Có gì mới",
+    "downloadPage": "Trang tải về",
+    "skipVersion": "Bỏ qua phiên bản này",
+    "notesTitle": "Phiên bản {{version}}",
+    "check": "Kiểm tra bản cập nhật",
+    "auto": "Tự động kiểm tra mỗi ngày một lần",
+    "privacy": "Việc kiểm tra chỉ hỏi GitHub về bản phát hành mới nhất. Không có gì được tải về.",
+    "available": "Đã có phiên bản {{version}} (bạn đang dùng {{current}}).",
+    "upToDate": "Bạn đang dùng bản mới nhất (phiên bản {{version}}).",
+    "devBuild": "Đây là bản phát triển. Bản phát hành mới nhất là {{latest}}.",
+    "noReleases": "Chưa có bản phát hành nào.",
+    "notChecked": "Chưa kiểm tra."
   }
 }

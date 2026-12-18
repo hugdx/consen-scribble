@@ -61,6 +61,7 @@ import { getScriptSelection } from './features/scripts/scriptSelection'
 import { reloadScripts, requestScriptRun, useScripts } from './features/scripts/scriptStore'
 import { finishedToast } from './features/scripts/scriptText'
 import { SetupBanner } from './features/settings/SetupBanner'
+import { UpdateBanner } from './features/updates/UpdateBanner'
 import type { SetupIssue } from './api/types'
 
 function Welcome() {
@@ -247,6 +248,7 @@ function Shell() {
   }, [s.checkSetupAtStartup, root, settingsClosed, notify])
   const banner = <SetupBanner issues={issues} dismissed={dismissed} onFix={() => openSettings('gitconfig')}
                               onDismiss={ids => setDismissed(d => new Set([...d, ...ids]))} />
+  const banners = <>{banner}<UpdateBanner /></>
   // Only runs when the setting changes (and once on load): it restarts the scheduler.
   useEffect(() => {
     api.setBackgroundFetch(s.backgroundFetchMinutes, s.backgroundFetchPrune)
@@ -315,7 +317,7 @@ function Shell() {
       </div>
     )}
     <RepoSettingsLoader />
-    {root ? <Main banner={banner} /> : <>{banner}<Welcome /></>}
+    {root ? <Main banner={banners} /> : <>{banners}<Welcome /></>}
     <Toaster toasterId={toasterId} position="bottom-end" limit={5} />
     <AskpassHost />
     <MessagePromptHost />

@@ -218,5 +218,24 @@
     "showAll_one": "Show {{count}} more line",
     "showAll_other": "Show {{count}} more lines",
     "conflictGone": "{{path}} is no longer in the conflict list."
+  },
+  "updates": {
+    "askText": "Consen - Scribble can check GitHub for a newer release. Nothing is sent until you choose.",
+    "enable": "Check automatically",
+    "checkNow": "Check now",
+    "decline": "No thanks",
+    "bannerText": "Version {{version}} is available.",
+    "whatsNew": "What's new",
+    "downloadPage": "Download page",
+    "skipVersion": "Skip this version",
+    "notesTitle": "Version {{version}}",
+    "check": "Check for updates",
+    "auto": "Check automatically once a day",
+    "privacy": "The check asks GitHub for the latest release. Nothing is downloaded.",
+    "available": "Version {{version}} is available (you have {{current}}).",
+    "upToDate": "You are up to date (version {{version}}).",
+    "devBuild": "This is a development build. The latest release is {{latest}}.",
+    "noReleases": "No releases have been published yet.",
+    "notChecked": "No check was made."
   }
 }

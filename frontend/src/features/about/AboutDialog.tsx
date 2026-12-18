@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Caption1, Text, Title2 } from '@fluentui/react-components'
 import { CopyRegular } from '@fluentui/react-icons'
 import { api, type AppInfo } from '../../api'
+import { UpdatePanel } from '../updates/UpdatePanel'
 import logo from '../../assets/logo.png'
 import './about.css'
 
@@ -57,6 +58,7 @@ export function AboutPanel() {
               onClick={() => navigator.clipboard.writeText(copyText).then(() => setCopied(true), () => {})}>
         {copied ? 'Copied' : 'Copy info'}
       </Button>
+      <UpdatePanel />
     </div>
   )
 }
