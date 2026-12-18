@@ -454,7 +454,7 @@ func TestAbandonedGetThatFailsIsRemembered(t *testing.T) {
 	if _, _, err := s.Get("github", "https://api.github.com"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("first Get = %v", err)
 	}
-	close(b.release) // the prompt is cancelled: the call returns an error
+	close(b.release)                   // the prompt is cancelled: the call returns an error
 	time.Sleep(100 * time.Millisecond) // the worker finishes the abandoned job
 	n := b.getCount()
 	if _, _, err := s.Get("github", "https://gitlab.com"); !errors.Is(err, ErrUnavailable) {
