@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Button, Caption1, Card, CardHeader, Field, Input, MessageBar, MessageBarBody, Text, Tooltip,
 } from '@fluentui/react-components'
@@ -25,6 +26,7 @@ interface MenuState { x: number; y: number; items: MenuItem[] }
 
 /** The start page's repository list: pinned repositories, user categories and the rest of the recent list. */
 export function Dashboard() {
+  const { t } = useTranslation()
   const { openRepo, notify } = useRepo()
   const [data, setData] = useState<DashboardData | null>(null)
   const [busy, setBusy] = useState(false)
@@ -64,7 +66,7 @@ export function Dashboard() {
    * showing something that was not saved, and then throws.
    */
   const save = async (build: (d: DashboardModel) => DashboardModel, after?: () => Promise<void>) => {
-    if (saving.current) throw new Error('Another change is still being saved')
+    if (saving.current) throw new Error(t('dashboard.saving'))
     saving.current = true
     setBusy(true)
     const next = build(latest.current)
@@ -109,24 +111,24 @@ export function Dashboard() {
     const move: MenuItem[] = [
       ...dash.categories.map(c => ({ label: c.name, checked: c.name === current, disabled: locked, onClick: () => void edit(d => moveToCategory(d, r.path, c.name)) })),
       ...(dash.categories.length > 0 ? [SEP] : []),
-      { label: 'New category…', icon: <AddRegular />, disabled: locked, onClick: () => setNameDialog({ kind: 'new', path: r.path }) },
-      ...(current !== null ? [SEP, { label: 'Remove from category', disabled: locked, onClick: () => void edit(d => moveToCategory(d, r.path, null)) }] : []),
+      { label: t('dashboard.newCategory'), icon: <AddRegular />, disabled: locked, onClick: () => setNameDialog({ kind: 'new', path: r.path }) },
+      ...(current !== null ? [SEP, { label: t('dashboard.removeFromCategory'), disabled: locked, onClick: () => void edit(d => moveToCategory(d, r.path, null)) }] : []),
     ]
     const blocked = removeBlockedReason(dash, r.path, readOnly)
     return [
-      { label: 'Open', bold: true, icon: <OpenRegular />, disabled: r.missing, onClick: () => void openRepo(r.path) },
-      { label: pinned ? 'Unpin' : 'Pin to top', icon: pinned ? <PinOffRegular /> : <PinRegular />, disabled: locked, onClick: () => void edit(d => togglePin(d, r.path)) },
-      { label: 'Move to category', disabled: locked, onClick: () => {}, children: move },
+      { label: t('dashboard.open'), bold: true, icon: <OpenRegular />, disabled: r.missing, onClick: () => void openRepo(r.path) },
+      { label: pinned ? t('dashboard.unpin') : t('dashboard.pin'), icon: pinned ? <PinOffRegular /> : <PinRegular />, disabled: locked, onClick: () => void edit(d => togglePin(d, r.path)) },
+      { label: t('dashboard.moveToCategory'), disabled: locked, onClick: () => {}, children: move },
       SEP,
-      { label: 'Remove from dashboard', danger: true, disabled: busy || blocked !== null, shortcut: blocked ?? undefined, onClick: () => void forget(r.path) },
+      { label: t('dashboard.removeFromDashboard'), danger: true, disabled: busy || blocked !== null, shortcut: blocked ?? undefined, onClick: () => void forget(r.path) },
     ]
   }
   const categoryItems = (name: string): MenuItem[] => [
-    { label: 'Rename…', disabled: locked, onClick: () => setNameDialog({ kind: 'rename', name }) },
-    { label: 'Delete category', danger: true, disabled: locked, onClick: () => setDeleting(name) },
+    { label: t('dashboard.rename'), disabled: locked, onClick: () => setNameDialog({ kind: 'rename', name }) },
+    { label: t('dashboard.deleteCategory'), danger: true, disabled: locked, onClick: () => setDeleting(name) },
   ]
   const newCategory = (
-    <Button size="small" icon={<AddRegular />} disabled={locked || !data} onClick={() => setNameDialog({ kind: 'new' })}>New category…</Button>
+    <Button size="small" icon={<AddRegular />} disabled={locked || !data} onClick={() => setNameDialog({ kind: 'new' })}>{t('dashboard.newCategory')}</Button>
   )
 
   const sections = data ? dashboardSections(dash, data.recent, data.infos) : []
@@ -147,8 +149,8 @@ export function Dashboard() {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {nameDialog && data && (
         <NameDialog
-          title={nameDialog.kind === 'new' ? 'New category' : 'Rename category'}
-          okLabel={nameDialog.kind === 'new' ? 'Create' : 'Rename'}
+          title={nameDialog.kind === 'new' ? t('dashboard.newCategoryTitle') : t('dashboard.renameTitle')}
+          okLabel={nameDialog.kind === 'new' ? t('dashboard.create') : t('dashboard.renameOk')}
           initial={nameDialog.kind === 'rename' ? nameDialog.name : ''}
           locked={locked}
           error={name => categoryNameError(dash, name, nameDialog.kind === 'rename' ? nameDialog.name : undefined)}
@@ -160,8 +162,8 @@ export function Dashboard() {
           onClose={() => setNameDialog(null)} />
       )}
       {deleting !== null && (
-        <ConfirmDialog title="Delete category" okLabel="Delete category" danger disabled={locked}
-                       text={`Repositories in "${deleting}" stay in the recent list only if they are still in it.`}
+        <ConfirmDialog title={t('dashboard.deleteCategory')} okLabel={t('dashboard.deleteCategory')} danger disabled={locked}
+                       text={t('dashboard.deleteText', { name: deleting })}
                        onOk={() => void edit(d => deleteCategory(d, deleting))} onClose={() => setDeleting(null)} />
       )}
     </div>
@@ -173,18 +175,19 @@ function SectionView({ section, collapsed, onToggle, onOpen, onRepoMenu, onCateg
   onRepoMenu: (r: RecentRepoInfo, x: number, y: number) => void; onCategoryMenu?: (x: number, y: number) => void
   extra?: ReactNode
 }) {
+  const { t } = useTranslation()
   const body = `dash-body-${section.id}`
   return (
     <section className="dash-section">
       <div className="dash-head" onContextMenu={e => { if (onCategoryMenu) { e.preventDefault(); onCategoryMenu(e.clientX, e.clientY) } }}>
         <button type="button" className="dash-toggle" aria-expanded={!collapsed} aria-controls={body} onClick={onToggle}>
           {collapsed ? <ChevronRightRegular /> : <ChevronDownRegular />}
-          <Text weight="semibold" size={400}>{section.title}</Text>
+          <Text weight="semibold" size={400}>{section.kind === 'category' ? section.title : section.kind === 'pinned' ? t('dashboard.pinned') : t('dashboard.recent')}</Text>
           <Caption1 className="muted">{section.repos.length}</Caption1>
         </button>
         {extra}
         {onCategoryMenu && (
-          <Tooltip content="Category actions" relationship="label">
+          <Tooltip content={t('dashboard.categoryActions')} relationship="label">
             <Button appearance="subtle" size="small" icon={<MoreHorizontalRegular />}
                     onClick={e => { const b = e.currentTarget.getBoundingClientRect(); onCategoryMenu(b.left, b.bottom) }} />
           </Tooltip>
@@ -192,18 +195,18 @@ function SectionView({ section, collapsed, onToggle, onOpen, onRepoMenu, onCateg
       </div>
       {!collapsed && (
         <div className="recent" id={body}>
-          {section.repos.length === 0 && <Caption1 className="muted dash-empty">No repositories. Use a repository's … menu to move it here.</Caption1>}
+          {section.repos.length === 0 && <Caption1 className="muted dash-empty">{t('dashboard.empty')}</Caption1>}
           {section.repos.map(r => (
             <Card key={r.path} size="small" appearance="subtle" className={r.missing ? 'recent-card missing' : 'recent-card'}
                   onClick={() => onOpen(r)} onContextMenu={e => { e.preventDefault(); onRepoMenu(r, e.clientX, e.clientY) }}
-                  title={r.missing ? 'Folder not found — it was moved or deleted' : r.path}>
+                  title={r.missing ? t('dashboard.missingTip') : r.path}>
               <CardHeader image={r.missing ? <WarningRegular fontSize={20} /> : <FolderRegular fontSize={20} />}
                           header={<Text weight="semibold">{r.path.split(/[\\/]/).pop()}
-                            {r.missing ? <Caption1 className="recent-tag"> — folder not found</Caption1>
+                            {r.missing ? <Caption1 className="recent-tag">{` ${t('dashboard.missingTag')}`}</Caption1>
                               : r.branch && <Caption1 className="muted"> · {r.branch}</Caption1>}</Text>}
                           description={<Caption1 className="recent-path">{r.path}</Caption1>}
                           action={
-                            <Tooltip content="Actions" relationship="label">
+                            <Tooltip content={t('dashboard.actions')} relationship="label">
                               <Button appearance="subtle" size="small" icon={<MoreHorizontalRegular />} className="recent-remove"
                                       onClick={e => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); onRepoMenu(r, b.left, b.bottom) }} />
                             </Tooltip>
@@ -221,6 +224,7 @@ function NameDialog({ title, okLabel, initial, locked, error, onSubmit, onClose 
   title: string; okLabel: string; initial: string; locked: boolean; error: (name: string) => string | null
   onSubmit: (name: string) => Promise<void>; onClose: () => void
 }) {
+  const { t } = useTranslation()
   const [name, setName] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
@@ -239,10 +243,10 @@ function NameDialog({ title, okLabel, initial, locked, error, onSubmit, onClose 
   }
   return (
     <Dialog title={title} ignoreBackdropClick onClose={close} actions={<>
-      <Button disabled={busy} onClick={close}>Cancel</Button>
+      <Button disabled={busy} onClick={close}>{t('common.cancel')}</Button>
       <Button appearance="primary" disabled={problem !== null || busy || locked} onClick={() => void submit()}>{okLabel}</Button>
     </>}>
-      <Field label="Name" validationState={name !== '' && problem !== null ? 'error' : 'none'} validationMessage={name !== '' ? problem ?? undefined : undefined}>
+      <Field label={t('dashboard.name')} validationState={name !== '' && problem !== null ? 'error' : 'none'} validationMessage={name !== '' ? problem ?? undefined : undefined}>
         <Input autoFocus value={name} disabled={busy} onChange={(_, d) => setName(d.value)} onKeyDown={enterToSubmit(() => void submit())} />
       </Field>
       {failure && <MessageBar intent="error"><MessageBarBody className="remote-error">{failure}</MessageBarBody></MessageBar>}

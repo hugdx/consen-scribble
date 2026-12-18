@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, MessageBar, MessageBarBody, Spinner } from '@fluentui/react-components'
 import { api, errorMessage, type TagVerification } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -10,6 +11,7 @@ import './branches.css'
  * Read-only, so the dialog may be closed while it runs; the late result is dropped.
  */
 export function VerifyTagDialog({ tag, onClose }: { tag: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const [result, setResult] = useState<TagVerification | null>(null)
   const [error, setError] = useState('')
 
@@ -22,14 +24,14 @@ export function VerifyTagDialog({ tag, onClose }: { tag: string; onClose: () => 
   }, [tag])
 
   return (
-    <Dialog title={`Verify signature of ${tag}`} wide onClose={onClose}
-      actions={<Button appearance="primary" onClick={onClose}>Close</Button>}>
-      {!result && !error && <Spinner size="small" label="Verifying…" />}
+    <Dialog title={t('branches.verify.title', { tag })} wide onClose={onClose}
+      actions={<Button appearance="primary" onClick={onClose}>{t('common.close')}</Button>}>
+      {!result && !error && <Spinner size="small" label={t('branches.verify.verifying')} />}
       {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
       {result && (
         <>
           <MessageBar intent={result.valid ? 'success' : 'warning'}>
-            <MessageBarBody>{result.valid ? 'Good signature' : 'Not verified'}</MessageBarBody>
+            <MessageBarBody>{result.valid ? t('branches.verify.good') : t('branches.verify.notVerified')}</MessageBarBody>
           </MessageBar>
           {result.output.trim() !== '' && <pre className="verify-output">{result.output}</pre>}
         </>)}

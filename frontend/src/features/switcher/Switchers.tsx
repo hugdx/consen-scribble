@@ -4,6 +4,7 @@ import {
   BranchRegular, CheckmarkRegular, ChevronDownRegular, CopyRegular, DismissRegular, FolderOpenRegular, FolderRegular, WarningRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../api'
+import { i18n } from '../../i18n'
 import { QuickPicker } from '../../components/QuickPicker'
 import { useRepo } from '../../state/repo'
 import type { OpenMode } from '../tabs/tabsModel'
@@ -12,7 +13,7 @@ import './switcher.css'
 
 /** Shows the folder chooser and opens the chosen repository. */
 export async function pickAndOpenRepo(openRepo: (p: string, mode?: OpenMode) => Promise<void>, mode: OpenMode = 'current') {
-  const dir = await api.pickDirectory('Open repository').catch(() => '')
+  const dir = await api.pickDirectory(i18n.t('app.pickRepository')).catch(() => '')
   if (dir) await openRepo(dir, mode)
 }
 
@@ -23,7 +24,7 @@ export function RepoSwitcher() {
   const name = root.split(/[\\/]/).pop()
   return (
     <QuickPicker
-      placeholder="Search repositories…" numbered emptyText="No recent repositories"
+      placeholder={t('switcher.searchRepos')} numbered emptyText={t('switcher.noRecent')}
       trigger={
         <Button appearance="subtle" className="switcher-btn switcher-repo" icon={<FolderRegular />} title={root}>
           <span className="switcher-label">{name}</span><ChevronDownRegular className="switcher-chevron" />
@@ -31,14 +32,14 @@ export function RepoSwitcher() {
       }
       load={async () => (await api.recentRepositoryInfos()).map(r => ({
         key: r.path, primary: r.path, current: r.path === root, disabled: r.missing,
-        secondary: r.missing ? 'missing' : r.branch,
+        secondary: r.missing ? t('switcher.missing') : r.branch,
         icon: r.missing ? <WarningRegular /> : r.path === root ? <CheckmarkRegular /> : undefined,
       }))}
       onPick={it => { if (it.key !== root) void openRepo(it.key) }}
       actions={[
-        { key: 'open', label: 'Open…', icon: <FolderOpenRegular />, shortcut: 'Ctrl+O', onClick: () => void pickAndOpenRepo(openRepo) },
+        { key: 'open', label: t('switcher.open'), icon: <FolderOpenRegular />, shortcut: 'Ctrl+O', onClick: () => void pickAndOpenRepo(openRepo) },
         { key: 'openNew', label: t('switcher.openInNewTab'), icon: <FolderOpenRegular />, onClick: () => void pickAndOpenRepo(openRepo, 'new') },
-        { key: 'close', label: 'Close (go to Dashboard)', icon: <DismissRegular />, shortcut: 'Ctrl+W', onClick: () => void closeRepo() },
+        { key: 'close', label: t('switcher.close'), icon: <DismissRegular />, shortcut: 'Ctrl+W', onClick: () => void closeRepo() },
       ]}
     />
   )
@@ -46,18 +47,19 @@ export function RepoSwitcher() {
 
 /** Toolbar dropdown: check out another local branch. */
 export function BranchSwitcher() {
+  const { t } = useTranslation()
   const { status, notify } = useRepo()
   const checkout = useCheckout()
   if (!status) return null
-  const label = status.detached ? `detached @ ${status.headHash.slice(0, 7)}` : status.branch
+  const label = status.detached ? t('switcher.detachedAt', { hash: status.headHash.slice(0, 7) }) : status.branch
   return (
     <QuickPicker
-      placeholder="Search branches…" emptyText="No branches" width={420} command="checkoutBranch"
+      placeholder={t('switcher.searchBranches')} emptyText={t('switcher.noBranches')} width={420} command="checkoutBranch"
       trigger={
-        <Button appearance="subtle" className="switcher-btn switcher-branch" icon={<BranchRegular />} title="Switch branch (Ctrl+.)">
+        <Button appearance="subtle" className="switcher-btn switcher-branch" icon={<BranchRegular />} title={t('switcher.switchBranch')}>
           <span className="switcher-label">{label}</span>
           {status.upstreamGone
-            ? <Caption1 className="muted">upstream gone</Caption1>
+            ? <Caption1 className="muted">{t('switcher.upstreamGone')}</Caption1>
             : (status.ahead > 0 || status.behind > 0) && <Caption1 className="muted">↑{status.ahead} ↓{status.behind}</Caption1>}
           <ChevronDownRegular className="switcher-chevron" />
         </Button>
@@ -74,8 +76,8 @@ export function BranchSwitcher() {
       }}
       onPick={it => { if (!it.current) checkout(it.key) }}
       actions={status.detached ? [] : [{
-        key: 'copy', label: 'Copy branch name', icon: <CopyRegular />,
-        onClick: () => { navigator.clipboard?.writeText(status.branch).then(() => notify(`Copied "${status.branch}"`), () => notify('Copy failed', 'error')) },
+        key: 'copy', label: t('switcher.copyBranchName'), icon: <CopyRegular />,
+        onClick: () => { navigator.clipboard?.writeText(status.branch).then(() => notify(t('switcher.copied', { name: status.branch })), () => notify(t('switcher.copyFailed'), 'error')) },
       }]}
     />
   )

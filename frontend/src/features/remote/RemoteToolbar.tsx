@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactElement } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, CounterBadge, SplitButton, Tooltip } from '@fluentui/react-components'
 import { bgFetchLabel } from './bgFetchText'
 import { ArrowDownRegular, ArrowSyncRegular, ArrowUpRegular, CloudRegular } from '@fluentui/react-icons'
@@ -28,11 +29,12 @@ const quickPushBase: PushOptions = {
 function Split({ label, title, icon, onMain, onOptions, badge = 0 }: {
   label: string; title: ReactElement; icon: ReactElement; onMain: () => void; onOptions: () => void; badge?: number
 }) {
+  const { t } = useTranslation()
   return (
     <Tooltip content={title} relationship="description">
       <SplitButton appearance="subtle" icon={icon}
         primaryActionButton={{ onClick: onMain, 'aria-label': label }}
-        menuButton={{ onClick: onOptions, title: `${label} options…`, 'aria-label': `${label} options…` }}>
+        menuButton={{ onClick: onOptions, title: t('remote.toolbar.options', { label }), 'aria-label': t('remote.toolbar.options', { label }) }}>
         {badge > 0 && <CounterBadge size="small" count={badge} overflowCount={999} color="informative" />}
       </SplitButton>
     </Tooltip>
@@ -40,23 +42,24 @@ function Split({ label, title, icon, onMain, onOptions, badge = 0 }: {
 }
 
 export function RemoteToolbar() {
+  const { t } = useTranslation()
   const { status, notify, bgFetch } = useRepo()
   const { defaultRemote } = useDefaultRemote()
   const [panel, setPanel] = useState<Panel>(null)
   const [job, setJob] = useState<Job | null>(null)
 
-  const fetch = (o: FetchOptions) => setJob({ title: 'Fetch', start: id => api.fetch(id, o) })
+  const fetch = (o: FetchOptions) => setJob({ title: t('remote.fetch.title'), start: id => api.fetch(id, o) })
   const pull = (opts: PullOptions) => {
-    const what = pullTitle(opts.mode)
+    const what = pullTitle(opts.mode) // English: opOutcome builds an English sentence
     const before = status?.headHash ?? ''
-    setJob({ title: what, start: id => api.pull(id, opts), onSuccess: (r: OpResult) => {
+    setJob({ title: opts.mode === 'fetch' ? t('remote.fetch.title') : t('remote.pull.title'), start: id => api.pull(id, opts), onSuccess: (r: OpResult) => {
       const o = opOutcome(r, what)
       reportOutcome(notify, o)
       if (o.kind === 'ok' && opts.mode !== 'fetch') requestSubmoduleAutoUpdate(before)
       return o.kind
     } })
   }
-  const push = (o: PushOptions) => setJob({ title: 'Push', start: id => api.push(id, o) })
+  const push = (o: PushOptions) => setJob({ title: t('remote.push.title'), start: id => api.push(id, o) })
   const go = <O,>(fn: (o: O) => void) => (o: O) => { setPanel(null); fn(o) }
   // Plain `git push` when the branch has an upstream; otherwise push to the default remote and set the upstream.
   const pushing = useRef(false)
@@ -66,17 +69,17 @@ export function RemoteToolbar() {
     try { await quickPushNow() } finally { pushing.current = false }
   }
   const quickPushNow = async () => {
-    if (status?.detached) { notify('Check out a branch to push', 'error'); return }
+    if (status?.detached) { notify(t('remote.toolbar.checkoutToPush'), 'error'); return }
     if (status?.upstream) { push(quickPushBase); return }
     try {
       const remote = pickDefaultRemote((await api.listRemotes() ?? []).map(r => r.name), '')
-      if (!remote) { notify('No remotes configured. Use “Remotes…” to add one.', 'error'); return }
+      if (!remote) { notify(t('remote.toolbar.noRemotes'), 'error'); return }
       push({ ...quickPushBase, remote, setUpstream: true })
     } catch (e) { notify(errorMessage(e), 'error') }
   }
   const quickPull = () => pull({ remote: '', url: '', branch: '', mode: '', autostash: false, prune: false })
   const bgText = bgFetchLabel(bgFetch, Math.floor(Date.now() / 1000))
-  const fetchTitle = <span style={{ whiteSpace: 'pre-line' }}>{'Fetch all remotes (prune) — Ctrl+Shift+Down' + (bgText ? '\n' + bgText : '')}</span>
+  const fetchTitle = <span style={{ whiteSpace: 'pre-line' }}>{t('remote.toolbar.fetchTip') + (bgText ? '\n' + bgText : '')}</span>
   const free = !job && !panel
   useCommand('pull', free ? () => setPanel('pull') : null)
   useCommand('push', free ? () => setPanel('push') : null)
@@ -88,13 +91,13 @@ export function RemoteToolbar() {
 
   return (
     <div className="remote-toolbar">
-      <Split label="Fetch" title={fetchTitle}
+      <Split label={t('remote.fetch.title')} title={fetchTitle}
         icon={<span className="remote-fetch-icon"><ArrowSyncRegular />{bgFetch?.error && <span className="remote-bg-error" />}</span>} onMain={() => fetch({ remote: '', prune: true, tags: false, unshallow: false })} onOptions={() => setPanel('fetch')} />
-      <Split label="Pull" icon={<ArrowDownRegular />} title={<>Pull from upstream — Ctrl+Shift+P / F8 (options: Ctrl+Down)</>} onMain={quickPull} badge={status?.behind ?? 0} onOptions={() => setPanel('pull')} />
-      <Split label="Push" icon={<ArrowUpRegular />} title={<>{`${status?.upstream ? `Push to ${status.upstream}` : `Push and set upstream on ${defaultRemote || 'the default remote'}`} — Ctrl+Shift+Up (options: Ctrl+Up)`}</>}
+      <Split label={t('remote.pull.title')} icon={<ArrowDownRegular />} title={<>{t('remote.toolbar.pullTip')}</>} onMain={quickPull} badge={status?.behind ?? 0} onOptions={() => setPanel('pull')} />
+      <Split label={t('remote.push.title')} icon={<ArrowUpRegular />} title={<>{status?.upstream ? t('remote.toolbar.pushTo', { upstream: status.upstream }) : t('remote.toolbar.pushSetUpstream', { remote: defaultRemote || t('remote.toolbar.defaultRemote') })}</>}
         onMain={() => { void quickPush() }} badge={status?.ahead ?? 0}
         onOptions={() => setPanel('push')} />
-      <Tooltip content="Manage remotes…" relationship="label">
+      <Tooltip content={t('remote.toolbar.manage')} relationship="label">
         <Button appearance="subtle" icon={<CloudRegular />} onClick={() => setPanel('remotes')} />
       </Tooltip>
 

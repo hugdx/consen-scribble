@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Field, Input, SpinButton, Tooltip } from '@fluentui/react-components'
 import { ArrowDownloadRegular, FolderOpenRegular, KeyRegular, SearchRegular } from '@fluentui/react-icons'
 import { api, errorMessage } from '../../api'
@@ -32,6 +33,7 @@ function dirname(p: string): string {
 
 /** The Clone dialog: the form, then the progress of the clone. `initialUrl` fills the address, `initialParent` the parent folder. */
 export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl?: string; initialParent?: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const { root, openRepo, notify } = useRepo()
   const [url, setUrl] = useState(initialUrl ?? '')
   const [parent, setParent] = useState(() => initialParent ?? (root ? dirname(root) : ''))
@@ -52,7 +54,7 @@ export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl
 
   const browse = async () => {
     try {
-      const d = await api.pickDirectory('Choose parent directory')
+      const d = await api.pickDirectory(t('remote.clone.chooseParent'))
       if (d) setParent(d)
     } catch (e) { notify(errorMessage(e), 'error') }
   }
@@ -60,7 +62,7 @@ export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl
   const browseKey = async () => {
     try {
       const home = await api.homeDir().catch(() => '')
-      const f = await api.pickFile('Choose SSH private key', home ? joinPath(home, '.ssh') : '')
+      const f = await api.pickFile(t('remote.clone.chooseKey'), home ? joinPath(home, '.ssh') : '')
       if (f) setSshKey(f)
     } catch (e) { notify(errorMessage(e), 'error') }
   }
@@ -73,30 +75,30 @@ export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl
   return (
     <>
       {!job && (
-        <Dialog title="Clone repository" ignoreBackdropClick onClose={onClose} actions={<>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button appearance="primary" disabled={!url.trim() || !dir} onClick={() => setJob({ dir })}>Clone</Button></>}>
+        <Dialog title={t('remote.clone.title')} ignoreBackdropClick onClose={onClose} actions={<>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button appearance="primary" disabled={!url.trim() || !dir} onClick={() => setJob({ dir })}>{t('remote.clone.clone')}</Button></>}>
           <div className="remote-form">
-            <Field label="Repository URL">
+            <Field label={t('remote.clone.url')}>
               <div className="remote-row">
-                <Input className="grow" autoFocus placeholder="https://github.com/org/repo.git" value={url} onChange={(_, d) => setUrl(d.value)} />
-                <Button icon={<SearchRegular />} onClick={() => setSearching(true)}>Search GitHub…</Button>
+                <Input className="grow" autoFocus placeholder="https://github.com/org/repo.git" /* i18n-ignore */ value={url} onChange={(_, d) => setUrl(d.value)} />
+                <Button icon={<SearchRegular />} onClick={() => setSearching(true)}>{t('remote.clone.searchGithub')}</Button>
               </div>
             </Field>
-            <Field label="Parent directory">
+            <Field label={t('remote.clone.parent')}>
               <div className="remote-row">
                 <Input className="grow" value={parent} onChange={(_, d) => setParent(d.value)} />
-                <Button icon={<FolderOpenRegular />} onClick={browse}>Browse…</Button>
+                <Button icon={<FolderOpenRegular />} onClick={browse}>{t('common.browse')}</Button>
               </div>
             </Field>
-            <Field label="Folder name" hint={dir ? `Will clone into ${dir}` : undefined}>
+            <Field label={t('remote.clone.folderName')} hint={dir ? t('remote.clone.willClone', { dir }) : undefined}>
               <Input value={folder} onChange={(_, d) => { setName(d.value); setNameEdited(true) }} />
             </Field>
             <div className="remote-row">
-              <Field className="grow" label="Branch (optional)">
+              <Field className="grow" label={t('remote.clone.branchOptional')}>
                 <Input value={branch} onChange={(_, d) => setBranch(d.value)} />
               </Field>
-              <Field label="Depth (optional)" style={{ width: 130 }}>
+              <Field label={t('remote.clone.depthOptional')} style={{ width: 130 }}>
                 <SpinButton min={0} value={depth === '' ? null : depthN}
                   onChange={(_, d) => {
                     const v = d.value ?? (d.displayValue !== undefined ? parseInt(d.displayValue.replace(/\D/g, ''), 10) : NaN)
@@ -104,27 +106,27 @@ export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl
                   }} />
               </Field>
             </div>
-            <Field label="SSH private key (optional)"
-                   hint="For SSH URLs (git@host:org/repo.git). Saved in the cloned repository, so fetch/pull/push use it too.">
+            <Field label={t('remote.clone.sshKey')}
+                   hint={t('remote.clone.sshHint')}>
               <div className="remote-row">
-                <Input className="grow" contentBefore={<KeyRegular />} placeholder="~/.ssh/id_ed25519"
+                <Input className="grow" contentBefore={<KeyRegular />} placeholder="~/.ssh/id_ed25519" /* i18n-ignore */
                        value={sshKey} onChange={(_, d) => setSshKey(d.value)} />
-                <Button icon={<FolderOpenRegular />} onClick={browseKey}>Browse…</Button>
+                <Button icon={<FolderOpenRegular />} onClick={browseKey}>{t('common.browse')}</Button>
               </div>
             </Field>
-            <Checkbox label="Bare repository (no working directory)" checked={bare}
+            <Checkbox label={t('remote.clone.bare')} checked={bare}
                       onChange={(_, d) => { setBare(!!d.checked); if (d.checked) setRecursive(false) }} />
-            <Checkbox label="Recurse submodules" checked={recursive} disabled={bare} onChange={(_, d) => setRecursive(!!d.checked)} />
+            <Checkbox label={t('remote.clone.recurse')} checked={recursive} disabled={bare} onChange={(_, d) => setRecursive(!!d.checked)} />
           </div>
           {searching && <RepoSearchDialog onClose={() => setSearching(false)} onPick={u => { setUrl(u); setNameEdited(false); setSearching(false) }} />}
         </Dialog>
       )}
       {job && (
-        <ProgressDialog title="Clone" start={start}
+        <ProgressDialog title={t('remote.clone.clone')} start={start}
           onSuccess={root => {
             finished.current = true
             if (root) void openRepo(root as string)
-            else notify(`Cloned bare repository into ${job.dir}`)
+            else notify(t('remote.clone.clonedBare', { dir: job.dir }))
           }}
           onClose={() => { if (finished.current) onClose(); else setJob(null) }} />
       )}
@@ -134,14 +136,15 @@ export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl
 
 /** compact: icon-only toolbar button. */
 export function CloneButton({ compact }: { compact?: boolean } = {}) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return (
     <>
       {compact
-        ? <Tooltip content="Clone repository…" relationship="label">
+        ? <Tooltip content={t('remote.clone.openButton')} relationship="label">
             <Button appearance="subtle" icon={<ArrowDownloadRegular />} onClick={() => setOpen(true)} />
           </Tooltip>
-        : <Button appearance="subtle" icon={<ArrowDownloadRegular />} onClick={() => setOpen(true)}>Clone repository…</Button>}
+        : <Button appearance="subtle" icon={<ArrowDownloadRegular />} onClick={() => setOpen(true)}>{t('remote.clone.openButton')}</Button>}
       {open && <CloneDialog onClose={() => setOpen(false)} />}
     </>
   )

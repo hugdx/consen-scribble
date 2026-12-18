@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Combobox, Option } from '@fluentui/react-components'
 
 /**
@@ -7,7 +8,7 @@ import { Combobox, Option } from '@fluentui/react-components'
  * true when the change was applied; on false (or a throw) the text reverts to `value`.
  * Option values are used whole - names are never split at '/'.
  */
-export function UpstreamCombobox({ value, options, onCommit, onQueryChange, disabled, ariaLabel, placeholder = 'No upstream' }: {
+export function UpstreamCombobox({ value, options, onCommit, onQueryChange, disabled, ariaLabel, placeholder }: {
   value: string
   options: string[]
   onCommit: (value: string) => Promise<boolean>
@@ -17,6 +18,7 @@ export function UpstreamCombobox({ value, options, onCommit, onQueryChange, disa
   ariaLabel?: string
   placeholder?: string
 }) {
+  const { t } = useTranslation()
   const [query, setQuery] = useState(value)
   const committing = useRef(false)
   // Last value applied successfully; stops a blur right after Enter/select from sending it twice
@@ -43,7 +45,7 @@ export function UpstreamCombobox({ value, options, onCommit, onQueryChange, disa
   const shown = options.filter(o => !q || o.toLowerCase().includes(q))
 
   return (
-    <Combobox freeform size="small" aria-label={ariaLabel} disabled={disabled} value={query} placeholder={placeholder}
+    <Combobox freeform size="small" aria-label={ariaLabel} disabled={disabled} value={query} placeholder={placeholder ?? t('remote.upstream.none')}
       selectedOptions={value ? [value] : []}
       onChange={e => { setQuery(e.target.value); onQueryChange?.(e.target.value) }}
       onBlur={() => { void commit(query) }}

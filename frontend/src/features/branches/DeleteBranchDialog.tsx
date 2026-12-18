@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Button, MessageBar, MessageBarBody } from '@fluentui/react-components'
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -27,6 +28,7 @@ export function useDeleteBranchOpener(open: (name: string, remote: boolean, auto
  * once git refuses as unmerged. A remote delete goes straight to the progress dialog.
  */
 export function DeleteBranchDialog({ name, remote, autoStart, onClose }: { name: string; remote: boolean; autoStart?: boolean; onClose: () => void }) {
+  const { t } = useTranslation()
   const { refresh, notify } = useRepo()
   const [unmerged, setUnmerged] = useState('')
   const [busy, setBusy] = useState(!!autoStart && !remote)
@@ -45,8 +47,8 @@ export function DeleteBranchDialog({ name, remote, autoStart, onClose }: { name:
   }, [])
 
   if (pushing) {
-    return <ProgressDialog title="Delete remote branch" start={id => api.deleteRemoteBranches(id, [name])}
-                           onSuccess={() => notify(`Deleted remote branch ${name}`)} onClose={onClose} />
+    return <ProgressDialog title={t('branches.deleteBranch.remoteTitle')} start={id => api.deleteRemoteBranches(id, [name])}
+                           onSuccess={() => notify(t('branches.deleteBranch.remoteDeleted', { name }))} onClose={onClose} />
   }
 
   async function deleteLocal(force = !!unmerged) {
@@ -54,7 +56,7 @@ export function DeleteBranchDialog({ name, remote, autoStart, onClose }: { name:
     let handedOff = false // the forced delete runs on its own busy / refresh
     try {
       await api.deleteBranch(name, force)
-      notify(`Deleted branch ${name}`)
+      notify(t('branches.deleteBranch.deleted', { name }))
       onClose()
     } catch (e) {
       const msg = errorMessage(e)
@@ -70,20 +72,20 @@ export function DeleteBranchDialog({ name, remote, autoStart, onClose }: { name:
 
   const dontAsk = remote ? dontAskRemote : unmerged ? dontAskForce : dontAskLocal
   return (
-    <Dialog title={remote ? 'Delete remote branch' : 'Delete branch'} onClose={busy ? () => {} : onClose}
+    <Dialog title={remote ? t('branches.deleteBranch.remoteTitle') : t('branches.deleteBranch.title')} onClose={busy ? () => {} : onClose}
       actions={<>
-        <Button onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
         <Button appearance="primary" className="branches-danger-btn" disabled={busy}
                 onClick={() => { dontAsk.commit(); if (remote) setPushing(true); else void deleteLocal() }}>
-          {unmerged ? 'Force delete' : 'Delete'}
+          {unmerged ? t('branches.deleteBranch.forceDelete') : t('branches.deleteBranch.delete')}
         </Button>
       </>}>
       {remote
-        ? <div>Delete <b>{name}</b> on the remote server? Everyone using that remote loses this branch.</div>
-        : <div>Delete local branch <b>{name}</b>?</div>}
+        ? <div><Trans i18nKey="branches.deleteBranch.remoteConfirm" values={{ name }} components={[<b key="name" />]} /></div>
+        : <div><Trans i18nKey="branches.deleteBranch.localConfirm" values={{ name }} components={[<b key="name" />]} /></div>}
       {unmerged && (
         <MessageBar intent="warning"><MessageBarBody>
-          The branch is not fully merged. Force delete will lose its unmerged commits.
+          {t('branches.deleteBranch.unmergedWarning')}
         </MessageBarBody></MessageBar>
       )}
       {dontAsk.checkbox && <div style={{ marginTop: 10 }}>{dontAsk.checkbox}</div>}

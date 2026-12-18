@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Button, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, Spinner, Tooltip,
 } from '@fluentui/react-components'
@@ -15,9 +16,11 @@ import { ViewPatchDialog } from '../patch/ViewPatchDialog'
 import { runCommand } from '../../state/hotkeys'
 import './branches.css'
 
+// English: opOutcome builds an English sentence
 const OP_NAMES: Record<string, string> = { merging: 'Merge', rebasing: 'Rebase', 'cherry-picking': 'Cherry-pick', reverting: 'Revert', applying: 'Apply patches' }
 
 export function OperationBanner() {
+  const { t } = useTranslation()
   const { status, run, refresh, notify } = useRepo()
   const op = useOp()
   const [confirmAbort, setConfirmAbort] = useState(false)
@@ -36,23 +39,23 @@ export function OperationBanner() {
     return (
       <MessageBar intent="warning" layout="singleline" className="branches-banner">
         <MessageBarBody>
-          <MessageBarTitle>There are unresolved merge conflicts!</MessageBarTitle>
-          {conflicts} conflicted file(s)
+          <MessageBarTitle>{t('branches.banner.unresolved')}</MessageBarTitle>
+          {t('branches.banner.conflictedFiles', { n: conflicts })}
         </MessageBarBody>
         <MessageBarActions>
-          <Button size="small" appearance="primary" icon={<WarningRegular />} onClick={openResolveConflicts}>Resolve conflicts…</Button>
+          <Button size="small" appearance="primary" icon={<WarningRegular />} onClick={openResolveConflicts}>{t('branches.banner.resolve')}</Button>
         </MessageBarActions>
       </MessageBar>
     )
   }
 
-  const opName = OP_NAMES[state] ?? 'Operation'
+  const opName = OP_NAMES[state] ?? 'Operation' // English: opOutcome builds an English sentence
   const handle = async (fn: () => Promise<OpResult>) => {
     setBusy(true)
     try {
       const res = await op(fn, opName, r => {
         const o = opOutcome(r, opName)
-        return o.kind === 'conflicts' && r.inProgress ? { ...o, text: `${o.text}: resolve them, stage, then Continue` } : o
+        return o.kind === 'conflicts' && r.inProgress ? { ...o, text: t('branches.banner.resolveThen', { text: o.text }) } : o
       })
       if (res) setLastConflicts(res.conflicts.length === 0 && res.success ? null : res.conflicts)
     } finally { setBusy(false) }
@@ -80,38 +83,38 @@ export function OperationBanner() {
       <MessageBarBody>
         <MessageBarTitle>{operationTitle(status.operation)}</MessageBarTitle>
         {operationDetail(status.operation, conflicts)}
-        {lastConflicts && lastConflicts.length > 0 && conflicts === 0 ? ` (${lastConflicts.length} reported)` : ''}
+        {lastConflicts && lastConflicts.length > 0 && conflicts === 0 ? ` (${t('branches.banner.reported', { n: lastConflicts.length })})` : ''}
       </MessageBarBody>
       <MessageBarActions>
         {busy && <Spinner size="tiny" />}
         {conflicts > 0 && (
-          <Button size="small" appearance="primary" icon={<WarningRegular />} disabled={busy} onClick={openResolveConflicts}>Resolve conflicts…</Button>
+          <Button size="small" appearance="primary" icon={<WarningRegular />} disabled={busy} onClick={openResolveConflicts}>{t('branches.banner.resolve')}</Button>
         )}
         <Button size="small" appearance={conflicts > 0 ? 'secondary' : 'primary'} icon={<PlayRegular />} disabled={busy}
-                onClick={() => handle(() => api.continueOperation())}>Continue</Button>
+                onClick={() => handle(() => api.continueOperation())}>{t('branches.banner.continue')}</Button>
         {state !== 'merging' && (
-          <Button size="small" icon={<NextRegular />} disabled={busy} onClick={() => handle(() => api.skipOperation())}>Skip</Button>
+          <Button size="small" icon={<NextRegular />} disabled={busy} onClick={() => handle(() => api.skipOperation())}>{t('branches.banner.skip')}</Button>
         )}
         {status.operation.stopped === 'edit' && (
-          <Button size="small" appearance="subtle" disabled={busy} onClick={() => runCommand('commit')}>Open Commit tab</Button>
+          <Button size="small" appearance="subtle" disabled={busy} onClick={() => runCommand('commit')}>{t('branches.banner.openCommit')}</Button>
         )}
         {state === 'applying' && (
-          <Button size="small" appearance="subtle" icon={<DocumentTextRegular />} disabled={busy} onClick={() => setViewPatch(true)}>View patch</Button>
+          <Button size="small" appearance="subtle" icon={<DocumentTextRegular />} disabled={busy} onClick={() => setViewPatch(true)}>{t('branches.banner.viewPatch')}</Button>
         )}
         <Button size="small" icon={<DismissCircleRegular />} className="branches-danger-text" disabled={busy}
-                onClick={() => askAbort(() => setConfirmAbort(true), () => { void abort() })}>Abort</Button>
-        <Tooltip content="Refresh" relationship="label">
+                onClick={() => askAbort(() => setConfirmAbort(true), () => { void abort() })}>{t('branches.banner.abort')}</Button>
+        <Tooltip content={t('branches.banner.refresh')} relationship="label">
           <Button size="small" appearance="subtle" icon={<ArrowSyncRegular />} onClick={refresh} />
         </Tooltip>
       </MessageBarActions>
       {confirmAbort && (
-        <Dialog title="Abort operation" onClose={() => setConfirmAbort(false)}
+        <Dialog title={t('branches.banner.abortTitle')} onClose={() => setConfirmAbort(false)}
           actions={<>
-            <Button onClick={() => setConfirmAbort(false)}>Cancel</Button>
-            <Button appearance="primary" className="branches-danger-btn" onClick={() => { dontAskAbort.commit(); void abort() }}>Abort</Button>
+            <Button onClick={() => setConfirmAbort(false)}>{t('common.cancel')}</Button>
+            <Button appearance="primary" className="branches-danger-btn" onClick={() => { dontAskAbort.commit(); void abort() }}>{t('branches.banner.abort')}</Button>
           </>}>
           <div>
-            {operationTitle(status.operation)}. {abortText(state)} Continue?
+            {operationTitle(status.operation)}. {abortText(state)} {t('branches.banner.continueQ')}
             {state === 'rebasing' && ` ${FIXUP_KEPT_NOTE}`}
           </div>
           {dontAskAbort.checkbox && <div style={{ marginTop: 10 }}>{dontAskAbort.checkbox}</div>}

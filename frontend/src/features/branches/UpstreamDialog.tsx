@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Field, MessageBar, MessageBarBody } from '@fluentui/react-components'
 import { api, errorMessage, type Branch } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -7,6 +8,7 @@ import { useRepo } from '../../state/repo'
 
 /** Sets the upstream of a local branch (`git branch --set-upstream-to`); the value may be typed freely. */
 export function UpstreamDialog({ branch, onClose }: { branch: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const { refresh, notify } = useRepo()
   const [current, setCurrent] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -39,7 +41,7 @@ export function UpstreamDialog({ branch, onClose }: { branch: string; onClose: (
     setBusy(true); setError('')
     try {
       await api.setUpstream(branch, value)
-      notify(`${branch} now tracks ${value}`)
+      notify(t('branches.upstream.tracks', { branch, value }))
       refresh()
       onClose()
     } catch (e) {
@@ -48,15 +50,15 @@ export function UpstreamDialog({ branch, onClose }: { branch: string; onClose: (
   }
 
   return (
-    <Dialog title={`Set upstream of ${branch}`} ignoreBackdropClick onClose={close}
+    <Dialog title={t('branches.upstream.title', { branch })} ignoreBackdropClick onClose={close}
       actions={<>
-        <Button disabled={busy} onClick={close}>Cancel</Button>
-        <Button appearance="primary" disabled={!valid || busy} onClick={() => void submit()}>Set</Button>
+        <Button disabled={busy} onClick={close}>{t('common.cancel')}</Button>
+        <Button appearance="primary" disabled={!valid || busy} onClick={() => void submit()}>{t('branches.upstream.set')}</Button>
       </>}>
       {/* Enter picks a listbox option first; read the typed text after that has settled. */}
-      <Field label="Upstream (remote-tracking branch)" onKeyDown={e => { if (e.key === 'Enter') setTimeout(() => void submit(), 0) }}>
+      <Field label={t('branches.upstream.label')} onKeyDown={e => { if (e.key === 'Enter') setTimeout(() => void submit(), 0) }}>
         {current !== null && (
-          <UpstreamCombobox value={draft} options={options} disabled={busy} ariaLabel="Upstream" placeholder="origin/main"
+          <UpstreamCombobox value={draft} options={options} disabled={busy} ariaLabel={t('branches.upstream.ariaLabel')} placeholder="origin/main" /* i18n-ignore */
                             onQueryChange={edit} onCommit={async v => { setDraft(v); edit(v); return true }} />)}
       </Field>
       {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}

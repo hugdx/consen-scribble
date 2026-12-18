@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import {
   Button, Checkbox, CounterBadge, Field, Input, Textarea, Tooltip, Tree, TreeItem, TreeItemLayout,
 } from '@fluentui/react-components'
@@ -80,6 +81,7 @@ const EMPTY_SIDEBAR: SidebarData = { branches: [], tags: [], stashes: [], remote
 interface LeafSpec { key: string; layout: ReactNode; title?: string; onDoubleClick?: () => void; onContextMenu?: (e: React.MouseEvent) => void }
 
 export function BranchesSidebar() {
+  const { t } = useTranslation()
   const { root, revision, run, notify, openRepo } = useRepo()
   const askRemoveWorktree = useConfirm('removeWorktree')
   const askDropStash = useConfirm('dropStash')
@@ -106,9 +108,9 @@ export function BranchesSidebar() {
     // The worktree list is secondary: on failure the rest still loads and the error is reported once.
     const loadWorktrees = api.listWorktrees().catch(e => { worktreesFailed = errorMessage(e); return [] as Worktree[] })
     Promise.all([api.listBranches(), api.listTags(), api.listStashes(), api.listRemotes().catch(() => [] as Remote[]), loadWorktrees])
-      .then(([b, t, s, r, w]) => {
+      .then(([b, tg, s, r, w]) => {
         if (!alive) return
-        setSidebarData({ root: loadedRoot, value: { branches: b ?? [], tags: t ?? [], stashes: s ?? [], remotes: r ?? [], worktrees: w ?? [] } })
+        setSidebarData({ root: loadedRoot, value: { branches: b ?? [], tags: tg ?? [], stashes: s ?? [], remotes: r ?? [], worktrees: w ?? [] } })
         if (worktreesFailed !== '' && worktreesFailed !== scopedValue(worktreeError.current, loadedRoot, '')) notify(worktreesFailed, 'error')
         worktreeError.current = { root: loadedRoot, value: worktreesFailed }
       })
@@ -138,58 +140,58 @@ export function BranchesSidebar() {
   }
 
   const copyName = (name: string): MenuItem => ({
-    label: 'Copy name', icon: <CopyRegular />,
-    onClick: () => { navigator.clipboard?.writeText(name).then(() => notify(`Copied "${name}"`), () => notify('Copy failed', 'error')) },
+    label: t('branches.sidebar.copyName'), icon: <CopyRegular />,
+    onClick: () => { navigator.clipboard?.writeText(name).then(() => notify(t('branches.sidebar.copied', { name })), () => notify(t('branches.sidebar.copyFailed'), 'error')) },
   })
 
   const localMenu = (b: Branch): MenuItem[] => [
-    { label: 'Checkout', onClick: () => checkout(b.name) },
-    { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
-    { label: 'Rebase current onto…', onClick: () => setDlg({ kind: 'rebase', branch: b.name }) },
-    { label: 'Create branch from…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
-    { label: 'Push…', onClick: () => setDlg({ kind: 'push', branch: b.name }) },
-    { label: 'Set upstream…', onClick: () => setDlg({ kind: 'upstream', branch: b.name }) },
-    ...(b.upstream ? [{ label: 'Unset upstream', onClick: () => { void run(() => api.unsetUpstream(b.name)) } }] : []),
-    { label: 'Rename…', onClick: () => setDlg({ kind: 'rename', branch: b.name }) },
-    { label: 'Delete…', danger: true, onClick: () => setDlg({ kind: 'deleteMany', initial: [b.name] }) },
+    { label: t('branches.sidebar.checkout'), onClick: () => checkout(b.name) },
+    { label: t('branches.sidebar.mergeInto'), onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
+    { label: t('branches.sidebar.rebaseOnto'), onClick: () => setDlg({ kind: 'rebase', branch: b.name }) },
+    { label: t('branches.sidebar.createFrom'), onClick: () => setDlg({ kind: 'create', start: b.name }) },
+    { label: t('branches.sidebar.push'), onClick: () => setDlg({ kind: 'push', branch: b.name }) },
+    { label: t('branches.sidebar.setUpstream'), onClick: () => setDlg({ kind: 'upstream', branch: b.name }) },
+    ...(b.upstream ? [{ label: t('branches.sidebar.unsetUpstream'), onClick: () => { void run(() => api.unsetUpstream(b.name)) } }] : []),
+    { label: t('branches.sidebar.rename'), onClick: () => setDlg({ kind: 'rename', branch: b.name }) },
+    { label: t('branches.sidebar.delete'), danger: true, onClick: () => setDlg({ kind: 'deleteMany', initial: [b.name] }) },
     { label: '', sep: true, onClick: () => {} },
     copyName(b.name),
   ]
   const remoteMenu = (b: Branch): MenuItem[] => [
-    { label: 'Checkout (tracking)', onClick: () => checkout(b.name) },
-    { label: 'Merge into current…', onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
-    { label: 'Rebase current onto…', onClick: () => setDlg({ kind: 'rebase', branch: b.name }) },
-    { label: 'Create local branch…', onClick: () => setDlg({ kind: 'create', start: b.name }) },
-    ...(b.name.endsWith('/HEAD') ? [] : [{ label: 'Delete on remote…', danger: true, onClick: () => openDeleteBranch(b.name, true) }]),
+    { label: t('branches.sidebar.checkoutTracking'), onClick: () => checkout(b.name) },
+    { label: t('branches.sidebar.mergeInto'), onClick: () => setDlg({ kind: 'merge', branch: b.name }) },
+    { label: t('branches.sidebar.rebaseOnto'), onClick: () => setDlg({ kind: 'rebase', branch: b.name }) },
+    { label: t('branches.sidebar.createLocal'), onClick: () => setDlg({ kind: 'create', start: b.name }) },
+    ...(b.name.endsWith('/HEAD') ? [] : [{ label: t('branches.sidebar.deleteOnRemote'), danger: true, onClick: () => openDeleteBranch(b.name, true) }]),
     { label: '', sep: true, onClick: () => {} },
     copyName(b.name),
   ]
-  const tagMenu = (t: Tag): MenuItem[] => [
-    { label: 'Checkout (detached)', onClick: () => checkout(t.name) },
-    { label: 'Verify signature…', onClick: () => setDlg({ kind: 'verifyTag', tag: t.name }) },
-    { label: 'Delete…', danger: true, onClick: () => setDlg({ kind: 'deleteTag', tag: t.name }) },
+  const tagMenu = (tg: Tag): MenuItem[] => [
+    { label: t('branches.sidebar.checkoutDetached'), onClick: () => checkout(tg.name) },
+    { label: t('branches.sidebar.verifySignature'), onClick: () => setDlg({ kind: 'verifyTag', tag: tg.name }) },
+    { label: t('branches.sidebar.delete'), danger: true, onClick: () => setDlg({ kind: 'deleteTag', tag: tg.name }) },
     { label: '', sep: true, onClick: () => {} },
-    copyName(t.name),
+    copyName(tg.name),
   ]
   const stashMenu = (s: Stash): MenuItem[] => [
-    { label: 'Apply', onClick: () => op(() => api.stashApply(s.index, false, false), 'Stash apply') },
-    { label: 'Pop', onClick: () => op(() => api.stashApply(s.index, true, false), 'Stash pop') },
-    { label: 'Drop…', danger: true, onClick: () => askDropStash(() => setDlg({ kind: 'dropStash', stash: s }), () => { void run(() => api.stashDrop(s.index)) }) },
+    { label: t('branches.sidebar.apply'), onClick: () => op(() => api.stashApply(s.index, false, false), 'Stash apply' /* English: opOutcome builds an English sentence */) },
+    { label: t('branches.sidebar.pop'), onClick: () => op(() => api.stashApply(s.index, true, false), 'Stash pop' /* English: opOutcome builds an English sentence */) },
+    { label: t('branches.sidebar.drop'), danger: true, onClick: () => askDropStash(() => setDlg({ kind: 'dropStash', stash: s }), () => { void run(() => api.stashDrop(s.index)) }) },
   ]
 
   const submoduleMenu = (s: Submodule): MenuItem[] => {
     const initialized = s.status !== 'uninitialized'
     const direct = s.parent === ''
     return [
-      { label: 'Open', bold: true, disabled: !initialized, onClick: () => { void openRepo(s.fullPath) } },
-      ...(direct ? [] : [{ label: `Open ${s.parent}`, onClick: () => openSubmoduleParent(s) }]),
+      { label: t('branches.sidebar.open'), bold: true, disabled: !initialized, onClick: () => { void openRepo(s.fullPath) } },
+      ...(direct ? [] : [{ label: t('branches.sidebar.openParent', { parent: s.parent }), onClick: () => openSubmoduleParent(s) }]),
       ...(direct ? [
-        { label: 'Update', disabled: !initialized, onClick: () => updateSubmodules(updateOptions({ ...DEFAULT_UPDATE_FORM, init: false }, [s.path])) },
-        ...(initialized ? [] : [{ label: 'Initialize and update', onClick: () => updateSubmodules(updateOptions(DEFAULT_UPDATE_FORM, [s.path])) }]),
-        { label: 'Remove…', danger: true, onClick: () => removeSub.ask(s, () => setDlg({ kind: 'removeSubmodule', submodule: s })) },
+        { label: t('branches.sidebar.update'), disabled: !initialized, onClick: () => updateSubmodules(updateOptions({ ...DEFAULT_UPDATE_FORM, init: false }, [s.path])) },
+        ...(initialized ? [] : [{ label: t('branches.sidebar.initUpdate'), onClick: () => updateSubmodules(updateOptions(DEFAULT_UPDATE_FORM, [s.path])) }]),
+        { label: t('branches.sidebar.remove'), danger: true, onClick: () => removeSub.ask(s, () => setDlg({ kind: 'removeSubmodule', submodule: s })) },
       ] : []),
       { label: '', sep: true, onClick: () => {} },
-      { label: 'Manage submodules…', onClick: () => setDlg({ kind: 'manageSubmodules' }) },
+      { label: t('branches.sidebar.manageSubmodules'), onClick: () => setDlg({ kind: 'manageSubmodules' }) },
     ]
   }
 
@@ -198,9 +200,9 @@ export function BranchesSidebar() {
     onClick: () => {
       switch (m.id) {
         case 'open': void openRepo(w.path); break
-        case 'copyPath': navigator.clipboard?.writeText(w.path).then(() => notify('Copied path'), () => notify('Copy failed', 'error')); break
+        case 'copyPath': navigator.clipboard?.writeText(w.path).then(() => notify(t('branches.sidebar.copiedPath')), () => notify(t('branches.sidebar.copyFailed'), 'error')); break
         case 'lock': setDlg({ kind: 'lockWorktree', worktree: w }); break
-        case 'unlock': void run(() => api.unlockWorktree(w.path).then(() => true)).then(ok => { if (ok) notify(`Unlocked ${w.path}`) }); break
+        case 'unlock': void run(() => api.unlockWorktree(w.path).then(() => true)).then(ok => { if (ok) notify(t('branches.sidebar.unlocked', { path: w.path })) }); break
         case 'move': setDlg({ kind: 'moveWorktree', worktree: w }); break
         case 'remove': askRemoveWorktree(() => setDlg({ kind: 'removeWorktree', worktree: w, skip: false }), () => setDlg({ kind: 'removeWorktree', worktree: w, skip: true })); break
       }
@@ -239,7 +241,7 @@ export function BranchesSidebar() {
     const b = n.item as Branch
     return {
       key: b.fullName,
-      title: `${b.name}\n${b.subject}${b.upstreamGone ? `\nUpstream ${b.upstream} is gone` : ''}`,
+      title: `${b.name}\n${b.subject}${b.upstreamGone ? `\n${t('branches.sidebar.upstreamGone', { upstream: b.upstream })}` : ''}`,
       onDoubleClick: () => checkout(b.name),
       onContextMenu: e => openMenu(e, b.isRemote ? remoteMenu(b) : localMenu(b)),
       layout: (
@@ -247,7 +249,7 @@ export function BranchesSidebar() {
           iconBefore={b.isCurrent ? <CheckmarkCircleFilled /> : <BranchRegular />}
           aside={(b.ahead > 0 || b.behind > 0 || b.upstreamGone) ? (
             <span className="branches-aside">
-              {b.upstreamGone && <span className="branches-gone">gone</span>}
+              {b.upstreamGone && <span className="branches-gone">{t('branches.sidebar.gone')}</span>}
               {b.ahead > 0 && <span className="branches-ahead"><ArrowUpRegular />{b.ahead}</span>}
               {b.behind > 0 && <span className="branches-behind"><ArrowDownRegular />{b.behind}</span>}
             </span>) : undefined}>
@@ -264,7 +266,7 @@ export function BranchesSidebar() {
       return { remote: g.remote, count: g.branches.length, tree: buildTree(g.branches.map(x => x.branch), b => shortOf.get(b) ?? b.name) }
     })
   }, [branches, remotes, q]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tagTree = useMemo(() => buildTree(tags.filter(t => match(t.name)), t => t.name), [tags, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tagTree = useMemo(() => buildTree(tags.filter(x => match(x.name)), x => x.name), [tags, q]) // eslint-disable-line react-hooks/exhaustive-deps
   const shownStashes = stashes.filter(s => match(s.message) || match(s.ref))
   const shownSubmodules = submodules.filter(s => match(s.path))
   const shownWorktrees = worktrees.filter(w => match(worktreeLabel(w)) || match(w.path))
@@ -277,7 +279,7 @@ export function BranchesSidebar() {
       </TreeItemLayout>
       <Tree>
         {count === 0
-          ? <TreeItem value={`${key}:empty`} itemType="leaf"><TreeItemLayout className="branches-empty">none</TreeItemLayout></TreeItem>
+          ? <TreeItem value={`${key}:empty`} itemType="leaf"><TreeItemLayout className="branches-empty">{t('branches.sidebar.none')}</TreeItemLayout></TreeItem>
           : body}
       </Tree>
     </TreeItem>
@@ -289,20 +291,20 @@ export function BranchesSidebar() {
   return (
     <div className="branches-root" onContextMenu={e => e.preventDefault()}>
       <div className="branches-head">
-        <Input className="branches-filter" size="small" placeholder="Filter…" contentBefore={<SearchRegular />}
+        <Input className="branches-filter" size="small" placeholder={t('branches.sidebar.filter')} contentBefore={<SearchRegular />}
                value={filter} onChange={(_, d) => setFilter(d.value)} />
-        <Tooltip content="New branch…" relationship="label">
-          <Button size="small" appearance="subtle" icon={<AddRegular />} onClick={() => setDlg({ kind: 'create', start: '' })}>Branch</Button>
+        <Tooltip content={t('branches.sidebar.newBranch')} relationship="label">
+          <Button size="small" appearance="subtle" icon={<AddRegular />} onClick={() => setDlg({ kind: 'create', start: '' })}>{t('branches.sidebar.branchButton')}</Button>
         </Tooltip>
-        <Tooltip content="Stash changes…" relationship="label">
-          <Button size="small" appearance="subtle" icon={<ArchiveRegular />} onClick={() => setDlg({ kind: 'stash' })}>Stash</Button>
+        <Tooltip content={t('branches.sidebar.stashChanges')} relationship="label">
+          <Button size="small" appearance="subtle" icon={<ArchiveRegular />} onClick={() => setDlg({ kind: 'stash' })}>{t('branches.sidebar.stashButton')}</Button>
         </Tooltip>
       </div>
       <div className="branches-scroll">
-        <Tree size="small" aria-label="Branches">
-          {section('local', 'Local branches', <BranchRegular />, localCount, renderTree(local, 'local', branchLeaf),
-            e => openMenu(e, [{ label: 'Delete branches…', danger: true, onClick: () => setDlg({ kind: 'deleteMany', initial: [] }) }]))}
-          {section('remotes', 'Remotes', <CloudRegular />, remoteCount, remoteGroups.map(g => {
+        <Tree size="small" aria-label={t('branches.sidebar.treeLabel')}>
+          {section('local', t('branches.sidebar.localBranches'), <BranchRegular />, localCount, renderTree(local, 'local', branchLeaf),
+            e => openMenu(e, [{ label: t('branches.sidebar.deleteBranches'), danger: true, onClick: () => setDlg({ kind: 'deleteMany', initial: [] }) }]))}
+          {section('remotes', t('branches.sidebar.remotes'), <CloudRegular />, remoteCount, remoteGroups.map(g => {
             const key = `remote:${g.remote}`
             return (
               <TreeItem key={key} value={key} itemType="branch" {...openProps(key)}>
@@ -310,22 +312,22 @@ export function BranchesSidebar() {
                 <Tree>{renderTree(g.tree, key, branchLeaf)}</Tree>
               </TreeItem>)
           }))}
-          {section('tags', 'Tags', <TagRegular />, tags.filter(t => match(t.name)).length, renderTree(tagTree, 'tag', n => {
-            const t = n.item as Tag
+          {section('tags', t('branches.sidebar.tags'), <TagRegular />, tags.filter(x => match(x.name)).length, renderTree(tagTree, 'tag', n => {
+            const tag = n.item as Tag
             return {
-              key: `tag-${t.name}`,
-              title: t.subject,
-              onDoubleClick: () => checkout(t.name),
-              onContextMenu: e => openMenu(e, tagMenu(t)),
+              key: `tag-${tag.name}`,
+              title: tag.subject,
+              onDoubleClick: () => checkout(tag.name),
+              onContextMenu: e => openMenu(e, tagMenu(tag)),
               layout: <TreeItemLayout iconBefore={<TagRegular />}>{n.name}</TreeItemLayout>,
             }
           }))}
-          {section('stashes', 'Stashes', <ArchiveRegular />, shownStashes.length, shownStashes.map(s => (
+          {section('stashes', t('branches.sidebar.stashes'), <ArchiveRegular />, shownStashes.length, shownStashes.map(s => (
             <TreeItem key={s.ref} value={`stash:${s.ref}`} itemType="leaf" title={`${s.ref}: ${s.message}`}
                       onContextMenu={e => openMenu(e, stashMenu(s))}>
               <TreeItemLayout iconBefore={<ArchiveRegular />}>{s.message || s.ref}</TreeItemLayout>
             </TreeItem>)))}
-          {section('submodules', 'Submodules', <BoxMultipleRegular />, shownSubmodules.length, shownSubmodules.map(s => (
+          {section('submodules', t('branches.sidebar.submodules'), <BoxMultipleRegular />, shownSubmodules.length, shownSubmodules.map(s => (
             <TreeItem key={s.fullPath} value={`submodule:${s.fullPath}`} itemType="leaf" title={`${s.path}\n${statusLabel(s)}`}
                       onDoubleClick={() => { if (s.status !== 'uninitialized') void openRepo(s.fullPath) }}
                       onContextMenu={e => openMenu(e, submoduleMenu(s))}>
@@ -335,24 +337,24 @@ export function BranchesSidebar() {
               </TreeItemLayout>
             </TreeItem>)),
             e => openMenu(e, [
-              { label: 'Add submodule…', onClick: () => setDlg({ kind: 'addSubmodule' }) },
-              { label: 'Manage submodules…', onClick: () => setDlg({ kind: 'manageSubmodules' }) },
-              { label: 'Update all submodules', disabled: submodules.length === 0, onClick: () => updateSubmodules(updateOptions({ ...DEFAULT_UPDATE_FORM, init: false }, [])) },
+              { label: t('branches.sidebar.addSubmodule'), onClick: () => setDlg({ kind: 'addSubmodule' }) },
+              { label: t('branches.sidebar.manageSubmodules'), onClick: () => setDlg({ kind: 'manageSubmodules' }) },
+              { label: t('branches.sidebar.updateAll'), disabled: submodules.length === 0, onClick: () => updateSubmodules(updateOptions({ ...DEFAULT_UPDATE_FORM, init: false }, [])) },
             ]))}
-          {section('worktrees', 'Worktrees', <FolderMultipleRegular />, shownWorktrees.length, shownWorktrees.map(w => (
+          {section('worktrees', t('branches.sidebar.worktrees'), <FolderMultipleRegular />, shownWorktrees.length, shownWorktrees.map(w => (
             <TreeItem key={w.path} value={`worktree:${w.path}`} itemType="leaf"
-                      title={w.prunable ? w.prunableReason || 'Folder is missing' : w.locked ? `${w.path}\nLocked${w.lockReason ? `: ${w.lockReason}` : ''}` : w.path}
+                      title={w.prunable ? w.prunableReason || t('branches.sidebar.folderMissing') : w.locked ? `${w.path}\n${w.lockReason ? t('branches.sidebar.lockedWithReason', { reason: w.lockReason }) : t('branches.sidebar.locked')}` : w.path}
                       onDoubleClick={() => { if (!worktreeMenuModel(w)[0].disabled) void openRepo(w.path) }}
                       onContextMenu={e => openMenu(e, worktreeMenu(w))}>
               <TreeItemLayout className={w.current ? 'branches-current' : w.prunable ? 'branches-dim' : undefined}
                 iconBefore={w.current ? <CheckmarkCircleFilled /> : <FolderRegular />}
-                aside={w.locked ? <LockClosedRegular aria-label="Locked" /> : undefined}>
+                aside={w.locked ? <LockClosedRegular aria-label={t('branches.sidebar.locked')} /> : undefined}>
                 {worktreeLabel(w)}
               </TreeItemLayout>
             </TreeItem>)),
             e => openMenu(e, [
-              { label: 'Add worktree…', onClick: () => setDlg({ kind: 'addWorktree' }) },
-              { label: 'Prune…', onClick: () => setDlg({ kind: 'pruneWorktrees' }) },
+              { label: t('branches.sidebar.addWorktree'), onClick: () => setDlg({ kind: 'addWorktree' }) },
+              { label: t('branches.sidebar.prune'), onClick: () => setDlg({ kind: 'pruneWorktrees' }) },
             ]))}
         </Tree>
       </div>
@@ -362,18 +364,18 @@ export function BranchesSidebar() {
       {dlg?.kind === 'create' && <CreateBranchDialog start={dlg.start} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'rename' && <RenameBranchDialog branch={dlg.branch} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.branch} current={current} onClose={() => setDlg(null)}
-        onSubmit={opts => { setDlg(null); void op(() => api.merge(opts), `Merge ${opts.branch}`, res => mergeOutcome(res, opts.branch, opts.noCommit || opts.squash)) }} />}
+        onSubmit={opts => { setDlg(null); void op(() => api.merge(opts), `Merge ${opts.branch}` /* English: opOutcome builds an English sentence */, res => mergeOutcome(res, opts.branch, opts.noCommit || opts.squash)) }} />}
       {dlg?.kind === 'rebase' && <RebaseDialog initialTarget={dlg.branch} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'stash' && <StashDialog onClose={() => setDlg(null)}
-        onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave({ message: msg, includeUntracked: u, keepIndex: false, staged: false, paths: [] })) !== undefined) notify('Changes stashed') }} />}
+        onSubmit={async (msg, u) => { setDlg(null); if (await run(() => api.stashSave({ message: msg, includeUntracked: u, keepIndex: false, staged: false, paths: [] })) !== undefined) notify(t('branches.sidebar.stashed')) }} />}
       {dlg?.kind === 'delete' && <DeleteBranchDialog name={dlg.branch} remote={!!dlg.remote} autoStart={dlg.autoStart} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'dropStash' && (
-        <Dialog title="Drop stash" onClose={() => setDlg(null)}
+        <Dialog title={t('branches.sidebar.dropTitle')} onClose={() => setDlg(null)}
           actions={<>
-            <Button onClick={() => setDlg(null)}>Cancel</Button>
-            <Button appearance="primary" className="branches-danger-btn" onClick={async () => { const i = dlg.stash.index; dontAskDrop.commit(); setDlg(null); await run(() => api.stashDrop(i)) }}>Drop</Button>
+            <Button onClick={() => setDlg(null)}>{t('common.cancel')}</Button>
+            <Button appearance="primary" className="branches-danger-btn" onClick={async () => { const i = dlg.stash.index; dontAskDrop.commit(); setDlg(null); await run(() => api.stashDrop(i)) }}>{t('branches.sidebar.dropButton')}</Button>
           </>}>
-          <div>Drop <b>{dlg.stash.ref}</b>: {dlg.stash.message}? This cannot be undone.</div>
+          <div><Trans i18nKey="branches.sidebar.dropConfirm" values={{ ref: dlg.stash.ref, message: dlg.stash.message }} components={[<b key="ref" />]} /></div>
           {dontAskDrop.checkbox && <div style={{ marginTop: 10 }}>{dontAskDrop.checkbox}</div>}
         </Dialog>)}
       {dlg?.kind === 'deleteTag' && <DeleteTagDialog tag={dlg.tag} onClose={() => setDlg(null)} />}
@@ -394,15 +396,16 @@ export function BranchesSidebar() {
 }
 
 function StashDialog({ onSubmit, onClose }: { onSubmit: (msg: string, untracked: boolean) => void; onClose: () => void }) {
+  const { t } = useTranslation()
   const [msg, setMsg] = useState('')
   const [u, setU] = useState(true)
   return (
-    <Dialog title="Stash changes" onClose={onClose}
-      actions={<><Button onClick={onClose}>Cancel</Button><Button appearance="primary" onClick={() => onSubmit(msg.trim(), u)}>Stash</Button></>}>
-      <Field label="Message (optional)">
+    <Dialog title={t('branches.sidebar.stashChanges')} onClose={onClose}
+      actions={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button appearance="primary" onClick={() => onSubmit(msg.trim(), u)}>{t('branches.sidebar.stashButton')}</Button></>}>
+      <Field label={t('branches.sidebar.messageOptional')}>
         <Input autoFocus value={msg} onChange={(_, d) => setMsg(d.value)} onKeyDown={e => e.key === 'Enter' && onSubmit(msg.trim(), u)} />
       </Field>
-      <Checkbox checked={u} onChange={(_, d) => setU(!!d.checked)} label="Include untracked files" />
+      <Checkbox checked={u} onChange={(_, d) => setU(!!d.checked)} label={t('branches.sidebar.includeUntracked')} />
     </Dialog>
   )
 }

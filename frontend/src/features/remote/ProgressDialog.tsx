@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, MessageBar, MessageBarBody, ProgressBar } from '@fluentui/react-components'
 import { api, errorMessage, newOpId, onProgress } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -20,6 +21,7 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
   onSuccess?: (result: R) => OpOutcome['kind'] | void
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const { refresh, notify } = useRepo()
   const opId = useRef(newOpId(title.toLowerCase().replace(/\W+/g, '')))
   const started = useRef(false)
@@ -86,14 +88,14 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
   return (
     <Dialog title={title} wide onClose={running ? () => {} : onClose}
       actions={running
-        ? <Button onClick={() => api.cancelOperation(opId.current)}>Cancel</Button>
-        : <Button appearance="primary" onClick={onClose}>Close</Button>}>
+        ? <Button onClick={() => api.cancelOperation(opId.current)}>{t('common.cancel')}</Button>
+        : <Button appearance="primary" onClick={onClose}>{t('common.close')}</Button>}>
       <div className="remote-progress">
         <ProgressBar thickness="large" value={value}
           color={state === 'ok' ? 'success' : state === 'failed' ? 'error' : state === 'attention' ? 'warning' : 'brand'} />
         <div className="remote-log" ref={logRef}>{lines.join('\n')}</div>
         {state === 'attention' && (
-          <MessageBar intent="warning"><MessageBarBody>Not finished cleanly: see the notification for what to do next.</MessageBarBody></MessageBar>
+          <MessageBar intent="warning"><MessageBarBody>{t('remote.progress.attention')}</MessageBarBody></MessageBar>
         )}
         {state === 'failed' && (
           <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>

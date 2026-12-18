@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Badge, Button, Checkbox, Combobox, Dropdown, Field, Input, MessageBar, MessageBarBody, Option, Radio, RadioGroup, Spinner, Tab, TabList,
 } from '@fluentui/react-components'
@@ -13,8 +14,8 @@ import {
 } from './pushForm'
 import './remote.css'
 
-const RECURSE: { value: PushOptions['recurseSubmodules']; label: string }[] = [
-  { value: '', label: 'None' }, { value: 'check', label: 'Check' }, { value: 'on-demand', label: 'On demand' },
+const RECURSE: { value: PushOptions['recurseSubmodules']; key: 'remote.push.recurseNone' | 'remote.push.recurseCheck' | 'remote.push.recurseOnDemand' }[] = [
+  { value: '', key: 'remote.push.recurseNone' }, { value: 'check', key: 'remote.push.recurseCheck' }, { value: 'on-demand', key: 'remote.push.recurseOnDemand' },
 ]
 
 const short = (h: string) => h.slice(0, 8)
@@ -29,6 +30,7 @@ export function PushDialog({ initial, onClose }: {
   initial?: Partial<Pick<PushOptions, 'remote' | 'branch' | 'tagName'>> & { commit?: string }
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const { status } = useRepo()
   const askForce = useConfirm('forcePush')
   const dontAskForce = useDontAskAgain('forcePush')
@@ -117,14 +119,14 @@ export function PushDialog({ initial, onClose }: {
 
   const submit = () => (lines.length > 0 ? askForce(() => setConfirm(opts), () => setJob(opts)) : setJob(opts))
 
-  if (job) return <ProgressDialog title="Push" start={id => api.push(id, job)} onClose={onClose} />
+  if (job) return <ProgressDialog title={t('remote.push.title')} start={id => api.push(id, job)} onClose={onClose} />
   if (confirm) {
     return (
-      <Dialog title="Push" ignoreBackdropClick onClose={() => setConfirm(null)} actions={<>
-        <Button onClick={() => setConfirm(null)}>Cancel</Button>
-        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskForce.commit(); setJob(confirm); setConfirm(null) }}>Push anyway</Button></>}>
+      <Dialog title={t('remote.push.title')} ignoreBackdropClick onClose={() => setConfirm(null)} actions={<>
+        <Button onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
+        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskForce.commit(); setJob(confirm); setConfirm(null) }}>{t('remote.push.pushAnyway')}</Button></>}>
         <div className="remote-form">
-          <div>This rewrites or deletes branches on {remoteName}:</div>
+          <div>{t('remote.push.dangerIntro', { remote: remoteName })}</div>
           <ul className="push-danger">{dangerLines(confirm, remoteName).map(l => <li key={l}>{l}</li>)}</ul>
           {dontAskForce.checkbox}
         </div>
@@ -135,25 +137,25 @@ export function PushDialog({ initial, onClose }: {
   const rowsTable: ReactNode = (
     <div className="push-rows">
       <div className="remote-row">
-        <Button size="small" disabled={headsBusy || !remoteName} onClick={getHeads}>Get remote branches</Button>
+        <Button size="small" disabled={headsBusy || !remoteName} onClick={getHeads}>{t('remote.push.getBranches')}</Button>
         {headsBusy && <Spinner size="tiny" />}
-        {headsBusy && <Button size="small" onClick={() => { void api.cancelOperation(headsOp.current).catch(() => {}) }}>Cancel</Button>}
-        {heads && !headsBusy && <span className="push-muted">{heads.length} branches on {remoteName}</span>}
+        {headsBusy && <Button size="small" onClick={() => { void api.cancelOperation(headsOp.current).catch(() => {}) }}>{t('common.cancel')}</Button>}
+        {heads && !headsBusy && <span className="push-muted">{t('remote.push.headsCount', { n: heads.length, remote: remoteName })}</span>}
       </div>
       {headsError && <MessageBar intent="error"><MessageBarBody className="remote-error">{headsError}</MessageBarBody></MessageBar>}
       <div className="push-table-scroll">
         <table className="remote-table push-table">
-          <thead><tr><th className="c-chk">Push</th><th>Local</th><th>Remote</th><th className="c-new">New</th><th className="c-chk">Force</th><th className="c-chk">Delete</th></tr></thead>
+          <thead><tr><th className="c-chk">{t('remote.push.colPush')}</th><th>{t('remote.push.colLocal')}</th><th>{t('remote.push.colRemote')}</th><th className="c-new">{t('remote.push.colNew')}</th><th className="c-chk">{t('remote.push.colForce')}</th><th className="c-chk">{t('remote.push.colDelete')}</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.local}>
-                <td className="c-chk"><Checkbox aria-label={`Push ${r.local}`} checked={r.push && !r.del} disabled={r.del} onChange={(_, d) => patchRow(i, { push: !!d.checked })} /></td>
+                <td className="c-chk"><Checkbox aria-label={t('remote.push.rowPush', { name: r.local })} checked={r.push && !r.del} disabled={r.del} onChange={(_, d) => patchRow(i, { push: !!d.checked })} /></td>
                 <td className="push-local">{commit && r.local === commit ? <code title={commit}>{short(commit)}</code> : r.local}</td>
-                <td><Input size="small" aria-label={`Remote branch for ${r.local}`} value={r.remote} placeholder={commit && r.local === commit ? 'Remote branch name' : undefined}
+                <td><Input size="small" aria-label={t('remote.push.rowRemote', { name: r.local })} value={r.remote} placeholder={commit && r.local === commit ? t('remote.push.remoteBranchName') : undefined}
                            onChange={(_, d) => patchRow(i, { remote: d.value, isNew: false, edited: true })} /></td>
-                <td className="c-new">{r.isNew && !r.del && <Badge appearance="tint" color="success" size="small">new</Badge>}</td>
-                <td className="c-chk"><Checkbox aria-label={`Force ${r.local}`} checked={r.force && !r.del} disabled={r.del || !r.push} onChange={(_, d) => patchRow(i, { force: !!d.checked })} /></td>
-                <td className="c-chk"><Checkbox aria-label={`Delete ${r.local} on the remote`} checked={r.del} onChange={(_, d) => patchRow(i, { del: !!d.checked })} /></td>
+                <td className="c-new">{r.isNew && !r.del && <Badge appearance="tint" color="success" size="small">{t('remote.push.new')}</Badge>}</td>
+                <td className="c-chk"><Checkbox aria-label={t('remote.push.rowForce', { name: r.local })} checked={r.force && !r.del} disabled={r.del || !r.push} onChange={(_, d) => patchRow(i, { force: !!d.checked })} /></td>
+                <td className="c-chk"><Checkbox aria-label={t('remote.push.rowDelete', { name: r.local })} checked={r.del} onChange={(_, d) => patchRow(i, { del: !!d.checked })} /></td>
               </tr>
             ))}
           </tbody>
@@ -163,70 +165,70 @@ export function PushDialog({ initial, onClose }: {
   )
 
   return (
-    <Dialog title="Push" xwide ignoreBackdropClick onClose={headsBusy ? () => {} : onClose} actions={<>
-      <Button disabled={headsBusy} onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" className={lines.length > 0 ? 'btn-danger' : undefined} disabled={error !== null || headsBusy} onClick={submit}>Push</Button></>}>
+    <Dialog title={t('remote.push.title')} xwide ignoreBackdropClick onClose={headsBusy ? () => {} : onClose} actions={<>
+      <Button disabled={headsBusy} onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" className={lines.length > 0 ? 'btn-danger' : undefined} disabled={error !== null || headsBusy} onClick={submit}>{t('remote.push.title')}</Button></>}>
       <div className="remote-form">
-        <Field label="Remote">
-          <Combobox freeform disabled={headsBusy} placeholder="Remote name or URL" value={remote} selectedOptions={remote ? [remote] : []}
+        <Field label={t('remote.push.remote')}>
+          <Combobox freeform disabled={headsBusy} placeholder={t('remote.push.remotePlaceholder')} value={remote} selectedOptions={remote ? [remote] : []}
                     onChange={e => { remoteTouched.current = true; setRemote(e.target.value) }}
                     onOptionSelect={(_, d) => { remoteTouched.current = true; setRemote(d.optionValue ?? '') }}>
             {remotes.map(n => <Option key={n} value={n}>{n}</Option>)}
           </Combobox>
         </Field>
         <TabList size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as 'branches' | 'tags')}>
-          <Tab value="branches" disabled={headsBusy}>Branches</Tab>
-          <Tab value="tags" disabled={headsBusy}>Tags</Tab>
+          <Tab value="branches" disabled={headsBusy}>{t('remote.push.tabBranches')}</Tab>
+          <Tab value="tags" disabled={headsBusy}>{t('remote.push.tabTags')}</Tab>
         </TabList>
 
         {tab === 'branches' && <>
           <RadioGroup value={branchMode} onChange={(_, d) => setBranchMode(d.value as typeof branchMode)}>
-            <Radio value="current" label="Current branch" disabled={!current || headsBusy} />
+            <Radio value="current" label={t('remote.push.currentBranch')} disabled={!current || headsBusy} />
             {branchMode === 'current' && current && (
               <div className="remote-row push-indent">
-                <Field label="Branch"><span className="remote-name">{current.name}</span></Field>
-                <Field label="To remote branch" className="grow">
+                <Field label={t('remote.push.branch')}><span className="remote-name">{current.name}</span></Field>
+                <Field label={t('remote.push.toRemoteBranch')} className="grow">
                   <Input value={remoteBranch} onChange={(_, d) => { rbTouched.current = true; setRemoteBranch(d.value) }} />
                 </Field>
               </div>
             )}
-            <Radio value="several" label="Several branches" disabled={headsBusy} />
+            <Radio value="several" label={t('remote.push.several')} disabled={headsBusy} />
             {branchMode === 'several' && rowsTable}
-            <Radio value="all" label="All branches (--all)" disabled={headsBusy} />
+            <Radio value="all" label={t('remote.push.allBranches')} disabled={headsBusy} />
           </RadioGroup>
         </>}
         {tab === 'tags' && (
           <RadioGroup value={tagMode} onChange={(_, d) => setTagMode(d.value as typeof tagMode)}>
-            <Radio value="tag" label="One tag" disabled={headsBusy} />
+            <Radio value="tag" label={t('remote.push.oneTag')} disabled={headsBusy} />
             {tagMode === 'tag' && (
               <div className="push-indent">
-                <Combobox freeform placeholder="Tag" value={tagName} selectedOptions={tagName ? [tagName] : []}
+                <Combobox freeform placeholder={t('remote.push.tagPlaceholder')} value={tagName} selectedOptions={tagName ? [tagName] : []}
                           onChange={e => setTagName(e.target.value)} onOptionSelect={(_, d) => setTagName(d.optionValue ?? '')}>
-                  {tags.map(t => <Option key={t.name} value={t.name}>{t.name}</Option>)}
+                  {tags.map(tg => <Option key={tg.name} value={tg.name}>{tg.name}</Option>)}
                 </Combobox>
               </div>
             )}
-            <Radio value="tags" label="All tags" disabled={headsBusy} />
+            <Radio value="tags" label={t('remote.push.allTags')} disabled={headsBusy} />
           </RadioGroup>
         )}
 
         <div className="push-options">
-          {tab === 'branches' && <Checkbox label="Set as upstream" disabled={mode !== 'current'} checked={mode === 'current' && setUpstream}
+          {tab === 'branches' && <Checkbox label={t('remote.push.setUpstream')} disabled={mode !== 'current'} checked={mode === 'current' && setUpstream}
                                            onChange={(_, d) => setSetUpstream(!!d.checked)} />}
-          {tab === 'branches' && <Checkbox label="Also push all tags" disabled={mode === 'all'} checked={mode !== 'all' && alsoTags}
+          {tab === 'branches' && <Checkbox label={t('remote.push.alsoTags')} disabled={mode === 'all'} checked={mode !== 'all' && alsoTags}
                                            onChange={(_, d) => setAlsoTags(!!d.checked)} />}
-          <Checkbox label="Force with lease" checked={force} onChange={(_, d) => setForce(!!d.checked)} />
-          <Checkbox label="Force if includes (safer force)" disabled={!force && !anyRowForce} checked={forceIfIncludes && (force || anyRowForce)}
+          <Checkbox label={t('remote.push.forceLease')} checked={force} onChange={(_, d) => setForce(!!d.checked)} />
+          <Checkbox label={t('remote.push.forceIncludes')} disabled={!force && !anyRowForce} checked={forceIfIncludes && (force || anyRowForce)}
                     onChange={(_, d) => setForceIfIncludes(!!d.checked)} />
-          <Field label="Recurse submodules">
-            <Dropdown value={RECURSE.find(r => r.value === recurse)?.label ?? 'None'} selectedOptions={[recurse]}
+          <Field label={t('remote.push.recurse')}>
+            <Dropdown value={t(RECURSE.find(r => r.value === recurse)?.key ?? 'remote.push.recurseNone')} selectedOptions={[recurse]}
                       onOptionSelect={(_, d) => setRecurse((d.optionValue ?? '') as PushOptions['recurseSubmodules'])}>
-              {RECURSE.map(r => <Option key={r.value} value={r.value}>{r.label}</Option>)}
+              {RECURSE.map(r => <Option key={r.value} value={r.value}>{t(r.key)}</Option>)}
             </Dropdown>
           </Field>
         </div>
         {loadError && <MessageBar intent="error"><MessageBarBody className="remote-error">{loadError}</MessageBarBody></MessageBar>}
-        {remotes.length === 0 && <MessageBar intent="warning"><MessageBarBody>No remotes configured. Use “Remotes…” to add one, or type a URL.</MessageBarBody></MessageBar>}
+        {remotes.length === 0 && <MessageBar intent="warning"><MessageBarBody>{t('remote.push.noRemotes')}</MessageBarBody></MessageBar>}
         {error && <MessageBar intent="error"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
       </div>
     </Dialog>
