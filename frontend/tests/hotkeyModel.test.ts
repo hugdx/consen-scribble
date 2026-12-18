@@ -14,6 +14,14 @@ describe('GLOBAL_HOTKEYS', () => {
   })
 })
 
+describe('toggleConsole', () => {
+  it('is Ctrl+` in Navigation and conflicts with nothing', () => {
+    const h = GLOBAL_HOTKEYS.find(x => x.id === 'toggleConsole')
+    expect(h).toMatchObject({ keys: 'Ctrl+`', command: 'toggleConsole', label: 'Console', group: 'Navigation' })
+    expect(hotkeyOwner('Ctrl+`', 'toggleConsole', effectiveHotkeys(GLOBAL_HOTKEYS, {}), [])).toBeNull()
+  })
+})
+
 describe('effectiveHotkeys', () => {
   it('applies overrides and keeps unassigned entries', () => {
     const eff = effectiveHotkeys(GLOBAL_HOTKEYS, { commit: 'Ctrl+Alt+K', push: '' })
@@ -120,6 +128,17 @@ describe('globalKeyBlocked', () => {
       expect(globalKeyBlocked(name, cmd, { dialogOpen: false, target: area })).toBe(true)
       expect(globalKeyBlocked(name, cmd, { dialogOpen: false, target: { tagName: 'DIV', isContentEditable: true } })).toBe(true)
     }
+  })
+  it('inside the terminal only the app keys act; Ctrl+W and the rest stay with the shell', () => {
+    const term = { dialogOpen: false, target: area, terminal: true }
+    expect(globalKeyBlocked('Ctrl+`', 'toggleConsole', term)).toBe(false)
+    expect(globalKeyBlocked('Ctrl+PageDown', 'nextRepoTab', term)).toBe(false)
+    expect(globalKeyBlocked('Ctrl+PageUp', 'prevRepoTab', term)).toBe(false)
+    expect(globalKeyBlocked('Ctrl+Shift+T', 'newRepoTab', term)).toBe(false)
+    expect(globalKeyBlocked('Ctrl+W', 'closeRepo', term)).toBe(true)
+    expect(globalKeyBlocked('Ctrl+B', 'createBranch', term)).toBe(true)
+    expect(globalKeyBlocked('Ctrl+K', undefined, term)).toBe(true) // a script key
+    expect(globalKeyBlocked('Ctrl+`', 'toggleConsole', { ...term, dialogOpen: true })).toBe(true)
   })
   it('keeps the older rule for other shortcuts: Ctrl and Alt keys still work in a field, bare keys do not', () => {
     expect(globalKeyBlocked('Ctrl+O', 'openRepo', { dialogOpen: false, target: input })).toBe(false)

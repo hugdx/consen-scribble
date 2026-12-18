@@ -6,6 +6,7 @@ import App from './App'
 import { getSettings, initSettings, useResolvedTheme, useSettings } from './state/settings'
 import { initI18n, setAppLanguage } from './i18n'
 import { resolveLanguage } from './i18n/language'
+import { resetTerminalsAtStartup } from './features/console/terminalRegistry'
 import type { ResolvedTheme } from './state/themePalette'
 
 // Never show WebKit's own context menu (Reload, Inspect Element, …), not even
@@ -51,6 +52,8 @@ function Root() {
 // The settings file is read before the first render so no component sees defaults first;
 // the language comes from it, so i18n starts right after (also when the settings load failed: defaults).
 async function start() {
+  // Shells left over from before this page loaded (a reload, a renderer crash) end now; consoles start only after it.
+  void resetTerminalsAtStartup()
   try {
     await initSettings()
   } finally {

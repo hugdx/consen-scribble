@@ -25,7 +25,8 @@
     "refresh": "Refresh (F5)",
     "history": "History",
     "commit": "Commit",
-    "gitBusy": "Another git command is still running; wait for it to finish."
+    "gitBusy": "Another git command is still running; wait for it to finish.",
+    "console": "Console"
   },
   "tabs": {
     "limit": "You can open at most {{max}} tabs.",
@@ -138,9 +139,31 @@
       "language": "Language",
       "languageSystem": "System default",
       "languageHint": "Applies at once. Git output and messages from git stay in English."
+    },
+    "nav": {
+      "console": "Console"
+    },
+    "console": {
+      "title": "Console",
+      "shell": "Shell",
+      "shellHint": "Default: {{shell}}",
+      "args": "Arguments",
+      "argsHint": "One argument per line.",
+      "pickShell": "Choose a shell",
+      "note": "Changes apply to consoles started after saving."
     }
   },
   "switcher": {
     "openInNewTab": "Open in new tab…"
+  },
+  "console": {
+    "exited": "[Process exited with code {{code}}]",
+    "startFailed": "Could not start the shell: {{error}}",
+    "restart": "Restart",
+    "closeTitle": "Close console?",
+    "closeText": "A console is still running in {{name}}. Closing it ends the shell and everything started from it.",
+    "closeOk": "Close console",
+    "closedNotice": "The console of the tab was closed.",
+    "clipboardFailed": "The clipboard is not available: {{error}}"
   }
 }

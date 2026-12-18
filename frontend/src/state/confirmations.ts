@@ -4,7 +4,7 @@ export type ConfirmKey = 'discardChanges' | 'cleanWorkingTree' | 'resetHard' | '
   | 'removeNote' | 'stopBisect' | 'undoCommit' | 'checkoutCommit' | 'deleteBranch' | 'forceDeleteBranch' | 'deleteRemoteBranch'
   | 'deleteObsoleteBranches' | 'forcePush' | 'removeRemote' | 'pruneRemote' | 'dropStash' | 'clearStashes' | 'removeWorktree'
   | 'pruneWorktrees' | 'removeSubmodule' | 'gcPruneNow' | 'deleteIndexLock' | 'killGitProcesses' | 'lfsForceUnlock'
-  | 'disableSparse' | 'overwritePatchFiles'
+  | 'disableSparse' | 'overwritePatchFiles' | 'closeRunningTerminal'
 
 /** never: switchable; always: cannot be switched off; dirty: still asked while tracked changes exist. */
 export type ConfirmLock = 'never' | 'always' | 'dirty'
@@ -46,6 +46,7 @@ export const CONFIRMATIONS: readonly ConfirmSpec[] = [
   { key: 'lfsForceUnlock', group: MAINT, label: 'Force-unlock a Git LFS lock', lock: 'never' },
   { key: 'disableSparse', group: MAINT, label: 'Disable sparse checkout', lock: 'never' },
   { key: 'overwritePatchFiles', group: 'Files', label: 'Overwrite existing patch files', lock: 'never' },
+  { key: 'closeRunningTerminal', group: 'Console', label: 'Close a tab or repository while its console is running', lock: 'never' },
 ]
 
 const BY_KEY = new Map(CONFIRMATIONS.map(c => [c.key as string, c]))
@@ -118,4 +119,6 @@ export const CONFIRM_SITES: readonly (readonly [file: string, key: ConfirmKey])[
   ['features/worktree/WorktreeView.tsx', 'discardChanges'],
   ['features/worktree/WorktreeView.tsx', 'undoCommit'],
   ['features/worktree/CleanDialog.tsx', 'cleanWorkingTree'],
+  ['features/console/ConsoleHost.tsx', 'closeRunningTerminal'],
+  ['features/console/terminalRegistry.ts', 'closeRunningTerminal'],
 ]

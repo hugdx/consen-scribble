@@ -8,12 +8,14 @@ const fc = (state: string, path = 'a'): FileChange => ({ path, oldPath: '', stat
 const keysWith = (lock: string) => CONFIRMATIONS.filter(c => c.lock === lock).map(c => c.key).sort()
 
 describe('catalogue', () => {
-  it('has 28 unique keys with the locks of Ruling 8', () => {
-    expect(CONFIRMATIONS).toHaveLength(28)
-    expect(new Set(CONFIRMATIONS.map(c => c.key)).size).toBe(28)
+  it('has 29 unique keys with the locks of Ruling 8', () => {
+    expect(CONFIRMATIONS).toHaveLength(29)
+    expect(new Set(CONFIRMATIONS.map(c => c.key)).size).toBe(29)
     expect(keysWith('always')).toEqual(['cleanWorkingTree', 'deleteIndexLock', 'discardChanges', 'killGitProcesses'])
     expect(keysWith('dirty')).toEqual(['abortOperation', 'createEmptyBranch', 'resetHard'])
     expect(CONFIRMATIONS.map(c => c.key)).not.toContain('gitFlowFinish')
+    expect(CONFIRMATIONS.find(c => c.key === 'closeRunningTerminal')).toMatchObject({ group: 'Console', lock: 'never' })
+    expect(keysWith('never')).toContain('closeRunningTerminal')
     expect(CONFIRMATIONS.map(c => c.key)).toEqual(expect.arrayContaining(['undoCommit', 'checkoutCommit']))
   })
 })

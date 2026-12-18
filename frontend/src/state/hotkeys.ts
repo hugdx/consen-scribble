@@ -123,12 +123,13 @@ export function effectiveGlobalHotkeys(): Hotkey[] { return effective }
 export function handleGlobalKey(e: KeyboardEvent) {
   if (e.defaultPrevented) return // a focused component handled it
   const name = keyName(e)
-  // F5 would reload the web view: always refresh the repository instead.
-  if (name === 'F5') { e.preventDefault(); runCommand('refresh'); return }
+  const inTerminal = !!(e.target as HTMLElement | null)?.closest?.('.xterm')
+  // F5 would reload the web view: refresh the repository instead (in a terminal it is the shell's key: nothing happens here).
+  if (name === 'F5') { e.preventDefault(); if (!inTerminal) runCommand('refresh'); return }
   const cmd = byKey.get(name)
   const script = cmd ? undefined : scriptKeys.get(name)
   if (!cmd && !script) return
   // Dialogs are modal (the busy gate does not cover their long operations) and text fields keep their keys.
-  if (globalKeyBlocked(name, cmd, { dialogOpen: !!document.querySelector('.fui-DialogSurface'), target: e.target as HTMLElement | null })) return
+  if (globalKeyBlocked(name, cmd, { dialogOpen: !!document.querySelector('.fui-DialogSurface'), terminal: inTerminal, target: e.target as HTMLElement | null })) return
   if (cmd) { if (runCommand(cmd)) e.preventDefault() } else if (script) { e.preventDefault(); script() }
 }

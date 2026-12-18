@@ -61,6 +61,7 @@ export const GLOBAL_HOTKEYS: Hotkey[] = [
   { id: 'prevTab', keys: 'Ctrl+Shift+Tab', command: 'prevTab', label: 'Previous commit details tab', group: 'Navigation' },
   { id: 'focusFilter', keys: 'Ctrl+E', command: 'focusFilter', label: 'Focus the history filter', group: 'Navigation' },
   { id: 'revisionFilter', keys: 'Ctrl+I', command: 'focusFilter', label: 'Revision filter', group: 'Navigation' },
+  { id: 'toggleConsole', keys: 'Ctrl+`', command: 'toggleConsole', label: 'Console', group: 'Navigation' },
   { id: 'toggleLeftPanel', keys: 'Ctrl+Alt+C', command: 'toggleLeftPanel', label: 'Toggle left panel', group: 'Navigation' },
   { id: 'findFileInCommit', keys: 'Ctrl+Shift+F', command: 'findFileInCommit', label: 'Find file in selected commit', group: 'Navigation' },
   // Commit graph
@@ -124,10 +125,14 @@ export function assignHotkey(overrides: Record<string, string>, defs: Hotkey[], 
 
 /** Shortcuts that change which repository is shown; they never act from a field or a terminal. */
 const TAB_COMMANDS: readonly Command[] = ['newRepoTab', 'nextRepoTab', 'prevRepoTab']
+/** The only shortcuts that act while a terminal has the focus (they match consoleKeyAction's 'app' keys). */
+const TERMINAL_COMMANDS: readonly Command[] = [...TAB_COMMANDS, 'toggleConsole']
 
 /** What a key press came from: the focused element, and whether a modal dialog is open. */
 export interface KeyContext {
   dialogOpen: boolean
+  /** The key came from inside an xterm terminal: the shell owns every key except the app keys. */
+  terminal?: boolean
   target: (EntryTarget & { isContentEditable?: boolean }) | null
 }
 
@@ -146,6 +151,7 @@ function isEditableTarget(t: KeyContext['target']): boolean {
  */
 export function globalKeyBlocked(name: string, cmd: Command | undefined, ctx: KeyContext): boolean {
   if (ctx.dialogOpen) return true
+  if (ctx.terminal) return cmd === undefined || !TERMINAL_COMMANDS.includes(cmd)
   if (!isEditableTarget(ctx.target)) return false
   if (cmd !== undefined && TAB_COMMANDS.includes(cmd)) return true
   return !/Ctrl|Alt/.test(name) || name === 'Alt+Left' || name === 'Alt+Right'

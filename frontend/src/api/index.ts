@@ -83,6 +83,19 @@ export const api = {
   terminalClose: (id: string) => call<void>('TerminalClose', id),
   terminalCloseAll: () => call<void>('TerminalCloseAll'),
   terminalDefaultShell: () => call<string>('TerminalDefaultShell'),
+  // The Wails runtime clipboard: navigator.clipboard is not available in every web view (WebKitGTK is no secure context).
+  clipboardGetText: async (): Promise<string> => {
+    const rt = (window as any)?.runtime
+    if (rt?.ClipboardGetText) return rt.ClipboardGetText()
+    if (navigator.clipboard?.readText) return navigator.clipboard.readText()
+    throw new Error('The clipboard is not available')
+  },
+  clipboardSetText: async (text: string): Promise<void> => {
+    const rt = (window as any)?.runtime
+    if (rt?.ClipboardSetText) { await rt.ClipboardSetText(text); return }
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text)
+    throw new Error('The clipboard is not available')
+  },
   getUpdateSettings: () => call<T.UpdatePrefs>('GetUpdateSettings'),
   setUpdateMode: (mode: 'ask' | 'on' | 'off') => call<void>('SetUpdateMode', mode),
   skipUpdateVersion: (v: string) => call<void>('SkipUpdateVersion', v),

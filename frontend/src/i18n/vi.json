@@ -25,7 +25,8 @@
     "refresh": "Làm mới (F5)",
     "history": "Lịch sử",
     "commit": "Commit",
-    "gitBusy": "Một lệnh git khác vẫn đang chạy; hãy đợi nó hoàn tất."
+    "gitBusy": "Một lệnh git khác vẫn đang chạy; hãy đợi nó hoàn tất.",
+    "console": "Console"
   },
   "tabs": {
     "limit": "Bạn chỉ có thể mở tối đa {{max}} tab.",
@@ -138,9 +139,31 @@
       "language": "Ngôn ngữ",
       "languageSystem": "Mặc định của hệ thống",
       "languageHint": "Áp dụng ngay. Kết quả của git và các thông báo từ git vẫn bằng tiếng Anh."
+    },
+    "nav": {
+      "console": "Console"
+    },
+    "console": {
+      "title": "Console",
+      "shell": "Shell",
+      "shellHint": "Mặc định: {{shell}}",
+      "args": "Tham số",
+      "argsHint": "Mỗi dòng một tham số.",
+      "pickShell": "Chọn shell",
+      "note": "Thay đổi áp dụng cho các console được mở sau khi lưu."
     }
   },
   "switcher": {
     "openInNewTab": "Mở trong tab mới…"
+  },
+  "console": {
+    "exited": "[Tiến trình đã thoát với mã {{code}}]",
+    "startFailed": "Không thể khởi động shell: {{error}}",
+    "restart": "Khởi động lại",
+    "closeTitle": "Đóng console?",
+    "closeText": "Console trong {{name}} vẫn đang chạy. Đóng sẽ kết thúc shell và mọi thứ được chạy từ đó.",
+    "closeOk": "Đóng console",
+    "closedNotice": "Console của tab đã được đóng.",
+    "clipboardFailed": "Không dùng được bộ nhớ tạm: {{error}}"
   }
 }

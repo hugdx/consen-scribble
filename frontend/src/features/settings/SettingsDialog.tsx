@@ -1,6 +1,7 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, PlugConnectedRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular, LinkRegular, BuildingRegular } from '@fluentui/react-icons'
+import { useTranslation } from 'react-i18next'
+import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, PlugConnectedRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular, LinkRegular, BuildingRegular, WindowConsoleRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -18,6 +19,7 @@ import { HostingPage } from './pages/HostingPage'
 import { RevisionLinksPage } from './pages/RevisionLinksPage'
 import { BuildServerPage } from './pages/BuildServerPage'
 import { AdvancedPage } from './pages/AdvancedPage'
+import { ConsolePage } from './pages/ConsolePage'
 import { SettingsBusyContext, SettingsDirtyContext, SettingsNavContext } from './settingsBusy'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ScriptsPage } from '../scripts/ScriptsPage'
@@ -26,12 +28,12 @@ import { SavedPassphrasesPanel } from '../askpass/SavedPassphrases'
 import './settings.css'
 
 export type { Scope }
-export type SettingsPage = 'appearance' | 'graph' | 'code' | 'commit' | 'remote' | 'confirmations' | 'shortcuts' | 'scripts'
+export type SettingsPage = 'appearance' | 'graph' | 'code' | 'commit' | 'remote' | 'confirmations' | 'shortcuts' | 'scripts' | 'console'
   | 'hosting' | 'buildServer' | 'revisionLinks' | 'gitconfig' | 'proxy' | 'ssh' | 'advanced' | 'about'
 
 export { SettingsNavContext }
 
-interface PageDef { id: SettingsPage; label: string; icon: ReactElement; scoped?: boolean; render: (scope: Scope) => ReactNode }
+interface PageDef { id: SettingsPage; label: string; /** A translated label (the English `label` is the fallback of the pages not extracted yet). */ labelKey?: 'settings.nav.console'; icon: ReactElement; scoped?: boolean; render: (scope: Scope) => ReactNode }
 
 type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings]
 
@@ -206,6 +208,7 @@ const PAGES: PageDef[] = [
   { id: 'code', label: 'Code & diff', icon: <CodeRegular />, scoped: true, render: scope => <CodePage scope={scope} /> },
   { id: 'commit', label: 'Commit dialog', icon: <EditRegular />, scoped: true, render: scope => <CommitPage scope={scope} /> },
   { id: 'remote', label: 'Remote', icon: <CloudRegular />, scoped: true, render: scope => <RemotePage scope={scope} /> },
+  { id: 'console', label: 'Console', labelKey: 'settings.nav.console', icon: <WindowConsoleRegular />, render: () => <ConsolePage /> },
   { id: 'hosting', label: 'Hosting', icon: <PlugConnectedRegular />, render: () => <HostingPage /> },
   { id: 'buildServer', label: 'Build server', icon: <BuildingRegular />, render: () => <BuildServerPage /> },
   { id: 'revisionLinks', label: 'Revision links', icon: <LinkRegular />, scoped: true, render: scope => <RevisionLinksPage scope={scope} /> },
@@ -238,6 +241,7 @@ function ScopePicker({ scope, onChange, root, busy }: { scope: Scope; onChange: 
 
 /** Settings (Ctrl+,): code display, commit and remote options with a per-repository scope, keyboard shortcuts (F1), remembered SSH passphrases and About. */
 export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClose: () => void; initialPage?: SettingsPage }) {
+  const { t } = useTranslation()
   const { root } = useSettingsLayers()
   const [pageId, setPageId] = useState<SettingsPage>(initialPage)
   const [pickedScope, setScope] = useState<Scope>('global')
@@ -257,7 +261,7 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
       <SettingsNavContext.Provider value={p => guarded(() => setPageId(p))}>
       <div className="settings">
         <TabList vertical size="small" disabled={busy} selectedValue={def.id} onTabSelect={(_, d) => guarded(() => setPageId(d.value as SettingsPage))} className="settings-nav">
-          {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{p.label}</Tab>)}
+          {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{p.labelKey ? t(p.labelKey) : p.label}</Tab>)}
         </TabList>
         <div className="settings-page">
           {def.scoped && <ScopePicker scope={scope} onChange={s => guarded(() => setScope(s))} root={root} busy={busy} />}

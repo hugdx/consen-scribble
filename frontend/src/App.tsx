@@ -5,13 +5,15 @@ import {
 } from '@fluentui/react-components'
 import {
   ArrowClockwiseRegular, FolderOpenRegular, FolderAddRegular, HomeRegular, HistoryRegular,
-  CheckmarkCircleRegular, SettingsRegular,
+  CheckmarkCircleRegular, SettingsRegular, WindowConsoleRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, onScriptFinished } from './api'
 import { setRepoLayer, setSettingsErrorSink, takeSettingsLoadWarning, useSettings } from './state/settings'
 import { normalizeRepoValues } from './state/settingsModel'
 import { RepoProvider, useRepo } from './state/repo'
 import { HistoryView } from './features/history/HistoryView'
+import { ConsoleView } from './features/console/ConsoleView'
+import { ConsoleHost } from './features/console/ConsoleHost'
 import { WorktreeView } from './features/worktree/WorktreeView'
 import { BranchesSidebar } from './features/branches/BranchesSidebar'
 import { OperationBanner } from './features/branches/OperationBanner'
@@ -95,13 +97,18 @@ function Main({ banner }: { banner: ReactNode }) {
   const { t } = useTranslation()
   const { root, status, refresh, closeRepo, tabId } = useRepo()
   const current = activeTab(useTabs())
-  // The console view arrives with the terminal; until then it reads as history.
-  const tab: 'history' | 'commit' = current.view === 'commit' ? 'commit' : 'history'
+  const tab: MainView = current.view
   const setTab = useCallback((v: MainView) => updateTabs(s => setTabView(s, tabId, v)), [tabId])
   const [sideW, setSideW, sideInit] = useSplitSize('layout.sidebarWidth', 240)
   const [sideHidden, setSideHidden] = useState(() => localStorage.getItem('layout.sidebarHidden') === '1')
   const toggleSide = () => setSideHidden(h => { localStorage.setItem('layout.sidebarHidden', h ? '0' : '1'); return !h })
   useCommand('toggleLeftPanel', toggleSide)
+  // Ctrl+`: shows the Console, or goes back to the view it replaced (kept per tab).
+  const beforeConsole = useRef<Record<string, MainView>>({})
+  useCommand('toggleConsole', () => {
+    if (tab === 'console') setTab(beforeConsole.current[tabId] ?? 'history')
+    else { beforeConsole.current[tabId] = tab; setTab('console') }
+  })
   // "Show in history" (bisect banner): the History view reads the pending hash when it mounts.
   useHistoryJumpRequests(() => setTab('history'))
   // Activating a tab brings back its selected commit, quietly (a commit that is gone just stays unselected).
@@ -158,10 +165,11 @@ function Main({ banner }: { banner: ReactNode }) {
             <Tab value="commit" icon={<CheckmarkCircleRegular />}>
               {t('app.commit')} {changes > 0 && <CounterBadge size="small" count={changes} overflowCount={999} />}
             </Tab>
+            <Tab value="console" icon={<WindowConsoleRegular />}>{t('app.console')}</Tab>
           </TabList>
             <StashMenu />
           </div>
-          <div className="tab-body">{tab === 'history' ? <HistoryView /> : <WorktreeView />}</div>
+          <div className="tab-body">{tab === 'history' ? <HistoryView /> : tab === 'commit' ? <WorktreeView /> : <ConsoleView />}</div>
         </section>
       </div>
       <ConflictsHost />
@@ -284,6 +292,7 @@ function Shell() {
     <AskpassHost />
     <MessagePromptHost />
     <ScriptRunHost />
+    <ConsoleHost />
     {outputOpen && <OutputHistoryDialog onClose={() => setOutputOpen(false)} />}
     {settings && <SettingsDialog key={settings} initialPage={settings} onClose={() => setSettingsOpen(null)} />}
   </>
