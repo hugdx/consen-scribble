@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Text } from '@fluentui/react-components'
 import { api, errorMessage, newOpId } from '../../api'
 import type { LfsInfo, LfsLock } from '../../api/types'
@@ -12,10 +13,10 @@ import { ProgressDialog } from '../remote/ProgressDialog'
 import '../maintenance/maintenance.css'
 
 type Job = 'fetch' | 'fetchAll' | 'pull'
-const JOB_TITLE: Record<Job, string> = { fetch: 'LFS fetch', fetchAll: 'LFS fetch all', pull: 'LFS pull' }
 
 /** Repository › Git LFS: tracked patterns, locks, fetch and pull. */
 export function LfsDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { notify, refresh } = useRepo()
   const alive = useRef(true)
   const lockOp = useRef('')
@@ -46,10 +47,10 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
     } catch (e) {
       if (alive.current) {
         const msg = errorMessage(e)
-        setLocksNote(isCancelledMessage(msg) ? 'Loading locks was cancelled.' : msg)
+        setLocksNote(isCancelledMessage(msg) ? t('lfs.locksCancelled') : msg)
       }
     } finally { if (alive.current) setLocksBusy(false) }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     alive.current = true
@@ -90,14 +91,14 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
   }
 
   if (job) {
-    return <ProgressDialog<void> title={JOB_TITLE[job]} onClose={() => setJob(null)}
+    return <ProgressDialog<void> title={t(`lfs.job.${job}`)} onClose={() => setJob(null)}
       start={opId => (job === 'pull' ? api.lfsPull(opId) : api.lfsFetch(opId, job === 'fetchAll'))} />
   }
   if (forceLock) {
     const l = forceLock
-    return <ConfirmDialog confirmKey="lfsForceUnlock" title="Force unlock" danger okLabel="Force unlock"
-      text={`Break the lock on ${l.path}${l.owner ? ` held by ${l.owner}` : ''}?\n\nThe owner may have uncommitted work on this file.`}
-      onOk={() => { void lockCall(id => api.lfsUnlock(id, l.path, true), `Unlocked ${l.path}`) }} onClose={() => setForceLock(null)} />
+    return <ConfirmDialog confirmKey="lfsForceUnlock" title={t('lfs.forceUnlock.title')} danger okLabel={t('lfs.forceUnlock.ok')}
+      text={l.owner ? t('lfs.forceUnlock.textOwner', { path: l.path, owner: l.owner }) : t('lfs.forceUnlock.text', { path: l.path })}
+      onOk={() => { void lockCall(id => api.lfsUnlock(id, l.path, true), t('lfs.unlocked', { path: l.path })) }} onClose={() => setForceLock(null)} />
   }
 
   const working = busy || locksBusy
@@ -108,67 +109,67 @@ export function LfsDialog({ onClose }: { onClose: () => void }) {
     onClose()
   }
   return (
-    <Dialog title="Git LFS" wide ignoreBackdropClick onClose={close} actions={<Button onClick={close} disabled={busy}>Close</Button>}>
-      {!info ? <Text>Loading…</Text> : (
+    <Dialog title="Git LFS" /* i18n-ignore: product name */ wide ignoreBackdropClick onClose={close} actions={<Button onClick={close} disabled={busy}>{t('common.close')}</Button>}>
+      {!info ? <Text>{t('common.loading')}</Text> : (
         <div className="maint-form">
           <div className="maint-row">
             <Text className="grow">{info.version}</Text>
             {!info.installed && (
-              <Button disabled={busy} onClick={() => { void act(() => api.lfsInstall(), 'Git LFS hooks installed') }}>Install Git LFS hooks</Button>
+              <Button disabled={busy} onClick={() => { void act(() => api.lfsInstall(), t('lfs.hooksInstalled')) }}>{t('lfs.installHooks')}</Button>
             )}
           </div>
-          {!info.installed && <Text className="maint-current">Git LFS is not set up for this repository yet; tracked files are not converted until the hooks are installed.</Text>}
+          {!info.installed && <Text className="maint-current">{t('lfs.notSetUp')}</Text>}
 
-          <Text weight="semibold">Tracked patterns</Text>
+          <Text weight="semibold">{t('lfs.trackedPatterns')}</Text>
           <div className="maint-list">
-            {info.patterns.length === 0 && <Text className="maint-current">No patterns are tracked.</Text>}
+            {info.patterns.length === 0 && <Text className="maint-current">{t('lfs.noPatterns')}</Text>}
             {info.patterns.map(p => (
               <div className="maint-row" key={p.pattern + p.source}>
-                <span className="grow maint-path">{p.pattern}{p.lockable ? ' (lockable)' : ''}</span>
+                <span className="grow maint-path">{p.lockable ? t('lfs.patternLockable', { pattern: p.pattern }) : p.pattern}</span>
                 {p.source === '.gitattributes'
-                  ? <Button size="small" disabled={busy} onClick={() => { void act(() => api.lfsUntrack([p.pattern])) }}>Untrack</Button>
-                  : <Text className="maint-current">defined in {p.source}</Text>}
+                  ? <Button size="small" disabled={busy} onClick={() => { void act(() => api.lfsUntrack([p.pattern])) }}>{t('lfs.untrack')}</Button>
+                  : <Text className="maint-current">{t('lfs.definedIn', { source: p.source })}</Text>}
               </div>
             ))}
           </div>
           <div className="maint-row" onKeyDown={enterToSubmit(track)}>
-            <Field label="Add pattern" className="grow">
-              <Input value={pattern} onChange={(_, d) => setPattern(d.value)} placeholder="*.psd" disabled={busy} />
+            <Field label={t('lfs.addPattern')} className="grow">
+              <Input value={pattern} onChange={(_, d) => setPattern(d.value)} placeholder="*.psd" /* i18n-ignore: glob sample */ disabled={busy} />
             </Field>
-            <Checkbox checked={lockable} onChange={(_, d) => setLockable(!!d.checked)} disabled={busy} label="Lockable" />
-            <Button appearance="primary" disabled={busy || pattern.trim() === ''} onClick={track}>Track</Button>
+            <Checkbox checked={lockable} onChange={(_, d) => setLockable(!!d.checked)} disabled={busy} label={t('lfs.lockable')} />
+            <Button appearance="primary" disabled={busy || pattern.trim() === ''} onClick={track}>{t('lfs.track')}</Button>
           </div>
-          <Text className="maint-current">Commit .gitattributes to share the tracked patterns.</Text>
+          <Text className="maint-current">{t('lfs.commitAttributes')}</Text>
 
-          <Text weight="semibold">Locks</Text>
-          {locksBusy && <div className="maint-row"><Text className="grow">Contacting the LFS server…</Text>
-            <Button size="small" onClick={() => { api.cancelOperation(lockOp.current).catch(e => notify(errorMessage(e), 'error')) }}>Cancel</Button></div>}
+          <Text weight="semibold">{t('lfs.locks')}</Text>
+          {locksBusy && <div className="maint-row"><Text className="grow">{t('lfs.contacting')}</Text>
+            <Button size="small" onClick={() => { api.cancelOperation(lockOp.current).catch(e => notify(errorMessage(e), 'error')) }}>{t('common.cancel')}</Button></div>}
           {locksNote !== '' && <MessageBar intent="warning"><MessageBarBody>{locksNote}</MessageBarBody></MessageBar>}
           <div className="maint-list">
             {locks && locks.length === 0 && !locksBusy && (
-              <Text className="maint-current">No locks. Locks need an LFS server; a remote without one always shows none.</Text>
+              <Text className="maint-current">{t('lfs.noLocks')}</Text>
             )}
             {(locks ?? []).map(l => (
               <div className="maint-row" key={l.id}>
                 <span className="grow"><span className="maint-path">{l.path}</span><br /><Text className="maint-current">{l.owner} {l.lockedAt}</Text></span>
-                <Button size="small" disabled={working} onClick={() => { void lockCall(id => api.lfsUnlock(id, l.path, false), `Unlocked ${l.path}`) }}>Unlock</Button>
-                <Button size="small" disabled={working} onClick={() => askForceUnlock(() => setForceLock(l), () => { void lockCall(id => api.lfsUnlock(id, l.path, true), `Unlocked ${l.path}`) })}>Force unlock…</Button>
+                <Button size="small" disabled={working} onClick={() => { void lockCall(id => api.lfsUnlock(id, l.path, false), t('lfs.unlocked', { path: l.path })) }}>{t('lfs.unlock')}</Button>
+                <Button size="small" disabled={working} onClick={() => askForceUnlock(() => setForceLock(l), () => { void lockCall(id => api.lfsUnlock(id, l.path, true), t('lfs.unlocked', { path: l.path })) })}>{t('lfs.forceUnlockButton')}</Button>
               </div>
             ))}
           </div>
-          <div className="maint-row" onKeyDown={enterToSubmit(() => { const p = lockPath.trim(); if (p) void lockCall(id => api.lfsLock(id, p), `Locked ${p}`) })}>
-            <Field label="Lock file" className="grow">
-              <Input value={lockPath} onChange={(_, d) => setLockPath(d.value)} placeholder="path/to/file.psd" disabled={working} />
+          <div className="maint-row" onKeyDown={enterToSubmit(() => { const p = lockPath.trim(); if (p) void lockCall(id => api.lfsLock(id, p), t('lfs.locked', { path: p })) })}>
+            <Field label={t('lfs.lockFile')} className="grow">
+              <Input value={lockPath} onChange={(_, d) => setLockPath(d.value)} placeholder={t('lfs.lockPlaceholder')} disabled={working} />
             </Field>
-            <Button disabled={working || lockPath.trim() === ''} onClick={() => { const p = lockPath.trim(); void lockCall(id => api.lfsLock(id, p), `Locked ${p}`) }}>Lock file…</Button>
-            <Button disabled={working} onClick={() => { void loadLocks() }}>Refresh</Button>
+            <Button disabled={working || lockPath.trim() === ''} onClick={() => { const p = lockPath.trim(); void lockCall(id => api.lfsLock(id, p), t('lfs.locked', { path: p })) }}>{t('lfs.lockFileButton')}</Button>
+            <Button disabled={working} onClick={() => { void loadLocks() }}>{t('lfs.refresh')}</Button>
           </div>
 
-          <Text weight="semibold">Objects</Text>
+          <Text weight="semibold">{t('lfs.objects')}</Text>
           <div className="maint-actions">
-            <Button disabled={working} onClick={() => setJob('fetch')}>Fetch</Button>
-            <Button disabled={working} onClick={() => setJob('fetchAll')}>Fetch all</Button>
-            <Button disabled={working} onClick={() => setJob('pull')}>Pull</Button>
+            <Button disabled={working} onClick={() => setJob('fetch')}>{t('lfs.fetch')}</Button>
+            <Button disabled={working} onClick={() => setJob('fetchAll')}>{t('lfs.fetchAll')}</Button>
+            <Button disabled={working} onClick={() => setJob('pull')}>{t('lfs.pull')}</Button>
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Button, Checkbox, Combobox, Field, Input, Link, Option, OptionGroup, Spinner, Text, Tooltip } from '@fluentui/react-components'
 import { api, type Branch, type GitFeatures, type RebaseOptions, type Tag, type TodoItem } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -28,6 +29,7 @@ const shortRev = (s: string) => (/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(s) ? s.sli
  * An interactive rebase fetches its todo list first and then replaces this dialog with the list editor.
  */
 export function RebaseDialog({ initialTarget, onClose }: { initialTarget: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const { status, run } = useRepo()
   const op = useOp()
   const [prefs] = useState(loadPrefs)
@@ -46,8 +48,8 @@ export function RebaseDialog({ initialTarget, onClose }: { initialTarget: string
   useEffect(() => {
     let live = true
     api.gitFeatures().then(f => { if (live) setFeatures(f) }).catch(() => {})
-    Promise.all([api.listBranches(), api.listTags()]).then(([b, t]) => {
-      if (live) { setBranches(b ?? []); setTags(t ?? []) }
+    Promise.all([api.listBranches(), api.listTags()]).then(([b, tg]) => {
+      if (live) { setBranches(b ?? []); setTags(tg ?? []) }
     }).catch(() => {})
     return () => { live = false }
   }, [])
@@ -75,57 +77,57 @@ export function RebaseDialog({ initialTarget, onClose }: { initialTarget: string
     const opts = rebaseOptions(eff)
     if (!form.interactive) {
       onClose()
-      void op(() => api.rebase(opts), 'Rebase')
+      void op(() => api.rebase(opts), 'Rebase' /* English: opOutcome builds an English sentence */)
       return
     }
     setBusy(true)
     const todo = await run(() => api.getRebaseTodo(opts), false) // errors are notified; the form stays
     setBusy(false)
-    if (todo) setEditor({ opts, todo, title: `Interactive rebase onto ${shortRev(opts.onto || opts.upstream)}` })
+    if (todo) setEditor({ opts, todo, title: t('rebase.interactiveTitle', { target: shortRev(opts.onto || opts.upstream) }) })
   }
 
   if (editor) return <InteractiveRebaseDialog opts={editor.opts} todo={editor.todo} title={editor.title} fixupAmend={features.fixupAmend} onClose={onClose} />
 
   return (
-    <Dialog wide title="Rebase" ignoreBackdropClick={busy} onClose={() => { if (!busy) onClose() }} actions={<>
-      <Button disabled={busy} onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!!error || busy} icon={busy ? <Spinner size="tiny" /> : undefined} onClick={() => void submit()}>Rebase</Button></>}>
+    <Dialog wide title={t('rebase.title')} ignoreBackdropClick={busy} onClose={() => { if (!busy) onClose() }} actions={<>
+      <Button disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!!error || busy} icon={busy ? <Spinner size="tiny" /> : undefined} onClick={() => void submit()}>{t('rebase.start')}</Button></>}>
       <div className="merge-grid">
-        <Field label={<>Rebase <b>{current || 'HEAD (detached)'}</b> on</>}>
-          <Combobox freeform autoFocus={!initialTarget} disabled={eff.range} value={query} placeholder="Branch, tag or commit"
+        <Field label={<Trans i18nKey="rebase.rebaseOn" values={{ branch: current || t('rebase.headDetached') }} components={[<b key="branch" />]} />}>
+          <Combobox freeform autoFocus={!initialTarget} disabled={eff.range} value={query} placeholder={t('rebase.targetPlaceholder')}
                     onChange={e => { setQuery(e.target.value); set({ target: e.target.value }) }}
                     onOptionSelect={(_, d) => { if (d.optionValue) { set({ target: d.optionValue }); setQuery(d.optionText ?? d.optionValue) } }}>
-            {local.some(b => match(b.name)) && <OptionGroup label="Branches">
+            {local.some(b => match(b.name)) && <OptionGroup label={t('rebase.groupBranches')}>
               {local.filter(b => match(b.name)).map(b => <Option key={b.name} value={b.name}>{b.name}</Option>)}
             </OptionGroup>}
-            {remote.some(b => match(b.name)) && <OptionGroup label="Remote branches">
+            {remote.some(b => match(b.name)) && <OptionGroup label={t('rebase.groupRemote')}>
               {remote.filter(b => match(b.name)).map(b => <Option key={b.name} value={b.name}>{b.name}</Option>)}
             </OptionGroup>}
-            {tags.some(t => match(t.name)) && <OptionGroup label="Tags">
-              {tags.filter(t => match(t.name)).map(t => <Option key={`t:${t.name}`} value={t.name}>{t.name}</Option>)}
+            {tags.some(x => match(x.name)) && <OptionGroup label={t('rebase.groupTags')}>
+              {tags.filter(x => match(x.name)).map(x => <Option key={`t:${x.name}`} value={x.name}>{x.name}</Option>)}
             </OptionGroup>}
           </Combobox>
         </Field>
       </div>
 
-      <Checkbox label="Interactive (edit the list of commits)" checked={form.interactive} onChange={(_, d) => set({ interactive: !!d.checked })} />
-      <Checkbox label="Autosquash (apply fixup!/squash! commits)" checked={form.autosquash} onChange={(_, d) => set({ autosquash: !!d.checked })} />
-      <Checkbox label="Autostash (stash local changes first)" checked={form.autostash} onChange={(_, d) => set({ autostash: !!d.checked })} />
-      <div><Link as="button" onClick={() => setAdvanced(a => !a)}>{advanced ? 'Hide advanced options' : 'Show advanced options'}</Link></div>
+      <Checkbox label={t('rebase.interactive')} checked={form.interactive} onChange={(_, d) => set({ interactive: !!d.checked })} />
+      <Checkbox label={t('rebase.autosquash')} checked={form.autosquash} onChange={(_, d) => set({ autosquash: !!d.checked })} />
+      <Checkbox label={t('rebase.autostash')} checked={form.autostash} onChange={(_, d) => set({ autostash: !!d.checked })} />
+      <div><Link as="button" onClick={() => setAdvanced(a => !a)}>{advanced ? t('rebase.hideAdvanced') : t('rebase.showAdvanced')}</Link></div>
 
       {advanced && (
         <div className="merge-advanced">
-          <Checkbox label="Specific range" checked={form.range} onChange={(_, d) => set({ range: !!d.checked })} />
-          <Field label="From (exclusive)">
-            <Input disabled={!form.range} placeholder="commit, branch or tag" value={form.from} onChange={(_, d) => set({ from: d.value })} />
+          <Checkbox label={t('rebase.range')} checked={form.range} onChange={(_, d) => set({ range: !!d.checked })} />
+          <Field label={t('rebase.from')}>
+            <Input disabled={!form.range} placeholder={t('rebase.refPlaceholder')} value={form.from} onChange={(_, d) => set({ from: d.value })} />
           </Field>
-          <Field label="Onto">
-            <Input disabled={!form.range} placeholder="commit, branch or tag" value={form.onto} onChange={(_, d) => set({ onto: d.value })} />
+          <Field label={t('rebase.onto')}>
+            <Input disabled={!form.range} placeholder={t('rebase.refPlaceholder')} value={form.onto} onChange={(_, d) => set({ onto: d.value })} />
           </Field>
-          <Checkbox label="Ignore date (use the current time as author date)" checked={form.ignoreDate} onChange={(_, d) => set({ ignoreDate: !!d.checked })} />
-          <Checkbox label="Committer date is author date" checked={form.committerDateIsAuthorDate} onChange={(_, d) => set({ committerDateIsAuthorDate: !!d.checked })} />
-          <Tooltip content="Needs git 2.38 or newer" relationship="description" visible={features.updateRefs ? false : undefined}>
-            <Checkbox label="Update refs (move branches that point into the rebased commits)" disabled={!features.updateRefs}
+          <Checkbox label={t('rebase.ignoreDate')} checked={form.ignoreDate} onChange={(_, d) => set({ ignoreDate: !!d.checked })} />
+          <Checkbox label={t('rebase.committerDate')} checked={form.committerDateIsAuthorDate} onChange={(_, d) => set({ committerDateIsAuthorDate: !!d.checked })} />
+          <Tooltip content={t('rebase.updateRefsTip')} relationship="description" visible={features.updateRefs ? false : undefined}>
+            <Checkbox label={t('rebase.updateRefs')} disabled={!features.updateRefs}
                       checked={form.updateRefs} onChange={(_, d) => set({ updateRefs: !!d.checked })} />
           </Tooltip>
         </div>

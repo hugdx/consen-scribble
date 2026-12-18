@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, MessageBar, MessageBarBody, Spinner, Text } from '@fluentui/react-components'
 import { api, errorMessage, type PatchCommit } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -10,6 +11,7 @@ export type PatchSource = { kind: 'file'; path: string } | { kind: 'current' }
 
 /** Shows what a patch file (or the patch git am stopped at) contains: commits, message, files and diffs. */
 export function ViewPatchDialog({ source, onClose }: { source: PatchSource; onClose: () => void }) {
+  const { t } = useTranslation()
   const [commits, setCommits] = useState<PatchCommit[] | null>(null)
   const [err, setErr] = useState('')
   const [ci, setCi] = useState(0)
@@ -29,11 +31,11 @@ export function ViewPatchDialog({ source, onClose }: { source: PatchSource; onCl
   const pick = (i: number) => { setCi(i); setFi(0) }
 
   return (
-    <Dialog xwide title={source.kind === 'file' ? `Patch: ${fileName(path)}` : 'Current patch'} onClose={onClose}
-            actions={<Button appearance="primary" onClick={onClose}>Close</Button>}>
-      {commits === null && <Spinner size="small" label="Loading…" />}
+    <Dialog xwide title={source.kind === 'file' ? t('patch.view.title', { name: fileName(path) }) : t('patch.view.current')} onClose={onClose}
+            actions={<Button appearance="primary" onClick={onClose}>{t('common.close')}</Button>}>
+      {commits === null && <Spinner size="small" label={t('common.loading')} />}
       {err && <MessageBar intent="error"><MessageBarBody>{err}</MessageBarBody></MessageBar>}
-      {commits && !err && commits.length === 0 && <div className="patch-empty">No changes in this patch (cover letter?)</div>}
+      {commits && !err && commits.length === 0 && <div className="patch-empty">{t('patch.view.empty')}</div>}
       {commit && (
         <div className="patch-view">
           {commits!.length > 1 && (
@@ -49,12 +51,12 @@ export function ViewPatchDialog({ source, onClose }: { source: PatchSource; onCl
           <div className="patch-main">
             <div className="patch-head">
               <Text weight="bold">{commit.subject}</Text>
-              <Text className="muted">Author {commit.author}{commit.email ? ` <${commit.email}>` : ''}</Text>
-              <Text className="muted">Date {commit.date}</Text>
+              <Text className="muted">{commit.email ? t('patch.view.authorEmail', { author: commit.author, email: commit.email }) : t('patch.view.author', { author: commit.author })}</Text>
+              <Text className="muted">{t('patch.view.date', { date: commit.date })}</Text>
               {commit.message && <Text className="pre-wrap">{commit.message}</Text>}
             </div>
             {commit.files.length === 0
-              ? <div className="patch-empty">No changes in this patch (cover letter?)</div>
+              ? <div className="patch-empty">{t('patch.view.empty')}</div>
               : <div className="patch-body">
                   <div className="patch-filelist">
                     {commit.files.map((x, i) => (

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Caption1, Text, Title2 } from '@fluentui/react-components'
 import { CopyRegular } from '@fluentui/react-icons'
 import { api, type AppInfo } from '../../api'
 import { UpdatePanel } from '../updates/UpdatePanel'
+import { i18n } from '../../i18n'
 import logo from '../../assets/logo.png'
 import './about.css'
 
@@ -22,41 +24,48 @@ function formatDate(iso: string): string {
   return isNaN(d.getTime()) ? iso : d.toLocaleString()
 }
 
+type RowId = 'version' | 'commit' | 'buildDate' | 'platform' | 'go' | 'git'
+
 /** "About" page of the Settings dialog. */
 export function AboutPanel() {
+  const { t } = useTranslation()
   const info = useAppInfo()
   const [gitVersion, setGitVersion] = useState('')
   const [copied, setCopied] = useState(false)
-  useEffect(() => { api.gitVersion().then(setGitVersion).catch(() => setGitVersion('not found')) }, [])
+  useEffect(() => { api.gitVersion().then(setGitVersion).catch(() => setGitVersion(t('about.gitNotFound'))) }, [])
 
-  const rows: [string, string][] = info ? [
-    ['Version', info.version],
-    ['Commit', info.commit || '—'],
-    ['Build date', info.buildDate ? formatDate(info.buildDate) : '—'],
-    ['Platform', info.platform],
-    ['Go', info.goVersion],
-    ['Git', gitVersion.replace(/^git version /, '') || '…'],
+  const rows: [RowId, string][] = info ? [
+    ['version', info.version],
+    ['commit', info.commit || '—'],
+    ['buildDate', info.buildDate ? formatDate(info.buildDate) : '—'],
+    ['platform', info.platform],
+    ['go', info.goVersion],
+    ['git', gitVersion.replace(/^git version /, '') || '…'],
   ] : []
-  const copyText = info ? `${info.name}\n` + rows.map(([k, v]) => `${k}: ${v}`).join('\n') : ''
+  // Go and Git are product names. The copied text is for bug reports, so its labels stay English.
+  const rowLabel = (id: RowId, tr: typeof t) => (id === 'go' ? 'Go' : id === 'git' ? 'Git' : tr(`about.rows.${id}`)) // i18n-ignore
+  const enT = i18n.getFixedT('en')
+  const appName = info?.name ?? 'Consen - Scribble' // i18n-ignore: product name
+  const copyText = info ? `${info.name}\n` + rows.map(([k, v]) => `${rowLabel(k, enT)}: ${v}`).join('\n') : ''
 
   return (
     <div>
       <div className="about">
         <img className="about-logo" src={logo} alt="" draggable={false} />
         <div className="about-text">
-          <Title2>{info?.name ?? 'Consen - Scribble'}</Title2>
-          {info && <Text className="about-version">Version {info.version}</Text>}
+          <Title2>{appName}</Title2>
+          {info && <Text className="about-version">{t('about.version', { version: info.version })}</Text>}
           <Caption1 className="muted">{info?.description}</Caption1>
         </div>
       </div>
       {info && (
         <dl className="about-grid">
-          {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          {rows.map(([k, v]) => <div key={k}><dt>{rowLabel(k, t)}</dt><dd>{v}</dd></div>)}
         </dl>
       )}
       <Button icon={<CopyRegular />} disabled={!info}
               onClick={() => navigator.clipboard.writeText(copyText).then(() => setCopied(true), () => {})}>
-        {copied ? 'Copied' : 'Copy info'}
+        {copied ? t('about.copied') : t('about.copyInfo')}
       </Button>
       <UpdatePanel />
     </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger } from '@fluentui/react-components'
 import { api, errorMessage } from '../../api'
 import type { FlowConfig, FlowKind } from '../../api/types'
@@ -38,30 +39,31 @@ export function finishTargets(d: FlowData, current: string): FlowTarget[] {
 
 /** Tools › Git-flow submenu: the items only open dialogs (rendered by GitFlowDialogs, outside the popover). */
 export function GitFlowSubmenu({ data, onPick }: { data: FlowData | null; onPick: (d: FlowDialog) => void }) {
+  const { t } = useTranslation()
   const { status } = useRepo()
   const busy = !status || status.state !== 'normal'
   const targets = data ? finishTargets(data, status?.branch ?? '') : []
-  const hint = busy ? 'Commit or abort the merge first' : undefined
+  const hint = busy ? t('gitflow.menu.busyHint') : undefined
   return (
     <Menu>
-      <MenuTrigger disableButtonEnhancement><MenuItem>Git-flow</MenuItem></MenuTrigger>
+      <MenuTrigger disableButtonEnhancement><MenuItem>Git-flow{/* i18n-ignore: product name */}</MenuItem></MenuTrigger>
       <MenuPopover>
         <MenuList>
-          {!data && <MenuItem disabled>Loading…</MenuItem>}
-          {data && !data.cfg.initialized && <MenuItem onClick={() => onPick({ t: 'init' })}>Initialize git-flow…</MenuItem>}
+          {!data && <MenuItem disabled>{t('common.loading')}</MenuItem>}
+          {data && !data.cfg.initialized && <MenuItem onClick={() => onPick({ t: 'init' })}>{t('gitflow.menu.init')}</MenuItem>}
           {data?.cfg.initialized && <>
-            <MenuItem onClick={() => onPick({ t: 'start', kind: 'feature' })}>Start feature…</MenuItem>
-            <MenuItem onClick={() => onPick({ t: 'start', kind: 'release' })}>Start release…</MenuItem>
-            <MenuItem onClick={() => onPick({ t: 'start', kind: 'hotfix' })}>Start hotfix…</MenuItem>
+            <MenuItem onClick={() => onPick({ t: 'start', kind: 'feature' })}>{t('gitflow.menu.start', { kind: 'feature' })}</MenuItem>
+            <MenuItem onClick={() => onPick({ t: 'start', kind: 'release' })}>{t('gitflow.menu.start', { kind: 'release' })}</MenuItem>
+            <MenuItem onClick={() => onPick({ t: 'start', kind: 'hotfix' })}>{t('gitflow.menu.start', { kind: 'hotfix' })}</MenuItem>
             {targets.length > 0 && <MenuDivider />}
-            {targets.slice(0, MAX_FINISH_ITEMS).map(t => (
-              <MenuItem key={t.kind + t.name} disabled={busy} title={hint} onClick={() => onPick({ t: 'finish', target: t, pick: false })}>Finish {t.kind} {t.name}…</MenuItem>
+            {targets.slice(0, MAX_FINISH_ITEMS).map(x => (
+              <MenuItem key={x.kind + x.name} disabled={busy} title={hint} onClick={() => onPick({ t: 'finish', target: x, pick: false })}>{t('gitflow.menu.finish', { kind: x.kind, name: x.name })}</MenuItem>
             ))}
             {targets.length > MAX_FINISH_ITEMS && (
-              <MenuItem disabled={busy} title={hint} onClick={() => onPick({ t: 'finish', target: targets[0], pick: true })}>More…</MenuItem>
+              <MenuItem disabled={busy} title={hint} onClick={() => onPick({ t: 'finish', target: targets[0], pick: true })}>{t('gitflow.menu.more')}</MenuItem>
             )}
           </>}
-          {data && <><MenuDivider /><MenuItem onClick={() => onPick({ t: 'init' })}>Settings…</MenuItem></>}
+          {data && <><MenuDivider /><MenuItem onClick={() => onPick({ t: 'init' })}>{t('gitflow.menu.settings')}</MenuItem></>}
         </MenuList>
       </MenuPopover>
     </Menu>

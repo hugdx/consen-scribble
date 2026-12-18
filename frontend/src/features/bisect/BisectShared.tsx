@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, errorMessage, type BisectInfo, type BisectVerdict } from '../../api'
 import { useRepo } from '../../state/repo'
@@ -63,8 +64,9 @@ export function useStopBisect(): (open: () => void) => void {
 
 /** Plain confirm (not a destructive one: nothing is lost) before `git bisect reset`. */
 export function BisectResetConfirm({ start, onClose }: { start: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const reset = useBisectReset()
-  return <ConfirmDialog confirmKey="stopBisect" title="Stop bisecting" okLabel="Stop bisecting"
-    text={`The good / bad marks are discarded and HEAD returns to ${start || 'where the bisect started'}.`}
+  return <ConfirmDialog confirmKey="stopBisect" title={t('bisect.stop.title')} okLabel={t('bisect.stop.ok')}
+    text={start ? t('bisect.stop.text', { start }) : t('bisect.stop.textNoStart')}
     onOk={reset} onClose={onClose} />
 }

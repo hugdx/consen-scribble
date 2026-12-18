@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Caption1, MessageBar, MessageBarBody, Textarea } from '@fluentui/react-components'
 import { api, errorMessage, onMessagePrompt, onMessagePromptCancel } from '../../api'
 import type { MessagePrompt } from '../../api'
 import { Dialog } from '../../components/Dialog'
-import { promptTitle, TOO_LARGE_CODE } from './messagePrompt'
+import { TOO_LARGE_CODE } from './messagePrompt'
 import './rebase.css'
 
 /** Queues commit message prompts from git (rebase) and shows them one at a time; none is dropped silently. */
@@ -23,6 +24,7 @@ export function MessagePromptHost() {
 }
 
 function PromptDialog({ prompt, waiting, onDone }: { prompt: MessagePrompt; waiting: number; onDone: () => void }) {
+  const { t } = useTranslation()
   const [text, setText] = useState(prompt.message)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -43,20 +45,25 @@ function PromptDialog({ prompt, waiting, onDone }: { prompt: MessagePrompt; wait
   const submit = () => { if (text.trim()) void send(text, false) }
 
   const actions = <>
-    <Button onClick={cancel} disabled={busy}>Stop rebase here</Button>
-    <Button appearance="primary" onClick={submit} disabled={busy || !text.trim()}>OK</Button>
+    <Button onClick={cancel} disabled={busy}>{t('rebase.prompt.stop')}</Button>
+    <Button appearance="primary" onClick={submit} disabled={busy || !text.trim()}>{t('common.ok')}</Button>
   </>
 
+  // The closed set of promptTitle (messagePrompt.ts), translated here.
+  const title = prompt.action === 'reword' ? t('rebase.prompt.reword', { hash: prompt.hash.slice(0, 8) })
+    : prompt.action === 'squash' || prompt.action === 'fixup' || prompt.comments.includes('This is a combination of') ? t('rebase.prompt.combine')
+    : t('rebase.prompt.edit')
+
   return (
-    <Dialog wide ignoreBackdropClick title={promptTitle(prompt)} onClose={() => { /* Esc must not stop the rebase; only "Stop rebase here" does */ }} actions={actions}>
+    <Dialog wide ignoreBackdropClick title={title} onClose={() => { /* Esc must not stop the rebase; only "Stop rebase here" does */ }} actions={actions}>
       <div className="rebase-prompt-body">
         <Textarea className="rebase-msg" rows={12} autoFocus value={text} readOnly={busy}
           onChange={(_, d) => setText(d.value)}
           onKeyDown={e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit() } }} />
         {prompt.comments && (
-          <details className="rebase-notes"><summary>Git's notes</summary><pre>{prompt.comments}</pre></details>
+          <details className="rebase-notes"><summary>{t('rebase.prompt.notes')}</summary><pre>{prompt.comments}</pre></details>
         )}
-        {waiting > 0 && <Caption1 className="rebase-prompt-count">{waiting} more message(s) waiting</Caption1>}
+        {waiting > 0 && <Caption1 className="rebase-prompt-count">{t('rebase.prompt.waiting', { n: waiting })}</Caption1>}
         {error && <MessageBar intent="error"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
       </div>
     </Dialog>

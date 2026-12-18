@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Caption1, Dropdown, Input, MessageBar, MessageBarBody, Option } from '@fluentui/react-components'
 import { ReOrderDotsVerticalRegular } from '@fluentui/react-icons'
 import { api } from '../../api'
@@ -12,12 +13,10 @@ import {
 } from './todoEdit'
 import './rebase.css'
 
-const FIXUP_C = 'fixup -C'
-const FIXUP_C_LABEL = 'fixup -C (use this message)'
+const FIXUP_C = 'fixup -C' // i18n-ignore: git todo keyword (its description is translated)
 
 /** The value shown / selected in the action dropdown. */
 const choiceOf = (r: TodoRow) => (r.action === 'fixup' && r.arg === '-C' ? FIXUP_C : r.action)
-const choiceLabel = (c: string) => (c === FIXUP_C ? FIXUP_C_LABEL : c)
 
 interface RowProps {
   row: TodoRow
@@ -37,6 +36,8 @@ interface RowProps {
 
 // Memoised: a click or key press re-renders only the rows whose own props changed.
 const Row = memo(function Row({ row, selected, lineTop, lineBottom, onSelect, onChoice, onExec, onDragStart, onDragOver, onDrop, onDragEnd, index, fixupAmend }: RowProps) {
+  const { t } = useTranslation()
+  const choiceLabel = (c: string) => (c === FIXUP_C ? t('rebase.todo.fixupC') : c) // todo actions are git keywords
   const commit = row.hash !== ''
   const cls = ['rebase-row', selected ? 'sel' : '', lineTop ? 'line-top' : '', lineBottom ? 'line-bottom' : '',
     row.action === 'drop' ? 'dropped' : '', row.action === 'squash' || row.action === 'fixup' ? 'squashed' : ''].filter(Boolean).join(' ')
@@ -47,14 +48,14 @@ const Row = memo(function Row({ row, selected, lineTop, lineBottom, onSelect, on
       </td>
       <td className="rebase-action">
         {commit ? (
-          <Dropdown size="small" aria-label="Action" value={choiceLabel(choiceOf(row))} selectedOptions={[choiceOf(row)]}
+          <Dropdown size="small" aria-label={t('rebase.todo.action')} value={choiceLabel(choiceOf(row))} selectedOptions={[choiceOf(row)]}
                     onOptionSelect={(_, d) => d.optionValue && onChoice(row.key, d.optionValue)}>
             {COMMIT_ACTIONS.flatMap(a => a === 'fixup' && (fixupAmend || row.arg === '-C') ? [a, FIXUP_C] : [a]).map(a => (
               <Option key={a} value={a} text={choiceLabel(a)}>{choiceLabel(a)}</Option>
             ))}
           </Dropdown>
         ) : row.action === 'exec' ? (
-          <Input size="small" aria-label="Exec command" placeholder="exec command" value={row.arg} autoFocus={row.arg === ''}
+          <Input size="small" aria-label={t('rebase.todo.execCommand')} placeholder={t('rebase.todo.execPlaceholder')} value={row.arg} autoFocus={row.arg === ''}
                  onChange={(_, d) => onExec(row.key, d.value)} />
         ) : (
           <span className="rebase-word">{row.action}{row.action === 'update-ref' ? ` ${row.arg}` : ''}</span>
@@ -69,6 +70,7 @@ const Row = memo(function Row({ row, selected, lineTop, lineBottom, onSelect, on
 export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose }: {
   opts: RebaseOptions; todo: TodoItem[]; title: string; fixupAmend: boolean; onClose: () => void
 }) {
+  const { t } = useTranslation()
   const op = useOp()
   const [rows, setRows] = useState<TodoRow[]>(() => toRows(todo))
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set())
@@ -201,7 +203,7 @@ export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose
   const start = () => {
     const items = toItems(rows)
     onClose()
-    void op(() => api.startInteractiveRebase(opts, items), 'Interactive rebase')
+    void op(() => api.startInteractiveRebase(opts, items), 'Interactive rebase' /* English: opOutcome builds an English sentence */)
   }
   const onStart = () => { if (!error) { if (summary.dropped > 0) askDrop(() => setConfirmDrop(true), start); else start() } }
 
@@ -209,21 +211,21 @@ export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose
   return (
     <>
       <Dialog xwide title={title} onClose={onClose} ignoreBackdropClick actions={<>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button appearance="primary" disabled={!!error} onClick={onStart}>Start rebase</Button>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button appearance="primary" disabled={!!error} onClick={onStart}>{t('rebase.todo.start')}</Button>
       </>}>
         <div className="rebase-todo-body">
           <div className="rebase-toolbar">
-            <Button size="small" disabled={sel.size === 0} onClick={() => move(-1)}>Move up</Button>
-            <Button size="small" disabled={sel.size === 0} onClick={() => move(1)}>Move down</Button>
-            <Button size="small" onClick={() => insertAfterSelection({ action: 'exec', hash: '', subject: '', arg: '' })}>Add exec…</Button>
-            <Button size="small" onClick={() => insertAfterSelection({ action: 'break', hash: '', subject: '', arg: '' })}>Insert break</Button>
-            <Button size="small" onClick={() => { setRows(toRows(todo)); setSel(new Set()); anchor.current = null; refocus() }}>Reset</Button>
+            <Button size="small" disabled={sel.size === 0} onClick={() => move(-1)}>{t('rebase.todo.moveUp')}</Button>
+            <Button size="small" disabled={sel.size === 0} onClick={() => move(1)}>{t('rebase.todo.moveDown')}</Button>
+            <Button size="small" onClick={() => insertAfterSelection({ action: 'exec', hash: '', subject: '', arg: '' })}>{t('rebase.todo.addExec')}</Button>
+            <Button size="small" onClick={() => insertAfterSelection({ action: 'break', hash: '', subject: '', arg: '' })}>{t('rebase.todo.insertBreak')}</Button>
+            <Button size="small" onClick={() => { setRows(toRows(todo)); setSel(new Set()); anchor.current = null; refocus() }}>{t('rebase.todo.reset')}</Button>
           </div>
           {error && <MessageBar intent="error"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
           <div className="rebase-todo-scroll">
-            <table ref={tableRef} className="rebase-todo" tabIndex={0} onKeyDown={onKeyDown} aria-label="Rebase todo">
-              <thead><tr><th /><th>Action</th><th>Commit</th><th>Subject</th></tr></thead>
+            <table ref={tableRef} className="rebase-todo" tabIndex={0} onKeyDown={onKeyDown} aria-label={t('rebase.todo.table')}>
+              <thead><tr><th /><th>{t('rebase.todo.action')}</th><th>{t('rebase.todo.commit')}</th><th>{t('rebase.todo.subject')}</th></tr></thead>
               <tbody onDragLeave={onTbodyDragLeave}>
                 {rows.map((r, i) => (
                   <Row key={r.key} row={r} index={i} selected={sel.has(r.key)}
@@ -235,17 +237,17 @@ export function InteractiveRebaseDialog({ opts, todo, title, fixupAmend, onClose
             </table>
           </div>
           <Caption1 className="rebase-caption">
-            p pick · r reword · e edit · s squash · f fixup · d drop · Alt+↑/↓ move · drag to reorder
-            {' — '}{summary.dropped} dropped · {summary.reworded} reworded · {summary.edited} edited · {summary.squashed} squashed
+            {t('rebase.todo.keys')}
+            {' — '}{t('rebase.todo.summary', { dropped: summary.dropped, reworded: summary.reworded, edited: summary.edited, squashed: summary.squashed })}
           </Caption1>
         </div>
       </Dialog>
       {confirmDrop && (
-        <Dialog title="Drop commits" onClose={() => setConfirmDrop(false)} actions={<>
-          <Button onClick={() => setConfirmDrop(false)}>Cancel</Button>
-          <Button appearance="primary" className="btn-danger" onClick={() => { dontAskDrop.commit(); setConfirmDrop(false); start() }}>Drop and rebase</Button>
+        <Dialog title={t('rebase.todo.dropTitle')} onClose={() => setConfirmDrop(false)} actions={<>
+          <Button onClick={() => setConfirmDrop(false)}>{t('common.cancel')}</Button>
+          <Button appearance="primary" className="btn-danger" onClick={() => { dontAskDrop.commit(); setConfirmDrop(false); start() }}>{t('rebase.todo.dropOk')}</Button>
         </>}>
-          <div>{summary.dropped} commit(s) will be dropped from the branch. Continue?</div>
+          <div>{t('rebase.todo.dropText', { n: summary.dropped })}</div>
           {dontAskDrop.checkbox && <div style={{ marginTop: 10 }}>{dontAskDrop.checkbox}</div>}
         </Dialog>
       )}

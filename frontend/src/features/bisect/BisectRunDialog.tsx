@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Field, Input, MessageBar, MessageBarBody } from '@fluentui/react-components'
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -10,6 +11,7 @@ import './bisect.css'
 
 /** `git bisect run <script> [args]`, streamed through a ProgressDialog (cancel keeps the bisect active). */
 export function BisectRunDialog({ termBad, termGood, onClose }: { termBad: string; termGood: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const { root, notify } = useRepo()
   const [script, setScript] = useState('')
   const [args, setArgs] = useState('')
@@ -19,37 +21,37 @@ export function BisectRunDialog({ termBad, termGood, onClose }: { termBad: strin
 
   const browse = async () => {
     try {
-      const p = await api.pickFile('Select script', '')
+      const p = await api.pickFile(t('bisect.run.selectScript'), '')
       if (p) setScript(p)
     } catch (e) { notify(errorMessage(e), 'error') }
   }
   const go = () => { if (path) setRunning(true) }
 
   if (running) {
-    return <ProgressDialog title="Bisect run" start={id => api.bisectRun(id, path, splitArgs(args))} onClose={onClose} />
+    return <ProgressDialog title={t('bisect.run.title')} start={id => api.bisectRun(id, path, splitArgs(args))} onClose={onClose} />
   }
   return (
-    <Dialog ignoreBackdropClick title="Bisect run" onClose={onClose}
+    <Dialog ignoreBackdropClick title={t('bisect.run.title')} onClose={onClose}
       actions={<>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button appearance="primary" disabled={!path} onClick={go}>Run</Button>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button appearance="primary" disabled={!path} onClick={go}>{t('bisect.run.run')}</Button>
       </>}>
       <div onKeyDown={e => { if (e.key === 'Enter' && isTextEntry(e.target as HTMLElement) && path) { e.preventDefault(); go() } }}>
-        <Field label="Script">
+        <Field label={t('bisect.run.script')}>
           <div className="bisect-script">
             <Input style={{ flex: 1 }} value={script} onChange={(_, d) => setScript(d.value)} />
-            <Button onClick={() => { void browse() }}>Browse…</Button>
+            <Button onClick={() => { void browse() }}>{t('common.browse')}</Button>
           </div>
         </Field>
-        <Field label="Arguments" hint="Separated by spaces; quotes are not supported.">
+        <Field label={t('bisect.run.arguments')} hint={t('bisect.run.argsHint')}>
           <Input value={args} onChange={(_, d) => setArgs(d.value)} />
         </Field>
         <div className="bisect-caption">
-          The script runs at each step from the repository root: exit 0 = {termGood}, 125 = skip, 1–127 = {termBad}, 128 or more stops the run. The script must be executable.
+          {t('bisect.run.caption', { good: termGood, bad: termBad })}
         </div>
         {inside && (
           <MessageBar intent="warning"><MessageBarBody>
-            The script is inside the repository. Bisect checks out other commits, which may change or remove it: copy it outside the repository first.
+            {t('bisect.run.insideWarning')}
           </MessageBarBody></MessageBar>
         )}
       </div>

@@ -53,7 +53,7 @@ import { ArchiveDialog } from './FileTreeDialogs'
 import { BisectStartDialog } from '../bisect/BisectStartDialog'
 import { BisectRunDialog } from '../bisect/BisectRunDialog'
 import { BisectResetConfirm, useBisectInfo, useBisectMark, useStopBisect } from '../bisect/BisectShared'
-import { bisectMenuModel } from '../bisect/bisectText'
+import { bisectMenuModel, type BisectMenuId } from '../bisect/bisectText'
 import { browserTargets } from '../hosting/hostingText'
 import { openInBrowser } from '../hosting/OpenInBrowser'
 import { useHostedRemotes } from '../hosting/useHostedRemotes'
@@ -499,10 +499,15 @@ export function HistoryView() {
       run: () => setDlg({ kind: 'bisectRun' }),
       reset: () => stopBisect(() => setDlg({ kind: 'bisectReset' })),
     }
+    const terms = bisect ?? { termBad: 'bad', termGood: 'good' }
+    const labels: Record<BisectMenuId, string> = {
+      start: t('bisect.menu.start'), good: t('bisect.markAs', { term: terms.termGood }), bad: t('bisect.markAs', { term: terms.termBad }),
+      skip: t('bisect.skip'), run: t('bisect.menu.run'), reset: t('bisect.menu.reset'),
+    }
     return {
       label: t('history.menu.bisect'), onClick: () => {},
       children: bisectMenuModel(!!status?.bisecting, bisect, status?.state ?? 'normal')
-        .map(i => ({ label: i.label, disabled: i.disabled, onClick: act[i.id] })),
+        .map(i => ({ label: labels[i.id], disabled: i.disabled, onClick: act[i.id] })),
     }
   }
 

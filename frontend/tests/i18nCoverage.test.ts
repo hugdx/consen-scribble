@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 
 /** Paths relative to frontend/src: files or folders whose .tsx files must not contain untranslated text. */
-const TRANSLATED: string[] = ['App.tsx', 'components', 'state', 'features/tabs', 'features/cli', 'features/console', 'features/mergeeditor', 'features/updates', 'features/settings', 'features/history', 'features/worktree', 'features/stash', 'features/conflicts', 'features/worktrees', 'features/submodules', 'features/branches', 'features/remote', 'features/switcher', 'features/init', 'features/askpass', 'features/dashboard', 'features/hosting', 'features/buildstatus', 'features/maintenance', 'features/tools', 'features/stats', 'features/output']
+const TRANSLATED: string[] = ['App.tsx', 'components', 'features', 'state']
 
 export interface Untranslated { line: number; text: string }
 
@@ -190,5 +190,10 @@ describe('translated files', () => {
     const found = files.flatMap(f =>
       findUntranslated(f, readFileSync(f, 'utf8')).map(u => `${relative(SRC, f).split(sep).join('/')}:${u.line} ${u.text}`))
     expect(found).toEqual([])
+  })
+  it('covers every .tsx under src except main.tsx', () => {
+    const covered = new Set(files)
+    const outside = tsxFiles('').filter(f => !covered.has(f) && relative(SRC, f) !== 'main.tsx')
+    expect(outside.map(f => relative(SRC, f).split(sep).join('/'))).toEqual([])
   })
 })

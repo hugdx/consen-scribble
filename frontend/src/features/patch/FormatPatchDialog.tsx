@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Radio, RadioGroup, Spinner } from '@fluentui/react-components'
 import { api, errorMessage } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -16,6 +17,7 @@ const MISSING_FOLDER = /no such file or directory|cannot find the (file|path)|do
 export function FormatPatchDialog({ from, to, single, label, onClose }: {
   from: string; to: string; single: boolean; label: string; onClose: () => void
 }) {
+  const { t } = useTranslation()
   const { notify } = useRepo()
   const askOverwrite = useConfirm('overwritePatchFiles')
   const [f, setF] = useState<FormatForm>({ from, to, single, output: 'folder', folder: '', file: '', coverLetter: false, signOff: false })
@@ -28,10 +30,10 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
   const browse = async () => {
     try {
       if (f.output === 'folder') {
-        const dir = await api.pickDirectory('Output folder')
+        const dir = await api.pickDirectory(t('patch.format.outputFolder'))
         if (dir) set({ folder: dir })
       } else {
-        const file = await api.pickSaveFile('Save patches as', 'patches.patch', 'Patch files', '*.patch')
+        const file = await api.pickSaveFile(t('patch.format.saveAs'), 'patches.patch', t('patch.filterName'), '*.patch')
         if (file) set({ file })
       }
     } catch (e) { notify(errorMessage(e), 'error') }
@@ -55,47 +57,47 @@ export function FormatPatchDialog({ from, to, single, label, onClose }: {
 
   const start = (id: string) => api.formatPatch(id, formatOptions(f)).catch((e: unknown) => {
     const m = errorMessage(e)
-    throw new Error(m === 'operation cancelled' ? `${m}\nFiles already written are kept.` : m)
+    throw new Error(m === 'operation cancelled' ? `${m}\n${t('patch.format.kept')}` : m)
   })
   const done = (paths: string[]) => {
     const n = paths.length
-    if (n === 0) { notify('No patch was written (merge commits are skipped by git format-patch)'); return }
-    notify(`Wrote ${n} patch file(s)` + (f.output === 'folder' ? ` to ${f.folder.trim()}` : `: ${f.file.trim()}`))
+    if (n === 0) { notify(t('patch.format.noPatch')); return }
+    notify(f.output === 'folder' ? t('patch.format.wroteFolder', { n, path: f.folder.trim() }) : t('patch.format.wroteFile', { n, path: f.file.trim() }))
   }
 
-  if (running) return <ProgressDialog title="Format patch" start={start} onSuccess={done} onClose={onClose} />
+  if (running) return <ProgressDialog title={t('patch.format.title')} start={start} onSuccess={done} onClose={onClose} />
   if (existing > 0) {
-    return <ConfirmDialog confirmKey="overwritePatchFiles" danger okLabel="Overwrite" title="Format patch"
-      text={`The folder already contains ${existing} patch file(s). Files with the same names are overwritten.`}
+    return <ConfirmDialog confirmKey="overwritePatchFiles" danger okLabel={t('patch.format.overwrite')} title={t('patch.format.title')}
+      text={t('patch.format.overwriteText', { n: existing })}
       onOk={() => setRunning(true)} onClose={() => setExisting(0)} />
   }
 
   return (
-    <Dialog wide ignoreBackdropClick title="Format patch" onClose={busy ? () => {} : onClose}
+    <Dialog wide ignoreBackdropClick title={t('patch.format.title')} onClose={busy ? () => {} : onClose}
       actions={<>
         {busy && <Spinner size="tiny" />}
-        <Button disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button appearance="primary" disabled={!!error || busy} onClick={create}>Create</Button>
+        <Button disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
+        <Button appearance="primary" disabled={!!error || busy} onClick={create}>{t('patch.format.create')}</Button>
       </>}>
       <div onKeyDown={e => { if (e.key === 'Enter' && isTextEntry(e.target as HTMLElement) && !error && !busy) { e.preventDefault(); void create() } }}>
-        <Field label="Commits"><Input readOnly value={label} /></Field>
-        <Field label="Output">
+        <Field label={t('patch.format.commits')}><Input readOnly value={label} /></Field>
+        <Field label={t('patch.format.output')}>
           <RadioGroup value={f.output} onChange={(_, d) => set({ output: d.value as FormatForm['output'] })}>
-            <Radio value="folder" label="One file per commit in a folder" disabled={busy} />
-            <Radio value="file" label="All patches in one file" disabled={busy} />
+            <Radio value="folder" label={t('patch.format.folderMode')} disabled={busy} />
+            <Radio value="file" label={t('patch.format.fileMode')} disabled={busy} />
           </RadioGroup>
         </Field>
         <div className="patch-add">
-          <Input style={{ flex: 1 }} disabled={busy} aria-label={f.output === 'folder' ? 'Output folder' : 'Output file'}
-                 placeholder={f.output === 'folder' ? 'Output folder' : 'Output file'}
+          <Input style={{ flex: 1 }} disabled={busy} aria-label={f.output === 'folder' ? t('patch.format.outputFolder') : t('patch.format.outputFile')}
+                 placeholder={f.output === 'folder' ? t('patch.format.outputFolder') : t('patch.format.outputFile')}
                  value={f.output === 'folder' ? f.folder : f.file}
                  // The one-file path comes only from Browse…: the native save dialog confirms an overwrite.
                  readOnly={f.output === 'file'}
                  onChange={(_, d) => { if (f.output === 'folder') set({ folder: d.value }) }} />
-          <Button disabled={busy} onClick={browse}>Browse…</Button>
+          <Button disabled={busy} onClick={browse}>{t('common.browse')}</Button>
         </div>
-        <Checkbox label="Cover letter" checked={f.coverLetter} disabled={busy} onChange={(_, d) => set({ coverLetter: !!d.checked })} />
-        <Checkbox label="Add Signed-off-by (sign-off)" checked={f.signOff} disabled={busy} onChange={(_, d) => set({ signOff: !!d.checked })} />
+        <Checkbox label={t('patch.format.coverLetter')} checked={f.coverLetter} disabled={busy} onChange={(_, d) => set({ coverLetter: !!d.checked })} />
+        <Checkbox label={t('patch.signOff')} checked={f.signOff} disabled={busy} onChange={(_, d) => set({ signOff: !!d.checked })} />
         {error && <MessageBar intent="warning"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
       </div>
     </Dialog>

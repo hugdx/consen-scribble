@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Dropdown, Field, Input, Option, Text } from '@fluentui/react-components'
 import { api } from '../../api'
 import type { FlowConfig, FlowFinishOptions, FlowKind } from '../../api/types'
@@ -6,13 +7,14 @@ import { Dialog } from '../../components/Dialog'
 import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { useOp } from '../branches/useOp'
-import { defaultFlowConfig, finishOutcome, finishSteps, flowInitError, flowPrefix } from './flowText'
+import { defaultFlowConfig, finishOutcome, flowInitError, flowPrefix } from './flowText'
 import '../maintenance/maintenance.css'
 
 export interface FlowTarget { kind: FlowKind; name: string }
 
 /** Git-flow › Initialize / Settings: stores the branch names and prefixes (develop is created from master when missing). */
 export function FlowInitDialog({ cfg, branches, onClose }: { cfg: FlowConfig; branches: string[]; onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const [c, setC] = useState<FlowConfig>(cfg.initialized ? cfg : defaultFlowConfig(branches))
   const [busy, setBusy] = useState(false)
@@ -23,24 +25,24 @@ export function FlowInitDialog({ cfg, branches, onClose }: { cfg: FlowConfig; br
     setBusy(true)
     try {
       const ok = await run(() => api.flowInit({ ...c, initialized: true }).then(() => true))
-      if (ok) { notify(cfg.initialized ? 'git-flow settings saved' : 'git-flow initialized'); onClose() }
+      if (ok) { notify(cfg.initialized ? t('gitflow.init.saved') : t('gitflow.init.done')); onClose() }
     } finally { setBusy(false) }
   }
   const field = (label: string, key: keyof Omit<FlowConfig, 'initialized'>, hint?: string) => (
     <Field label={label} hint={hint}><Input value={c[key]} onChange={(_, d) => set({ [key]: d.value })} disabled={busy} /></Field>
   )
   return (
-    <Dialog title={cfg.initialized ? 'Git-flow settings' : 'Initialize git-flow'} ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
-      <Button onClick={onClose} disabled={busy}>Cancel</Button>
-      <Button appearance="primary" onClick={() => { void save() }} disabled={busy || error !== ''}>{cfg.initialized ? 'Save' : 'Initialize'}</Button></>}>
+    <Dialog title={cfg.initialized ? t('gitflow.init.settingsTitle') : t('gitflow.init.title')} ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
+      <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
+      <Button appearance="primary" onClick={() => { void save() }} disabled={busy || error !== ''}>{cfg.initialized ? t('common.save') : t('gitflow.init.initialize')}</Button></>}>
       <div className="maint-form" onKeyDown={enterToSubmit(() => { void save() })}>
-        {field('Production branch', 'master')}
-        {field('Development branch', 'develop', 'Created from the production branch when it does not exist.')}
-        {field('Feature prefix', 'feature')}
-        {field('Release prefix', 'release')}
-        {field('Hotfix prefix', 'hotfix')}
-        {field('Support prefix', 'support')}
-        {field('Version tag prefix', 'versionTag', 'Put before the release or hotfix name in its tag, e.g. v.')}
+        {field(t('gitflow.init.master'), 'master')}
+        {field(t('gitflow.init.develop'), 'develop', t('gitflow.init.developHint'))}
+        {field(t('gitflow.init.feature'), 'feature')}
+        {field(t('gitflow.init.release'), 'release')}
+        {field(t('gitflow.init.hotfix'), 'hotfix')}
+        {field(t('gitflow.init.support'), 'support')}
+        {field(t('gitflow.init.versionTag'), 'versionTag', t('gitflow.init.versionTagHint'))}
         {error !== '' && <Text className="maint-error">{error}</Text>}
       </div>
     </Dialog>
@@ -49,6 +51,7 @@ export function FlowInitDialog({ cfg, branches, onClose }: { cfg: FlowConfig; br
 
 /** Git-flow › Start feature / release / hotfix. */
 export function FlowStartDialog({ kind, cfg, onClose }: { kind: FlowKind; cfg: FlowConfig; onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const [name, setName] = useState('')
   const [base, setBase] = useState('')
@@ -61,18 +64,18 @@ export function FlowStartDialog({ kind, cfg, onClose }: { kind: FlowKind; cfg: F
     setBusy(true)
     try {
       const branch = await run(() => api.flowStart(kind, n, base.trim()))
-      if (branch) { notify(`Created ${branch}`); onClose() }
+      if (branch) { notify(t('gitflow.start.created', { branch })); onClose() }
     } finally { setBusy(false) }
   }
   return (
-    <Dialog title={`Start ${kind}`} ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
-      <Button onClick={onClose} disabled={busy}>Cancel</Button>
-      <Button appearance="primary" onClick={() => { void start() }} disabled={busy || name.trim() === ''}>Start</Button></>}>
+    <Dialog title={t('gitflow.start.title', { kind })} ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
+      <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
+      <Button appearance="primary" onClick={() => { void start() }} disabled={busy || name.trim() === ''}>{t('gitflow.start.start')}</Button></>}>
       <div className="maint-form" onKeyDown={enterToSubmit(() => { void start() })}>
-        <Field label="Name" hint={`The branch will be ${prefix}${name.trim() || '<name>'}`}>
+        <Field label={t('gitflow.start.name')} hint={t('gitflow.start.nameHint', { branch: `${prefix}${name.trim() || t('gitflow.start.namePlaceholder')}` })}>
           <Input value={name} onChange={(_, d) => setName(d.value)} disabled={busy} autoFocus />
         </Field>
-        <Field label="Start from (optional)" hint={`Default: ${defaultBase}`}>
+        <Field label={t('gitflow.start.from')} hint={t('gitflow.start.defaultBase', { base: defaultBase })}>
           <Input value={base} onChange={(_, d) => setBase(d.value)} placeholder={defaultBase} disabled={busy} />
         </Field>
       </div>
@@ -84,6 +87,7 @@ export function FlowStartDialog({ kind, cfg, onClose }: { kind: FlowKind; cfg: F
 export function FlowFinishDialog({ cfg, choices, initial, pick, onClose }: {
   cfg: FlowConfig; choices: FlowTarget[]; initial: FlowTarget; pick: boolean; onClose: () => void
 }) {
+  const { t } = useTranslation()
   const runOp = useOp()
   const [target, setTarget] = useState<FlowTarget>(initial)
   const [keepBranch, setKeepBranch] = useState(false)
@@ -97,35 +101,44 @@ export function FlowFinishDialog({ cfg, choices, initial, pick, onClose }: {
     if (busy) return
     setBusy(true)
     try {
-      const res = await runOp(() => api.flowFinish(target.kind, target.name, opts), `Finish ${branch}`, r => finishOutcome(r, branch))
+      const res = await runOp(() => api.flowFinish(target.kind, target.name, opts), `Finish ${branch}` /* English: opOutcome builds an English sentence */, r => finishOutcome(r, branch))
       if (res === undefined) return // failed before any outcome: the error was already reported, the dialog stays for a retry
       onClose()
     } finally { setBusy(false) }
   }
-  const label = (t: FlowTarget) => flowPrefix(cfg, t.kind) + t.name
+  const label = (x: FlowTarget) => flowPrefix(cfg, x.kind) + x.name
+  // The steps of finishSteps (flowText), rendered translated.
+  const steps = [
+    ...(target.kind === 'feature'
+      ? [t('gitflow.finish.stepMerge', { from: branch, into: cfg.develop })]
+      : [t('gitflow.finish.stepMerge', { from: branch, into: cfg.master }),
+        ...(opts.noTag ? [] : [t('gitflow.finish.stepTag', { name: `${cfg.versionTag}${target.name}` })]),
+        t('gitflow.finish.stepMerge', { from: cfg.master, into: cfg.develop })]),
+    ...(opts.keepBranch ? [] : [t('gitflow.finish.stepDelete', { branch })]),
+  ]
   return (
-    <Dialog title={`Finish ${target.kind} ${target.name}`} ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
-      <Button onClick={onClose} disabled={busy}>Cancel</Button>
-      <Button appearance="primary" onClick={() => { void finish() }} disabled={busy}>Finish</Button></>}>
+    <Dialog title={t('gitflow.finish.title', { kind: target.kind, name: target.name })} ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
+      <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
+      <Button appearance="primary" onClick={() => { void finish() }} disabled={busy}>{t('gitflow.finish.finish')}</Button></>}>
       <div className="maint-form">
         {pick && (
-          <Field label="Branch">
+          <Field label={t('gitflow.finish.branch')}>
             <Dropdown value={label(target)} selectedOptions={[label(target)]} disabled={busy}
-              onOptionSelect={(_, d) => { const t = choices.find(x => label(x) === d.optionValue); if (t) setTarget(t) }}>
-              {choices.map(t => <Option key={label(t)} value={label(t)}>{label(t)}</Option>)}
+              onOptionSelect={(_, d) => { const c = choices.find(x => label(x) === d.optionValue); if (c) setTarget(c) }}>
+              {choices.map(c => <Option key={label(c)} value={label(c)}>{label(c)}</Option>)}
             </Dropdown>
           </Field>
         )}
-        <Checkbox checked={keepBranch} onChange={(_, d) => setKeepBranch(!!d.checked)} disabled={busy} label="Keep branch" />
-        {tags && <Checkbox checked={noTag} onChange={(_, d) => setNoTag(!!d.checked)} disabled={busy} label="No tag" />}
+        <Checkbox checked={keepBranch} onChange={(_, d) => setKeepBranch(!!d.checked)} disabled={busy} label={t('gitflow.finish.keepBranch')} />
+        {tags && <Checkbox checked={noTag} onChange={(_, d) => setNoTag(!!d.checked)} disabled={busy} label={t('gitflow.finish.noTag')} />}
         {tags && !noTag && (
-          <Field label="Tag message" hint="Default: the tag name">
+          <Field label={t('gitflow.finish.tagMessage')} hint={t('gitflow.finish.tagMessageHint')}>
             <Input value={tagMessage} onChange={(_, d) => setTagMessage(d.value)} disabled={busy} />
           </Field>
         )}
-        <Text weight="semibold">Steps</Text>
-        <ol className="maint-steps">{finishSteps(target.kind, target.name, cfg, opts).map(s => <li key={s}>{s}</li>)}</ol>
-        <Text className="maint-current">Steps that are already done are skipped. If a merge stops with conflicts, resolve them, commit, and run Finish again.</Text>
+        <Text weight="semibold">{t('gitflow.finish.steps')}</Text>
+        <ol className="maint-steps">{steps.map(s => <li key={s}>{s}</li>)}</ol>
+        <Text className="maint-current">{t('gitflow.finish.stepsNote')}</Text>
       </div>
     </Dialog>
   )
