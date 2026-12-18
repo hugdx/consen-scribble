@@ -1,0 +1,184 @@
+package terminal
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+)
+
+const (
+	// MaxSessions is the most terminals open at once.
+	MaxSessions = 8
+
+	closeWait = 3 * time.Second
+	// drainWait is how long output may still arrive after the shell exited.
+	drainWait = 250 * time.Millisecond
+)
+
+// Emitter receives what the sessions produce.
+type Emitter interface {
+	Data(id string, b []byte)
+	Exit(id string, code int)
+}
+
+type session struct {
+	id   string
+	proc Process
+	pump *Pump
+
+	mu     sync.Mutex
+	waited bool // Wait returned
+	killed bool // Kill was requested before Wait returned
+
+	finished chan struct{} // closed after Exit was emitted
+}
+
+// Manager owns the terminal sessions.
+type Manager struct {
+	em    Emitter
+	start func(Spec) (Process, error)
+
+	mu       sync.Mutex
+	sessions map[string]*session
+}
+
+// NewManager makes a manager that starts shells with start.
+func NewManager(e Emitter, start func(Spec) (Process, error)) *Manager {
+	return &Manager{em: e, start: start, sessions: map[string]*session{}}
+}
+
+// Open starts a shell and returns the session id. The session stays listed
+// until Close, also after the shell exited.
+func (m *Manager) Open(spec Spec) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.sessions) >= MaxSessions {
+		return "", fmt.Errorf("too many terminals are open (%d)", MaxSessions)
+	}
+	spec.Size = ClampSize(spec.Size)
+	proc, err := m.start(spec)
+	if err != nil {
+		return "", err
+	}
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		proc.Kill()
+		return "", err
+	}
+	s := &session{id: hex.EncodeToString(raw[:]), proc: proc, finished: make(chan struct{})}
+	pumpDone := make(chan struct{})
+	s.pump = NewPump(proc, func(b []byte) { m.em.Data(s.id, b) }, func(error) { close(pumpDone) })
+	m.sessions[s.id] = s
+	go m.watch(s, pumpDone)
+	return s.id, nil
+}
+
+// watch reports the exit of s once. The exit comes from Wait, not from the
+// output ending: a background job can keep the terminal open after the shell
+// has gone.
+func (m *Manager) watch(s *session, pumpDone <-chan struct{}) {
+	code, _ := s.proc.Wait()
+	s.mu.Lock()
+	s.waited = true
+	if s.killed {
+		code = -1
+	}
+	s.mu.Unlock()
+
+	select {
+	case <-pumpDone:
+	case <-time.After(drainWait):
+		s.pump.Stop()
+		<-pumpDone
+	}
+	m.em.Exit(s.id, code)
+	close(s.finished)
+}
+
+func (m *Manager) get(id string) (*session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return nil, fmt.Errorf("no terminal %s", id)
+	}
+	return s, nil
+}
+
+// Input writes b to the session's terminal.
+func (m *Manager) Input(id string, b []byte) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	_, err = s.proc.Write(b)
+	return err
+}
+
+// Resize changes the terminal size.
+func (m *Manager) Resize(id string, size Size) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	return s.proc.Resize(ClampSize(size))
+}
+
+// Ack reports that the UI has handled n bytes of output. Unknown ids are ignored.
+func (m *Manager) Ack(id string, n int) {
+	if s, err := m.get(id); err == nil {
+		s.pump.Ack(n)
+	}
+}
+
+// Close kills the session's process tree and forgets it. It waits up to 3 s
+// for the exit to be reported, and does nothing for an unknown id.
+func (m *Manager) Close(id string) error {
+	m.mu.Lock()
+	s, ok := m.sessions[id]
+	delete(m.sessions, id)
+	m.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	s.mu.Lock()
+	if !s.waited {
+		s.killed = true
+	}
+	s.mu.Unlock()
+	err := s.proc.Kill()
+	select {
+	case <-s.finished:
+	case <-time.After(closeWait):
+		s.pump.Stop()
+	}
+	return err
+}
+
+// CloseAll closes every session.
+func (m *Manager) CloseAll() {
+	var wg sync.WaitGroup
+	for _, id := range m.IDs() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.Close(id)
+		}()
+	}
+	wg.Wait()
+}
+
+// IDs lists the open sessions, sorted.
+func (m *Manager) IDs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ids := make([]string, 0, len(m.sessions))
+	for id := range m.sessions {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}

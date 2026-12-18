@@ -3,6 +3,7 @@ module consen-scribble
 go 1.26.0
 
 require (
+	github.com/creack/pty v1.1.24
 	github.com/wailsapp/wails/v2 v2.17.3
 	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/crypto v0.57.0
