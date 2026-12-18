@@ -34,7 +34,7 @@ case "$(uname -s)" in
   Linux)
     # gtk3 selects GTK3 + WebKit2GTK 4.1 (v3 defaults to GTK4 + WebKitGTK 6.0).
     (cd backend && go build -tags production,gtk3 -trimpath -buildvcs=false \
-      -ldflags "-w -s $GO_LDFLAGS" -o ../build/bin/consen-scribble . "$@")
+      -ldflags "-w -s $GO_LDFLAGS" -o ../build/bin/consen-scribble "$@" .)
     ;;
   Darwin)
     need xcode-select "Run: xcode-select --install"
