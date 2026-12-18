@@ -132,6 +132,18 @@ func (s *Store) AuthFor(accounts []settings.HostAccount, kind, apiURL string) ne
 	if err != nil || CheckSecureOrigin(origin) != nil {
 		return netclient.Auth{}
 	}
+	// No saved account: anonymous, and the keyring is not asked (no unlock
+	// prompt, and an orphan token is never sent).
+	saved := false
+	for _, a := range accounts {
+		if a.Kind == kind && a.Origin == origin {
+			saved = true
+			break
+		}
+	}
+	if !saved {
+		return netclient.Auth{}
+	}
 	token, _, err := s.Get(kind, origin)
 	if err != nil || token == "" {
 		return netclient.Auth{}

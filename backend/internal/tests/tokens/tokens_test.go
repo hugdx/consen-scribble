@@ -374,7 +374,14 @@ func TestAuthFor(t *testing.T) {
 	s.Set("azure", "https://dev.azure.com", "pat123")
 	s.Set("jenkins", "https://ci.corp:8443", "jtok")
 	s.Set("github", "http://plain.corp", "plaintok")
-	accounts := []settings.HostAccount{{Kind: "jenkins", Origin: "https://ci.corp:8443", User: "bob"}}
+	accounts := []settings.HostAccount{
+		{Kind: "github", Origin: "https://api.github.com"},
+		{Kind: "github", Origin: "https://ghe.corp"},
+		{Kind: "gitlab", Origin: "https://gitlab.com"},
+		{Kind: "azure", Origin: "https://dev.azure.com"},
+		{Kind: "jenkins", Origin: "https://ci.corp:8443", User: "bob"},
+		{Kind: "github", Origin: "http://plain.corp"},
+	}
 
 	cases := []struct {
 		name, kind, api string
@@ -396,12 +403,34 @@ func TestAuthFor(t *testing.T) {
 		}
 	}
 	// jenkins without a saved user is anonymous
-	if got := s.AuthFor(nil, "jenkins", "https://ci.corp:8443/x"); got != (netclient.Auth{}) {
+	if got := s.AuthFor([]settings.HostAccount{{Kind: "jenkins", Origin: "https://ci.corp:8443"}}, "jenkins", "https://ci.corp:8443/x"); got != (netclient.Auth{}) {
 		t.Errorf("jenkins without user = %+v", got)
 	}
 	// an unavailable keyring is "no token", not an error
 	if got := NewStore(&failBackend{}).AuthFor(accounts, "github", "https://api.github.com"); got != (netclient.Auth{}) {
 		t.Errorf("failing keyring = %+v", got)
+	}
+}
+
+func TestAuthForWithoutAccountNeverAsksKeyring(t *testing.T) {
+	fb := newFake()
+	NewStore(fb).Set("github", "https://api.github.com", "orphan") // in the backend only
+	s := NewStore(fb)
+	before := fb.getCount()
+	// no matching account: anonymous, and the keyring is not asked
+	other := []settings.HostAccount{{Kind: "github", Origin: "https://ghe.corp"}}
+	for _, accs := range [][]settings.HostAccount{nil, other} {
+		if got := s.AuthFor(accs, "github", "https://api.github.com"); got != (netclient.Auth{}) {
+			t.Errorf("orphan token was sent: %+v", got)
+		}
+	}
+	if fb.getCount() != before {
+		t.Errorf("backend Get called %d times without an account", fb.getCount()-before)
+	}
+	// with the account the token is used
+	acc := []settings.HostAccount{{Kind: "github", Origin: "https://api.github.com"}}
+	if got := s.AuthFor(acc, "github", "https://api.github.com"); got != netclient.BearerAuth("https://api.github.com", "orphan") {
+		t.Errorf("with account = %+v", got)
 	}
 }
 
