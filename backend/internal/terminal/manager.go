@@ -25,9 +25,10 @@ type Emitter interface {
 }
 
 type session struct {
-	id   string
-	proc Process
-	pump *Pump
+	id       string
+	proc     Process
+	pump     *Pump
+	pumpDone chan struct{} // closed when the pump delivered everything or stopped
 
 	mu     sync.Mutex
 	waited bool // Wait returned
@@ -77,8 +78,8 @@ func (m *Manager) Open(spec Spec) (string, error) {
 		m.mu.Unlock()
 		return "", err
 	}
-	s := &session{id: id, proc: proc, finished: make(chan struct{})}
 	pumpDone := make(chan struct{})
+	s := &session{id: id, proc: proc, pumpDone: pumpDone, finished: make(chan struct{})}
 	s.pump = NewPump(proc, func(b []byte) { m.em.Data(id, b) }, func(error) { close(pumpDone) })
 	m.mu.Lock()
 	delete(m.starting, id)
@@ -182,6 +183,10 @@ func (m *Manager) Close(id string) error {
 		}
 	case <-timer.C:
 		s.pump.Stop()
+		select { // no Data may follow Exit
+		case <-s.pumpDone:
+		case <-time.After(200 * time.Millisecond):
+		}
 		s.emitExit(m, -1)
 	}
 	return err

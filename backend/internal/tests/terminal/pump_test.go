@@ -155,10 +155,20 @@ func TestPumpIgnoresNonPositiveAck(t *testing.T) {
 	p := NewPump(endless{}, s.emit, s.done)
 	defer p.Stop()
 	waitTotal(t, s, HighWater)
+	total := s.total()
 	p.Ack(0)
 	p.Ack(-HighWater)
 	if !stable(s, 100*time.Millisecond) {
 		t.Fatal("a non-positive Ack released the pump")
+	}
+	// A negative ack must not have inflated the count: the real ack still releases the pump.
+	p.Ack(total)
+	deadline := time.Now().Add(2 * time.Second)
+	for s.total() == total {
+		if time.Now().After(deadline) {
+			t.Fatal("no data after the real Ack: the negative Ack was counted")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

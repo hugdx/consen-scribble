@@ -61,12 +61,11 @@ func Start(spec Spec) (Process, error) {
 // runtime poller. creack/pty asks for the descriptor, which leaves the file
 // blocking, and then Close neither hangs up nor wakes a pending Read.
 func pollable(f *os.File) (*os.File, error) {
-	fd, err := syscall.Dup(int(f.Fd()))
+	fd, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD_CLOEXEC, 0) // atomic: a concurrent fork cannot inherit it
 	if err != nil {
 		f.Close()
 		return nil, err
 	}
-	syscall.CloseOnExec(fd)
 	f.Close()
 	if err := syscall.SetNonblock(fd, true); err != nil {
 		syscall.Close(fd)
