@@ -24,10 +24,10 @@ interface RepoCtx {
   newRepoTab: () => void
   /** Id of the active tab. */
   tabId: string
-  /** Latest `git status` (null until loaded / no repo). */
+  /** Latest `git status` of the open repository (null until loaded / no repo; cleared by a root change, kept by a refresh). */
   status: Status | null
-  /** The repository root `status` was read for: it still names the previous repository right after a root change. */
-  statusRoot: string
+  /** True once the status request for the current root has finished (loaded or failed). */
+  statusReady: boolean
   /** Increments every time refresh() is called; use as an effect dependency to reload views. */
   revision: number
   /** Call after ANY mutating git operation so every view reloads. */
@@ -51,8 +51,10 @@ const Ctx = createContext<RepoCtx | null>(null)
 
 export function RepoProvider({ children }: { children: ReactNode }) {
   const [root, setRoot] = useState('')
-  const [status, setStatus] = useState<Status | null>(null)
-  const [statusRoot, setStatusRoot] = useState('')
+  // The status always belongs to the root it was read for: after a root change it reads as null until the new one loads.
+  const [statusState, setStatusState] = useState<{ root: string; status: Status | null }>({ root: '', status: null })
+  const status = statusState.root === root ? statusState.status : null
+  const statusReady = root !== '' && statusState.root === root
   const [revision, setRevision] = useState(0)
   const [bgFetch, setBgFetch] = useState<BackgroundFetchEvent | null>(null)
   const { t } = useTranslation()
@@ -105,7 +107,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
     api,
     getTabs,
     updateTabs,
-    setRoot: r => { setRoot(r); if (!r) setStatus(null); refresh() },
+    setRoot: r => { setRoot(r); refresh() },
     flush: flushSettings, // a pending write for the repository being left must land before the backend switches
     askTabLeave,
     fireTabClosed,
@@ -136,8 +138,12 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!root) return
     let live = true // ignore responses that arrive after a newer request or closeRepo
-    api.getStatus().then(s => { if (live) { setStatus(s); setStatusRoot(root) } })
-      .catch(e => { if (live) notify(errorMessage(e), 'error') })
+    api.getStatus().then(s => { if (live) setStatusState({ root, status: s }) })
+      .catch(e => {
+        if (!live) return
+        setStatusState(p => ({ root, status: p.root === root ? p.status : null })) // finished, so a waiting CLI follow-up does not stall
+        notify(errorMessage(e), 'error')
+      })
     return () => { live = false }
   }, [root, revision, notify])
 
@@ -160,7 +166,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   }, [root, refresh])
 
   return (
-    <Ctx.Provider value={{ root, openRepo, closeRepo, closeTabById, switchTab, newRepoTab, tabId: tabState.active, status, statusRoot, revision, refresh, toasterId, notify, bgFetch, busy, run }}>
+    <Ctx.Provider value={{ root, openRepo, closeRepo, closeTabById, switchTab, newRepoTab, tabId: tabState.active, status, statusReady, revision, refresh, toasterId, notify, bgFetch, busy, run }}>
       {children}
     </Ctx.Provider>
   )

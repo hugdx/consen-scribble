@@ -101,7 +101,7 @@ function Welcome() {
 
 function Main({ banner }: { banner: ReactNode }) {
   const { t } = useTranslation()
-  const { root, status, statusRoot, refresh, closeRepo, tabId, notify } = useRepo()
+  const { root, status, statusReady, refresh, closeRepo, tabId, notify } = useRepo()
   const current = activeTab(useTabs())
   const tab: MainView = current.view
   const setTab = useCallback((v: MainView) => updateTabs(s => setTabView(s, tabId, v)), [tabId])
@@ -132,7 +132,7 @@ function Main({ banner }: { banner: ReactNode }) {
   // The command line's `blame` / `filehistory`.
   const [cliFile, setCliFile] = useState<{ path: string; tab: 'view' | 'blame' } | null>(null)
   // A forwarded command line opened this repository in a tab: run what it asked for, once the repository is shown.
-  useCliFollowUp(root, statusRoot === root, f => {
+  useCliFollowUp(root, statusReady, f => {
     switch (f.kind) {
       case 'view':
         if (f.view === 'commit') runCommand('commit') // switches to the Commit tab and focuses the message

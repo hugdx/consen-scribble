@@ -10,6 +10,14 @@ import { getTabs } from '../tabs/tabsStore'
 import { clearAllCliFollowUps, clearCliFollowUp, setCliFollowUp } from './cliFollowUp'
 import { planCli } from './cliPlan'
 
+/** Resolves after React had a frame to commit what the last state update changed (two frames, at most 500 ms: no frames in a hidden window). */
+function afterRender(): Promise<void> {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, 500)
+    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve() }))
+  })
+}
+
 /**
  * Runs the command lines the backend forwards: at mount (the startup invocation) and on each cli:request event.
  * Requests run one after another; opening a repository goes through the tabs queue (RepoProvider.openRepo).
@@ -43,7 +51,7 @@ export function CliHost() {
           if (activeTab(getTabs()).root !== action.root) clearCliFollowUp(action.root)
           // The next request is refused while this one's dialog is open, so wait until the follow-up has run (or expired).
           await ran
-          await new Promise(r => setTimeout(r, 50)) // let React render the dialog the follow-up opened
+          await afterRender() // the dialog the follow-up opened must be in the DOM before the next request checks for one
       }
     }
     const drain = () => {
