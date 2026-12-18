@@ -1,3 +1,4 @@
+import '@wailsio/runtime'
 import React, { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { FluentProvider, webDarkTheme, webLightTheme, type Theme } from '@fluentui/react-components'

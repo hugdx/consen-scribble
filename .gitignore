@@ -2,8 +2,6 @@ build/bin
 node_modules
 backend/frontend/dist
 
-# Wails-generated bindings (frontend uses window.go directly)
-frontend/wailsjs/
 # IDE
 .idea/
 .DS_Store

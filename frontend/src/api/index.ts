@@ -1,14 +1,15 @@
 // Typed wrappers over the Go bindings (methods on the Go `App` struct).
-// Wails exposes them at window.go.main.App.<Method>; each returns a Promise
-// that rejects with the Go error message string.
+// Wails v3 calls them by name, `main.App.<Method>`, through Call.ByName; each
+// returns a Promise that rejects with the Go error message string.
+import { Application, Call, Clipboard, Events, Window } from '@wailsio/runtime'
 import type * as T from './types'
 export type * from './types'
 
-type Fn = (...args: any[]) => Promise<any>
 function call<R>(method: string, ...args: unknown[]): Promise<R> {
-  const app = (window as any)?.go?.main?.App as Record<string, Fn> | undefined
-  if (!app || !app[method]) return Promise.reject(`Go binding ${method} unavailable (not running inside Wails?)`)
-  return app[method](...args)
+  // A Go error arrives as a RuntimeError whose message is err.Error(); callers expect the plain text.
+  return Call.ByName('main.App.' + method, ...args).catch((e: unknown) => {
+    throw e instanceof Error ? e.message : e
+  }) as Promise<R>
 }
 
 /** Normalise a rejected binding call to a readable string. */
@@ -87,16 +88,20 @@ export const api = {
   terminalDefaultShell: () => call<string>('TerminalDefaultShell'),
   // The Wails runtime clipboard: navigator.clipboard is not available in every web view (WebKitGTK is no secure context).
   clipboardGetText: async (): Promise<string> => {
-    const rt = (window as any)?.runtime
-    if (rt?.ClipboardGetText) return rt.ClipboardGetText()
-    if (navigator.clipboard?.readText) return navigator.clipboard.readText()
-    throw new Error('The clipboard is not available')
+    try {
+      return await Clipboard.Text()
+    } catch (e) {
+      if (navigator.clipboard?.readText) return navigator.clipboard.readText()
+      throw e
+    }
   },
   clipboardSetText: async (text: string): Promise<void> => {
-    const rt = (window as any)?.runtime
-    if (rt?.ClipboardSetText) { await rt.ClipboardSetText(text); return }
-    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text)
-    throw new Error('The clipboard is not available')
+    try {
+      await Clipboard.SetText(text)
+    } catch (e) {
+      if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text)
+      throw e
+    }
   },
   getUpdateSettings: () => call<T.UpdatePrefs>('GetUpdateSettings'),
   setUpdateMode: (mode: 'ask' | 'on' | 'off') => call<void>('SetUpdateMode', mode),
@@ -378,17 +383,15 @@ export const api = {
 
 /** The frameless window's own controls (the Wails runtime window calls). */
 export const appWindow = {
-  minimise: (): Promise<void> => Promise.resolve((window as any)?.runtime?.WindowMinimise?.()),
-  toggleMaximise: (): Promise<void> => Promise.resolve((window as any)?.runtime?.WindowToggleMaximise?.()),
-  isMaximised: async (): Promise<boolean> => !!(await (window as any)?.runtime?.WindowIsMaximised?.()),
-  quit: (): Promise<void> => Promise.resolve((window as any)?.runtime?.Quit?.()),
+  minimise: (): Promise<void> => Window.Minimise(),
+  toggleMaximise: (): Promise<void> => Window.ToggleMaximise(),
+  isMaximised: (): Promise<boolean> => Window.IsMaximised(),
+  quit: (): Promise<void> => Application.Quit(),
 }
 
-/** Subscribe to a Go->JS event; returns an unsubscribe function (a no-op outside Wails). */
+/** Subscribe to a Go->JS event; returns an unsubscribe function. The callback gets the event's data, not the event. */
 function on<T>(name: string, cb: (data: T) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn(name, cb)
+  return Events.On(name, (e) => cb(e.data as T))
 }
 
 /** Subscribe to "git:progress" events. Returns an unsubscribe function. */
