@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api, errorMessage } from '../../api'
 import type { MergeDocument } from '../../api/types'
 import { CodeLine, CodeView, splitLines } from '../../components/code/CodeView'
-import { useHighlight, useHighlightLang } from '../../components/code/useHighlight'
+import { useHighlight, useHighlightLang, type LineHtml } from '../../components/code/useHighlight'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import { useConfirm } from '../../state/useConfirm'
@@ -16,7 +16,7 @@ import {
   choose, chooseAllUnresolved, chunkResult, collapseText, conflictIndexes, detectEol, editChunk, initMerge, isDirty,
   nextConflict, resetChunk, resultText, unresolvedCount, type Choice, type MergeState,
 } from './mergeModel'
-import { unsupportedRoute } from './mergeRoute'
+import { altNavDirection, needsDiscardConfirm, shownLines, unsupportedRoute } from './mergeRoute'
 import './mergeeditor.css'
 
 type Loaded = { doc: MergeDocument; error: '' } | { doc: null; error: string }
@@ -28,17 +28,26 @@ function sideLines(text: string): string[] {
   return text === '' ? [] : splitLines(text).map(l => l.replace(/\r$/, ''))
 }
 
-function Lines({ lines, lang, from = 0, to = lines.length }: { lines: string[]; lang: string; from?: number; to?: number }) {
-  const html = useHighlight(lines, lang, [0, lines.length])
+const CAP = 500 // lines of one side or text chunk drawn before "show all"
+
+function Lines({ lines, html, from = 0, to = lines.length }: { lines: string[]; html: LineHtml; from?: number; to?: number }) {
   return <>{lines.slice(from, to).map((l, k) => <div key={from + k} className="me-line"><CodeLine html={html(from + k)} text={l} /></div>)}</>
+}
+
+function ShowAll({ total, shown, onClick }: { total: number; shown: number; onClick: () => void }) {
+  const { t } = useTranslation()
+  return shown < total ? <button type="button" className="me-expand" onClick={onClick}>{t('mergeEditor.showAll', { count: total - shown })}</button> : null
 }
 
 function SideColumn({ title, text, lang, cls }: { title: string; text: string; lang: string; cls: string }) {
   const lines = useMemo(() => sideLines(text), [text])
+  const html = useHighlight(lines, lang, [0, Math.min(lines.length, CAP)])
+  const [all, setAll] = useState(false)
+  const n = shownLines(lines.length, CAP, all)
   return (
     <div className={`me-col ${cls}`}>
       <div className="me-col-title">{title}</div>
-      <div className="me-col-body"><Lines lines={lines} lang={lang} /></div>
+      <div className="me-col-body"><Lines lines={lines} html={html} to={n} /><ShowAll total={lines.length} shown={n} onClick={() => setAll(true)} /></div>
     </div>
   )
 }
@@ -46,16 +55,23 @@ function SideColumn({ title, text, lang, cls }: { title: string; text: string; l
 function TextRow({ text, position, lang }: { text: string; position: 'before' | 'after' | 'between' | 'all'; lang: string }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [all, setAll] = useState(false)
   const lines = useMemo(() => sideLines(text), [text])
   const c = useMemo(() => collapseText(text, CTX, position), [text, position])
-  if (open || c.hidden === 0) return <div className="me-text"><Lines lines={lines} lang={lang} /></div>
-  return (
-    <div className="me-text">
-      <Lines lines={lines} lang={lang} from={0} to={c.head.length} />
-      <button type="button" className="me-expand" onClick={() => setOpen(true)}>{t('mergeEditor.unchanged', { count: c.hidden })}</button>
-      <Lines lines={lines} lang={lang} from={lines.length - c.tail.length} />
-    </div>
-  )
+  const collapsed = !open && c.hidden > 0
+  // One highlight pass for head, tail and the expanded text.
+  const html = useHighlight(lines, lang, [0, collapsed ? lines.length : Math.min(lines.length, all ? lines.length : CAP)])
+  if (collapsed) {
+    return (
+      <div className="me-text">
+        <Lines lines={lines} html={html} from={0} to={c.head.length} />
+        <button type="button" className="me-expand" onClick={() => setOpen(true)}>{t('mergeEditor.unchanged', { count: c.hidden })}</button>
+        <Lines lines={lines} html={html} from={lines.length - c.tail.length} />
+      </div>
+    )
+  }
+  const n = shownLines(lines.length, CAP, all)
+  return <div className="me-text"><Lines lines={lines} html={html} to={n} /><ShowAll total={lines.length} shown={n} onClick={() => setAll(true)} /></div>
 }
 
 const CHOICES: { choice: Exclude<Choice, 'manual'>; key: 'local' | 'remote' | 'localRemote' | 'remoteLocal' | 'base' }[] = [
@@ -91,6 +107,7 @@ export function MergeEditorDialog({ path, onClose, onSaved, onExternal, onUnsupp
   const [focus, setFocus] = useState(-1)
   const rows = useRef(new Map<number, HTMLElement>())
   const askDiscard = useConfirm('discardMergeEdits')
+  const saving = useRef(false)
 
   useEffect(() => {
     let alive = true
@@ -119,10 +136,12 @@ export function MergeEditorDialog({ path, onClose, onSaved, onExternal, onUnsupp
   const unsupportedReason = doc && !doc.supported ? doc.reason : null
 
   // Binary and deleted conflicts go to the existing dialogs of the conflict list.
+  const reported = useRef<MergeDocument | null>(null)
   useEffect(() => {
-    if (unsupportedReason === null) return
+    if (unsupportedReason === null || reported.current === doc) return
+    reported.current = doc
     if (unsupportedRoute(unsupportedReason) !== 'external') onUnsupported(unsupportedReason)
-  }, [unsupportedReason, onUnsupported])
+  }, [unsupportedReason, doc, onUnsupported])
 
   const result = useMemo(() => (state ? resultText(state) : ''), [state])
   const resultLinesAll = useMemo(() => sideLines(result), [result])
@@ -131,19 +150,26 @@ export function MergeEditorDialog({ path, onClose, onSaved, onExternal, onUnsupp
 
   const total = state ? conflictIndexes(state).length : 0
   const unresolved = state ? unresolvedCount(state) : 0
+  const numbers = useMemo(() => new Map((state ? conflictIndexes(state) : []).map((ci, k) => [ci, k + 1])), [state])
   const update = (fn: (s: MergeState) => MergeState) => setState(s => (s ? fn(s) : s))
 
   const requestClose = useCallback(() => {
     if (busy) return
-    if (state && isDirty(state)) askDiscard(() => setConfirmClose(true), onClose)
+    if (state && needsDiscardConfirm(isDirty(state), editing !== null)) askDiscard(() => setConfirmClose(true), onClose)
     else onClose()
-  }, [busy, state, askDiscard, onClose])
+  }, [busy, state, editing, askDiscard, onClose])
 
   const save = async (mark: boolean) => {
-    if (!state) return
+    if (!state || saving.current) return
+    saving.current = true
     setBusy(true)
-    const ok = await run(async () => { await api.saveMergeResult(openedFor, path, resultText(state), mark); return true })
-    setBusy(false)
+    let ok: boolean | undefined
+    try {
+      ok = await run(async () => { await api.saveMergeResult(openedFor, path, resultText(state), mark); return true })
+    } finally {
+      saving.current = false
+      setBusy(false)
+    }
     if (ok && rootNow.current === openedFor) onSaved()
   }
 
@@ -158,13 +184,15 @@ export function MergeEditorDialog({ path, onClose, onSaved, onExternal, onUnsupp
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || confirmClose || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+      const inEditable = e.target instanceof Element && e.target.closest('textarea, input, [contenteditable]') !== null
+      const dir = altNavDirection({ key: e.key, altKey: e.altKey, inEditable }, editing !== null, confirmClose)
+      if (dir === null) return
       e.preventDefault()
-      goto(e.key === 'ArrowDown' ? 1 : -1)
+      goto(dir)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [goto, confirmClose])
+  }, [goto, confirmClose, editing])
 
   const openIn = (
     <Tooltip content={tool ? t('mergeEditor.openIn', { tool }) : t('mergeEditor.noTool')} relationship="description">
@@ -213,7 +241,7 @@ export function MergeEditorDialog({ path, onClose, onSaved, onExternal, onUnsupp
               }
               const res = state.res[i]
               const shown = chunkResult(c, res, eol)
-              const n = conflictIndexes(state).indexOf(i) + 1
+              const n = numbers.get(i) ?? 0
               return (
                 <div key={i} className={`me-hunk${focus === i ? ' focused' : ''}`} ref={el => { if (el) rows.current.set(i, el); else rows.current.delete(i) }}
                      onMouseDown={() => setFocus(i)}>

@@ -156,7 +156,7 @@
     "advanced": {
       "mergeEditor": "Giải quyết xung đột merge bằng",
       "mergeEditorBuiltin": "Trình soạn thảo merge tích hợp",
-      "mergeEditorTool": "Merge tool",
+      "mergeEditorTool": "Công cụ merge",
       "mergeEditorHint": "\"Mở trong <tool>\" luôn có trong hộp thoại xung đột."
     }
   },
@@ -206,6 +206,8 @@
     "saveMark": "Lưu và đánh dấu đã giải quyết",
     "discardTitle": "Bỏ các chỉnh sửa merge",
     "discardText": "Các lựa chọn bạn đã đặt chưa được lưu. Đóng trình soạn thảo merge và bỏ chúng?",
-    "discardOk": "Bỏ"
+    "discardOk": "Bỏ",
+    "showAll_other": "Hiện thêm {{count}} dòng",
+    "conflictGone": "{{path}} không còn trong danh sách xung đột."
   }
 }

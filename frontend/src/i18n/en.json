@@ -208,6 +208,9 @@
     "saveMark": "Save and mark resolved",
     "discardTitle": "Discard merge edits",
     "discardText": "The resolutions you made have not been saved. Close the merge editor and discard them?",
-    "discardOk": "Discard"
+    "discardOk": "Discard",
+    "showAll_one": "Show {{count}} more line",
+    "showAll_other": "Show {{count}} more lines",
+    "conflictGone": "{{path}} is no longer in the conflict list."
   }
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Spinner, Text, Tooltip } from '@fluentui/react-components'
 import {
   ArrowSyncRegular, ArrowCounterclockwiseRegular, CheckmarkRegular, DocumentRegular, FolderOpenRegular, HistoryRegular,
@@ -39,6 +40,7 @@ const MAX_PREVIEW_LINES = 200_000
  * rescan and reset. Also shows the working file with its conflict markers.
  */
 export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { status, run, notify, refresh } = useRepo()
   const rebasing = status?.state === 'rebasing'
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null)
@@ -136,13 +138,17 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
   }
 
   /** The editor found a binary or deleted file: close it and open that conflict's own dialog. */
-  const editorUnsupported = (path: string, reason: string) => {
-    const c = (conflicts ?? []).find(x => x.path === path)
+  const editorPath = sub?.kind === 'editor' ? sub.path : ''
+  const editorUnsupported = useCallback((reason: string) => {
+    const c = (conflicts ?? []).find(x => x.path === editorPath)
     const route = unsupportedRoute(reason)
     if (c && route === 'binary') setSub({ kind: 'binary', c })
     else if (c && route === 'deleted') setSub({ kind: 'deleted', c })
-    else setSub(null)
-  }
+    else {
+      setSub(null)
+      notify(t('mergeEditor.conflictGone', { path: editorPath }), 'error')
+    }
+  }, [conflicts, editorPath, notify, t])
 
   const describe = (c: Conflict): string => {
     const b = c.base.exists, l = c.local.exists, r = c.remote.exists
@@ -335,7 +341,7 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
       subDialog = <MergeEditorDialog path={p} onClose={closeSub}
         onSaved={() => { closeSub(); refresh(); void load() }}
         onExternal={() => { closeSub(); void runTool([p]) }}
-        onUnsupported={reason => editorUnsupported(p, reason)} />
+        onUnsupported={editorUnsupported} />
       break
     }
   }

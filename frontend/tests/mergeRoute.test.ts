@@ -13,3 +13,36 @@ describe('unsupportedRoute (Ruling 12 table, R26)', () => {
     ]) expect(unsupportedRoute(r)).toBe('external')
   })
 })
+
+import { altNavDirection, needsDiscardConfirm, shownLines } from '../src/features/mergeeditor/mergeRoute'
+
+describe('altNavDirection', () => {
+  const ev = (key: string, inEditable = false, altKey = true) => ({ key, altKey, inEditable })
+  it('maps Alt+Down and Alt+Up', () => {
+    expect(altNavDirection(ev('ArrowDown'), false, false)).toBe(1)
+    expect(altNavDirection(ev('ArrowUp'), false, false)).toBe(-1)
+  })
+  it('ignores other keys, a missing Alt, text fields, an open edit and a confirm', () => {
+    expect(altNavDirection(ev('ArrowLeft'), false, false)).toBeNull()
+    expect(altNavDirection(ev('ArrowDown', false, false), false, false)).toBeNull()
+    expect(altNavDirection(ev('ArrowDown', true), false, false)).toBeNull()
+    expect(altNavDirection(ev('ArrowDown'), true, false)).toBeNull()
+    expect(altNavDirection(ev('ArrowDown'), false, true)).toBeNull()
+  })
+})
+
+describe('needsDiscardConfirm', () => {
+  it('asks for resolutions or an open edit draft', () => {
+    expect(needsDiscardConfirm(false, false)).toBe(false)
+    expect(needsDiscardConfirm(true, false)).toBe(true)
+    expect(needsDiscardConfirm(false, true)).toBe(true)
+  })
+})
+
+describe('shownLines', () => {
+  it('caps long chunks until expanded', () => {
+    expect(shownLines(10, 500, false)).toBe(10)
+    expect(shownLines(5000, 500, false)).toBe(500)
+    expect(shownLines(5000, 500, true)).toBe(5000)
+  })
+})
