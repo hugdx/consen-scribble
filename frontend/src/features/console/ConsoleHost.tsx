@@ -3,8 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useRepo } from '../../state/repo'
 import { useResolvedTheme, useSettings } from '../../state/settings'
 import { monoStack } from '../../state/themePalette'
-import { useTabs } from '../tabs/tabsStore'
-import { tabLabels } from '../tabs/tabsModel'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { initConsoles, setConsoleStyle, setLeaveDialog } from './terminalRegistry'
 
@@ -19,7 +17,6 @@ export function ConsoleHost() {
   const { notify } = useRepo()
   const s = useSettings()
   const dark = useResolvedTheme() === 'dark'
-  const tabs = useTabs()
   const [ask, setAsk] = useState<Ask | null>(null)
   const decided = useRef(false)
 
@@ -34,10 +31,9 @@ export function ConsoleHost() {
   }, [])
 
   if (!ask) return null
-  const label = tabLabels(tabs.tabs).get(ask.tabId) || t('tabs.empty')
   // ConfirmDialog calls onClose and then onOk when the user agrees, so a close only means "no" if onOk did not follow.
   const close = () => { queueMicrotask(() => { if (!decided.current) ask.resolve(false) }); setAsk(null) }
   const ok = () => { decided.current = true; ask.resolve(true) }
-  return <ConfirmDialog title={t('console.closeTitle')} text={t('console.closeText', { name: label })} okLabel={t('console.closeOk')}
+  return <ConfirmDialog title={t('console.closeTitle')} text={t('console.closeText')} okLabel={t('console.closeOk')}
                         danger confirmKey="closeRunningTerminal" onOk={ok} onClose={close} />
 }

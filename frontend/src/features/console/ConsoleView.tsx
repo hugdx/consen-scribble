@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Text } from '@fluentui/react-components'
 import { ArrowClockwiseRegular } from '@fluentui/react-icons'
+import { errorMessage } from '../../api'
 import { useRepo } from '../../state/repo'
 import { useResolvedTheme } from '../../state/settings'
 import { attach, consoleStatus, detach, ensureSession, fitConsole, restart, subscribeConsoles } from './terminalRegistry'
@@ -19,7 +20,7 @@ export function ConsoleView() {
     const el = host.current
     if (!el) return
     // The terminal is created on first view (and starts its shell); later views reattach it.
-    ensureSession(tabId, root, 80, 24).catch(e => notify(String(e), 'error'))
+    ensureSession(tabId, root, 80, 24).catch(e => notify(errorMessage(e), 'error'))
     attach(tabId, el)
     let timer: number | undefined
     const ro = new ResizeObserver(() => {
@@ -42,7 +43,7 @@ export function ConsoleView() {
             ? <Text className="console-error" size={200}>{t('console.startFailed', { error: status.error })}</Text>
             : <Text className="console-error" size={200}>{t('console.exited', { code: status.code })}</Text>}
           <Button size="small" icon={<ArrowClockwiseRegular />}
-                  onClick={() => restart(tabId, root).catch(e => notify(String(e), 'error'))}>
+                  onClick={() => restart(tabId, root).catch(e => notify(errorMessage(e), 'error'))}>
             {status.phase === 'failed' ? t('common.retry') : t('console.restart')}
           </Button>
         </div>

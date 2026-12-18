@@ -73,15 +73,23 @@ export class AckBatcher {
 
 export type ConsoleKeyAction = 'app' | 'copy' | 'paste' | 'terminal'
 
-/** Keys the application keeps even while the terminal has the focus. */
-const APP_KEYS = new Set(['Ctrl+`', 'Ctrl+PageDown', 'Ctrl+PageUp', 'Ctrl+Shift+T'])
+/** The commands whose shortcuts the application keeps while the terminal has the focus. */
+const APP_COMMANDS = ['toggleConsole', 'newRepoTab', 'nextRepoTab', 'prevRepoTab']
+const DEFAULT_APP_KEYS: ReadonlySet<string> = new Set(['Ctrl+`', 'Ctrl+PageDown', 'Ctrl+PageUp', 'Ctrl+Shift+T'])
+
+/** The effective keys (user overrides applied, unassigned skipped) of the commands that stay with the application. */
+export function terminalAppKeys(hotkeys: readonly { command: string; keys: string }[]): ReadonlySet<string> {
+  return new Set(hotkeys.filter(h => h.keys !== '' && APP_COMMANDS.includes(h.command)).map(h => h.keys))
+}
 
 /**
  * What a key press in the terminal does. `name` is `keyName(e)` ("Ctrl" also stands for Cmd).
  * Everything not listed goes to the shell, Ctrl+W and Ctrl+B included.
  */
-export function consoleKeyAction(name: string, hasSelection: boolean, isMac: boolean): ConsoleKeyAction {
-  if (APP_KEYS.has(name)) return 'app'
+export function consoleKeyAction(
+  name: string, hasSelection: boolean, isMac: boolean, appKeys: ReadonlySet<string> = DEFAULT_APP_KEYS,
+): ConsoleKeyAction {
+  if (appKeys.has(name)) return 'app'
   if (name === 'Ctrl+Shift+V') return 'paste'
   if (name === 'Ctrl+Shift+C') return hasSelection ? 'copy' : 'terminal'
   if (isMac && name === 'Ctrl+V') return 'paste'
@@ -103,6 +111,7 @@ export function sessionRouter<T, B = unknown>(opts: { perIdCap?: number; maxIds?
   const entries = new Map<string, T>()
   const buffers = new Map<string, { items: B[]; bytes: number }>() // insertion order = oldest id first
   const closed = new Set<string>()
+  const overflowed = new Set<string>() // ids that lost a chunk: everything after it is dropped too, so no hole reaches the replay
 
   return {
     /** Registers the entry and returns the items buffered for it, in arrival order. */
@@ -111,12 +120,14 @@ export function sessionRouter<T, B = unknown>(opts: { perIdCap?: number; maxIds?
       closed.delete(id)
       const b = buffers.get(id)
       buffers.delete(id)
+      overflowed.delete(id)
       return b ? b.items : []
     },
     get: (id: string): T | undefined => entries.get(id),
     delete(id: string): void {
       entries.delete(id)
       buffers.delete(id)
+      overflowed.delete(id)
       closed.add(id)
       if (closed.size > MAX_CLOSED) closed.delete(closed.values().next().value as string)
     },
@@ -131,11 +142,13 @@ export function sessionRouter<T, B = unknown>(opts: { perIdCap?: number; maxIds?
         while (buffers.size > maxIds) {
           const [oldId, old] = buffers.entries().next().value as [string, { items: B[]; bytes: number }]
           buffers.delete(oldId)
+          overflowed.delete(oldId)
           if (old.bytes > 0) dropped.push({ id: oldId, bytes: old.bytes })
         }
       }
-      if (b.bytes + bytes > perIdCap) {
-        if (bytes > 0) dropped.push({ id, bytes })
+      if (bytes > 0 && (overflowed.has(id) || b.bytes + bytes > perIdCap)) {
+        overflowed.add(id)
+        dropped.push({ id, bytes })
         return dropped
       }
       b.items.push(item)
@@ -146,6 +159,7 @@ export function sessionRouter<T, B = unknown>(opts: { perIdCap?: number; maxIds?
     clear(): void {
       entries.clear()
       buffers.clear()
+      overflowed.clear()
       closed.clear()
     },
   }

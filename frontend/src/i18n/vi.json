@@ -150,7 +150,8 @@
       "args": "Tham số",
       "argsHint": "Mỗi dòng một tham số.",
       "pickShell": "Chọn shell",
-      "note": "Thay đổi áp dụng cho các console được mở sau khi lưu."
+      "note": "Thay đổi áp dụng cho các console được mở sau khi lưu.",
+      "readOnly": "Tệp cài đặt được ghi bởi phiên bản mới hơn của ứng dụng hoặc không tải được: không thể thay đổi cài đặt console."
     }
   },
   "switcher": {
@@ -161,9 +162,9 @@
     "startFailed": "Không thể khởi động shell: {{error}}",
     "restart": "Khởi động lại",
     "closeTitle": "Đóng console?",
-    "closeText": "Console trong {{name}} vẫn đang chạy. Đóng sẽ kết thúc shell và mọi thứ được chạy từ đó.",
+    "closeText": "Đóng console sẽ kết thúc shell và mọi tiến trình được khởi chạy từ đó.",
     "closeOk": "Đóng console",
-    "closedNotice": "Console của tab đã được đóng.",
+    "closedNotice": "Console của {{name}} đã được đóng.",
     "clipboardFailed": "Không dùng được bộ nhớ tạm: {{error}}"
   }
 }

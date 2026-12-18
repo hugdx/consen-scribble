@@ -4,12 +4,12 @@ import '@xterm/xterm/css/xterm.css'
 import { api, errorMessage, onTerminalData, onTerminalExit } from '../../api'
 import { i18n } from '../../i18n'
 import { IS_MAC } from '../../components/WindowControls'
-import { keyName } from '../../state/hotkeys'
+import { effectiveGlobalHotkeys, keyName } from '../../state/hotkeys'
 import { getSettings } from '../../state/settings'
 import { needsConfirm } from '../../state/confirmations'
 import { onTabClosed, setTabLeaveGuard } from '../tabs/tabsStore'
 import {
-  AckBatcher, base64ToBytes, binaryToBase64, chunkString, consoleKeyAction, sessionRouter, utf8ToBase64,
+  AckBatcher, base64ToBytes, binaryToBase64, chunkString, consoleKeyAction, sessionRouter, terminalAppKeys, utf8ToBase64,
 } from './terminalModel'
 
 /**
@@ -38,6 +38,7 @@ interface Entry {
   closed: boolean
   input: Promise<void> // keystrokes are sent one after the other: separate IPC calls could overtake each other
   size: { cols: number; rows: number }
+  tail: number | undefined // pending tail-ack timer
 }
 
 const entries = new Map<string, Entry>()
@@ -98,7 +99,11 @@ function deliverData(e: Entry, bytes: Uint8Array) {
   // The count is of decoded bytes (R21), reported once xterm has parsed them.
   e.term.write(bytes, () => {
     const id = e.id
-    if (id) ack(id, e.acks.add(bytes.length))
+    if (!id) return
+    ack(id, e.acks.add(bytes.length))
+    // The last bytes (under the batch size) are acknowledged shortly after the output stops.
+    window.clearTimeout(e.tail)
+    e.tail = window.setTimeout(() => { if (e.id && !e.closed) ack(e.id, e.acks.flush()) }, 50)
   })
 }
 
@@ -127,9 +132,10 @@ function init() {
   // (a failed open clears the tab without the guard), say so.
   onTabClosed(tabId => {
     const wasRunning = isRunning(tabId)
+    const root = entries.get(tabId)?.root ?? ''
     const asked = takeConfirmed(tabId)
     void closeSession(tabId)
-    if (wasRunning && !asked) notice?.(i18n.t('console.closedNotice'), 'info')
+    if (wasRunning && !asked) notice?.(i18n.t('console.closedNotice', { name: root.split(/[\\/]/).filter(Boolean).pop() ?? root }), 'info')
   })
   setTabLeaveGuard(tabId => Promise.resolve(askLeave ? askLeave(tabId) : true))
 }
@@ -169,8 +175,9 @@ export function initConsoles(sink: (text: string, kind: 'info' | 'error') => voi
  */
 export function resetTerminalsAtStartup(): Promise<void> {
   init()
-  router.clear()
-  ready = api.terminalCloseAll().catch(err => { console.error('terminalCloseAll failed', err) })
+  // Whatever the router buffered before the old sessions are gone belongs to them: it is cleared only now,
+  // and sessions start only after this resolved, so no event of a new session can be lost to the clear.
+  ready = api.terminalCloseAll().catch(err => { console.error('terminalCloseAll failed', err) }).then(() => router.clear())
   return ready
 }
 
@@ -207,7 +214,7 @@ function createEntry(tabId: string, root: string): Entry {
   term.loadAddon(fit)
   const e: Entry = {
     tabId, root, term, fit, id: null, status: { phase: 'starting', code: 0, error: '' }, acks: new AckBatcher(),
-    host: null, opened: false, closed: false, input: Promise.resolve(), size: { cols: 0, rows: 0 },
+    host: null, opened: false, closed: false, input: Promise.resolve(), size: { cols: 0, rows: 0 }, tail: undefined,
   }
   term.onData(d => { for (const c of chunkString(d, 64 * 1024)) send(e, utf8ToBase64(c)) })
   term.onBinary(d => { for (const c of chunkString(d, 64 * 1024)) send(e, binaryToBase64(c)) })
@@ -215,7 +222,7 @@ function createEntry(tabId: string, root: string): Entry {
     const name = keyName(ev)
     // On macOS Cmd counts as Ctrl in keyName; a real Control key stays the shell's.
     const macControl = IS_MAC && ev.ctrlKey && !ev.metaKey
-    const action = consoleKeyAction(name, term.hasSelection(), IS_MAC)
+    const action = consoleKeyAction(name, term.hasSelection(), IS_MAC, terminalAppKeys(effectiveGlobalHotkeys()))
     if (action === 'app') return false // xterm skips it and the event reaches the global shortcut handler
     if (ev.type !== 'keydown') return true
     if (action === 'terminal' || (macControl && (action === 'copy' || action === 'paste'))) return true
@@ -302,10 +309,6 @@ export function detach(tabId: string): void {
   e.term.element?.remove()
 }
 
-export function focusConsole(tabId: string): void {
-  entries.get(tabId)?.term.focus()
-}
-
 function fitEntry(e: Entry) {
   if (!e.opened || !e.host || e.host.clientWidth === 0 || e.host.clientHeight === 0) return
   try { e.fit.fit() } catch (err) { console.error('fit failed', err); return }
@@ -328,6 +331,7 @@ export async function closeSession(tabId: string): Promise<void> {
   if (!e) return
   entries.delete(tabId)
   e.closed = true
+  window.clearTimeout(e.tail)
   const id = e.id
   e.term.element?.remove()
   e.term.dispose()

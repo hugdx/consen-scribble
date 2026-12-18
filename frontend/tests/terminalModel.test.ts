@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AckBatcher, base64ToBytes, binaryToBase64, chunkString, consoleKeyAction, sessionRouter, utf8ToBase64,
+  AckBatcher, base64ToBytes, binaryToBase64, chunkString, consoleKeyAction, sessionRouter, terminalAppKeys, utf8ToBase64,
 } from '../src/features/console/terminalModel'
 
 const bytes = (...n: number[]) => Uint8Array.from(n)
@@ -83,6 +83,25 @@ describe('consoleKeyAction', () => {
   })
 })
 
+describe('terminalAppKeys (rebound shortcuts)', () => {
+  const hk = (command: string, keys: string) => ({ command, keys })
+  const rebound = terminalAppKeys([
+    hk('toggleConsole', 'Ctrl+Alt+K'), hk('nextRepoTab', 'Ctrl+Alt+Right'), hk('prevRepoTab', ''), hk('newRepoTab', 'Ctrl+Shift+T'),
+    hk('closeRepo', 'Ctrl+W'),
+  ])
+  it('collects the effective keys of the console and tab commands only', () => {
+    expect([...rebound].sort()).toEqual(['Ctrl+Alt+K', 'Ctrl+Alt+Right', 'Ctrl+Shift+T'])
+  })
+  it('a rebound key is an app key and the old default goes to the shell', () => {
+    expect(consoleKeyAction('Ctrl+Alt+K', false, false, rebound)).toBe('app')
+    expect(consoleKeyAction('Ctrl+Alt+Right', false, false, rebound)).toBe('app')
+    expect(consoleKeyAction('Ctrl+`', false, false, rebound)).toBe('terminal')
+    expect(consoleKeyAction('Ctrl+PageDown', false, false, rebound)).toBe('terminal')
+    expect(consoleKeyAction('Ctrl+PageUp', false, false, rebound)).toBe('terminal') // unassigned
+    expect(consoleKeyAction('Ctrl+W', false, false, rebound)).toBe('terminal')
+  })
+})
+
 describe('sessionRouter', () => {
   it('routes data by session id', () => {
     const r = sessionRouter<string>()
@@ -107,6 +126,15 @@ describe('sessionRouter', () => {
     expect(r.push('x', 'a', 6)).toEqual([])
     expect(r.push('x', 'b', 6)).toEqual([{ id: 'x', bytes: 6 }])
     expect(r.set('x', 'X')).toEqual(['a'])
+  })
+  it('after an overflow drops and acks every later chunk of that id, so the replay has no hole', () => {
+    const r = sessionRouter<string, string>({ perIdCap: 10, maxIds: 8 })
+    expect(r.push('x', 'a', 6)).toEqual([])
+    expect(r.push('x', 'big', 6)).toEqual([{ id: 'x', bytes: 6 }]) // overflow
+    expect(r.push('x', 'small', 1)).toEqual([{ id: 'x', bytes: 1 }]) // would fit, but a hole would follow
+    expect(r.push('x', 'exit', 0)).toEqual([]) // an exit has no bytes and is kept
+    expect(r.set('x', 'X')).toEqual(['a', 'exit'])
+    expect(r.push('y', 'ok', 1)).toEqual([]) // other ids are unaffected
   })
   it('keeps at most 8 unknown ids, dropping the oldest and reporting its bytes', () => {
     const r = sessionRouter<string, string>({ perIdCap: 100, maxIds: 2 })

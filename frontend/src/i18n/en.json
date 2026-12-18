@@ -150,7 +150,8 @@
       "args": "Arguments",
       "argsHint": "One argument per line.",
       "pickShell": "Choose a shell",
-      "note": "Changes apply to consoles started after saving."
+      "note": "Changes apply to consoles started after saving.",
+      "readOnly": "The settings file was written by a newer version of the app, or could not be loaded: the console settings cannot be changed."
     }
   },
   "switcher": {
@@ -161,9 +162,9 @@
     "startFailed": "Could not start the shell: {{error}}",
     "restart": "Restart",
     "closeTitle": "Close console?",
-    "closeText": "A console is still running in {{name}}. Closing it ends the shell and everything started from it.",
+    "closeText": "Closing the console ends the shell and every process started from it.",
     "closeOk": "Close console",
-    "closedNotice": "The console of the tab was closed.",
+    "closedNotice": "The console of {{name}} was closed.",
     "clipboardFailed": "The clipboard is not available: {{error}}"
   }
 }
