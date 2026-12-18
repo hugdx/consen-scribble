@@ -58,6 +58,6 @@ func TestWailsPinnedToV3(t *testing.T) {
 		t.Error("go.mod does not require github.com/wailsapp/wails/v3 v3.1.0")
 	}
 	if strings.Contains(mod, "wailsapp/wails/"+"v2") {
-		t.Error("go.mod still mentions Wails v2")
+		t.Error("go.mod still mentions the old major version")
 	}
 }

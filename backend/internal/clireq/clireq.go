@@ -156,7 +156,7 @@ func VersionLine(version, commit string) string {
 	return "Consen - Scribble " + version + " (" + commit + ")\n"
 }
 
-// UniqueID is the single-instance id. A dev build has its own, so `wails dev`
+// UniqueID is the single-instance id. A dev build has its own, so a dev run
 // never forwards to an installed copy.
 func UniqueID(version string) string {
 	if version == "dev" {

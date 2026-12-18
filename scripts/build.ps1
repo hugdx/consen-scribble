@@ -46,7 +46,7 @@ $ldflags = "-X main.version=$version -X main.commit=$commit -X main.buildDate=$b
 $numeric = if ($version -match '^\d+\.\d+\.\d+') { $Matches[0] } else { '0.0.0' }
 Write-Host "Version $version ($commit), $Arch"
 
-# v3 has no `wails build`: build the UI that backend/main.go embeds.
+# v3 has no bundled build command: build the UI that backend/main.go embeds.
 Push-Location frontend
 npm ci
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }

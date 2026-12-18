@@ -11,7 +11,7 @@ import { resetTerminalsAtStartup } from './features/console/terminalRegistry'
 import type { ResolvedTheme } from './state/themePalette'
 
 // Never show WebKit's own context menu (Reload, Inspect Element, …), not even
-// in `wails dev`/-debug builds. The app's own menus are React components, so
+// in dev and -debug builds. The app's own menus are React components, so
 // they still open; the inspector stays reachable with Ctrl+Shift+F12 in dev.
 window.addEventListener('contextmenu', e => e.preventDefault())
 

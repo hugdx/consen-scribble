@@ -2,9 +2,9 @@
 
 # Consen - Scribble
 
-Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Extensions**, viết bằng **Wails v2** (Go + React/TypeScript). Ứng dụng gọi trực tiếp `git` CLI của hệ thống nên hành vi giống hệt dòng lệnh (SSH, credential helper, hooks, LFS).
+Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Extensions**, viết bằng **Wails v3.1.0** (Go + React/TypeScript). Ứng dụng gọi trực tiếp `git` CLI của hệ thống nên hành vi giống hệt dòng lệnh (SSH, credential helper, hooks, LFS).
 
-*English summary: Consen - Scribble is a cross-platform Git GUI inspired by Git Extensions. Go backend that shells out to the system `git`, React frontend, packaged with Wails v2 for Windows, macOS and Linux.*
+*English summary: Consen - Scribble is a cross-platform Git GUI inspired by Git Extensions. Go backend that shells out to the system `git`, React frontend, packaged with Wails v3 for Windows, macOS and Linux.*
 
 ## Tính năng (MVP)
 
@@ -194,9 +194,9 @@ Chung: **git >= 2.30** đã cài đặt (ứng dụng tự tìm ở các vị tr
 
 | OS | Chạy ứng dụng | Build từ mã nguồn |
 |---|---|---|
-| Windows 10/11 | Không cần gì: WebView2 có sẵn; nếu thiếu, app (build với `-webview2 embed`) tự cài ở lần chạy đầu | Go, Node.js 22, Wails CLI |
-| macOS 10.15+ | — | Go, Node.js 22, Wails CLI, Xcode Command Line Tools |
-| Linux | Cài bằng gói `.deb`/`.rpm`: apt/dnf tự kéo `libgtk-3` + `libwebkit2gtk-4.1` | Docker + Node.js (không cần sudo), hoặc Go + Wails CLI + gói dev bên dưới |
+| Windows 10/11 | Bản portable (`consen-scribble.exe`) cần WebView2 đã có sẵn (có sẵn trên Windows 11 và hầu hết Windows 10 đã cập nhật); bộ cài NSIS tự cài WebView2 nếu thiếu | Go, Node.js 22, wails3 CLI (chỉ để tạo asset Windows/macOS) |
+| macOS 12.0+ | — | Go, Node.js 22, wails3 CLI, Xcode Command Line Tools |
+| Linux | Cài bằng gói `.deb`/`.rpm`: apt/dnf tự kéo `libgtk-3` + `libwebkit2gtk-4.1` | Docker + Node.js (không cần sudo), hoặc Go + gói dev bên dưới (Wails v3 cần WebKit2GTK **4.1**; 4.0 không còn được hỗ trợ) |
 
 WebKit không nhúng tĩnh được vào binary (WebKitGTK gồm nhiều thư viện và tiến trình con riêng), nên trên Linux ta khai báo nó là dependency của gói cài đặt.
 
@@ -211,7 +211,7 @@ Gói dev trên Linux (chỉ cần khi build không dùng Docker):
 ```sh
 # macOS / Linux
 scripts/build.sh        # kết quả trong build/bin
-scripts/dev.sh          # wails dev (hot reload)
+scripts/dev.sh          # Vite + go run (frontend hot reload; đổi code Go thì chạy lại)
 ```
 
 ```sh
@@ -223,12 +223,14 @@ sudo apt install ./build/dist/consen-scribble_*_amd64.deb   # apt tự cài WebK
 
 ```powershell
 # Windows
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Arch arm64] [-Nsis]   # -Nsis: thêm bộ cài (cần makensis)
 ```
 
-Thủ công: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3`, rồi chạy `wails build` trong thư mục `backend/` (Linux thêm `-tags webkit2_41`; macOS: `-platform darwin/universal`).
+Thủ công: Linux chỉ cần `go build -tags production,gtk3` trong thư mục `backend/` (sau khi `npm run build` ở `frontend/`). CLI `wails3` chỉ cần cho asset macOS/Windows: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0` (trên Linux thêm `-tags gtk3`). Đừng dùng lệnh build/dev của bản Wails cũ (v2); hãy dùng các script trong `scripts/`.
 
-Kiểm thử (frontend build trước vì `main.go` nhúng `frontend/dist`): `cd frontend && npx tsc --noEmit && npm test && npm run build`, rồi `cd backend && gofmt -l . && go vet ./... && go test ./...` (kèm `go test -race ./internal/tests/terminal/ ./internal/tests/clireq/ ./internal/tests/updates/`), và build chéo `CGO_ENABLED=0 GOOS=windows go build -o /dev/null .` và `CGO_ENABLED=0 GOOS=darwin go build -o /dev/null .`. CI (`.github/workflows/build.yml`) build trên cả 3 hệ điều hành.
+Lưu ý khi nâng cấp từ bản Wails 2: origin của webview đổi, nên localStorage (danh sách tab đang mở, trạng thái sidebar, chế độ xem file) có thể mất một lần, không có bước migrate. Trong lúc nâng cấp, một bản v2 đang chạy và lần chạy v3 không nhìn thấy nhau (single instance). Trên Linux không có D-Bus session bus thì app vẫn chạy nhưng không có single instance. Khi thoát, mỗi bước dọn dẹp bị giới hạn 4 giây và toàn bộ tối đa 10 giây. Bộ cài Windows giữ tên file cài đặt `Consen - Scribble.exe`; bản portable là `consen-scribble.exe`.
+
+Kiểm thử (frontend build trước vì `main.go` nhúng `frontend/dist`): `cd frontend && npx tsc --noEmit && npm test && npm run build`, rồi `cd backend && gofmt -l . && go vet -tags gtk3 ./... && go test -tags gtk3 ./...` (trên Linux bắt buộc có `-tags gtk3`; kèm `go test -tags gtk3 -race ./internal/tests/terminal/ ./internal/tests/clireq/ ./internal/tests/updates/ ./internal/tests/lifecycle/`), và build chéo `CGO_ENABLED=0 GOOS=windows go build -ldflags -H=windowsgui -o /dev/null .` (macOS kiểm tra chéo không cgo: `CGO_ENABLED=0 GOOS=darwin go vet -tags purego ./...`). CI (`.github/workflows/build.yml`) build trên cả 3 hệ điều hành.
 
 ### Version build
 
@@ -236,7 +238,7 @@ Version hiển thị trong Cài đặt › Giới thiệu (Settings › About) �
 
 - Biến môi trường `VERSION` nếu có: `VERSION=1.2.0 scripts/build.sh` (Windows: `$env:VERSION='1.2.0'`).
 - Nếu không: tag git gần nhất dạng `v*` (`v1.2.0` → `1.2.0`; sau tag thêm `-N-gHASH`, có thay đổi chưa commit thêm `-dirty`).
-- Không có tag: `productVersion` trong `backend/wails.json` + `-dev`.
+- Không có tag: `info.version` trong `build/config.yml` + `-dev`.
 
 ### Phát hành (GitHub Release)
 
@@ -258,10 +260,10 @@ Kèm `SHA256SUMS.txt`. Chạy tay từ tab *Actions → release → Run workflow
 ## Cấu trúc dự án
 
 ```
-backend/                Toàn bộ code Go (go.mod, wails.json; thư mục dự án của Wails)
+backend/                Toàn bộ code Go (chỉ có go.mod, không còn file cấu hình Wails riêng)
 backend/main.go, app*.go  Wails app + các binding Go gọi từ frontend
 backend/internal/git/   Runner (os/exec), parser, DTO dùng chung, định vị git (locate.go)
-build/                  Tài nguyên nền tảng của Wails (icon, manifest, Info.plist, NSIS)
+build/                  Metadata sản phẩm (config.yml) và tài nguyên nền tảng (icon, manifest, Info.plist, NSIS)
 backend/appicon.png     Bản sao build/appicon.png (go:embed không đọc được ../build; có test kiểm tra đồng bộ)
 frontend/src/           React + TypeScript (api/, state/, components/, features/); build ra backend/frontend/dist
 scripts/                Script build/dev

@@ -25,7 +25,7 @@ if [ "$(uname -s)" = "Linux" ]; then
     fi
 fi
 
-# Common to every OS: v3 has no `wails build`, so nothing else builds the UI
+# Common to every OS: v3 has no bundled build command, so nothing else builds the UI
 # that backend/main.go embeds (frontend/dist).
 (cd frontend && npm ci && npm run build)
 
