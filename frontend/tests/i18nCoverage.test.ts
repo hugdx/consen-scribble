@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 
@@ -87,7 +88,7 @@ export function findUntranslated(file: string, source: string): Untranslated[] {
   return found
 }
 
-const SRC = new URL('../src/', import.meta.url).pathname
+const SRC = fileURLToPath(new URL('../src/', import.meta.url))
 
 function tsxFiles(p: string): string[] {
   const full = join(SRC, p)

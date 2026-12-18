@@ -31,22 +31,25 @@ export function AboutPanel() {
   const { t } = useTranslation()
   const info = useAppInfo()
   const [gitVersion, setGitVersion] = useState('')
+  const [gitMissing, setGitMissing] = useState(false)
   const [copied, setCopied] = useState(false)
-  useEffect(() => { api.gitVersion().then(setGitVersion).catch(() => setGitVersion(t('about.gitNotFound'))) }, [])
+  useEffect(() => { api.gitVersion().then(setGitVersion).catch(() => setGitMissing(true)) }, [])
 
-  const rows: [RowId, string][] = info ? [
+  // `tr` is the language of the text: the screen uses the UI language, the copied text English.
+  const rowsFor = (tr: typeof t): [RowId, string][] => info ? [
     ['version', info.version],
     ['commit', info.commit || '—'],
     ['buildDate', info.buildDate ? formatDate(info.buildDate) : '—'],
     ['platform', info.platform],
     ['go', info.goVersion],
-    ['git', gitVersion.replace(/^git version /, '') || '…'],
+    ['git', gitMissing ? tr('about.gitNotFound') : gitVersion.replace(/^git version /, '') || '…'],
   ] : []
+  const rows = rowsFor(t)
   // Go and Git are product names. The copied text is for bug reports, so its labels stay English.
   const rowLabel = (id: RowId, tr: typeof t) => (id === 'go' ? 'Go' : id === 'git' ? 'Git' : tr(`about.rows.${id}`)) // i18n-ignore
   const enT = i18n.getFixedT('en')
   const appName = info?.name ?? 'Consen - Scribble' // i18n-ignore: product name
-  const copyText = info ? `${info.name}\n` + rows.map(([k, v]) => `${rowLabel(k, enT)}: ${v}`).join('\n') : ''
+  const copyText = info ? `${info.name}\n` + rowsFor(enT).map(([k, v]) => `${rowLabel(k, enT)}: ${v}`).join('\n') : ''
 
   return (
     <div>
