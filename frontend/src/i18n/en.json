@@ -33,8 +33,7 @@
     "list": "Repository tabs",
     "empty": "New tab",
     "new": "New tab",
-    "close": "Close tab {{name}}",
-    "openInNewTab": "Open in new tab…"
+    "close": "Close tab {{name}}"
   },
   "binary": {
     "before": "Before",
@@ -140,5 +139,8 @@
       "languageSystem": "System default",
       "languageHint": "Applies at once. Git output and messages from git stay in English."
     }
+  },
+  "switcher": {
+    "openInNewTab": "Open in new tab…"
   }
 }

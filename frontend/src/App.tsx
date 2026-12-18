@@ -37,7 +37,7 @@ import { SubmoduleAutoUpdateHost, SubmodulesProvider } from './features/submodul
 import { SubmodulesButton } from './features/submodules/SubmodulesButton'
 import { requestHistoryJump, useHistoryJumpRequests } from './state/historyJump'
 import { RepoTabs } from './features/tabs/RepoTabs'
-import { activeTab, cycle, setView as setTabView, type MainView } from './features/tabs/tabsModel'
+import { activeTab, cycle, restoreTarget, setView as setTabView, type MainView } from './features/tabs/tabsModel'
 import { getTabs, updateTabs, useTabs } from './features/tabs/tabsStore'
 import { ToolsMenu } from './features/tools/ToolsMenu'
 import { RepositoryMenu } from './features/maintenance/RepositoryMenu'
@@ -104,12 +104,12 @@ function Main({ banner }: { banner: ReactNode }) {
   useCommand('toggleLeftPanel', toggleSide)
   // "Show in history" (bisect banner): the History view reads the pending hash when it mounts.
   useHistoryJumpRequests(() => setTab('history'))
-  // A tab switch (or a return to History) brings back that tab's selected commit. Only once the provider root is the
-  // tab's own: HistoryView would otherwise jump within the previous repository's rows (R32).
+  // Activating a tab brings back its selected commit, quietly (a commit that is gone just stays unselected).
+  // Not on a view change: a jump requested meanwhile (e.g. "Show in history") must not be overridden.
   useEffect(() => {
-    const t = activeTab(getTabs())
-    if (t.id === tabId && t.root === root && t.view === 'history' && t.selected) requestHistoryJump(t.selected)
-  }, [root, tabId, current.view])
+    const target = restoreTarget(getTabs().tabs.find(x => x.id === tabId), tabId, root)
+    if (target) requestHistoryJump(target, true)
+  }, [root, tabId])
   // Ctrl+Space: Git Extensions opens the commit dialog; here, the Commit tab with the message focused.
   useCommand('commit', () => { setTab('commit'); setTimeout(() => runCommand('focusPane4'), 0) })
   useCommand('focusPane0', () => {

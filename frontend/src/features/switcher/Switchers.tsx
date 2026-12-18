@@ -37,7 +37,7 @@ export function RepoSwitcher() {
       onPick={it => { if (it.key !== root) void openRepo(it.key) }}
       actions={[
         { key: 'open', label: 'Open…', icon: <FolderOpenRegular />, shortcut: 'Ctrl+O', onClick: () => void pickAndOpenRepo(openRepo) },
-        { key: 'openNew', label: t('tabs.openInNewTab'), icon: <FolderOpenRegular />, onClick: () => void pickAndOpenRepo(openRepo, 'new') },
+        { key: 'openNew', label: t('switcher.openInNewTab'), icon: <FolderOpenRegular />, onClick: () => void pickAndOpenRepo(openRepo, 'new') },
         { key: 'close', label: 'Close (go to Dashboard)', icon: <DismissRegular />, shortcut: 'Ctrl+W', onClick: () => void closeRepo() },
       ]}
     />

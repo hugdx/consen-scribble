@@ -153,3 +153,13 @@ export function tabLabels(tabs: RepoTab[]): Map<string, string> {
   }
   return out
 }
+
+/**
+ * The commit to bring back when a tab is activated, or null. Only when the provider root is the tab's own
+ * (HistoryView would otherwise jump within the previous repository's rows) and the tab shows History:
+ * an explicit jump made while another view was open must not be overridden by the saved selection.
+ */
+export function restoreTarget(tab: RepoTab | undefined, tabId: string, root: string): string | null {
+  if (!tab || tab.id !== tabId || tab.root !== root || tab.view !== 'history' || !tab.selected) return null
+  return tab.selected
+}

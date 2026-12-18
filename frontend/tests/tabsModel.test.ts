@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAX_TABS, activate, activeTab, clearTab, closeTab, cycle, emptyTabs, newTab, openRoot, restoreTabs,
-  serializeTabs, setSelected, setView, tabLabels, type TabsState,
+  MAX_TABS, activate, activeTab, clearTab, closeTab, cycle, emptyTabs, newTab, openRoot, restoreTabs, restoreTarget,
+  serializeTabs, setSelected, setView, tabLabels, type RepoTab, type TabsState,
 } from '../src/features/tabs/tabsModel'
 
 function counter() { let n = 0; return () => `t${++n}` }
@@ -210,5 +210,23 @@ describe('restoreTabs duplicates', () => {
     const s = restoreTabs('{"tabs":[{"root":"/a","view":"history"},{"root":"/b","view":"commit"},{"root":"/a","view":"history"}],"active":2}', counter())
     expect(roots(s)).toEqual(['/a', '/b'])
     expect(s.tabs.some(t => t.id === s.active)).toBe(true)
+  })
+})
+
+describe('restoreTarget', () => {
+  const tab = (over: Partial<RepoTab> = {}): RepoTab => ({ id: 't1', root: '/a', view: 'history', selected: 'abc', ...over })
+  it('gives the saved commit once the provider root is the tab\'s own', () => {
+    expect(restoreTarget(tab(), 't1', '/a')).toBe('abc')
+  })
+  it('waits while the provider root is still the previous repository', () => {
+    expect(restoreTarget(tab(), 't1', '/b')).toBeNull()
+  })
+  it('does not override an explicit jump made with the Commit view open', () => {
+    expect(restoreTarget(tab({ view: 'commit' }), 't1', '/a')).toBeNull()
+  })
+  it('gives nothing without a saved commit, for another tab, or for a missing tab', () => {
+    expect(restoreTarget(tab({ selected: '' }), 't1', '/a')).toBeNull()
+    expect(restoreTarget(tab(), 't2', '/a')).toBeNull()
+    expect(restoreTarget(undefined, 't1', '/a')).toBeNull()
   })
 })

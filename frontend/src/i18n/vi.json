@@ -33,8 +33,7 @@
     "list": "Các tab kho",
     "empty": "Tab mới",
     "new": "Tab mới",
-    "close": "Đóng tab {{name}}",
-    "openInNewTab": "Mở trong tab mới…"
+    "close": "Đóng tab {{name}}"
   },
   "binary": {
     "before": "Trước",
@@ -140,5 +139,8 @@
       "languageSystem": "Mặc định của hệ thống",
       "languageHint": "Áp dụng ngay. Kết quả của git và các thông báo từ git vẫn bằng tiếng Anh."
     }
+  },
+  "switcher": {
+    "openInNewTab": "Mở trong tab mới…"
   }
 }

@@ -56,7 +56,7 @@ import { bisectMenuModel } from '../bisect/bisectText'
 import { browserTargets } from '../hosting/hostingText'
 import { openInBrowser } from '../hosting/OpenInBrowser'
 import { useHostedRemotes } from '../hosting/useHostedRemotes'
-import { useHistoryJump } from '../../state/historyJump'
+import { useHistoryJump, type JumpRequest } from '../../state/historyJump'
 import { setSelected as setTabSelected } from '../tabs/tabsModel'
 import { updateTabs } from '../tabs/tabsStore'
 import { RangeDiffDialog } from './RangeDiffDialog'
@@ -176,12 +176,15 @@ export function HistoryView() {
   }, [root])
 
   // Reports the selected commit to its tab (debounced 200 ms). The tab id is captured when the report is scheduled,
-  // so a tab switch inside the delay still writes to the tab the selection belongs to.
+  // so a tab switch inside the delay still writes to the tab the selection belongs to. A report still waiting when the
+  // selection changes again or the view unmounts is applied at once, not dropped.
   useEffect(() => {
     if (!selected) return
     const id = tabId
-    const timer = setTimeout(() => updateTabs(s => setTabSelected(s, id, selected)), 200)
-    return () => clearTimeout(timer)
+    const report = () => updateTabs(s => setTabSelected(s, id, selected))
+    let done = false
+    const timer = setTimeout(() => { done = true; report() }, 200)
+    return () => { clearTimeout(timer); if (!done) report() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected])
 
@@ -314,22 +317,24 @@ export function HistoryView() {
   }, [])
 
   /** Selects a commit, loading more history pages until it is found. */
-  const goTo = async (hash: string, record = true) => {
-    for (let n = 0; n < 40 && !rowsRef.current.some(r => r.commit.hash === hash) && hasMoreRef.current; n++) {
+  const goTo = async (hash: string, record = true, quiet = false) => {
+    // A quiet restore does not page far for a commit that may be gone.
+    for (let n = 0; n < (quiet ? 5 : 40) && !rowsRef.current.some(r => r.commit.hash === hash) && hasMoreRef.current; n++) {
       loadingRef.current = false
       await fetchPage(false)
     }
     if (rowsRef.current.some(r => r.commit.hash === hash)) select(hash, record)
+    else if (quiet) { const id = tabId; updateTabs(s => setTabSelected(s, id, '')) } // gone (amend, rebase, filters): do not retry on every switch
     else notify(`Commit ${hash.slice(0, 10)} is not in the shown history (check the filters)`, 'error')
   }
 
   // "Show in history" from the bisect banner: waits until rows are loaded (the view may have just mounted).
-  const [jumpTarget, setJumpTarget] = useState<string | null>(null)
+  const [jumpTarget, setJumpTarget] = useState<JumpRequest | null>(null)
   useHistoryJump(setJumpTarget)
   useEffect(() => {
     if (!jumpTarget || loading || rows.length === 0) return
     setJumpTarget(null)
-    void goTo(jumpTarget)
+    void goTo(jumpTarget.hash, true, jumpTarget.quiet)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpTarget, loading, rows.length])
 

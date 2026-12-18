@@ -1,5 +1,7 @@
-.repo-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 4px; align-self: flex-end; }
-.repo-tab { display: flex; align-items: center; min-width: 0; max-width: 220px; height: 28px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; }
+.repo-tabs-wrap { display: flex; align-items: center; min-width: 0; padding: 0 4px; align-self: flex-end; }
+.repo-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs-row .spacer { flex: 1 0 48px; } /* a drag region stays even when the tabs fill the row */
+.repo-tab { display: flex; align-items: center; flex: 0 1 160px; min-width: 64px; height: 28px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; }
 .repo-tab:hover { background: var(--bg-3); }
 .repo-tab.selected { background: var(--bg-2); border-color: var(--border); }
 .repo-tab button { -webkit-app-region: no-drag; --wails-draggable: no-drag; background: none; border: none; color: inherit; font: inherit; cursor: pointer; }
