@@ -9,8 +9,6 @@ import (
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/settings"
 	"consen-scribble/internal/terminal"
-
-	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // TerminalOpen is what TerminalStart returns.
@@ -22,7 +20,7 @@ type TerminalOpen struct {
 // newTerminals makes the session manager; its events stop once shutdown began.
 func (a *App) newTerminals() *terminal.Manager {
 	em := terminal.NewEventEmitter(func(name string, payload any) {
-		wr.EventsEmit(a.ctx, name, payload)
+		a.emit(name, payload)
 	}, a.askpassDown.Load)
 	return terminal.NewManager(em, terminal.Start)
 }

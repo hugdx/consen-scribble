@@ -8,8 +8,6 @@ import (
 
 	"consen-scribble/internal/askpass"
 	"consen-scribble/internal/git"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // askpassUI forwards passphrase prompts to the frontend as Wails events.
@@ -19,13 +17,13 @@ func (u askpassUI) Show(p askpass.Prompt) {
 	if u.a.askpassDown.Load() {
 		return
 	}
-	runtime.EventsEmit(u.a.ctx, "askpass:prompt", p)
+	u.a.emit("askpass:prompt", p)
 }
 func (u askpassUI) Cancel(id string) {
 	if u.a.askpassDown.Load() {
 		return // window may already be gone during shutdown
 	}
-	runtime.EventsEmit(u.a.ctx, "askpass:cancel", map[string]string{"id": id})
+	u.a.emit("askpass:cancel", map[string]string{"id": id})
 }
 
 // startAskpass starts the askpass server and installs the git hook. On

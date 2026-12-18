@@ -7,8 +7,6 @@ import (
 
 	"consen-scribble/internal/editor"
 	"consen-scribble/internal/git"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // editorUI forwards commit message prompts to the frontend as Wails events.
@@ -18,14 +16,14 @@ func (u editorUI) Show(p editor.MessagePrompt) {
 	if u.a.askpassDown.Load() {
 		return
 	}
-	runtime.EventsEmit(u.a.ctx, "editor:prompt", p)
+	u.a.emit("editor:prompt", p)
 }
 
 func (u editorUI) Cancel(id string) {
 	if u.a.askpassDown.Load() {
 		return // window may already be gone during shutdown
 	}
-	runtime.EventsEmit(u.a.ctx, "editor:cancel", map[string]string{"id": id})
+	u.a.emit("editor:cancel", map[string]string{"id": id})
 }
 
 // startEditor starts the message editor server and installs the git hooks. On

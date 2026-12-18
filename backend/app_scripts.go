@@ -10,8 +10,6 @@ import (
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/scripts"
 	"consen-scribble/internal/settings"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // beforeTimeout bounds a before-event script of an operation that has no
@@ -166,7 +164,7 @@ func (a *App) emitFinished(ctx context.Context, d scripts.Done, always bool) {
 	if d.Err != nil {
 		ev.Error = git.RedactURL(d.Err.Error())
 	}
-	wruntime.EventsEmit(a.ctx, "script:finished", ev)
+	a.emit("script:finished", ev)
 }
 
 // beforeEvent runs the enabled before-scripts of event and returns the first

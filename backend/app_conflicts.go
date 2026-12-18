@@ -7,8 +7,6 @@ import (
 
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/recent"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Bindings for the Resolve merge conflicts dialog.
@@ -91,13 +89,8 @@ func (a *App) SaveConflictSideAs(path, side string) (string, error) {
 		return "", err
 	}
 	name := sideFileName(path, side)
-	filters := []runtime.FileFilter{}
-	if ext := filepath.Ext(name); ext != "" {
-		filters = append(filters, runtime.FileFilter{DisplayName: "Current format (*" + ext + ")", Pattern: "*" + ext})
-	}
-	filters = append(filters, runtime.FileFilter{DisplayName: "All files (*.*)", Pattern: "*"})
-	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title: "Save " + side + " as", DefaultDirectory: filepath.Dir(full), DefaultFilename: name, Filters: filters,
+	dest, err := a.dialogSaveFile(dialogOpts{
+		Title: "Save " + side + " as", Dir: filepath.Dir(full), Filename: name, Filters: saveAsFilters(name),
 	})
 	if err != nil || dest == "" {
 		return "", err

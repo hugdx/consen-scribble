@@ -7,8 +7,6 @@ import (
 
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/settings"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // SettingsSnapshot is the global settings file as the frontend sees it.
@@ -87,8 +85,8 @@ func (a *App) SaveRepoSettings(root string, values map[string]json.RawMessage) e
 // SetWindowBackground matches the native window colour to the theme.
 func (a *App) SetWindowBackground(dark bool) {
 	if dark {
-		runtime.WindowSetBackgroundColour(a.ctx, 30, 31, 34, 255)
+		a.setWindowBackground(30, 31, 34)
 	} else {
-		runtime.WindowSetBackgroundColour(a.ctx, 255, 255, 255, 255)
+		a.setWindowBackground(255, 255, 255)
 	}
 }

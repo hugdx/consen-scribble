@@ -9,8 +9,6 @@ import (
 	"consen-scribble/internal/hosting"
 	"consen-scribble/internal/settings"
 	"consen-scribble/internal/tokens"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // hostServers returns the configured self-hosted servers. A damaged settings
@@ -77,7 +75,7 @@ func (a *App) OpenURL(url string) error {
 	if err := hosting.CheckOpenable(s); err != nil {
 		return err
 	}
-	runtime.BrowserOpenURL(a.ctx, s)
+	_ = a.openBrowser(s)
 	return nil
 }
 

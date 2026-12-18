@@ -8,8 +8,6 @@ import (
 
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/scripts"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Running long operations, keyed by the frontend-chosen opID.
@@ -125,7 +123,7 @@ func (a *App) beginOp(opID string) (ctx context.Context, onLine func(string), fi
 		percent = -1
 	)
 	emit := func(line string, pct int) {
-		runtime.EventsEmit(a.ctx, "git:progress", git.ProgressEvent{OpID: opID, Line: line, Percent: pct})
+		a.emit("git:progress", git.ProgressEvent{OpID: opID, Line: line, Percent: pct})
 	}
 	// Wait for a running background fetch instead of killing it. Cancelling
 	// the op while it waits returns at once (the command then fails as
@@ -170,7 +168,7 @@ func (a *App) beginOp(opID string) (ctx context.Context, onLine func(string), fi
 		} else {
 			ev.Percent = 100
 		}
-		runtime.EventsEmit(a.ctx, "git:progress", ev)
+		a.emit("git:progress", ev)
 		return err
 	}
 	return

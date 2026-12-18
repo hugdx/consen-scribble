@@ -8,8 +8,6 @@ import (
 
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/recent"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Bindings behind the File tree context menu (Git Extensions'
@@ -98,13 +96,8 @@ func (a *App) SaveRevisionFileAs(rev, path string) (string, error) {
 		dir = r.Dir
 	}
 	name := filepath.Base(full)
-	filters := []runtime.FileFilter{}
-	if ext := filepath.Ext(name); ext != "" {
-		filters = append(filters, runtime.FileFilter{DisplayName: "Current format (*" + ext + ")", Pattern: "*" + ext})
-	}
-	filters = append(filters, runtime.FileFilter{DisplayName: "All files (*.*)", Pattern: "*"})
-	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title: "Save as", DefaultDirectory: dir, DefaultFilename: name, Filters: filters,
+	dest, err := a.dialogSaveFile(dialogOpts{
+		Title: "Save as", Dir: dir, Filename: name, Filters: saveAsFilters(name),
 	})
 	if err != nil || dest == "" {
 		return "", err
@@ -163,14 +156,14 @@ func (a *App) existing(path string) (string, error) {
 
 // PickSaveFile shows the native save dialog. Returns "" if cancelled.
 func (a *App) PickSaveFile(title, defaultName, filterName, pattern string) (string, error) {
-	opts := runtime.SaveDialogOptions{Title: title, DefaultFilename: defaultName}
+	opts := dialogOpts{Title: title, Filename: defaultName}
 	if r, err := a.repo(); err == nil {
-		opts.DefaultDirectory = filepath.Dir(r.Dir)
+		opts.Dir = filepath.Dir(r.Dir)
 	}
 	if pattern != "" {
-		opts.Filters = []runtime.FileFilter{{DisplayName: filterName, Pattern: pattern}}
+		opts.Filters = []fileFilter{{Name: filterName, Pattern: pattern}}
 	}
-	return runtime.SaveFileDialog(a.ctx, opts)
+	return a.dialogSaveFile(opts)
 }
 
 // Archive writes an archive of a revision (optionally restricted to a path).
@@ -180,4 +173,14 @@ func (a *App) Archive(opts git.ArchiveOptions) error {
 		return err
 	}
 	return r.Archive(a.ctx, opts)
+}
+
+// saveAsFilters is the type list of a "save as" dialog for a file called
+// name: its own extension first, then everything.
+func saveAsFilters(name string) []fileFilter {
+	filters := []fileFilter{}
+	if ext := filepath.Ext(name); ext != "" {
+		filters = append(filters, fileFilter{Name: "Current format (*" + ext + ")", Pattern: "*" + ext})
+	}
+	return append(filters, fileFilter{Name: "All files (*.*)", Pattern: "*"})
 }

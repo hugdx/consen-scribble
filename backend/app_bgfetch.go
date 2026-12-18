@@ -5,8 +5,6 @@ import (
 	"time"
 
 	"consen-scribble/internal/git"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // BackgroundFetchEvent is emitted as "repo:refreshed" after a background fetch.
@@ -57,7 +55,7 @@ func (a *App) backgroundFetch(ctx context.Context) {
 	if a.CurrentRepository() != root { // the user switched repositories meanwhile
 		return
 	}
-	runtime.EventsEmit(a.ctx, "repo:refreshed", BackgroundFetchEvent{Root: root, Changed: changed, Error: msg, At: time.Now().Unix()})
+	a.emit("repo:refreshed", BackgroundFetchEvent{Root: root, Changed: changed, Error: msg, At: time.Now().Unix()})
 }
 
 // holdBackground keeps background fetches off while a remote is being changed.
@@ -69,8 +67,8 @@ func (a *App) holdBackground() (release func()) {
 		return func() {}
 	}
 	if bg.Running() {
-		runtime.EventsEmit(a.ctx, "bg:waiting", true)
-		defer runtime.EventsEmit(a.ctx, "bg:waiting", false)
+		a.emit("bg:waiting", true)
+		defer a.emit("bg:waiting", false)
 	}
 	rel, err := bg.Hold(a.ctx)
 	if err != nil {

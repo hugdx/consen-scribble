@@ -23,8 +23,6 @@ import (
 	"consen-scribble/internal/terminal"
 	"consen-scribble/internal/tokens"
 	"consen-scribble/internal/updates"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App is bound to the frontend. Repository-level bindings live here; feature
@@ -167,7 +165,7 @@ func (a *App) OpenRepository(path string) (string, error) {
 	a.mu.Unlock()
 	a.cancelEditorPrompts()
 	recent.Add(root)
-	runtime.WindowSetTitle(a.ctx, filepath.Base(root)+" — "+appName)
+	a.setWindowTitle(filepath.Base(root) + " — " + appName)
 	return root, nil
 }
 
@@ -198,12 +196,12 @@ func (a *App) CloseRepository() {
 	a.root = ""
 	a.mu.Unlock()
 	a.cancelEditorPrompts()
-	runtime.WindowSetTitle(a.ctx, appName)
+	a.setWindowTitle(appName)
 }
 
 // PickDirectory shows the native folder chooser. Returns "" if cancelled.
 func (a *App) PickDirectory(title string) (string, error) {
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
+	return a.dialogPickDir(dialogOpts{Title: title})
 }
 
 // RecentRepositories returns recently opened repositories, newest first.
@@ -220,7 +218,7 @@ func (a *App) PickFile(title, dir string) (string, error) {
 			dir = ""
 		}
 	}
-	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: title, DefaultDirectory: dir, ShowHiddenFiles: true})
+	return a.dialogOpenFile(dialogOpts{Title: title, Dir: dir, ShowHidden: true})
 }
 
 // HomeDir returns the user's home directory ("" if unknown).

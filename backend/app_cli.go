@@ -9,7 +9,6 @@ import (
 	"consen-scribble/internal/clireq"
 
 	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // CLIRequest is a command line the window should act on (the "cli:request"
@@ -52,19 +51,13 @@ func (a *App) onSecondInstance(d options.SecondInstanceData) {
 	if a.askpassDown.Load() {
 		return
 	}
-	ctx := a.loadCtx()
-	if ctx != nil {
-		runtime.WindowUnminimise(ctx)
-		runtime.WindowShow(ctx)
-	}
+	a.raiseWindow()
 	req, ok := clireq.FromSecondInstance(a.requestContext(), d.Args, d.WorkingDirectory, clireq.IsDir)
 	if !ok {
 		return
 	}
 	a.cliQueue.Push(req)
-	if ctx != nil {
-		runtime.EventsEmit(ctx, "cli:request")
-	}
+	a.emit("cli:request")
 }
 
 // loadCtx returns the window context, nil until startup stored it. It is safe
