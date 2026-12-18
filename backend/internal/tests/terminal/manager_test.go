@@ -313,3 +313,81 @@ func TestCloseAllStopsEverySession(t *testing.T) {
 	}
 	em.waitFor(t, 2*time.Second, "3 exits", func() bool { return len(em.exitList()) == 3 })
 }
+
+// stuckProc is a process whose Wait never returns.
+type stuckProc struct{ *fakeProc }
+
+func (s stuckProc) Kill() error {
+	s.fakeProc.mu.Lock()
+	s.fakeProc.kills++
+	s.fakeProc.mu.Unlock()
+	s.fakeProc.pw.Close()
+	return nil
+}
+
+func TestCloseBoundedWhenWaitNeverReturns(t *testing.T) {
+	em := newRecEmitter()
+	m := NewManager(em, func(Spec) (Process, error) { return stuckProc{newFakeProc()}, nil })
+	id, _ := m.Open(Spec{})
+	begin := time.Now()
+	if err := m.Close(id); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(begin); d > 4*time.Second {
+		t.Fatalf("Close took %v", d)
+	}
+	em.waitFor(t, time.Second, "exit", func() bool { return len(em.exitList()) == 1 })
+	if got := em.exitList()[0]; got != (exitEvent{id, -1}) {
+		t.Fatalf("exit %v", got)
+	}
+}
+
+func TestFailedStartReleasesItsSlot(t *testing.T) {
+	fail := true
+	farm := &fakeFarm{}
+	m := NewManager(newRecEmitter(), func(s Spec) (Process, error) {
+		if fail {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return farm.start(s)
+	})
+	defer m.CloseAll()
+	for i := 0; i < 2*MaxSessions; i++ {
+		if _, err := m.Open(Spec{}); err != io.ErrUnexpectedEOF {
+			t.Fatalf("open %d: %v", i, err)
+		}
+	}
+	fail = false
+	for i := 0; i < MaxSessions; i++ {
+		if _, err := m.Open(Spec{}); err != nil {
+			t.Fatalf("open %d after failures: %v", i, err)
+		}
+	}
+}
+
+func TestOpenLimitHoldsUnderConcurrency(t *testing.T) {
+	farm := &fakeFarm{}
+	m := NewManager(newRecEmitter(), func(s Spec) (Process, error) {
+		time.Sleep(10 * time.Millisecond) // a slow start must not let the limit be exceeded
+		return farm.start(s)
+	})
+	defer m.CloseAll()
+	var wg sync.WaitGroup
+	var okMu sync.Mutex
+	ok := 0
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := m.Open(Spec{}); err == nil {
+				okMu.Lock()
+				ok++
+				okMu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != MaxSessions || len(m.IDs()) != MaxSessions {
+		t.Fatalf("%d opens succeeded, %d listed", ok, len(m.IDs()))
+	}
+}

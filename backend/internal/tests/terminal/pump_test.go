@@ -57,11 +57,13 @@ func TestPumpBatches(t *testing.T) {
 	s := newSink()
 	NewPump(pr, s.emit, s.done)
 	var want []byte
+	begin := time.Now()
 	for i := 0; i < 50; i++ {
 		chunk := bytes.Repeat([]byte{byte('a' + i%26)}, 10)
 		want = append(want, chunk...)
 		pw.Write(chunk)
 	}
+	elapsed := time.Since(begin)
 	pw.Close()
 	if err := s.waitDone(t, 2*time.Second); err != nil {
 		t.Fatal(err)
@@ -69,8 +71,11 @@ func TestPumpBatches(t *testing.T) {
 	if !bytes.Equal(s.bytes(), want) {
 		t.Fatalf("output differs")
 	}
-	if n := s.count(); n > 5 {
-		t.Fatalf("%d emits, want at most 5", n)
+	// One emit per FlushInterval of writing, plus the final flush and one
+	// for a window boundary: the margin follows the real duration of the
+	// writes, so a slow machine cannot fail it.
+	if n, limit := s.count(), int(elapsed/FlushInterval)+3; n > limit {
+		t.Fatalf("%d emits for 50 writes over %v, want at most %d", n, elapsed, limit)
 	}
 }
 
@@ -103,32 +108,64 @@ func (endless) Read(p []byte) (int, error) {
 	return n, nil
 }
 
+// waitTotal polls until the sink holds at least n bytes.
+func waitTotal(t *testing.T, s *sink, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for s.total() < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of %d bytes arrived", s.total(), n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// stable reports whether the sink got no more bytes during window.
+func stable(s *sink, window time.Duration) bool {
+	before := s.total()
+	time.Sleep(window)
+	return s.total() == before
+}
+
 func TestPumpStopsAtHighWater(t *testing.T) {
 	s := newSink()
 	p := NewPump(endless{}, s.emit, s.done)
 	defer p.Stop()
-	time.Sleep(300 * time.Millisecond)
+	waitTotal(t, s, HighWater)
+	if !stable(s, 100*time.Millisecond) {
+		t.Fatal("the pump kept emitting at the high water")
+	}
 	total := s.total()
 	if total > HighWater+MaxChunk {
 		t.Fatalf("emitted %d without acks, limit %d", total, HighWater+MaxChunk)
 	}
-	if total < HighWater {
-		t.Fatalf("emitted only %d, expected the pump to reach the high water", total)
-	}
 	p.Ack(total)
+	// The deadline only bounds a failure; the poll returns as soon as data arrives.
 	deadline := time.Now().Add(2 * time.Second)
 	for s.total() == total {
 		if time.Now().After(deadline) {
 			t.Fatal("no data after Ack")
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestPumpIgnoresNonPositiveAck(t *testing.T) {
+	s := newSink()
+	p := NewPump(endless{}, s.emit, s.done)
+	defer p.Stop()
+	waitTotal(t, s, HighWater)
+	p.Ack(0)
+	p.Ack(-HighWater)
+	if !stable(s, 100*time.Millisecond) {
+		t.Fatal("a non-positive Ack released the pump")
 	}
 }
 
 func TestPumpStopUnblocks(t *testing.T) {
 	s := newSink()
 	p := NewPump(endless{}, s.emit, s.done)
-	time.Sleep(200 * time.Millisecond)
+	waitTotal(t, s, HighWater)
 	p.Stop()
 	s.waitDone(t, 100*time.Millisecond)
 	p.Stop()

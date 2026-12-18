@@ -33,6 +33,7 @@ type session struct {
 	waited bool // Wait returned
 	killed bool // Kill was requested before Wait returned
 
+	exitOnce sync.Once
 	finished chan struct{} // closed after Exit was emitted
 }
 
@@ -43,37 +44,56 @@ type Manager struct {
 
 	mu       sync.Mutex
 	sessions map[string]*session
+	starting map[string]struct{} // reserved ids whose process is being started
 }
 
 // NewManager makes a manager that starts shells with start.
 func NewManager(e Emitter, start func(Spec) (Process, error)) *Manager {
-	return &Manager{em: e, start: start, sessions: map[string]*session{}}
+	return &Manager{em: e, start: start, sessions: map[string]*session{}, starting: map[string]struct{}{}}
 }
 
 // Open starts a shell and returns the session id. The session stays listed
 // until Close, also after the shell exited.
 func (m *Manager) Open(spec Spec) (string, error) {
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	id := hex.EncodeToString(raw[:])
+
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if len(m.sessions) >= MaxSessions {
+	if len(m.sessions)+len(m.starting) >= MaxSessions {
+		m.mu.Unlock()
 		return "", fmt.Errorf("too many terminals are open (%d)", MaxSessions)
 	}
+	m.starting[id] = struct{}{}
+	m.mu.Unlock()
+
 	spec.Size = ClampSize(spec.Size)
 	proc, err := m.start(spec)
 	if err != nil {
+		m.mu.Lock()
+		delete(m.starting, id)
+		m.mu.Unlock()
 		return "", err
 	}
-	var raw [8]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		proc.Kill()
-		return "", err
-	}
-	s := &session{id: hex.EncodeToString(raw[:]), proc: proc, finished: make(chan struct{})}
+	s := &session{id: id, proc: proc, finished: make(chan struct{})}
 	pumpDone := make(chan struct{})
-	s.pump = NewPump(proc, func(b []byte) { m.em.Data(s.id, b) }, func(error) { close(pumpDone) })
-	m.sessions[s.id] = s
+	s.pump = NewPump(proc, func(b []byte) { m.em.Data(id, b) }, func(error) { close(pumpDone) })
+	m.mu.Lock()
+	delete(m.starting, id)
+	m.sessions[id] = s
+	m.mu.Unlock()
 	go m.watch(s, pumpDone)
-	return s.id, nil
+	return id, nil
+}
+
+// emitExit reports the exit once.
+func (s *session) emitExit(m *Manager, code int) {
+	s.exitOnce.Do(func() {
+		m.em.Exit(s.id, code)
+		close(s.finished)
+	})
 }
 
 // watch reports the exit of s once. The exit comes from Wait, not from the
@@ -94,8 +114,7 @@ func (m *Manager) watch(s *session, pumpDone <-chan struct{}) {
 		s.pump.Stop()
 		<-pumpDone
 	}
-	m.em.Exit(s.id, code)
-	close(s.finished)
+	s.emitExit(m, code)
 }
 
 func (m *Manager) get(id string) (*session, error) {
@@ -135,7 +154,8 @@ func (m *Manager) Ack(id string, n int) {
 }
 
 // Close kills the session's process tree and forgets it. It waits up to 3 s
-// for the exit to be reported, and does nothing for an unknown id.
+// in total for the kill and the exit report; if Wait never returns, the exit
+// is reported as -1. An unknown id is ignored.
 func (m *Manager) Close(id string) error {
 	m.mu.Lock()
 	s, ok := m.sessions[id]
@@ -144,16 +164,25 @@ func (m *Manager) Close(id string) error {
 	if !ok {
 		return nil
 	}
+	timer := time.NewTimer(closeWait)
+	defer timer.Stop()
 	s.mu.Lock()
 	if !s.waited {
 		s.killed = true
 	}
 	s.mu.Unlock()
-	err := s.proc.Kill()
+	killed := make(chan error, 1)
+	go func() { killed <- s.proc.Kill() }()
+	var err error
 	select {
 	case <-s.finished:
-	case <-time.After(closeWait):
+		select {
+		case err = <-killed:
+		case <-timer.C:
+		}
+	case <-timer.C:
 		s.pump.Stop()
+		s.emitExit(m, -1)
 	}
 	return err
 }

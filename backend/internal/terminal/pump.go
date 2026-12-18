@@ -58,6 +58,9 @@ func NewPump(r io.Reader, emit func([]byte), done func(err error)) *Pump {
 
 // Ack tells the pump that the consumer has handled n emitted bytes.
 func (p *Pump) Ack(n int) {
+	if n <= 0 {
+		return
+	}
 	p.mu.Lock()
 	p.unacked = max(p.unacked-n, 0)
 	if p.paused && p.unacked+len(p.pending) <= LowWater {

@@ -3,12 +3,14 @@
 package terminaltests
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -151,5 +153,95 @@ func TestCloseKillsBackgroundJob(t *testing.T) {
 			t.Fatalf("job %d survived Close", pid)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestKillReleasesMasterWhenSetsidChildHoldsSlave(t *testing.T) {
+	spec := realSpec(t.TempDir())
+	p, err := Start(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Resize(Size{Cols: 90, Rows: 30}); err != nil { // the old code went blocking here
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var out []byte
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		buf := make([]byte, 4096)
+		for {
+			n, err := p.Read(buf)
+			mu.Lock()
+			out = append(out, buf[:n]...)
+			mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	p.Write([]byte("setsid sleep 30 & echo READY=$!\n"))
+	re := regexp.MustCompile(`READY=(\d+)`)
+	deadline := time.Now().Add(5 * time.Second)
+	var pid int
+	for pid == 0 {
+		mu.Lock()
+		mm := re.FindSubmatch(out)
+		mu.Unlock()
+		if mm != nil {
+			pid, _ = strconv.Atoi(string(mm[1]))
+		} else if time.Now().After(deadline) {
+			t.Fatal("no READY")
+		} else {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	defer syscall.Kill(pid, syscall.SIGKILL) // the setsid child leaves the session; clean it up
+	p.Kill()
+	select {
+	case <-readerDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the reader is still blocked after Kill: the master was not released")
+	}
+}
+
+func TestKillAfterExitDoesNotSignalAReusedGroup(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the zombie is kept only on Linux")
+	}
+	p, err := Start(realSpec(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := p.(interface{ Pid() int }).Pid()
+	go io.Copy(io.Discard, p)
+	p.Write([]byte("exit 3\n"))
+	code, _ := p.Wait()
+	if code != 3 {
+		t.Fatalf("code %d", code)
+	}
+	// The shell has exited but stays unreaped, so its pid, group id and
+	// session id cannot be handed to another process yet.
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		t.Fatalf("pid %d vanished before Kill: %v", pid, err)
+	}
+	if s := string(b); s[strings.LastIndexByte(s, ')')+2] != 'Z' {
+		t.Fatalf("shell is not a zombie: %s", s)
+	}
+	p.Kill()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat("/proc/" + strconv.Itoa(pid)); err != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the zombie was never reaped after Kill")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if code2, _ := p.Wait(); code2 != 3 {
+		t.Fatalf("code after Kill %d", code2)
 	}
 }
