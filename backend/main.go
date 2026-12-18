@@ -65,10 +65,16 @@ func main() {
 		}
 	}
 
+	// v2 set the icon only through Linux options; on macOS v3 would replace
+	// the .icns dock icon.
+	var icon []byte
+	if runtime.GOOS == "linux" {
+		icon = appIcon
+	}
 	wapp := application.New(application.Options{
 		Name:        appName,
 		Description: appDescription,
-		Icon:        appIcon,
+		Icon:        icon,
 		Services:    []application.Service{application.NewService(app)},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),

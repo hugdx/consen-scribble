@@ -14,10 +14,10 @@ import (
 // The Wails runtime is reached only through app_wails.go (plus main.go and
 // app_cli.go, which hold the application options).
 func TestWailsImportsConfinedToSeam(t *testing.T) {
-	const options = "github.com/wailsapp/wails/v3/pkg/application"
-	// app_cli.go may import only options; Task 5 changes this entry when it
-	// moves the options out.
-	allowedImports := map[string]string{"app_cli.go": options}
+	const appPkg = "github.com/wailsapp/wails/v3/pkg/application"
+	// app_cli.go may import only the application package; Task 5 changes this
+	// entry when it moves the application options out.
+	allowedImports := map[string]string{"app_cli.go": appPkg}
 	allowed := map[string]bool{"main.go": true, "app_wails.go": true}
 	files, err := filepath.Glob("../../../*.go")
 	if err != nil || len(files) == 0 {

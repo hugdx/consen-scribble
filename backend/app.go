@@ -102,7 +102,7 @@ func (a *App) begin1() {
 	a.startEditor()
 	a.refreshAvatarPrefs()
 	if a.startInv.Command != "" {
-		a.cliQueue.Push(a.resolveCLI(a.startInv))
+		a.cliQueue.Push(clireq.Resolve(ctx, a.startInv))
 	}
 }
 

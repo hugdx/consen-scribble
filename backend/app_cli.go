@@ -5,7 +5,6 @@ import (
 	"log"
 	"time"
 
-	"consen-scribble/internal/cli"
 	"consen-scribble/internal/clireq"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -25,12 +24,6 @@ func (a *App) requestContext() context.Context {
 		return c
 	}
 	return context.Background()
-}
-
-// resolveCLI finds the repository for inv. It never opens it: the frontend
-// does that through its own tab queue, so Go's root changes only with the UI.
-func (a *App) resolveCLI(inv cli.Invocation) CLIRequest {
-	return clireq.Resolve(a.requestContext(), inv)
 }
 
 // TakeCLIRequests returns the pending command-line requests, oldest first,
