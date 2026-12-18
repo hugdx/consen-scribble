@@ -23,7 +23,7 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
 }) {
   const { t } = useTranslation()
   const { refresh, notify } = useRepo()
-  const opId = useRef(newOpId(title.toLowerCase().replace(/\W+/g, '')))
+  const opId = useRef(newOpId('progress'))
   const started = useRef(false)
   const live = useRef(true) // false once start() settled
   const mounted = useRef(true)

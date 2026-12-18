@@ -1551,6 +1551,14 @@
     "prune": {
       "title": "Dọn các worktree",
       "ok": "Dọn"
+    },
+    "menu": {
+      "open": "Mở",
+      "copyPath": "Sao chép đường dẫn",
+      "lock": "Khóa…",
+      "unlock": "Mở khóa",
+      "move": "Di chuyển…",
+      "remove": "Xóa…"
     }
   },
   "submodules": {
@@ -1752,13 +1760,13 @@
       "unresolved": "Có xung đột merge chưa được giải quyết!",
       "conflictedFiles": "{{n}} tệp xung đột",
       "resolve": "Giải quyết xung đột…",
-      "resolveThen": "{{text}}: hãy giải quyết chúng, stage rồi nhấn Continue",
+      "resolveThen": "{{text}}: hãy giải quyết chúng, stage rồi nhấn Tiếp tục",
       "reported": "đã báo cáo {{n}}",
       "continue": "Tiếp tục",
       "skip": "Bỏ qua",
       "openCommit": "Mở tab Commit",
       "viewPatch": "Xem patch",
-      "abort": "Hủy",
+      "abort": "Hủy thao tác",
       "refresh": "Làm mới",
       "abortTitle": "Hủy thao tác",
       "continueQ": "Tiếp tục?"
@@ -1851,7 +1859,7 @@
       "forceLease": "Force with lease",
       "forceIncludes": "Force if includes (force an toàn hơn)",
       "recurse": "Đệ quy submodule",
-      "noRemotes": "Chưa cấu hình remote nào. hãy dùng “Quản lý remote…” để thêm, hoặc nhập một URL."
+      "noRemotes": "Chưa cấu hình remote nào. Hãy dùng “Quản lý remote…” để thêm, hoặc nhập một URL."
     },
     "upstream": {
       "none": "Không có upstream"
@@ -1889,7 +1897,7 @@
     "toolbar": {
       "options": "Tùy chọn {{label}}…",
       "checkoutToPush": "Hãy checkout một branch để push",
-      "noRemotes": "Chưa cấu hình remote nào. hãy dùng “Quản lý remote…” để thêm.",
+      "noRemotes": "Chưa cấu hình remote nào. Hãy dùng “Quản lý remote…” để thêm.",
       "fetchTip": "Fetch tất cả remote (prune) — Ctrl+Shift+Down",
       "pullTip": "Pull từ upstream — Ctrl+Shift+P / F8 (tùy chọn: Ctrl+Down)",
       "pushTo": "Push lên {{upstream}} — Ctrl+Shift+Up (tùy chọn: Ctrl+Up)",

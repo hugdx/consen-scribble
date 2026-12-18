@@ -196,7 +196,7 @@ export function BranchesSidebar() {
   }
 
   const worktreeMenu = (w: Worktree): MenuItem[] => worktreeMenuModel(w).map(m => ({
-    label: m.label, disabled: m.disabled, bold: m.id === 'open', danger: m.id === 'remove',
+    label: t(`worktrees.menu.${m.id}`), disabled: m.disabled, bold: m.id === 'open', danger: m.id === 'remove',
     onClick: () => {
       switch (m.id) {
         case 'open': void openRepo(w.path); break

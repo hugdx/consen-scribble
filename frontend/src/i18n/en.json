@@ -1564,6 +1564,14 @@
     "prune": {
       "title": "Prune worktrees",
       "ok": "Prune"
+    },
+    "menu": {
+      "open": "Open",
+      "copyPath": "Copy path",
+      "lock": "Lock…",
+      "unlock": "Unlock",
+      "move": "Move…",
+      "remove": "Remove…"
     }
   },
   "submodules": {
