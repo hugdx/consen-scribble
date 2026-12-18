@@ -11,9 +11,9 @@ import { useRepo } from '../../../state/repo'
 import { useSettingsLayers } from '../../../state/settings'
 import { ConfirmDialog } from '../../history/FileTreeDialogs'
 import { SegmentsView } from '../../hosting/LinkedText'
-import { bumpRevisionLinks, saveIntegrations, useIntegrations, useRepoIntegrations } from '../../hosting/integrationsStore'
+import { bumpRevisionLinks, saveIntegrations, useIntegrations, useIntegrationsFailed, useRepoIntegrations } from '../../hosting/integrationsStore'
 import {
-  LINK_PRESETS, moveRule, previewKey, removeRule, uniqueRuleName, upsertRule,
+  LINK_PRESETS, adoptSaved, moveRule, previewKey, removeRule, uniqueRuleName, upsertRule,
 } from '../../hosting/linkRuleForm'
 import { useReportBusy, useReportDirty } from '../settingsBusy'
 import type { Scope } from '../useSettingField'
@@ -48,7 +48,8 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
   const { readOnly: fileReadOnly, root } = useSettingsLayers()
   const { notify } = useRepo()
   const integrations = useIntegrations()
-  const { data: repoData, reload: reloadRepo } = useRepoIntegrations()
+  const { data: repoData, loading: repoLoading, reload: reloadRepo } = useRepoIntegrations()
+  const integrationsFailed = useIntegrationsFailed()
   const repoScope = scope === 'repo' && !!root
 
   // The saved rules of the shown scope; null while they are not loaded (or the file is damaged).
@@ -72,10 +73,15 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
 
   // A new saved copy, or another scope or repository, replaces the draft.
   const scopeKey = `${repoScope ? 'repo' : 'global'}|${repoScope ? root : ''}`
+  // A moved saved copy never overwrites unsaved edits (adoptSaved).
+  const prev = useRef<{ savedJson: string | null; scopeKey: string } | null>(null)
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
   useEffect(() => {
-    if (savedJson === null) { setRows([]); return }
-    setRows(JSON.parse(savedJson) as LinkRule[])
-    setError('')
+    const p = prev.current
+    prev.current = { savedJson, scopeKey }
+    const next = adoptSaved(rowsRef.current, p ? p.savedJson : null, savedJson, !p || p.scopeKey !== scopeKey)
+    if (next) { setRows(next); setError('') }
   }, [savedJson, scopeKey])
   const dirty = savedJson !== null && JSON.stringify(rows) !== savedJson
   useReportDirty(dirty)
@@ -125,7 +131,7 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
     // key covers rows and sample
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  const shown = preview && preview.key === key ? preview : null
+  const shown = preview // the previous answer stays until the new one arrives, so typing does not make the layout jump
   const open = (url: string) => { api.openUrl(url).catch(e => notify(errorMessage(e), 'error')) }
 
   return (
@@ -138,7 +144,8 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
         Text in a commit message that matches a rule becomes a link. Rules of this repository replace global rules of the same name; the first match wins.
         {repoScope ? ' These rules apply to this repository only.' : ''}
       </Text>
-      {saved === null && <Text className="muted">{repoScope ? 'The repository rules could not be read.' : 'The saved rules could not be read.'}</Text>}
+      {saved === null && (repoScope ? repoLoading : !integrationsFailed) && <Spinner size="tiny" label="Loading…" />}
+      {saved === null && (repoScope ? !repoLoading : integrationsFailed) && <Text className="muted">{repoScope ? 'The repository rules could not be read.' : 'The saved rules could not be read.'}</Text>}
       {saved !== null && <>
         {rows.length === 0 && <Text className="muted">No rules.</Text>}
         {rows.length > 0 && (
@@ -192,7 +199,7 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
       {editing && <RuleDialog key={editing.index ?? 'new'} initial={editing.rule} onClose={() => setEditing(null)}
                               onOk={r => setRows(rs => upsertRule(rs, editing.index, r))} />}
       {removing !== null && rows[removing] && (
-        <ConfirmDialog title="Remove rule" text={`Remove the rule "${rows[removing].name}"?${dirty ? ' Rules not saved yet are lost with it.' : ''}`}
+        <ConfirmDialog title="Remove rule" text={`Remove the rule "${rows[removing].name}"?`}
                        okLabel="Remove" danger
                        onOk={() => setRows(rs => removeRule(rs, removing))} onClose={() => setRemoving(null)} />
       )}

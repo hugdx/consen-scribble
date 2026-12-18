@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkRule } from '../src/api/types'
-import { LINK_PRESETS, hasLinks, isActivateKey, moveRule, previewKey, removeRule, uniqueRuleName, upsertRule } from '../src/features/hosting/linkRuleForm'
+import { LINK_PRESETS, adoptSaved, hasLinks, isActivateKey, moveRule, previewKey, removeRule, uniqueRuleName, upsertRule } from '../src/features/hosting/linkRuleForm'
 
 const r = (name: string): LinkRule => ({ name, pattern: 'x', url: 'https://e.com/{0}', enabled: true })
 
@@ -89,5 +89,26 @@ describe('uniqueRuleName', () => {
     expect(uniqueRuleName([r('a')], 'b')).toBe('b')
     expect(uniqueRuleName([r('Jira key')], 'jira key')).toBe('jira key (2)')
     expect(uniqueRuleName([r('x'), r('x (2)')], 'x')).toBe('x (3)')
+  })
+})
+
+describe('adoptSaved', () => {
+  const saved = [r('a')]
+  const sj = JSON.stringify(saved)
+  const nj = JSON.stringify([r('a'), r('n')])
+  it('adopts a new saved copy when the draft is clean', () => {
+    expect(adoptSaved(saved, sj, nj, false)).toEqual([r('a'), r('n')])
+  })
+  it('keeps a dirty draft when only the saved copy moved', () => {
+    expect(adoptSaved([r('a'), r('edited')], sj, nj, false)).toBeNull()
+  })
+  it('adopts after the scope changed, even when dirty', () => {
+    expect(adoptSaved([r('x')], sj, nj, true)).toEqual([r('a'), r('n')])
+  })
+  it('adopts the first load (nothing saved before)', () => {
+    expect(adoptSaved([], null, nj, false)).toEqual([r('a'), r('n')])
+  })
+  it('empties the draft when nothing is saved (damaged file)', () => {
+    expect(adoptSaved([r('a')], sj, null, false)).toEqual([])
   })
 })

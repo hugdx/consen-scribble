@@ -222,12 +222,12 @@ const PAGES: PageDef[] = [
 const folderName = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? root
 
 /** "Settings for: All repositories / This repository" on pages whose settings can be overridden per repository. */
-function ScopePicker({ scope, onChange, root }: { scope: Scope; onChange: (s: Scope) => void; root: string }) {
+function ScopePicker({ scope, onChange, root, busy }: { scope: Scope; onChange: (s: Scope) => void; root: string; busy: boolean }) {
   const repoLabel = root ? `This repository (${folderName(root)})` : 'This repository'
   return (
     <Field label="Settings for" hint={root ? undefined : 'Open a repository to override settings for it'}>
       <Dropdown value={scope === 'repo' && root ? repoLabel : 'All repositories'} selectedOptions={[scope === 'repo' && root ? 'repo' : 'global']}
-                disabled={!root} onOptionSelect={(_, d) => d.optionValue && onChange(d.optionValue as Scope)}>
+                disabled={!root || busy} onOptionSelect={(_, d) => d.optionValue && onChange(d.optionValue as Scope)}>
         <Option value="global">All repositories</Option>
         <Option value="repo">{repoLabel}</Option>
       </Dropdown>
@@ -259,7 +259,7 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
           {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{p.label}</Tab>)}
         </TabList>
         <div className="settings-page">
-          {def.scoped && <ScopePicker scope={scope} onChange={setScope} root={root} />}
+          {def.scoped && <ScopePicker scope={scope} onChange={s => guarded(() => setScope(s))} root={root} busy={busy} />}
           {def.render(def.scoped ? scope : 'global')}
         </div>
       </div>

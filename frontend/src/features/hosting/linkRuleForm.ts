@@ -51,3 +51,13 @@ export function uniqueRuleName(list: LinkRule[], name: string): string {
     if (!taken.has(cand.toLowerCase())) return cand
   }
 }
+
+/**
+ * The draft to show when the saved rules (or the scope) changed: the new saved rules, or null to keep the
+ * draft because it holds unsaved edits (it differs from the previously saved copy) and only the saved copy moved.
+ */
+export function adoptSaved(draft: LinkRule[], prevSavedJson: string | null, newSavedJson: string | null, scopeChanged: boolean): LinkRule[] | null {
+  if (newSavedJson === null) return []
+  if (!scopeChanged && prevSavedJson !== null && JSON.stringify(draft) !== prevSavedJson) return null
+  return JSON.parse(newSavedJson) as LinkRule[]
+}

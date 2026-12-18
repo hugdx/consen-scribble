@@ -3,7 +3,7 @@ import { api, errorMessage } from '../../api'
 import type { TextSegment } from '../../api/types'
 import { useRepo } from '../../state/repo'
 import { useRevisionLinksVersion } from './integrationsStore'
-import { isActivateKey } from './linkRuleForm'
+import { hasLinks, isActivateKey } from './linkRuleForm'
 import './hosting.css'
 
 /** The segments in order: plain text as text nodes (whitespace untouched), links as keyboard-reachable spans (never <a href>). */
@@ -45,7 +45,7 @@ export function LinkedText({ text, revision = '' }: { text: string; revision?: s
     api.openUrl(url).catch(e => notify(errorMessage(e), 'error'))
   }
   const cur = state && state.key === key ? state : null // an answer for another commit or repository is never shown
-  if (!cur || cur.error || cur.segs.length === 0) {
+  if (!cur || cur.error || !hasLinks(cur.segs)) {
     return <>{text}{cur?.error && <span className="rev-links-error">Revision links failed: {cur.error}</span>}</>
   }
   return <SegmentsView segs={cur.segs} onOpen={open} />

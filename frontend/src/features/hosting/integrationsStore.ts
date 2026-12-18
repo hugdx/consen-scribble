@@ -5,6 +5,7 @@ import { useRepo } from '../../state/repo'
 import { scopedValue, type Scoped } from '../submodules/submoduleText'
 
 let current: Integrations | null = null
+let failed = false
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach(l => l())
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb) } }
@@ -13,10 +14,12 @@ const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listen
 export async function reloadIntegrations(): Promise<string> {
   try {
     current = await api.getIntegrations()
+    failed = false
     emit()
     return ''
   } catch (e) {
     current = null
+    failed = true
     emit()
     return errorMessage(e)
   }
@@ -24,6 +27,9 @@ export async function reloadIntegrations(): Promise<string> {
 
 /** The saved global integrations; null until the first load and when the settings file is damaged. */
 export function useIntegrations(): Integrations | null { return useSyncExternalStore(subscribe, () => current) }
+
+/** True once reading the global integrations failed (null integrations before that just means still loading). */
+export function useIntegrationsFailed(): boolean { return useSyncExternalStore(subscribe, () => failed) }
 
 /** Validates and saves through Go (which keeps the stored accounts), then re-reads. Rejects with Go's validation message. */
 export async function saveIntegrations(next: Integrations): Promise<void> {
@@ -34,7 +40,7 @@ export async function saveIntegrations(next: Integrations): Promise<void> {
 const NONE: RepoIntegrationsSnapshot | null = null
 
 /** The open repository's integrations section. Tagged with its root: after a switch the old one is never shown. */
-export function useRepoIntegrations(): { data: RepoIntegrationsSnapshot | null; reload: () => void } {
+export function useRepoIntegrations(): { data: RepoIntegrationsSnapshot | null; loading: boolean; reload: () => void } {
   const { root, notify } = useRepo()
   const [data, setData] = useState<Scoped<RepoIntegrationsSnapshot | null> | null>(null)
   const [tick, setTick] = useState(0)
@@ -47,7 +53,8 @@ export function useRepoIntegrations(): { data: RepoIntegrationsSnapshot | null; 
     return () => { alive = false }
   }, [root, tick, notify])
   const reload = useCallback(() => setTick(t => t + 1), [])
-  return { data: scopedValue(data, root, NONE), reload }
+  const loading = !!root && !(data && data.root === root) // no answer for this repository yet
+  return { data: scopedValue(data, root, NONE), loading, reload }
 }
 
 let linksVersion = 0
