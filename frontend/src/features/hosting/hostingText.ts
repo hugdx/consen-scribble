@@ -111,3 +111,11 @@ export function baseRefFor(branches: Branch[], remote: string, base: string): st
 export function forkOwner(organization: string, account: AccountView | null): string {
   return organization.trim() || account?.login || account?.user || ''
 }
+
+/** Why a fork's remote cannot get this name ('' when it can): empty, or taken (case-insensitive: remotes live in config keys and ref folders). */
+export function remoteNameProblem(name: string, existing: string[]): string {
+  const n = name.trim()
+  if (!n) return 'Enter a name for the remote'
+  if (existing.some(e => e.toLowerCase() === n.toLowerCase())) return `A remote named "${n}" already exists`
+  return ''
+}

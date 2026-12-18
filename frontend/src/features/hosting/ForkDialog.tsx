@@ -6,7 +6,7 @@ import { Dialog } from '../../components/Dialog'
 import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { useDefaultRemote } from '../remote/useDefaultRemote'
-import { accountForApi, accountLabel, forkOwner, forkRemoteName } from './hostingText'
+import { accountForApi, accountLabel, forkOwner, forkRemoteName, remoteNameProblem } from './hostingText'
 import { useAccounts, useCancellableOp, useCloseOnRootChange } from './hostingHooks'
 import { OutgoingPreview } from './OutgoingPreview'
 import { useHostedRemotes } from './useHostedRemotes'
@@ -30,23 +30,27 @@ export function ForkDialog({ onClose }: { onClose: () => void }) {
   const [nameSel, setNameSel] = useState<string | null>(null)
   const remoteName = nameSel ?? forkRemoteName(forkOwner(organization, account), remoteNames)
 
-  const [plan, setPlan] = useState<{ outgoing: Outgoing; organization: string } | null>(null)
+  // What the user reviewed is frozen here; Fork sends exactly this.
+  const [plan, setPlan] = useState<{ outgoing: Outgoing; remote: string; organization: string; remoteName: string } | null>(null)
   const [error, setError] = useState('')
   const [planning, setPlanning] = useState(false)
   const [result, setResult] = useState<ForkResult | null>(null)
   const op = useCancellableOp()
 
+  const canNext = !!remote && loaded && !planning && (!addRemote || !!remoteName.trim())
   const next = async () => {
-    if (!remote || planning || (addRemote && !remoteName.trim())) return
+    if (!canNext) return
+    const problem = addRemote ? remoteNameProblem(remoteName, remoteNames) : ''
+    if (problem) { setError(problem); return }
     setError(''); setPlanning(true)
-    try { setPlan({ outgoing: await api.planFork(remote, organization), organization }) } catch (e) { setError(errorMessage(e)) } finally { setPlanning(false) }
+    try { setPlan({ outgoing: await api.planFork(remote, organization), remote, organization, remoteName: addRemote ? remoteName.trim() : '' }) } catch (e) { setError(errorMessage(e)) } finally { setPlanning(false) }
   }
   const fork = async () => {
     if (!plan || op.busy) return
     setError('')
-    const go = () => op.send('fork', opId => api.forkRepository(opId, remote, plan.organization, addRemote ? remoteName.trim() : '', plan.outgoing))
+    const go = () => op.send('fork', opId => api.forkRepository(opId, plan.remote, plan.organization, plan.remoteName, plan.outgoing))
     // Adding the remote changes the git config: that goes through the busy gate.
-    const res = addRemote ? await run(go) : await go()
+    const res = plan.remoteName ? await run(go) : await go()
     if (!res) return // refused while another command runs (already shown)
     if (res.ok) setResult(res.value)
     else setError(res.error)
@@ -75,6 +79,7 @@ export function ForkDialog({ onClose }: { onClose: () => void }) {
                 title={noToken ? 'Add a GitHub token in Settings › Hosting first' : undefined}>Fork</Button></>}>
         <Text>This request will be sent to GitHub.</Text>
         <OutgoingPreview outgoing={plan.outgoing} account={account ? accountLabel(account) : ''} />
+        {plan.remoteName && <Text>Then adds remote <b>{plan.remoteName}</b>.</Text>}
         {noToken && <MessageBar intent="warning"><MessageBarBody>Add a GitHub token in Settings › Hosting first.</MessageBarBody></MessageBar>}
         {accountsError && <MessageBar intent="warning"><MessageBarBody className="remote-error">{accountsError}</MessageBarBody></MessageBar>}
         {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
@@ -84,8 +89,8 @@ export function ForkDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Fork repository" ignoreBackdropClick onClose={planning ? () => {} : onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!remote || planning || (addRemote && !remoteName.trim())} onClick={next}>Next</Button></>}>
+      <Button disabled={planning} onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" disabled={!canNext} onClick={next}>Next</Button></>}>
       <div className="remote-form">
         {github.length === 0 && <MessageBar intent="info"><MessageBarBody>No GitHub remote with API access.</MessageBarBody></MessageBar>}
         <Field label="Repository of remote">

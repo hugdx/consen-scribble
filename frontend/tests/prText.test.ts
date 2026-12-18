@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PullRequest, RepoInfo } from '../src/api/types'
-import { accumulate, branchProblem, cloneUrlFor, defaultPrBranch, mergePages, nextPage, pick, prStateLabel, repoChoices, reviewLocation } from '../src/features/hosting/prText'
+import { accumulate, accumulatePages, branchProblem, cloneUrlFor, defaultPrBranch, mergePages, nextPage, pick, prStateLabel, repoChoices, reviewLocation } from '../src/features/hosting/prText'
 
 const pr = (number: number, o: Partial<PullRequest> = {}): PullRequest => ({
   number, title: `t${number}`, state: 'open', draft: false, author: 'a', head: 'h', headRepo: 'o/r', base: 'main',
@@ -136,5 +136,17 @@ describe('reviewLocation', () => {
     expect(reviewLocation({ path: 'a/b.go', line: 12 })).toBe('a/b.go:12')
     expect(reviewLocation({ path: 'a/b.go', line: 0 })).toBe('a/b.go')
     expect(reviewLocation({ path: '', line: 0 })).toBe('')
+  })
+})
+
+describe('accumulatePages', () => {
+  const merge = (o: number[], i: number[]) => [...o, ...i.filter(x => !o.includes(x))]
+  it('page 1 restarts, the next page appends, repeats and skips are ignored', () => {
+    const p1 = accumulatePages(null, 'k', 1, { items: [1], hasMore: true }, merge)
+    const p2 = accumulatePages(p1, 'k', 2, { items: [2, 1], hasMore: false }, merge)
+    expect(p2).toEqual({ key: 'k', pages: 2, items: [1, 2], hasMore: false })
+    expect(accumulatePages(p2, 'k', 2, { items: [9], hasMore: true }, merge)).toBe(p2)
+    expect(accumulatePages(p1, 'k', 3, { items: [9], hasMore: true }, merge)).toBe(p1)
+    expect(accumulatePages(p2, 'k', 1, { items: [7], hasMore: true }, merge).items).toEqual([7])
   })
 })

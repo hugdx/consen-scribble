@@ -45,3 +45,4 @@
 .repo-item:hover { background: var(--colorSubtleBackgroundHover); }
 .repo-item.selected { background: var(--colorSubtleBackgroundSelected); }
 .repo-item-desc { overflow-wrap: anywhere; font-size: 12px; }
+.repo-item:focus-visible { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -2px; }

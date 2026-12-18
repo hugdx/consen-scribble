@@ -23,10 +23,17 @@ describe('accumulateRepos', () => {
     expect(p2.items[1].stars).toBe(5)
     expect(p2).toMatchObject({ pages: 2, hasMore: false })
   })
-  it('a repeat, a skipped page or another list is ignored', () => {
+  it('a repeat of the latest page is ignored, page 1 again restarts', () => {
+    const p1 = accumulateRepos(null, 'k', 1, page(['a/x'], true))
+    const p2 = accumulateRepos(p1, 'k', 2, page(['a/y'], true))
+    expect(accumulateRepos(p2, 'k', 2, page(['a/q'], false))).toBe(p2)
+    const again = accumulateRepos(p2, 'k', 1, page(['b/z'], true))
+    expect(again.items.map(r => r.fullName)).toEqual(['b/z'])
+    expect(again.pages).toBe(1)
+  })
+  it('a skipped page or another list is ignored', () => {
     const p1 = accumulateRepos(null, 'k', 1, page(['a/x'], true))
     expect(accumulateRepos(p1, 'k', 3, page(['q/q'], false))).toBe(p1)
-    expect(accumulateRepos(p1, 'k', 2, page(['q/q'], false)).items).toHaveLength(2)
     expect(accumulateRepos(p1, 'other', 2, page(['q/q'], false))).toBe(p1)
   })
   it('works with nextPage', () => {

@@ -33,16 +33,28 @@ export function branchProblem(name: string, existing: string[]): string {
 }
 
 /** The list accumulated so far: `pages` is the number of pages that arrived (not the number requested). */
-export interface PrList { key: string; pages: number; items: PullRequest[]; hasMore: boolean }
+export type PrList = PagedList<PullRequest>
+
+/** A list built page by page: `pages` is the number of pages that arrived (not the number requested). */
+export interface PagedList<T> { key: string; pages: number; items: T[]; hasMore: boolean }
 
 /**
  * The list after page `pageNumber` of list `key` arrived. Page 1 always starts a fresh list; any other page
  * counts only as the very next page of the same list (a repeat, a skipped page or another list is ignored).
+ * `merge(old, incoming)` combines the items.
  */
-export function accumulate(prev: PrList | null, key: string, pageNumber: number, page: PullRequestPage): PrList {
-  if (pageNumber === 1) return { key, pages: 1, items: mergePages([], page), hasMore: page.hasMore }
+export function accumulatePages<T>(
+  prev: PagedList<T> | null, key: string, pageNumber: number, page: { items: T[]; hasMore: boolean },
+  merge: (old: T[], incoming: T[]) => T[],
+): PagedList<T> {
+  if (pageNumber === 1) return { key, pages: 1, items: merge([], page.items), hasMore: page.hasMore }
   if (!prev || prev.key !== key || pageNumber !== prev.pages + 1) return prev ?? { key, pages: 0, items: [], hasMore: false }
-  return { key, pages: pageNumber, items: mergePages(prev.items, page), hasMore: page.hasMore }
+  return { key, pages: pageNumber, items: merge(prev.items, page.items), hasMore: page.hasMore }
+}
+
+/** The list after page `pageNumber` of pull request list `key` arrived (see accumulatePages). */
+export function accumulate(prev: PrList | null, key: string, pageNumber: number, page: PullRequestPage): PrList {
+  return accumulatePages(prev, key, pageNumber, page, (old, items) => mergePages(old, { items, hasMore: page.hasMore }))
 }
 
 /** The page to request next: one after what was accumulated for `key`, else 1 (a failed page is asked for again). */

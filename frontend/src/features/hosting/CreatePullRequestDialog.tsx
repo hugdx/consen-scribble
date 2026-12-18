@@ -72,7 +72,7 @@ export function CreatePullRequestDialog({ onClose }: { onClose: () => void }) {
   const headState = branches && head && remote ? prHeadState(branches, head, remote) : null
   const [pushing, setPushing] = useState(false)
 
-  const [plan, setPlan] = useState<{ input: PullRequestInput; outgoing: Outgoing } | null>(null)
+  const [plan, setPlan] = useState<{ remote: string; input: PullRequestInput; outgoing: Outgoing } | null>(null)
   const [error, setError] = useState('')
   const [planning, setPlanning] = useState(false)
   const [created, setCreated] = useState<PullRequest | null>(null)
@@ -86,12 +86,12 @@ export function CreatePullRequestDialog({ onClose }: { onClose: () => void }) {
   const next = async () => {
     if (!ready) return
     setError(''); setPlanning(true)
-    try { setPlan({ input, outgoing: await api.planPullRequest(remote, input) }) } catch (e) { setError(errorMessage(e)) } finally { setPlanning(false) }
+    try { setPlan({ remote, input, outgoing: await api.planPullRequest(remote, input) }) } catch (e) { setError(errorMessage(e)) } finally { setPlanning(false) }
   }
   const create = async () => {
     if (!plan || op.busy) return
     setError('')
-    const res = await op.send('createpr', opId => api.createPullRequest(opId, remote, plan.input, plan.outgoing))
+    const res = await op.send('createpr', opId => api.createPullRequest(opId, plan.remote, plan.input, plan.outgoing))
     if (res.ok) setCreated(res.value)
     else setError(res.error)
   }
@@ -128,7 +128,7 @@ export function CreatePullRequestDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Create pull request" ignoreBackdropClick onClose={planning ? () => {} : onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
+      <Button disabled={planning} onClick={onClose}>Cancel</Button>
       <Button appearance="primary" disabled={!ready} onClick={next}>Next</Button></>}>
       <div className="remote-form">
         {remotes.length === 0 && <MessageBar intent="info"><MessageBarBody>No GitHub remote with API access.</MessageBarBody></MessageBar>}

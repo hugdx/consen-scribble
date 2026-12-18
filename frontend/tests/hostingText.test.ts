@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountView, Branch, HostedRemote } from '../src/api/types'
 import {
-  accountForApi, baseRefFor, cloneUrlOf, defaultPrTitle, forkOwner, githubApiBase, searchServers,
+  accountForApi, baseRefFor, remoteNameProblem, cloneUrlOf, defaultPrTitle, forkOwner, githubApiBase, searchServers,
   HOST_LABEL, TOKEN_KIND_LABEL, accountLabel, browserTargets, fetchSourceFor, forkRemoteName, pickHostedRemote, prHeadState,
 } from '../src/features/hosting/hostingText'
 import { scopedValue } from '../src/features/submodules/submoduleText'
@@ -156,5 +156,13 @@ describe('baseRefFor / forkOwner', () => {
     expect(forkOwner('', a)).toBe('octo')
     expect(forkOwner('', { ...a, login: '' })).toBe('u')
     expect(forkOwner('', null)).toBe('')
+  })
+})
+
+describe('remoteNameProblem', () => {
+  it('empty and taken names (any case) are refused', () => {
+    expect(remoteNameProblem('  ', [])).not.toBe('')
+    expect(remoteNameProblem('Octo', ['origin', 'octo'])).toContain('already exists')
+    expect(remoteNameProblem('octo', ['origin'])).toBe('')
   })
 })

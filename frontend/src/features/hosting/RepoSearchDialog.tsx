@@ -80,11 +80,16 @@ export function RepoSearchDialog({ onPick, onClose }: { onPick: (url: string) =>
         )}
         <Checkbox label="Use SSH URL" checked={ssh} onChange={(_, d) => setSsh(!!d.checked)} />
         {load.error && <MessageBar intent="error"><MessageBarBody className="remote-error">{load.error}</MessageBarBody></MessageBar>}
-        <div className="repo-results">
+        <div className="repo-results" role="listbox" aria-label="Repositories">
           {enabled && !load.loading && !load.error && acc?.key === listKey && items.length === 0 && <Text className="muted">No repositories.</Text>}
           {items.map(r => (
-            <div key={r.fullName} className={`repo-item${r.fullName === selected ? ' selected' : ''}`}
-                 onClick={() => setSelected(r.fullName)} onDoubleClick={() => { const u = cloneUrlOf(r, ssh); if (u) onPick(u) }}>
+            <div key={r.fullName} role="option" tabIndex={0} aria-selected={r.fullName === selected}
+                 className={`repo-item${r.fullName === selected ? ' selected' : ''}`}
+                 onClick={() => setSelected(r.fullName)}
+                 onKeyDown={e => {
+                   if (e.key === ' ') { e.preventDefault(); setSelected(r.fullName) }
+                   else if (e.key === 'Enter') { e.preventDefault(); setSelected(r.fullName); const u = cloneUrlOf(r, ssh); if (u) onPick(u) }
+                 }} onDoubleClick={() => { const u = cloneUrlOf(r, ssh); if (u) onPick(u) }}>
               <div><Text weight="semibold">{r.fullName}</Text> <span className="muted">★ {r.stars}</span> {r.private && <Badge size="small" appearance="tint">Private</Badge>}</div>
               {r.description && <div className="repo-item-desc muted">{r.description}</div>}
             </div>

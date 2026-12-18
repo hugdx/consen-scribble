@@ -73,7 +73,7 @@ export function CloneDialog({ initialUrl, onClose }: { initialUrl?: string; onCl
   return (
     <>
       {!job && (
-        <Dialog title="Clone repository" onClose={onClose} actions={<>
+        <Dialog title="Clone repository" ignoreBackdropClick onClose={onClose} actions={<>
           <Button onClick={onClose}>Cancel</Button>
           <Button appearance="primary" disabled={!url.trim() || !dir} onClick={() => setJob({ dir })}>Clone</Button></>}>
           <div className="remote-form">
