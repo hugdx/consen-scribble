@@ -2,18 +2,16 @@ import { useEffect, useState } from 'react'
 import {
   Badge, Button, Checkbox, Dropdown, Field, Input, Option, Popover, PopoverSurface, PopoverTrigger,
 } from '@fluentui/react-components'
+import { useTranslation } from 'react-i18next'
 import { SettingsRegular } from '@fluentui/react-icons'
 
 export interface CommitExtras { author: string; date: string; noVerify: boolean; gpgSign: string }
 export const NO_EXTRAS: CommitExtras = { author: '', date: '', noVerify: false, gpgSign: '' }
 
-const GPG_CONFIG = 'Use git config (commit.gpgsign)'
-const GPG_DEFAULT = 'Sign with default key'
-const GPG_KEY = 'Sign with key ID…'
-
 export function CommitOptionsPopover({ value, onChange }: {
   value: CommitExtras; onChange: (v: CommitExtras) => void
 }) {
+  const { t } = useTranslation()
   const set = (patch: Partial<CommitExtras>) => onChange({ ...value, ...patch })
   const modified = (Object.keys(NO_EXTRAS) as (keyof CommitExtras)[]).some(k => value[k] !== NO_EXTRAS[k])
   // "Sign with key ID…" stays selected while its (still empty) key field is being typed.
@@ -21,44 +19,44 @@ export function CommitOptionsPopover({ value, onChange }: {
   // Reset (or an external clear after commit) drops the key-ID mode too.
   useEffect(() => { if (value.gpgSign === '' && value === NO_EXTRAS) setKeyMode(false) }, [value])
   const mode = value.gpgSign === 'default' ? 'default' : value.gpgSign !== '' || keyMode ? 'key' : 'config'
-  const modeLabel = mode === 'default' ? GPG_DEFAULT : mode === 'key' ? GPG_KEY : GPG_CONFIG
+  const modeLabel = t(`commit.options.gpg.${mode}`)
 
   return (
     <Popover positioning="above-start" trapFocus>
       <PopoverTrigger disableButtonEnhancement>
         <Button appearance="subtle" icon={<SettingsRegular />}>
-          Options{modified && <Badge size="extra-small" color="brand" style={{ marginLeft: 6 }} />}
+          {t('commit.options.button')}{modified && <Badge size="extra-small" color="brand" style={{ marginLeft: 6 }} />}
         </Button>
       </PopoverTrigger>
       <PopoverSurface>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: 320 }}>
-          <Field label="Author">
-            <Input value={value.author} placeholder="Name <email>" onChange={(_, d) => set({ author: d.value })} />
+          <Field label={t('commit.options.author')}>
+            <Input value={value.author} placeholder={t('commit.options.authorPlaceholder')} onChange={(_, d) => set({ author: d.value })} />
           </Field>
-          <Field label="Date" hint="Sets the author date">
-            <Input value={value.date} placeholder='e.g. 2026-12-17 14:30 or "yesterday"'
+          <Field label={t('commit.options.date')} hint={t('commit.options.dateHint')}>
+            <Input value={value.date} placeholder={t('commit.options.datePlaceholder')}
               onChange={(_, d) => set({ date: d.value })} />
           </Field>
-          <Checkbox label="Skip hooks (--no-verify)" checked={value.noVerify}
+          <Checkbox label={t('commit.options.noVerify')} checked={value.noVerify}
             onChange={(_, d) => set({ noVerify: d.checked === true })} />
-          <Field label="GPG signing">
+          <Field label={t('commit.options.gpgSigning')}>
             <Dropdown value={modeLabel} selectedOptions={[mode]}
               onOptionSelect={(_, d) => {
                 if (d.optionValue === 'config') { setKeyMode(false); set({ gpgSign: '' }) }
                 else if (d.optionValue === 'default') { setKeyMode(false); set({ gpgSign: 'default' }) }
                 else { setKeyMode(true); set({ gpgSign: value.gpgSign === 'default' ? '' : value.gpgSign }) }
               }}>
-              <Option value="config">{GPG_CONFIG}</Option>
-              <Option value="default">{GPG_DEFAULT}</Option>
-              <Option value="key">{GPG_KEY}</Option>
+              <Option value="config">{t('commit.options.gpg.config')}</Option>
+              <Option value="default">{t('commit.options.gpg.default')}</Option>
+              <Option value="key">{t('commit.options.gpg.key')}</Option>
             </Dropdown>
           </Field>
           {mode === 'key' && (
-            <Input value={value.gpgSign} placeholder="Key ID" aria-label="GPG key ID"
+            <Input value={value.gpgSign} placeholder={t('commit.options.keyId')} aria-label={t('commit.options.keyIdAria')}
               onChange={(_, d) => set({ gpgSign: d.value })} />
           )}
           <Button appearance="transparent" size="small" style={{ alignSelf: 'flex-start' }}
-            onClick={() => { setKeyMode(false); onChange(NO_EXTRAS) }}>Reset</Button>
+            onClick={() => { setKeyMode(false); onChange(NO_EXTRAS) }}>{t('commit.options.reset')}</Button>
         </div>
       </PopoverSurface>
     </Popover>

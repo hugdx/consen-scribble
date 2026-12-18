@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text } from '@fluentui/react-components'
 import { DeleteRegular } from '@fluentui/react-icons'
+import { useTranslation } from 'react-i18next'
 import { api, errorMessage, type CleanOptions } from '../../api'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
@@ -10,6 +11,7 @@ type Mode = 'untracked' | 'ignoredToo' | 'onlyIgnored'
 
 /** git clean with a preview: only the items listed are deleted, after a confirm step. */
 export function CleanDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const [dirs, setDirs] = useState(false)
   const [mode, setMode] = useState<Mode>('untracked')
@@ -25,12 +27,12 @@ export function CleanDialog({ onClose }: { onClose: () => void }) {
     setPreview(null)
     const flags = { directories: dirs, ignoredToo: mode === 'ignoredToo', onlyIgnored: mode === 'onlyIgnored' }
     let stale = false
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api.cleanPreview({ ...flags, paths: scope ? [scope] : [] })
         .then(items => { if (!stale) setPreview({ flags, items }) })
         .catch(e => { if (!stale) { setPreview({ flags, items: [] }); notify(errorMessage(e), 'error') } })
     }, 300)
-    return () => { stale = true; clearTimeout(t) }
+    return () => { stale = true; clearTimeout(timer) }
   }, [dirs, mode, scope, notify])
 
   const n = preview?.items.length ?? 0
@@ -40,34 +42,34 @@ export function CleanDialog({ onClose }: { onClose: () => void }) {
     setBusy(true)
     const ok = await run(async () => { await api.clean({ ...preview.flags, paths: preview.items }); return true })
     setBusy(false)
-    if (ok) { notify(`Removed ${n} item(s)`); onClose() } else setConfirming(false)
+    if (ok) { notify(t('commit.clean.removed', { n })); onClose() } else setConfirming(false)
   }
 
   const actions = confirming ? (<>
-    <Text className="clean-confirm">Delete {n} item(s) permanently? This cannot be undone.</Text>
+    <Text className="clean-confirm">{t('commit.clean.confirm', { n })}</Text>
     {dontAsk.checkbox}
     <span className="spacer" />
-    <Button disabled={busy} onClick={() => setConfirming(false)}>Back</Button>
+    <Button disabled={busy} onClick={() => setConfirming(false)}>{t('commit.clean.back')}</Button>
     <Button appearance="primary" className="branches-danger-btn" icon={<DeleteRegular />} disabled={busy}
-            onClick={() => void deleteAll()}>Delete</Button></>) : (<>
-    <Button onClick={onClose}>Cancel</Button>
+            onClick={() => void deleteAll()}>{t('commit.clean.delete')}</Button></>) : (<>
+    <Button onClick={onClose}>{t('common.cancel')}</Button>
     <Button appearance="primary" className="branches-danger-btn" disabled={n === 0}
-            onClick={() => setConfirming(true)}>Clean {n} item(s)…</Button></>)
+            onClick={() => setConfirming(true)}>{t('commit.clean.button', { n })}</Button></>)
 
   return (
-    <Dialog wide title="Clean working directory" onClose={busy ? () => {} : onClose} actions={actions}>
-      <Checkbox label="Remove untracked directories (-d)" checked={dirs} disabled={confirming}
+    <Dialog wide title={t('commit.clean.title')} onClose={busy ? () => {} : onClose} actions={actions}>
+      <Checkbox label={t('commit.clean.directories')} checked={dirs} disabled={confirming}
                 onChange={(_, d) => setDirs(!!d.checked)} />
       <RadioGroup value={mode} disabled={confirming} onChange={(_, d) => setMode(d.value as Mode)}>
-        <Radio value="untracked" label="Untracked files only" />
-        <Radio value="ignoredToo" label="Untracked and ignored files (-x)" />
-        <Radio value="onlyIgnored" label="Only ignored files (-X)" />
+        <Radio value="untracked" label={t('commit.clean.untracked')} />
+        <Radio value="ignoredToo" label={t('commit.clean.ignoredToo')} />
+        <Radio value="onlyIgnored" label={t('commit.clean.onlyIgnored')} />
       </RadioGroup>
-      <Field label="Limit to path (optional)">
+      <Field label={t('commit.clean.scope')}>
         <Input value={scope} disabled={confirming} onChange={(_, d) => setScope(d.value)} />
       </Field>
-      {preview === null ? <Spinner size="tiny" label="Loading preview…" />
-        : <Text size={200}>{n === 0 ? 'Nothing to clean' : `${n} item(s) will be deleted`}</Text>}
+      {preview === null ? <Spinner size="tiny" label={t('commit.clean.loading')} />
+        : <Text size={200}>{n === 0 ? t('commit.clean.nothing') : t('commit.clean.willDelete', { n })}</Text>}
       {n > 0 && <div className="clean-list mono">{preview?.items.map(p => <div key={p}>{p}</div>)}</div>}
     </Dialog>
   )

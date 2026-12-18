@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Input, Text, Tooltip } from '@fluentui/react-components'
 import { ArchiveRegular, ArchiveArrowBackRegular, ArrowExportUpRegular, DeleteRegular, AddRegular, RenameRegular, BranchRegular, DeleteDismissRegular } from '@fluentui/react-icons'
 import { api, errorMessage, type CommitDetail, type OpResult, type Stash, type StashOptions } from '../../api'
@@ -13,21 +14,22 @@ import './stash.css'
 
 /** Shared stash actions (toolbar menu, keyboard shortcuts, dialogs). */
 function useStashActions() {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const report = useCallback((res: OpResult | undefined, ok: string) => {
     if (!res) return
     if (res.success) notify(ok)
-    else if (res.conflicts?.length) { notify(`Stash applied with conflicts in ${res.conflicts.length} file(s)`, 'error'); askResolveConflicts() }
-    else notify(res.output || 'Stash failed', 'error')
-  }, [notify])
+    else if (res.conflicts?.length) { notify(t('stash.conflicted', { n: res.conflicts.length }), 'error'); askResolveConflicts() }
+    else notify(res.output || t('stash.failed'), 'error')
+  }, [notify, t])
   return {
-    stash: (opts: StashOptions, ok?: string) => run(async () => { await api.stashSave(opts); notify(ok ?? (opts.staged ? 'Staged changes stashed' : 'Changes stashed')) }),
-    pop: async (index = 0, restoreIndex = false) => report(await run(() => api.stashApply(index, true, restoreIndex)), `Popped stash@{${index}}`),
-    apply: async (index: number, restoreIndex = false) => report(await run(() => api.stashApply(index, false, restoreIndex)), `Applied stash@{${index}}`),
-    drop: (index: number) => run(async () => { await api.stashDrop(index); notify(`Dropped stash@{${index}}`) }),
-    clear: () => run(async () => { await api.stashClear(); notify('All stashes cleared') }),
-    rename: (s: Stash, message: string) => run(async () => { await api.stashRename(s.index, message); notify(`Renamed ${s.ref}`) }),
-    branch: async (s: Stash, name: string) => report(await run(() => api.stashBranch(s.index, name)), `Created branch ${name} from ${s.ref}`),
+    stash: (opts: StashOptions, ok?: string) => run(async () => { await api.stashSave(opts); notify(ok ?? (opts.staged ? t('stash.stagedStashed') : t('stash.stashed'))) }),
+    pop: async (index = 0, restoreIndex = false) => report(await run(() => api.stashApply(index, true, restoreIndex)), t('stash.popped', { ref: `stash@{${index}}` })),
+    apply: async (index: number, restoreIndex = false) => report(await run(() => api.stashApply(index, false, restoreIndex)), t('stash.applied', { ref: `stash@{${index}}` })),
+    drop: (index: number) => run(async () => { await api.stashDrop(index); notify(t('stash.dropped', { ref: `stash@{${index}}` })) }),
+    clear: () => run(async () => { await api.stashClear(); notify(t('stash.cleared')) }),
+    rename: (s: Stash, message: string) => run(async () => { await api.stashRename(s.index, message); notify(t('stash.renamed', { ref: s.ref })) }),
+    branch: async (s: Stash, name: string) => report(await run(() => api.stashBranch(s.index, name)), t('stash.branchCreated', { name, ref: s.ref })),
   }
 }
 
@@ -37,6 +39,7 @@ function useStashActions() {
  * Git Extensions shortcuts still stash / pop directly.
  */
 export function StashMenu() {
+  const { t } = useTranslation()
   const act = useStashActions()
   const [open, setOpen] = useState(false)
 
@@ -47,7 +50,7 @@ export function StashMenu() {
 
   return (
     <>
-      <Tooltip content="Stashes… (stash: Ctrl+Alt+Up, pop: Ctrl+Alt+Down)" relationship="label">
+      <Tooltip content={t('stash.tooltip')} relationship="label">
         <Button appearance="subtle" icon={<ArchiveRegular />} onClick={() => setOpen(true)} />
       </Tooltip>
       {open && <ManageStashesDialog onClose={() => setOpen(false)} />}
@@ -57,6 +60,7 @@ export function StashMenu() {
 
 /** Stash the working tree changes: message, staged only, untracked files. */
 function CreateStashForm() {
+  const { t } = useTranslation()
   const { status } = useRepo()
   const act = useStashActions()
   const [msg, setMsg] = useState('')
@@ -73,15 +77,15 @@ function CreateStashForm() {
   }
   return (
     <div className="stash-create">
-      <Input className="stash-create-msg" value={msg} placeholder="Message (optional)" onChange={(_, d) => setMsg(d.value)}
+      <Input className="stash-create-msg" value={msg} placeholder={t('stash.messageOptional')} onChange={(_, d) => setMsg(d.value)}
              onKeyDown={e => e.key === 'Enter' && void submit()} />
-      <Checkbox label="Only staged changes" checked={stagedOnly} onChange={(_, d) => setStagedOnly(!!d.checked)} />
-      <Checkbox label="Include untracked files" disabled={stagedOnly} checked={untracked && !stagedOnly}
+      <Checkbox label={t('stash.onlyStaged')} checked={stagedOnly} onChange={(_, d) => setStagedOnly(!!d.checked)} />
+      <Checkbox label={t('stash.includeUntracked')} disabled={stagedOnly} checked={untracked && !stagedOnly}
                 onChange={(_, d) => setUntracked(!!d.checked)} />
-      <Checkbox label="Keep staged changes (--keep-index)" disabled={stagedOnly} checked={keepIndex && !stagedOnly}
+      <Checkbox label={t('stash.keepIndex')} disabled={stagedOnly} checked={keepIndex && !stagedOnly}
                 onChange={(_, d) => setKeepIndex(!!d.checked)} />
-      <Tooltip content={can ? 'Stash the changes in the working directory' : stagedOnly ? 'Nothing is staged' : 'No local changes to stash'} relationship="description">
-        <Button appearance="primary" icon={<AddRegular />} disabled={!can} onClick={() => void submit()}>Stash changes</Button>
+      <Tooltip content={can ? t('stash.canTip') : stagedOnly ? t('stash.nothingStaged') : t('stash.noChanges')} relationship="description">
+        <Button appearance="primary" icon={<AddRegular />} disabled={!can} onClick={() => void submit()}>{t('stash.stashChanges')}</Button>
       </Tooltip>
     </div>
   )
@@ -89,6 +93,7 @@ function CreateStashForm() {
 
 /** Stash manager: create a stash; list the stashes with their changes and apply, pop or drop one. */
 export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { revision, notify } = useRepo()
   const act = useStashActions()
   const [stashes, setStashes] = useState<Stash[] | null>(null)
@@ -134,37 +139,37 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
   }, [cur?.hash, notify])
 
   return (
-    <Dialog title="Manage stashes" xwide onClose={onClose} actions={<>
+    <Dialog title={t('stash.manageTitle')} xwide onClose={onClose} actions={<>
       {confirmClear ? <>
-        <Text>Delete all {stashes?.length ?? 0} stashes? This cannot be undone.</Text>
-        <Button onClick={() => setConfirmClear(false)}>Cancel</Button>
-        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskClear.commit(); setConfirmClear(false); void act.clear() }}>Clear all</Button>
+        <Text>{t('stash.clearConfirm', { n: stashes?.length ?? 0 })}</Text>
+        <Button onClick={() => setConfirmClear(false)}>{t('common.cancel')}</Button>
+        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskClear.commit(); setConfirmClear(false); void act.clear() }}>{t('stash.clearAll')}</Button>
         {dontAskClear.checkbox}
       </> : confirmDrop && cur ? <>
-        <Text>Drop {cur.ref}? This cannot be undone.</Text>
-        <Button onClick={() => setConfirmDrop(false)}>Cancel</Button>
-        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskDrop.commit(); setConfirmDrop(false); void act.drop(cur.index) }}>Drop</Button>
+        <Text>{t('stash.dropConfirm', { ref: cur.ref })}</Text>
+        <Button onClick={() => setConfirmDrop(false)}>{t('common.cancel')}</Button>
+        <Button appearance="primary" className="btn-danger" onClick={() => { dontAskDrop.commit(); setConfirmDrop(false); void act.drop(cur.index) }}>{t('stash.drop')}</Button>
         {dontAskDrop.checkbox}
       </> : <>
-        <Checkbox label="Restore index" checked={restoreIndex} onChange={(_, d) => setRestoreIndex(!!d.checked)} />
-        <Button icon={<RenameRegular />} disabled={!cur} onClick={() => cur && setSub({ kind: 'rename', stash: cur })}>Rename…</Button>
-        <Button icon={<BranchRegular />} disabled={!cur} onClick={() => cur && setSub({ kind: 'branch', stash: cur })}>Create branch…</Button>
-        <Button icon={<DeleteDismissRegular />} className="stash-danger-text" disabled={!stashes?.length} onClick={() => askClear(() => setConfirmClear(true), () => { void act.clear() })}>Clear all…</Button>
+        <Checkbox label={t('stash.restoreIndex')} checked={restoreIndex} onChange={(_, d) => setRestoreIndex(!!d.checked)} />
+        <Button icon={<RenameRegular />} disabled={!cur} onClick={() => cur && setSub({ kind: 'rename', stash: cur })}>{t('stash.rename')}</Button>
+        <Button icon={<BranchRegular />} disabled={!cur} onClick={() => cur && setSub({ kind: 'branch', stash: cur })}>{t('stash.createBranch')}</Button>
+        <Button icon={<DeleteDismissRegular />} className="stash-danger-text" disabled={!stashes?.length} onClick={() => askClear(() => setConfirmClear(true), () => { void act.clear() })}>{t('stash.clearAllEllipsis')}</Button>
         <span className="spacer" />
-        <Button icon={<DeleteRegular />} disabled={!cur} onClick={() => { if (cur) askDrop(() => setConfirmDrop(true), () => { void act.drop(cur.index) }) }}>Drop</Button>
-        <Button icon={<ArchiveArrowBackRegular />} disabled={!cur} onClick={() => cur && void act.apply(cur.index, restoreIndex)}>Apply</Button>
-        <Button icon={<ArrowExportUpRegular />} appearance="primary" disabled={!cur} onClick={() => cur && void act.pop(cur.index, restoreIndex)}>Pop</Button>
-        <Button onClick={onClose}>Close</Button>
+        <Button icon={<DeleteRegular />} disabled={!cur} onClick={() => { if (cur) askDrop(() => setConfirmDrop(true), () => { void act.drop(cur.index) }) }}>{t('stash.drop')}</Button>
+        <Button icon={<ArchiveArrowBackRegular />} disabled={!cur} onClick={() => cur && void act.apply(cur.index, restoreIndex)}>{t('stash.apply')}</Button>
+        <Button icon={<ArrowExportUpRegular />} appearance="primary" disabled={!cur} onClick={() => cur && void act.pop(cur.index, restoreIndex)}>{t('stash.pop')}</Button>
+        <Button onClick={onClose}>{t('common.close')}</Button>
       </>}
     </>}>
       <CreateStashForm />
-      {sub?.kind === 'rename' && <TextPromptDialog title={`Rename ${sub.stash.ref}`} label="Message" okLabel="Rename"
-        initial={sub.stash.message.replace(/^(WIP on|On) [^:]*: /, '')} onClose={() => setSub(null)} onOk={t => void act.rename(sub.stash, t)} />}
-      {sub?.kind === 'branch' && <TextPromptDialog title={`Create branch from ${sub.stash.ref}`} label="Branch name" okLabel="Create"
+      {sub?.kind === 'rename' && <TextPromptDialog title={t('stash.renameTitle', { ref: sub.stash.ref })} label={t('stash.messageLabel')} okLabel={t('stash.renameOk')}
+        initial={sub.stash.message.replace(/^(WIP on|On) [^:]*: /, '')} onClose={() => setSub(null)} onOk={text => void act.rename(sub.stash, text)} />}
+      {sub?.kind === 'branch' && <TextPromptDialog title={t('stash.branchTitle', { ref: sub.stash.ref })} label={t('stash.branchName')} okLabel={t('stash.createOk')}
         initial="" onClose={() => setSub(null)} onOk={n => void act.branch(sub.stash, n)} />}
       <div className="stash-manage">
         <div className="stash-list" style={{ width: listW }}>
-          {stashes?.length === 0 && <div className="muted stash-empty">No stashes</div>}
+          {stashes?.length === 0 && <div className="muted stash-empty">{t('stash.none')}</div>}
           {stashes?.map((s, i) => (
             <div key={s.ref} className={`stash-item${i === sel ? ' selected' : ''}`} onClick={() => { setSel(i); setConfirmDrop(false) }}>
               <div className="stash-ref">{s.ref} <span className="muted">· {new Date(s.date * 1000).toLocaleString()}</span></div>
@@ -174,7 +179,7 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
         </div>
         <Splitter dir="col" size={listW} onChange={setListW} initial={listInit} min={180} minRest={320} />
         <div className="stash-changes">
-          {cur && detail ? <CommitDiff source={{ kind: 'commit', hash: cur.hash, parents: detail.commit.parents ?? [], parent: 0 }} files={detail.files ?? []} /> : <div className="muted stash-empty">{cur ? 'Loading…' : ''}</div>}
+          {cur && detail ? <CommitDiff source={{ kind: 'commit', hash: cur.hash, parents: detail.commit.parents ?? [], parent: 0 }} files={detail.files ?? []} /> : <div className="muted stash-empty">{cur ? t('common.loading') : ''}</div>}
         </div>
       </div>
     </Dialog>
@@ -185,11 +190,12 @@ export function ManageStashesDialog({ onClose }: { onClose: () => void }) {
 function TextPromptDialog({ title, label, initial, okLabel, onOk, onClose }: {
   title: string; label: string; initial: string; okLabel: string; onOk: (text: string) => void; onClose: () => void
 }) {
+  const { t } = useTranslation()
   const [text, setText] = useState(initial)
-  const ok = () => { const t = text.trim(); if (!t) return; onClose(); onOk(t) }
+  const ok = () => { const v = text.trim(); if (!v) return; onClose(); onOk(v) }
   return (
     <Dialog title={title} onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
       <Button appearance="primary" disabled={!text.trim()} onClick={ok}>{okLabel}</Button>
     </>}>
       <Input autoFocus value={text} placeholder={label} aria-label={label} onChange={(_, d) => setText(d.value)}
@@ -200,20 +206,21 @@ function TextPromptDialog({ title, label, initial, okLabel, onOk, onClose }: {
 
 /** Stash only the chosen files (from the Commit tab's file menu). */
 export function StashFilesDialog({ paths, includeUntracked, onClose }: { paths: string[]; includeUntracked: boolean; onClose: () => void }) {
+  const { t } = useTranslation()
   const act = useStashActions()
   const [msg, setMsg] = useState('')
   const submit = () => {
     onClose()
-    void act.stash({ message: msg.trim(), includeUntracked, keepIndex: false, staged: false, paths }, `Stashed ${paths.length} file(s)`)
+    void act.stash({ message: msg.trim(), includeUntracked, keepIndex: false, staged: false, paths }, t('stash.filesStashed', { n: paths.length }))
   }
   return (
-    <Dialog title="Stash selected files" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" icon={<ArchiveRegular />} onClick={submit}>Stash</Button>
+    <Dialog title={t('stash.filesTitle')} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" icon={<ArchiveRegular />} onClick={submit}>{t('stash.filesOk')}</Button>
     </>}>
-      <Input autoFocus value={msg} placeholder="Message (optional)" aria-label="Message (optional)" onChange={(_, d) => setMsg(d.value)}
+      <Input autoFocus value={msg} placeholder={t('stash.messageOptional')} aria-label={t('stash.messageOptional')} onChange={(_, d) => setMsg(d.value)}
              onKeyDown={e => e.key === 'Enter' && submit()} style={{ width: '100%' }} />
-      <Text block>Stash {paths.length} selected file(s)</Text>
+      <Text block>{t('stash.filesCount', { n: paths.length })}</Text>
     </Dialog>
   )
 }

@@ -1138,5 +1138,457 @@
       "grayNonRelatives": "Làm xám các commit không liên quan đến commit đã chọn",
       "button": "Hiển thị"
     }
+  },
+  "commit": {
+    "clean": {
+      "removed": "Đã xóa {{n}} mục",
+      "confirm": "Xóa vĩnh viễn {{n}} mục? Không thể hoàn tác.",
+      "back": "Quay lại",
+      "delete": "Xóa",
+      "button": "Dọn {{n}} mục…",
+      "title": "Dọn thư mục làm việc",
+      "directories": "Xóa cả thư mục chưa theo dõi (-d)",
+      "untracked": "Chỉ tệp chưa theo dõi",
+      "ignoredToo": "Tệp chưa theo dõi và tệp bị bỏ qua (-x)",
+      "onlyIgnored": "Chỉ tệp bị bỏ qua (-X)",
+      "scope": "Giới hạn trong đường dẫn (không bắt buộc)",
+      "loading": "Đang tải bản xem trước…",
+      "nothing": "Không có gì để dọn",
+      "willDelete": "{{n}} mục sẽ bị xóa"
+    },
+    "options": {
+      "gpg": {
+        "config": "Dùng git config (commit.gpgsign)",
+        "default": "Ký bằng khóa mặc định",
+        "key": "Ký bằng ID khóa…"
+      },
+      "button": "Tùy chọn",
+      "author": "Tác giả",
+      "authorPlaceholder": "Tên <email>",
+      "date": "Ngày",
+      "dateHint": "Đặt ngày của tác giả",
+      "datePlaceholder": "ví dụ 2026-12-17 14:30 hoặc \"yesterday\"",
+      "noVerify": "Bỏ qua hook (--no-verify)",
+      "gpgSigning": "Ký GPG",
+      "keyId": "ID khóa",
+      "keyIdAria": "ID khóa GPG",
+      "reset": "Đặt lại"
+    },
+    "flagged": {
+      "title": "Tệp assume-unchanged / skip-worktree",
+      "clearAssume": "Bỏ assume-unchanged",
+      "clearSkip": "Bỏ skip-worktree",
+      "none": "Không có tệp nào được đánh dấu",
+      "assume": "assume unchanged",
+      "skip": "skip worktree"
+    },
+    "more": "Thêm thao tác",
+    "filtered": "(đã lọc)",
+    "noFiles": "Không có tệp",
+    "hunk": {
+      "stage": "Stage hunk",
+      "discard": "Bỏ hunk",
+      "unstage": "Unstage hunk"
+    },
+    "committed": "Đã commit {{hash}}",
+    "pushNotStarted": "Đã commit, nhưng không thể bắt đầu push (đang có một thao tác remote khác chạy)",
+    "undone": "Đã hoàn tác commit cuối",
+    "action": {
+      "stageSelected": "Stage mục đã chọn",
+      "stageAll": "Stage tất cả",
+      "discardSelected": "Bỏ mục đã chọn",
+      "showUntracked": "Hiện tệp chưa theo dõi",
+      "showIgnored": "Hiện tệp bị bỏ qua",
+      "clean": "Dọn thư mục làm việc…",
+      "flagged": "Tệp assume-unchanged / skip-worktree…",
+      "unstageSelected": "Unstage mục đã chọn",
+      "unstageAll": "Unstage tất cả",
+      "resolveConflicts": "Giải quyết xung đột merge…",
+      "markResolved": "Đánh dấu đã giải quyết"
+    },
+    "filterFiles": "Lọc tệp",
+    "section": {
+      "conflicts": "Xung đột",
+      "unstaged": "Thay đổi chưa stage",
+      "staged": "Thay đổi đã stage"
+    },
+    "badge": {
+      "staged": "đã stage",
+      "workingTree": "working tree"
+    },
+    "line_other": "{{count}} dòng",
+    "stageLines": "Stage {{lines}}",
+    "resetLines": "Reset {{lines}}",
+    "unstageLines": "Unstage {{lines}}",
+    "ignoredFolder": "Thư mục bị bỏ qua — các tệp trong đó không được liệt kê",
+    "messagePlaceholder": "Nội dung commit (Ctrl/Cmd+Enter để commit)",
+    "message": "Nội dung commit",
+    "undoLast": "Hoàn tác commit cuối…",
+    "firstLine": "Dòng đầu: {{len}} / 50 (tối đa {{max}})",
+    "secondLine": "Dòng thứ hai nên để trống",
+    "longLine": "Dòng {{line}} dài hơn {{max}}",
+    "recentTip": "Nội dung commit gần đây (Ctrl+Up / Ctrl+Down)",
+    "recent": "Nội dung commit gần đây",
+    "noRecent": "Không có nội dung commit gần đây",
+    "amend": "Amend",
+    "resetAuthor": "Đặt lại tác giả",
+    "signOff": "Sign-off",
+    "amendCommit": "Amend commit",
+    "commit": "Commit",
+    "amendNoPush": "Commit đã amend cần force push; hãy dùng tùy chọn Push",
+    "commitAndPushTip": "Commit và push",
+    "commitAndPush": "Commit & push",
+    "undo": {
+      "title": "Hoàn tác commit cuối",
+      "button": "Hoàn tác commit",
+      "question": "Hoàn tác commit cuối \"{{first}}\"?",
+      "note": "Commit sẽ bị gỡ khỏi branch; các thay đổi của nó vẫn ở trạng thái đã stage.",
+      "published": "Commit này đã có trên {{upstream}}. Hoàn tác nó sẽ viết lại lịch sử đã công khai; bạn sẽ phải force-push."
+    },
+    "discard": {
+      "title": "Bỏ thay đổi",
+      "button": "Bỏ",
+      "files": "Bỏ thay đổi trong {{n}} tệp? Không thể hoàn tác.",
+      "untracked": "{{n}} tệp chưa theo dõi hoặc bị bỏ qua sẽ bị xóa khỏi ổ đĩa.",
+      "lines": "Reset {{n}} dòng đã chọn trong working tree? Không thể hoàn tác.",
+      "hunk": "Bỏ hunk này khỏi working tree? Không thể hoàn tác."
+    },
+    "menu": {
+      "copied": "{{what}}: đã sao chép",
+      "fullPath": "Đường dẫn đầy đủ",
+      "relativePath": "Đường dẫn tương đối",
+      "wslPath": "Đường dẫn WSL",
+      "cygwinPath": "Đường dẫn Cygwin",
+      "copyFailed": "Sao chép thất bại",
+      "copyPaths": "Sao chép đường dẫn",
+      "copyRelativePosix": "Sao chép đường dẫn tương đối - POSIX",
+      "copyRelativeNative": "Sao chép đường dẫn tương đối - gốc của hệ điều hành",
+      "copyFullNative": "Sao chép đường dẫn đầy đủ - gốc của hệ điều hành",
+      "copyFullWsl": "Sao chép đường dẫn đầy đủ - WSL",
+      "copyFullCygwin": "Sao chép đường dẫn đầy đủ - Cygwin",
+      "stashSelected": "Stash các tệp đã chọn…",
+      "resetTo": "Reset tệp về",
+      "resetIndex": "Index (bỏ thay đổi chưa stage)",
+      "resetHead": "HEAD (bỏ mọi thay đổi)",
+      "resetChunk": "Reset chunk của tệp…",
+      "interactiveAdd": "Add tương tác…",
+      "selectAll": "Chọn tất cả",
+      "collapseAll": "Thu gọn tất cả",
+      "expandAll": "Mở rộng tất cả",
+      "openDifftool": "Mở bằng difftool",
+      "openWorkingFile": "Mở tệp trong thư mục làm việc",
+      "deleteFile": "Xóa tệp",
+      "showInFolder": "Hiện trong thư mục",
+      "fileHistory": "Lịch sử tệp",
+      "blame": "Blame",
+      "findFile": "Tìm tệp…",
+      "advanced": "Nâng cao",
+      "assumeUnchanged": "Assume unchanged",
+      "skipWorktree": "Skip worktree",
+      "addGitignore": "Thêm tệp vào .gitignore",
+      "addExclude": "Thêm tệp vào .git/info/exclude"
+    },
+    "markedAssume": "Đã đánh dấu {{n}} tệp là assume-unchanged",
+    "markedSkip": "Đã đánh dấu {{n}} tệp là skip-worktree",
+    "noBlame": "Không có blame cho {{path}}",
+    "nFiles": "{{n}} tệp",
+    "resetHead": {
+      "title": "Reset về HEAD",
+      "ok": "Reset",
+      "text": "Reset {{what}} về HEAD?\n\nMọi thay đổi đã stage và chưa stage sẽ bị mất.",
+      "removed": "{{n}} tệp không có trong HEAD sẽ bị xóa khỏi ổ đĩa."
+    },
+    "delete": "Xóa",
+    "deleteText": "Xóa {{what}} khỏi thư mục làm việc?\n\nKhông thể hoàn tác.",
+    "blameTitle": "Blame — {{path}}",
+    "hunks": {
+      "stageChunk": "Stage chunk",
+      "confirmReset": "Bấm lần nữa để reset",
+      "resetChunk": "Reset chunk",
+      "titleStage": "Add tương tác — {{path}}",
+      "titleReset": "Reset chunk của tệp — {{path}}",
+      "none": "Không còn thay đổi chưa stage nào trong tệp này"
+    },
+    "ignore": {
+      "added": "Đã thêm {{n}} mẫu vào {{file}}",
+      "title": "Thêm vào {{file}}",
+      "add": "Thêm",
+      "patterns": "Các mẫu sẽ thêm vào {{file}} (mỗi dòng một mẫu)"
+    }
+  },
+  "stash": {
+    "conflicted": "Đã áp dụng stash nhưng có xung đột ở {{n}} tệp",
+    "failed": "Stash thất bại",
+    "stagedStashed": "Đã stash các thay đổi đã stage",
+    "stashed": "Đã stash các thay đổi",
+    "popped": "Đã pop {{ref}}",
+    "applied": "Đã áp dụng {{ref}}",
+    "dropped": "Đã bỏ {{ref}}",
+    "cleared": "Đã xóa mọi stash",
+    "renamed": "Đã đổi tên {{ref}}",
+    "branchCreated": "Đã tạo branch {{name}} từ {{ref}}",
+    "tooltip": "Stash… (stash: Ctrl+Alt+Up, pop: Ctrl+Alt+Down)",
+    "messageOptional": "Thông điệp (không bắt buộc)",
+    "onlyStaged": "Chỉ các thay đổi đã stage",
+    "includeUntracked": "Gồm cả tệp chưa theo dõi",
+    "keepIndex": "Giữ các thay đổi đã stage (--keep-index)",
+    "canTip": "Stash các thay đổi trong thư mục làm việc",
+    "nothingStaged": "Không có gì được stage",
+    "noChanges": "Không có thay đổi cục bộ nào để stash",
+    "stashChanges": "Stash các thay đổi",
+    "manageTitle": "Quản lý stash",
+    "clearConfirm": "Xóa tất cả {{n}} stash? Không thể hoàn tác.",
+    "clearAll": "Xóa tất cả",
+    "dropConfirm": "Bỏ {{ref}}? Không thể hoàn tác.",
+    "drop": "Bỏ",
+    "restoreIndex": "Khôi phục index",
+    "rename": "Đổi tên…",
+    "createBranch": "Tạo branch…",
+    "clearAllEllipsis": "Xóa tất cả…",
+    "apply": "Áp dụng",
+    "pop": "Pop",
+    "renameTitle": "Đổi tên {{ref}}",
+    "messageLabel": "Thông điệp",
+    "renameOk": "Đổi tên",
+    "branchTitle": "Tạo branch từ {{ref}}",
+    "branchName": "Tên branch",
+    "createOk": "Tạo",
+    "none": "Không có stash nào",
+    "filesStashed": "Đã stash {{n}} tệp",
+    "filesTitle": "Stash các tệp đã chọn",
+    "filesOk": "Stash",
+    "filesCount": "Stash {{n}} tệp đã chọn"
+  },
+  "conflicts": {
+    "ask": {
+      "title": "Xung đột merge",
+      "text": "Có xung đột merge chưa được giải quyết, giải quyết ngay bây giờ?"
+    },
+    "title": "Giải quyết xung đột merge",
+    "side": {
+      "local": "Local/hiện tại ({{side}})",
+      "base": "Base",
+      "remote": "Remote/nhận vào ({{side}})"
+    },
+    "tip": {
+      "rebaseLocal": "Chỉ lấy các thay đổi từ branch mà bạn đang rebase lên",
+      "rebaseRemote": "Chỉ lấy các thay đổi từ branch mà bạn đang rebase",
+      "local": "Chỉ lấy các thay đổi từ branch hiện tại",
+      "remote": "Chỉ lấy các thay đổi từ branch mà bạn đang merge",
+      "base": "Không lấy thay đổi nào và quay về nội dung base!"
+    },
+    "noBaseRevision": "Không có revision base cho các tệp đã chọn.",
+    "noMergetool": "Chưa cấu hình mergetool nào.\nHãy đặt bằng: git config --global merge.tool <tool>",
+    "describe": {
+      "both": "Tệp đã bị thay đổi ở cả phía cục bộ ({{ours}}) lẫn remote ({{theirs}}). Hãy merge các thay đổi.",
+      "bothAdded": "Một tệp cùng tên đã được tạo ở cả phía cục bộ ({{ours}}) lẫn remote ({{theirs}}). Hãy chọn tệp muốn giữ hoặc merge các tệp.",
+      "deletedLocal": "Tệp đã bị xóa ở phía cục bộ ({{ours}}) và bị sửa ở remote ({{theirs}}). Hãy chọn xóa tệp hoặc giữ bản đã sửa.",
+      "deletedRemote": "Tệp đã bị sửa ở phía cục bộ ({{ours}}) và bị xóa ở remote ({{theirs}}). Hãy chọn xóa tệp hoặc giữ bản đã sửa."
+    },
+    "selectFile": "Chọn tệp",
+    "noBase": "không có base",
+    "sideDeleted": "đã xóa",
+    "saved": "Đã lưu vào {{path}}",
+    "menu": {
+      "merge": "Merge",
+      "choose": "Chọn {{side}}",
+      "chooseBase": "Chọn base",
+      "open": {
+        "local": "Mở local",
+        "remote": "Mở remote",
+        "base": "Mở base",
+        "file": "Mở"
+      },
+      "save": {
+        "local": "Lưu local thành…",
+        "remote": "Lưu remote thành…",
+        "base": "Lưu base thành…"
+      },
+      "showInFolder": "Hiện trong thư mục",
+      "fileHistory": "Lịch sử tệp"
+    },
+    "openIn": "Mở trong {{tool}}",
+    "openInMergetool": "Mở trong mergetool",
+    "markSolved": "Đánh dấu xung đột đã giải quyết",
+    "choose": {
+      "local": "Chọn local",
+      "remote": "Chọn remote",
+      "base": "Chọn base"
+    },
+    "openVersion": {
+      "local": "Mở phiên bản local",
+      "remote": "Mở phiên bản remote",
+      "base": "Mở phiên bản base"
+    },
+    "saveVersion": {
+      "local": "Lưu phiên bản local thành…",
+      "remote": "Lưu phiên bản remote thành…",
+      "base": "Lưu phiên bản base thành…"
+    },
+    "aborted": "Đã hủy việc giải quyết xung đột",
+    "deleted": {
+      "noLocal": "Tệp {{path}} không có revision cục bộ.\nTệp đã bị xóa ở phía cục bộ ({{ours}}) nhưng bị sửa ở remote ({{theirs}}).\n\nHãy chọn xóa tệp hoặc giữ bản đã sửa.",
+      "noRemote": "Tệp {{path}} không có revision remote.\nTệp đã bị sửa ở phía cục bộ ({{ours}}) nhưng bị xóa ở remote ({{theirs}}).\n\nHãy chọn xóa tệp hoặc giữ bản đã sửa."
+    },
+    "deleteFile": "Xóa tệp",
+    "keepModified": "Giữ bản đã sửa",
+    "binary": {
+      "keepBase": "Giữ tệp base",
+      "text": "Tệp ({{path}}) có vẻ là tệp nhị phân.\nHãy chọn giữ tệp cục bộ ({{ours}}), remote ({{theirs}}) hoặc base."
+    },
+    "solved": {
+      "title": "Đã giải quyết xung đột?",
+      "text": "Xung đột merge đã được giải quyết chưa?"
+    },
+    "reset": {
+      "title": "Reset",
+      "text": "Bạn có thể hủy việc giải quyết xung đột hiện tại bằng cách reset hard.\nMọi thay đổi kể từ commit cuối sẽ bị xóa.\n\nBạn có muốn reset các thay đổi không?",
+      "button": "Reset"
+    },
+    "reset2": {
+      "title": "CẢNH BÁO!",
+      "ok": "Có, xóa mọi thay đổi",
+      "text": "Bạn có chắc muốn XÓA mọi thay đổi không?\n\nKhông thể hoàn tác thao tác này."
+    },
+    "done": {
+      "newConflicts": "{{n}} tệp xung đột mới.",
+      "couldNotContinue": "Không thể tiếp tục",
+      "merged": "Đã commit merge",
+      "continued": "Đã tiếp tục",
+      "textMerging": "Mọi xung đột merge đã được giải quyết, bạn có thể commit.\nBạn có muốn commit ngay không?",
+      "textRebasing": "Mọi xung đột merge đã được giải quyết.\nBạn đang ở giữa một lần rebase, tiếp tục rebase?",
+      "textApplying": "Mọi xung đột merge đã được giải quyết.\nTiếp tục apply các patch?",
+      "textNormal": "Mọi xung đột merge đã được giải quyết.",
+      "textOther": "Mọi xung đột merge đã được giải quyết.\nTiếp tục {{op}}?",
+      "titleCommit": "Commit",
+      "title": "Đã giải quyết xung đột",
+      "later": "Để sau",
+      "continue": "Tiếp tục"
+    },
+    "start": "Chạy mergetool",
+    "rescan": "Quét lại xung đột merge",
+    "unresolved": "Xung đột merge chưa giải quyết",
+    "none": "Không có xung đột merge nào chưa giải quyết.",
+    "nSelected": "Đã chọn {{n}} tệp",
+    "hint": "Hãy sửa tệp trong thư mục làm việc bằng tay (xóa các dấu xung đột), rồi đánh dấu đã giải quyết.",
+    "kind": {
+      "bothModified": "cả hai cùng sửa",
+      "bothAdded": "cả hai cùng thêm",
+      "deletedByUs": "bị xóa ở phía cục bộ",
+      "deletedByThem": "bị xóa ở remote",
+      "addedByThem": "được thêm ở remote",
+      "addedByUs": "được thêm ở phía cục bộ"
+    },
+    "preview": {
+      "select": "Chọn một tệp để xem các xung đột của nó",
+      "submodule": "Submodule {{path}}: hãy chọn commit cục bộ hoặc remote.",
+      "deletedWd": "{{path}} đã bị xóa trong thư mục làm việc.",
+      "tooLarge": "{{path}} quá lớn để hiển thị.",
+      "binary": "{{path}} là tệp nhị phân. Hãy chọn phiên bản cục bộ, remote hoặc base.",
+      "count_other": "{{count}} xung đột",
+      "previous": "Trước",
+      "next": "Sau",
+      "loadingMore": "Đang tải thêm dòng… ({{shown}} / {{total}})",
+      "capped": "Chỉ hiện {{max}} dòng đầu tiên."
+    },
+    "solveTitle": "Giải quyết xung đột merge"
+  },
+  "worktrees": {
+    "pickTitle": "Thư mục worktree",
+    "created": "Đã tạo worktree {{path}}",
+    "add": {
+      "title": "Thêm worktree",
+      "button": "Thêm",
+      "existing": "Branch có sẵn",
+      "new": "Branch mới",
+      "detach": "Detached HEAD",
+      "branch": "Branch",
+      "choose": "Chọn một branch",
+      "name": "Tên",
+      "startPoint": "Điểm bắt đầu",
+      "commit": "Commit",
+      "open": "Mở worktree mới"
+    },
+    "folder": "Thư mục",
+    "moved": "Đã di chuyển worktree tới {{dest}}",
+    "move": {
+      "title": "Di chuyển worktree",
+      "button": "Di chuyển",
+      "worktree": "Worktree",
+      "newFolder": "Thư mục mới"
+    },
+    "locked": "Đã khóa {{path}}",
+    "lock": {
+      "title": "Khóa worktree",
+      "button": "Khóa",
+      "reason": "Lý do (không bắt buộc)"
+    },
+    "removed": "Đã xóa worktree {{path}}",
+    "remove": {
+      "kept": "Branch {{branch}} được giữ lại.",
+      "title": "Xóa worktree",
+      "ok": "Xóa",
+      "text": "Xóa worktree {{path}}? Thư mục của nó sẽ bị xóa.",
+      "force": "Vẫn xóa",
+      "dirty": "{{path}} có các tệp đã sửa hoặc chưa theo dõi. Xóa chúng cùng với worktree?",
+      "submodules": "{{path}} chứa các submodule. Các bản checkout và bản sao repository của chúng trong worktree này, gồm cả các commit chưa push, sẽ bị xóa. Thử lại với force?"
+    },
+    "pruned": "Đã dọn các worktree",
+    "nothingToPrune": "Không có gì để dọn",
+    "prune": {
+      "title": "Dọn các worktree",
+      "ok": "Dọn"
+    }
+  },
+  "submodules": {
+    "add": {
+      "title": "Thêm submodule",
+      "done": "Đã thêm submodule {{path}} (đã stage; hãy commit để hoàn tất)",
+      "button": "Thêm",
+      "url": "URL của kho",
+      "path": "Đường dẫn",
+      "pathHint": "Tính từ thư mục gốc của kho.",
+      "branch": "Branch",
+      "branchPlaceholder": "Mặc định của remote"
+    },
+    "manage": {
+      "title": "Submodule",
+      "none": "Không có submodule nào. Hãy dùng Thêm… để thêm.",
+      "path": "Đường dẫn",
+      "status": "Trạng thái",
+      "commit": "Commit",
+      "branch": "Branch",
+      "url": "URL",
+      "add": "Thêm…",
+      "open": "Mở",
+      "openParent": "Mở {{parent}}",
+      "initialize": "Khởi tạo",
+      "update": "Cập nhật",
+      "updateAll": "Cập nhật tất cả",
+      "synchronize": "Đồng bộ",
+      "remove": "Xóa",
+      "removeEllipsis": "Xóa…",
+      "recursive": "Đệ quy",
+      "init": "Khởi tạo các submodule chưa khởi tạo",
+      "remote": "Dùng branch remote-tracking (--remote)",
+      "force": "Force (bỏ các thay đổi cục bộ trong submodule)",
+      "updateTitle": "Cập nhật submodule",
+      "updateOk": "Cập nhật",
+      "forceText": "Force sẽ bỏ các thay đổi cục bộ trong working tree của các submodule."
+    },
+    "synced": "Đã đồng bộ URL của submodule",
+    "button": {
+      "superproject": "Superproject: {{name}}",
+      "aria": "Submodule",
+      "openSuperproject": "Mở superproject {{name}}",
+      "updateAll": "Cập nhật tất cả submodule",
+      "initUpdateAll": "Khởi tạo và cập nhật tất cả",
+      "syncUrls": "Đồng bộ URL",
+      "manage": "Quản lý submodule…"
+    },
+    "removed": "Đã xóa {{path}}. Hãy commit để hoàn tất.",
+    "remove": {
+      "title": "Xóa submodule"
+    }
   }
 }

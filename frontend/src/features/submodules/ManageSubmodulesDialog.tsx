@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox } from '@fluentui/react-components'
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -11,6 +12,7 @@ import './submodules.css'
 
 /** Lists the submodules (nested ones included) with Add / Open / Initialize / Update / Synchronize / Remove. */
 export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { root, openRepo, run, notify } = useRepo()
   const { list } = useSubmodules()
   const update = useUpdateSubmodules()
@@ -42,13 +44,13 @@ export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
   const toggle = (k: keyof typeof form) => (_: unknown, d: { checked: boolean | 'mixed' }) => setForm(f => ({ ...f, [k]: d.checked === true }))
 
   return <>
-    <Dialog wide title="Submodules" onClose={busy ? () => {} : onClose}
-      actions={<Button appearance="primary" disabled={busy} onClick={onClose}>Close</Button>}>
+    <Dialog wide title={t('submodules.manage.title')} onClose={busy ? () => {} : onClose}
+      actions={<Button appearance="primary" disabled={busy} onClick={onClose}>{t('common.close')}</Button>}>
       {list.length === 0
-        ? <div className="muted">No submodules. Use Add… to add one.</div>
+        ? <div className="muted">{t('submodules.manage.none')}</div>
         : <div className="sub-scroll">
           <table className="sub-table">
-            <thead><tr><th>Path</th><th>Status</th><th>Commit</th><th>Branch</th><th>URL</th></tr></thead>
+            <thead><tr><th>{t('submodules.manage.path')}</th><th>{t('submodules.manage.status')}</th><th>{t('submodules.manage.commit')}</th><th>{t('submodules.manage.branch')}</th><th>{t('submodules.manage.url')}</th></tr></thead>
             <tbody>
               {list.map(s => (
                 <tr key={s.fullPath} aria-selected={s.fullPath === selected} tabIndex={0}
@@ -65,24 +67,24 @@ export function ManageSubmodulesDialog({ onClose }: { onClose: () => void }) {
           </table>
         </div>}
       <div className="sub-buttons">
-        <Button disabled={busy} onClick={() => setAdding(true)}>Add…</Button>
-        <Button disabled={busy || !sel || sel.status === 'uninitialized'} onClick={() => { if (sel) void openRepo(sel.fullPath) }}>Open</Button>
-        {nested && <Button disabled={busy || !parent} onClick={() => { if (sel) openParent(sel) }}>Open {sel.parent}</Button>}
-        <Button disabled={busy || nested || list.length === 0} onClick={() => { void quick(() => api.initSubmodules(paths)) }}>Initialize</Button>
-        <Button disabled={busy || nested || list.length === 0} onClick={startUpdate}>{sel ? 'Update' : 'Update all'}</Button>
-        <Button disabled={busy || nested || list.length === 0} onClick={() => { void quick(() => api.syncSubmodules(paths), 'Submodule URLs synchronized') }}>Synchronize</Button>
-        <Button disabled={busy || !sel || nested} onClick={() => { if (sel) removeSub.ask(sel, () => setRemoving(true)) }}>Remove…</Button>
+        <Button disabled={busy} onClick={() => setAdding(true)}>{t('submodules.manage.add')}</Button>
+        <Button disabled={busy || !sel || sel.status === 'uninitialized'} onClick={() => { if (sel) void openRepo(sel.fullPath) }}>{t('submodules.manage.open')}</Button>
+        {nested && <Button disabled={busy || !parent} onClick={() => { if (sel) openParent(sel) }}>{t('submodules.manage.openParent', { parent: sel.parent })}</Button>}
+        <Button disabled={busy || nested || list.length === 0} onClick={() => { void quick(() => api.initSubmodules(paths)) }}>{t('submodules.manage.initialize')}</Button>
+        <Button disabled={busy || nested || list.length === 0} onClick={startUpdate}>{sel ? t('submodules.manage.update') : t('submodules.manage.updateAll')}</Button>
+        <Button disabled={busy || nested || list.length === 0} onClick={() => { void quick(() => api.syncSubmodules(paths), t('submodules.synced')) }}>{t('submodules.manage.synchronize')}</Button>
+        <Button disabled={busy || !sel || nested} onClick={() => { if (sel) removeSub.ask(sel, () => setRemoving(true)) }}>{t('submodules.manage.removeEllipsis')}</Button>
       </div>
       <div className="sub-options">
-        <Checkbox label="Recursive" checked={form.recursive} onChange={toggle('recursive')} />
-        <Checkbox label="Initialize uninitialized submodules" checked={form.init} onChange={toggle('init')} />
-        <Checkbox label="Use the remote-tracking branch (--remote)" checked={form.remote} onChange={toggle('remote')} />
-        <Checkbox label="Force (discard local changes in submodules)" checked={form.force} onChange={toggle('force')} />
+        <Checkbox label={t('submodules.manage.recursive')} checked={form.recursive} onChange={toggle('recursive')} />
+        <Checkbox label={t('submodules.manage.init')} checked={form.init} onChange={toggle('init')} />
+        <Checkbox label={t('submodules.manage.remote')} checked={form.remote} onChange={toggle('remote')} />
+        <Checkbox label={t('submodules.manage.force')} checked={form.force} onChange={toggle('force')} />
       </div>
     </Dialog>
     {adding && <AddSubmoduleDialog onClose={() => setAdding(false)} />}
     {removing && sel && <RemoveSubmoduleConfirm submodule={sel} onBusy={setBusy} onClose={() => setRemoving(false)} />}
-    {confirmForce && <ConfirmDialog confirmKey="discardChanges" danger title="Update submodules" okLabel="Update"
-      text="Force discards local changes in the submodules' working trees." onOk={doUpdate} onClose={() => setConfirmForce(false)} />}
+    {confirmForce && <ConfirmDialog confirmKey="discardChanges" danger title={t('submodules.manage.updateTitle')} okLabel={t('submodules.manage.updateOk')}
+      text={t('submodules.manage.forceText')} onOk={doUpdate} onClose={() => setConfirmForce(false)} />}
   </>
 }

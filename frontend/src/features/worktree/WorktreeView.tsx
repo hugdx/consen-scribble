@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { api, errorMessage, type DiffHunk, type FileChange, type FileDiff } from '../../api'
 import {
   Badge, Button, Checkbox, CounterBadge, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Spinner, Text, Textarea, Toolbar, Tooltip,
@@ -106,6 +107,7 @@ function Section({ title, total, area, files, rows, selected, focus, activeDir, 
   onToggleDir: (area: Area, dir: string) => void
   buttons: React.ReactNode
 }) {
+  const { t } = useTranslation()
   const fileRow = (f: FileChange, depth?: number) => (
     <FileRow key={f.path} f={f} depth={depth}
       selected={selected.has(f.path)}
@@ -118,12 +120,12 @@ function Section({ title, total, area, files, rows, selected, focus, activeDir, 
     <div className="worktree-section">
       <div className="worktree-section-head">
         <Text weight="semibold" size={300}>{title}</Text>
-        {total !== undefined && total > files.length && <Text size={200} className="worktree-filtered">(filtered)</Text>}
+        {total !== undefined && total > files.length && <Text size={200} className="worktree-filtered">{t('commit.filtered')}</Text>}
         <CounterBadge count={files.length} showZero size="small" appearance="ghost" color="informative" />
         <Toolbar size="small" className="worktree-section-tools">{buttons}</Toolbar>
       </div>
       <div className="worktree-list" tabIndex={0} data-area={area}>
-        {files.length === 0 && <Text italic className="worktree-empty">No files</Text>}
+        {files.length === 0 && <Text italic className="worktree-empty">{t('commit.noFiles')}</Text>}
         {rows ? rows.map(r => r.kind === 'file' ? fileRow(r.item, r.depth) : (
           <div key={`d:${r.path}`} className={`worktree-row worktree-dir-row${activeDir === r.path ? ' focused' : ''}`} title={r.path}
                style={{ paddingLeft: 8 + r.depth * INDENT }} onClick={() => onToggleDir(area, r.path)}
@@ -139,6 +141,7 @@ function Section({ title, total, area, files, rows, selected, focus, activeDir, 
 }
 
 export function WorktreeView() {
+  const { t } = useTranslation()
   const { status, revision, run, notify } = useRepo()
   const settings = useSettings()
   const [query, setQuery] = useState('')
@@ -424,7 +427,7 @@ export function WorktreeView() {
     const p = patch
     await run(() => api.applyPatch(p, mode !== 'reset', mode !== 'stage'))
   }
-  const lineN = `${lineSel.size} line${lineSel.size === 1 ? '' : 's'}`
+  const lineN = t('commit.line', { count: lineSel.size })
   const ignoredFolder = !!focus && focus.path.endsWith('/') && lists[focus.area].some(f => f.path === focus.path && f.state === 'ignored')
   // Images and binary files get a preview / size summary instead of a text diff.
   const focusFile = focus && focus.area !== 'conflicts' ? (focus.area === 'staged' ? status?.staged : status?.unstaged)?.find(f => f.path === focus.path) : undefined
@@ -433,8 +436,8 @@ export function WorktreeView() {
 
   const onRightKey = (e: React.KeyboardEvent) => {
     if (!canLines || lineSel.size === 0) return
-    const t = e.target as HTMLElement
-    if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return
+    const el = e.target as HTMLElement
+    if (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
     const k = keyName(e)
     const handled = () => { e.preventDefault(); e.stopPropagation() }
     if (k === 'S' && focus?.area === 'unstaged') { handled(); void lineAction('stage') }
@@ -446,13 +449,13 @@ export function WorktreeView() {
   const hunkActions = exactDiff && diff && focus && focus.area !== 'conflicts' && !diff.binary && diff.state !== 'untracked'
     ? (hunk: DiffHunk) => focus.area === 'unstaged' ? (
       <span className="worktree-hunk-actions">
-        <Button size="small" icon={<AddRegular />} onClick={() => hunkAction(hunk, 'stage')}>Stage hunk</Button>
+        <Button size="small" icon={<AddRegular />} onClick={() => hunkAction(hunk, 'stage')}>{t('commit.hunk.stage')}</Button>
         <Button size="small" icon={<ArrowUndoRegular />} className="worktree-danger-text"
-          onClick={() => setConfirm({ kind: 'hunk', hunk })}>Discard hunk</Button>
+          onClick={() => setConfirm({ kind: 'hunk', hunk })}>{t('commit.hunk.discard')}</Button>
       </span>
     ) : (
       <span className="worktree-hunk-actions">
-        <Button size="small" icon={<SubtractRegular />} onClick={() => hunkAction(hunk, 'unstage')}>Unstage hunk</Button>
+        <Button size="small" icon={<SubtractRegular />} onClick={() => hunkAction(hunk, 'unstage')}>{t('commit.hunk.unstage')}</Button>
       </span>
     ) : undefined
 
@@ -462,8 +465,8 @@ export function WorktreeView() {
   // commit.template pre-fills an empty message box (not while amending).
   const loadTemplate = async () => {
     try {
-      const t = await api.commitTemplate()
-      const text = t === '' ? '' : stripTemplateComments(t)
+      const tpl = await api.commitTemplate()
+      const text = tpl === '' ? '' : stripTemplateComments(tpl)
       templateRef.current = text
       if (text !== '') setMessage(cur => cur.trim() === '' ? text : cur)
     } catch (err) {
@@ -502,9 +505,9 @@ export function WorktreeView() {
       if (hash) {
         setMessage(''); setAmend(false); amendRef.current = false; amendLoaded.current = null; setResetAuthor(false); setExtras(NO_EXTRAS)
         void loadTemplate()
-        notify(`Committed ${hash.slice(0, 7)}`)
+        notify(t('commit.committed', { hash: hash.slice(0, 7) }))
         if (push && !runCommand('quickPush')) {
-          notify('Committed, but the push could not start (another remote operation is running)', 'error')
+          notify(t('commit.pushNotStarted'), 'error')
         }
       }
     } finally { setBusy(false) }
@@ -539,7 +542,7 @@ export function WorktreeView() {
       if (m !== undefined) {
         setAmend(false); amendRef.current = false; setResetAuthor(false); amendLoaded.current = null
         if (shouldRefillAfterUndo(message, templateRef.current)) setMessage(m)
-        notify('Last commit undone')
+        notify(t('commit.undone'))
       }
     } finally { setBusy(false); undoRunning.current = false }
   }
@@ -605,35 +608,35 @@ export function WorktreeView() {
 
   const stageBtns = (
     <>
-      <IconBtn label="Stage selected" icon={<ArrowDownRegular />} disabled={sel.unstaged.size === 0}
+      <IconBtn label={t('commit.action.stageSelected')} icon={<ArrowDownRegular />} disabled={sel.unstaged.size === 0}
         onClick={() => stagePaths(selPaths('unstaged'))} />
-      <IconBtn label="Stage all" icon={<ChevronDoubleDownRegular />} disabled={unstaged.length === 0}
+      <IconBtn label={t('commit.action.stageAll')} icon={<ChevronDoubleDownRegular />} disabled={unstaged.length === 0}
         onClick={() => void stageVisible()} />
-      <IconBtn label="Discard selected" icon={<ArrowUndoRegular />} disabled={sel.unstaged.size === 0}
+      <IconBtn label={t('commit.action.discardSelected')} icon={<ArrowUndoRegular />} disabled={sel.unstaged.size === 0}
         onClick={askDiscard} />
       <MoreMenu items={[
-        { label: 'Show untracked files', checked: settings.commitShowUntracked, onClick: () => setSettings({ commitShowUntracked: !settings.commitShowUntracked }) },
-        { label: 'Show ignored files', checked: settings.commitShowIgnored, onClick: () => setSettings({ commitShowIgnored: !settings.commitShowIgnored }) },
-        { label: 'Clean working directory…', icon: <BroomRegular />, onClick: () => setCleanOpen(true) },
-        { label: 'Assumed-unchanged / skip-worktree files…', icon: <EyeOffRegular />, onClick: () => setFlaggedOpen(true) },
+        { label: t('commit.action.showUntracked'), checked: settings.commitShowUntracked, onClick: () => setSettings({ commitShowUntracked: !settings.commitShowUntracked }) },
+        { label: t('commit.action.showIgnored'), checked: settings.commitShowIgnored, onClick: () => setSettings({ commitShowIgnored: !settings.commitShowIgnored }) },
+        { label: t('commit.action.clean'), icon: <BroomRegular />, onClick: () => setCleanOpen(true) },
+        { label: t('commit.action.flagged'), icon: <EyeOffRegular />, onClick: () => setFlaggedOpen(true) },
       ]} />
     </>
   )
   const unstageBtns = (
     <>
-      <IconBtn label="Unstage selected" icon={<ArrowUpRegular />} disabled={sel.staged.size === 0}
+      <IconBtn label={t('commit.action.unstageSelected')} icon={<ArrowUpRegular />} disabled={sel.staged.size === 0}
         onClick={() => unstagePaths(selPaths('staged'))} />
-      <IconBtn label="Unstage all" icon={<ChevronDoubleUpRegular />} disabled={staged.length === 0}
+      <IconBtn label={t('commit.action.unstageAll')} icon={<ChevronDoubleUpRegular />} disabled={staged.length === 0}
         onClick={() => void unstageVisible()} />
     </>
   )
   const conflictBtns = (<>
-    <IconBtn label="Resolve merge conflicts…" icon={<WarningRegular />} onClick={openResolveConflicts} />
-    <IconBtn label="Mark resolved" icon={<CheckmarkRegular />} disabled={sel.conflicts.size === 0}
+    <IconBtn label={t('commit.action.resolveConflicts')} icon={<WarningRegular />} onClick={openResolveConflicts} />
+    <IconBtn label={t('commit.action.markResolved')} icon={<CheckmarkRegular />} disabled={sel.conflicts.size === 0}
       onClick={() => stagePaths(selPaths('conflicts'))} />
   </>)
 
-  if (!status) return <div className="placeholder"><Spinner size="tiny" label="Loading…" /></div>
+  if (!status) return <div className="placeholder"><Spinner size="tiny" label={t('common.loading')} /></div>
 
   return (
     <div className="worktree">
@@ -641,17 +644,17 @@ export function WorktreeView() {
         <div className="worktree-left" style={{ width: leftW }} onKeyDown={onListKey}>
           <div className="worktree-filter">
             <FileViewToggle value={view} onChange={setView} />
-            <Input size="small" className="worktree-filter-input" contentBefore={<FilterRegular />} placeholder="Filter files"
-              aria-label="Filter files" value={query} onChange={(_, d) => setQuery(d.value)}
+            <Input size="small" className="worktree-filter-input" contentBefore={<FilterRegular />} placeholder={t('commit.filterFiles')}
+              aria-label={t('commit.filterFiles')} value={query} onChange={(_, d) => setQuery(d.value)}
               onKeyDown={e => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery('') } }} />
           </div>
           {conflicts.length > 0 && (
-            <Section title="Conflicts" total={status.conflicts.length} area="conflicts" files={conflicts} rows={rows?.conflicts ?? null} selected={sel.conflicts} focus={focus}
+            <Section title={t('commit.section.conflicts')} total={status.conflicts.length} area="conflicts" files={conflicts} rows={rows?.conflicts ?? null} selected={sel.conflicts} focus={focus}
               onRowClick={onRowClick} onRowDouble={() => openResolveConflicts()} onRowContext={onRowContext} activeDir={ctxDir?.area === 'conflicts' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={conflictBtns} />
           )}
-          <Section title="Unstaged changes" total={unstagedAll.length} area="unstaged" files={unstaged} rows={rows?.unstaged ?? null} selected={sel.unstaged} focus={focus}
+          <Section title={t('commit.section.unstaged')} total={unstagedAll.length} area="unstaged" files={unstaged} rows={rows?.unstaged ?? null} selected={sel.unstaged} focus={focus}
             onRowClick={onRowClick} onRowDouble={onRowDouble} onRowContext={onRowContext} activeDir={ctxDir?.area === 'unstaged' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={stageBtns} />
-          <Section title="Staged changes" total={status.staged.length} area="staged" files={staged} rows={rows?.staged ?? null} selected={sel.staged} focus={focus}
+          <Section title={t('commit.section.staged')} total={status.staged.length} area="staged" files={staged} rows={rows?.staged ?? null} selected={sel.staged} focus={focus}
             onRowClick={onRowClick} onRowDouble={onRowDouble} onRowContext={onRowContext} activeDir={ctxDir?.area === 'staged' ? ctxDir.dir : null} onDirContext={onDirContext} onToggleDir={toggleDir} buttons={unstageBtns} />
         </div>
         <Splitter dir="col" size={leftW} onChange={setLeftW} initial={leftInit} min={220} minRest={260} />
@@ -659,22 +662,22 @@ export function WorktreeView() {
           {focus && <div className="worktree-diff-title">
             <Text size={200} className="worktree-diff-path">{focus.path}</Text>
             <Badge size="small" appearance="outline" color={focus.area === 'staged' ? 'success' : 'informative'}>
-              {focus.area === 'staged' ? 'staged' : 'working tree'}
+              {focus.area === 'staged' ? t('commit.badge.staged') : t('commit.badge.workingTree')}
             </Badge>
             <span className="spacer" />
             {canLines && lineSel.size > 0 && (focus.area === 'unstaged' ? (<>
-              <Button size="small" icon={<AddRegular />} onClick={() => void lineAction('stage')}>Stage {lineN}</Button>
+              <Button size="small" icon={<AddRegular />} onClick={() => void lineAction('stage')}>{t('commit.stageLines', { lines: lineN })}</Button>
               {canResetLines && (
                 <Button size="small" icon={<ArrowUndoRegular />} className="worktree-danger-text"
-                  onClick={() => setConfirm({ kind: 'lines', count: lineSel.size })}>Reset {lineN}</Button>
+                  onClick={() => setConfirm({ kind: 'lines', count: lineSel.size })}>{t('commit.resetLines', { lines: lineN })}</Button>
               )}
             </>) : (
-              <Button size="small" icon={<SubtractRegular />} onClick={() => void lineAction('unstage')}>Unstage {lineN}</Button>
+              <Button size="small" icon={<SubtractRegular />} onClick={() => void lineAction('unstage')}>{t('commit.unstageLines', { lines: lineN })}</Button>
             ))}
             <DiffToolbar allowStagingWarning />
           </div>}
           {ignoredFolder
-            ? <div className="diff-empty">Ignored folder — its files are not listed</div>
+            ? <div className="diff-empty">{t('commit.ignoredFolder')}</div>
             : binaryFile ? <BinaryView source={{ kind: 'worktree', staged: focus!.area === 'staged' }} file={binaryFile} />
             : <DiffView diff={diff} renderHunkActions={hunkActions}
                 selectedLines={canLines ? lineSel : undefined} onLineClick={canLines ? onLineClick : undefined} />}
@@ -683,8 +686,8 @@ export function WorktreeView() {
 
       <Splitter dir="row" after size={commitH} onChange={setCommitH} initial={commitInit} min={110} minRest={200} />
       <div className="worktree-commit" style={{ height: commitH }}>
-        <Textarea ref={msgRef} value={message} placeholder="Commit message (Ctrl/Cmd+Enter to commit)" resize="none"
-          aria-label="Commit message" className="worktree-msg" textarea={{
+        <Textarea ref={msgRef} value={message} placeholder={t('commit.messagePlaceholder')} resize="none"
+          aria-label={t('commit.message')} className="worktree-msg" textarea={{
             className: settings.commitShowGuide ? 'worktree-msg-input worktree-msg-guide' : 'worktree-msg-input',
             style: settings.commitShowGuide ? { '--commit-guide': `${maxLen}ch` } as React.CSSProperties : undefined,
           }}
@@ -697,25 +700,25 @@ export function WorktreeView() {
             else if (k === 'Ctrl+Down') { e.preventDefault(); void stepHistory(-1) }
           }} />
         <div className="worktree-commit-bar">
-          <IconBtn label="Undo last commit…" icon={<ArrowUndoRegular />}
+          <IconBtn label={t('commit.undoLast')} icon={<ArrowUndoRegular />}
             disabled={!status?.headHash || status.state !== 'normal' || busy} onClick={() => void askUndo()} />
           <div className="worktree-hints">
-            <Text size={200} className={`worktree-hint ${hintClass}`}>First line: {firstLen} / 50 (max {maxLen})</Text>
+            <Text size={200} className={`worktree-hint ${hintClass}`}>{t('commit.firstLine', { len: firstLen, max: maxLen })}</Text>
             {settings.commitWarnSecondLine && problems.secondLineNotEmpty
-              ? <Text size={200} className="worktree-hint warn">Second line should be empty</Text>
+              ? <Text size={200} className="worktree-hint warn">{t('commit.secondLine')}</Text>
               : problems.longLines.length > 0
-                ? <Text size={200} className="worktree-hint warn">Line {problems.longLines[0]} is longer than {maxLen}</Text>
+                ? <Text size={200} className="worktree-hint warn">{t('commit.longLine', { line: problems.longLines[0], max: maxLen })}</Text>
                 : null}
           </div>
           <Menu onOpenChange={(_, d) => void loadRecent(d.open)}>
             <MenuTrigger disableButtonEnhancement>
-              <Tooltip content="Recent messages (Ctrl+Up / Ctrl+Down)" relationship="label" withArrow>
-                <Button appearance="subtle" size="small" icon={<HistoryRegular />} aria-label="Recent messages" />
+              <Tooltip content={t('commit.recentTip')} relationship="label" withArrow>
+                <Button appearance="subtle" size="small" icon={<HistoryRegular />} aria-label={t('commit.recent')} />
               </Tooltip>
             </MenuTrigger>
             <MenuPopover>
               <MenuList>
-                {recent.length === 0 && <MenuItem disabled>No recent messages</MenuItem>}
+                {recent.length === 0 && <MenuItem disabled>{t('commit.noRecent')}</MenuItem>}
                 {recent.map(m => {
                   const first = m.split('\n')[0]
                   return <MenuItem key={m} onClick={() => { histIdx.current = -1; setMessage(m) }}>
@@ -725,18 +728,18 @@ export function WorktreeView() {
               </MenuList>
             </MenuPopover>
           </Menu>
-          <Checkbox label="Amend" checked={amend} onChange={(_, d) => void onAmend(d.checked === true)} />
-          <Checkbox label="Reset author" checked={resetAuthor} disabled={!amend}
+          <Checkbox label={t('commit.amend')} checked={amend} onChange={(_, d) => void onAmend(d.checked === true)} />
+          <Checkbox label={t('commit.resetAuthor')} checked={resetAuthor} disabled={!amend}
             onChange={(_, d) => setResetAuthor(d.checked === true)} />
-          <Checkbox label="Sign-off" checked={signOff} onChange={(_, d) => setSignOff(d.checked === true)} />
+          <Checkbox label={t('commit.signOff')} checked={signOff} onChange={(_, d) => setSignOff(d.checked === true)} />
           <CommitOptionsPopover value={extras} onChange={setExtras} />
           <Button appearance="primary" icon={<CheckmarkRegular />} disabled={!canCommit} onClick={() => void doCommit(false)}>
-            {amend ? 'Amend commit' : 'Commit'}
+            {amend ? t('commit.amendCommit') : t('commit.commit')}
           </Button>
-          <Tooltip content={amend ? 'Amended commits need a force push; use Push options' : 'Commit and push'}
+          <Tooltip content={amend ? t('commit.amendNoPush') : t('commit.commitAndPushTip')}
             relationship="description" withArrow>
             <Button icon={<ArrowUpRegular />} disabled={!canCommit || amend} onClick={() => void doCommit(true)}>
-              Commit &amp; push
+              {t('commit.commitAndPush')}
             </Button>
           </Tooltip>
         </div>
@@ -746,17 +749,17 @@ export function WorktreeView() {
       {cleanOpen && <CleanDialog onClose={() => setCleanOpen(false)} />}
       {flaggedOpen && <FlaggedFilesDialog onClose={() => setFlaggedOpen(false)} />}
       {undo !== null && (
-        <Dialog title="Undo last commit" onClose={() => setUndo(null)}
+        <Dialog title={t('commit.undo.title')} onClose={() => setUndo(null)}
           actions={<>
-            <Button appearance="secondary" onClick={() => setUndo(null)}>Cancel</Button>
-            <Button appearance="primary" className="worktree-danger-btn" onClick={() => { dontAskUndo.commit(); void doUndo() }}>Undo commit</Button>
+            <Button appearance="secondary" onClick={() => setUndo(null)}>{t('common.cancel')}</Button>
+            <Button appearance="primary" className="worktree-danger-btn" onClick={() => { dontAskUndo.commit(); void doUndo() }}>{t('commit.undo.button')}</Button>
           </>}>
           <div>
-            <Text block>Undo the last commit "{undo.first}"?</Text>
-            <Text block>The commit is removed from the branch; its changes stay staged.</Text>
+            <Text block>{t('commit.undo.question', { first: undo.first })}</Text>
+            <Text block>{t('commit.undo.note')}</Text>
             {undo.warn && (
               <Text block weight="semibold" className="worktree-hint bad">
-                This commit is already on {undo.warn}. Undoing it rewrites published history; you will have to force-push.
+                {t('commit.undo.published', { upstream: undo.warn })}
               </Text>
             )}
             {dontAskUndo.checkbox && <div style={{ marginTop: 10 }}>{dontAskUndo.checkbox}</div>}
@@ -765,9 +768,9 @@ export function WorktreeView() {
       )}
       {history && <FileHistoryDialog path={history.path} isDir={history.isDir} rev="HEAD" onClose={() => setHistory(null)} />}
       {confirm && (
-        <Dialog title="Discard changes" onClose={() => setConfirm(null)}
+        <Dialog title={t('commit.discard.title')} onClose={() => setConfirm(null)}
           actions={<>
-            <Button appearance="secondary" onClick={() => setConfirm(null)}>Cancel</Button>
+            <Button appearance="secondary" onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
             <Button appearance="primary" className="worktree-danger-btn" onClick={async () => {
               const c = confirm
               dontAskDiscard.commit()
@@ -775,17 +778,17 @@ export function WorktreeView() {
               if (c.kind === 'files') await run(() => api.discard(c.paths))
               else if (c.kind === 'lines') await lineAction('reset')
               else await hunkAction(c.hunk, 'discard')
-            }}>Discard</Button>
+            }}>{t('commit.discard.button')}</Button>
           </>}>
           {confirm.kind === 'files' ? (
             <div>
-              <Text block>Discard changes in {confirm.paths.length} file(s)? This cannot be undone.</Text>
+              <Text block>{t('commit.discard.files', { n: confirm.paths.length })}</Text>
               {confirm.untracked > 0 && (
-                <Text block weight="semibold" className="worktree-hint bad">{confirm.untracked} untracked or ignored file(s) will be deleted from disk.</Text>
+                <Text block weight="semibold" className="worktree-hint bad">{t('commit.discard.untracked', { n: confirm.untracked })}</Text>
               )}
             </div>
-          ) : confirm.kind === 'lines' ? <Text block>Reset {confirm.count} selected line(s) in the working tree? This cannot be undone.</Text>
-          : <Text block>Discard this hunk from the working tree? This cannot be undone.</Text>}
+          ) : confirm.kind === 'lines' ? <Text block>{t('commit.discard.lines', { n: confirm.count })}</Text>
+          : <Text block>{t('commit.discard.hunk')}</Text>}
           {dontAskDiscard.checkbox}
         </Dialog>
       )}

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Field, Input, MessageBar, MessageBarBody } from '@fluentui/react-components'
 import { api } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -10,6 +11,7 @@ import { addSubmoduleError, addSubmoduleOptions, defaultSubmodulePath } from './
 
 /** `git submodule add`, streamed through a ProgressDialog. The new submodule is staged, not committed. */
 export function AddSubmoduleDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { notify } = useRepo()
   const [url, setUrl] = useState('')
   const [path, setPath] = useState('')
@@ -23,29 +25,29 @@ export function AddSubmoduleDialog({ onClose }: { onClose: () => void }) {
 
   if (running) {
     const opts = addSubmoduleOptions(form)
-    return <ProgressDialog title="Add submodule" start={id => withSubmoduleHint(api.addSubmodule(id, opts))}
-      onSuccess={() => { succeeded.current = true; notify(`Added submodule ${opts.path} (staged; commit to finish)`) }}
+    return <ProgressDialog title={t('submodules.add.title')} start={id => withSubmoduleHint(api.addSubmodule(id, opts))}
+      onSuccess={() => { succeeded.current = true; notify(t('submodules.add.done', { path: opts.path })) }}
       // a failed add returns to the form with the typed values; only success ends the dialog
       onClose={() => { if (succeeded.current) onClose(); else setRunning(false) }} />
   }
   return (
-    <Dialog ignoreBackdropClick title="Add submodule" onClose={onClose}
+    <Dialog ignoreBackdropClick title={t('submodules.add.title')} onClose={onClose}
       actions={<>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button appearance="primary" disabled={!!error} onClick={go}>Add</Button>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button appearance="primary" disabled={!!error} onClick={go}>{t('submodules.add.button')}</Button>
       </>}>
       <div onKeyDown={enterToSubmit(go)}>
-        <Field label="Repository URL">
+        <Field label={t('submodules.add.url')}>
           <Input autoFocus value={url} onChange={(_, d) => {
             setUrl(d.value)
             if (!pathEdited) setPath(defaultSubmodulePath(d.value))
           }} />
         </Field>
-        <Field label="Path" hint="Relative to the repository root.">
+        <Field label={t('submodules.add.path')} hint={t('submodules.add.pathHint')}>
           <Input value={path} onChange={(_, d) => { setPath(d.value); setPathEdited(true) }} />
         </Field>
-        <Field label="Branch">
-          <Input placeholder="Remote default" value={branch} onChange={(_, d) => setBranch(d.value)} />
+        <Field label={t('submodules.add.branch')}>
+          <Input placeholder={t('submodules.add.branchPlaceholder')} value={branch} onChange={(_, d) => setBranch(d.value)} />
         </Field>
         {error && (
           <MessageBar intent="warning"><MessageBarBody>{error}</MessageBarBody></MessageBar>

@@ -59,11 +59,11 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
   // GE swaps the ours/theirs names while rebasing: "local" is the branch being rebased onto.
   const ours = rebasing ? 'theirs' : 'ours', theirs = rebasing ? 'ours' : 'theirs'
   const sideLabel: Record<ConflictSideName, string> = {
-    local: `Local/current (${ours})`, base: 'Base', remote: `Remote/incoming (${theirs})`,
+    local: t('conflicts.side.local', { side: ours }), base: t('conflicts.side.base'), remote: t('conflicts.side.remote', { side: theirs }),
   }
   const sideTip: Record<ConflictSideName, string> = rebasing
-    ? { local: 'Take only the changes from the branch you are rebasing onto', remote: 'Take only the changes from the branch you are rebasing', base: 'Take no changes and revert to base content!' }
-    : { local: 'Take only the changes from the current branch', remote: 'Take only the changes from the branch you are merging', base: 'Take no changes and revert to base content!' }
+    ? { local: t('conflicts.tip.rebaseLocal'), remote: t('conflicts.tip.rebaseRemote'), base: t('conflicts.tip.base') }
+    : { local: t('conflicts.tip.local'), remote: t('conflicts.tip.remote'), base: t('conflicts.tip.base') }
 
   const load = useCallback(async () => {
     try {
@@ -104,13 +104,13 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
 
   const choose = (side: ConflictSideName, items = selected) => {
     const paths = items.filter(c => side !== 'base' || c.base.exists).map(c => c.path)
-    if (paths.length === 0) { notify('There is no base revision for the selected file(s).', 'error'); return }
+    if (paths.length === 0) { notify(t('conflicts.noBaseRevision'), 'error'); return }
     void act(() => api.resolveConflictsWith(paths, side))
   }
   const markSolved = (paths = selected.map(c => c.path)) => paths.length && act(() => api.markConflictsResolved(paths))
 
   const runTool = async (paths: string[]) => {
-    if (!tool) { notify('There is no mergetool configured.\nSet one with: git config --global merge.tool <tool>', 'error'); return }
+    if (!tool) { notify(t('conflicts.noMergetool'), 'error'); return }
     setBusy(true)
     try { await api.runMergeTool(paths) } catch (e) { notify(errorMessage(e), 'error') }
     setBusy(false)
@@ -152,16 +152,18 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
 
   const describe = (c: Conflict): string => {
     const b = c.base.exists, l = c.local.exists, r = c.remote.exists
-    if (b && l && r) return `The file has been changed both locally (${ours}) and remotely (${theirs}). Merge the changes.`
-    if (!b && l && r) return `A file with the same name has been created locally (${ours}) and remotely (${theirs}). Choose the file you want to keep or merge the files.`
-    if (b && !l && r) return `The file has been deleted locally (${ours}) and modified remotely (${theirs}). Choose to delete the file or keep the modified version.`
-    if (b && l && !r) return `The file has been modified locally (${ours}) and deleted remotely (${theirs}). Choose to delete the file or keep the modified version.`
-    return 'Select file'
+    if (b && l && r) return t('conflicts.describe.both', { ours, theirs })
+    if (!b && l && r) return t('conflicts.describe.bothAdded', { ours, theirs })
+    if (b && !l && r) return t('conflicts.describe.deletedLocal', { ours, theirs })
+    if (b && l && !r) return t('conflicts.describe.deletedRemote', { ours, theirs })
+    return t('conflicts.selectFile')
   }
+
+  const kindText = (c: Conflict) => { const k = kindKey(c); return k ? t(`conflicts.kind.${k}`) : '' }
 
   const sideText = (c: Conflict, side: ConflictSideName) => {
     const s = c[side]
-    if (!s.exists) return side === 'base' ? 'no base' : 'deleted'
+    if (!s.exists) return side === 'base' ? t('conflicts.noBase') : t('conflicts.sideDeleted')
     return c.submodule ? `${c.path} @${s.hash.slice(0, 8)}` : c.path
   }
 
@@ -216,29 +218,29 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
   const menuItems = (): MenuItem[] => {
     const one = !!single
     const has = (side: ConflictSideName) => !!single?.[side].exists
-    const sideItems = (verb: string, icon: React.ReactElement, fn: (side: ConflictSideName) => void): MenuItem[] =>
+    const sideItems = (kind: 'open' | 'save', icon: React.ReactElement, fn: (side: ConflictSideName) => void): MenuItem[] =>
       (['local', 'remote', 'base'] as ConflictSideName[]).map(side => ({
-        label: `${verb} ${side}`, icon, disabled: !one || !has(side), onClick: () => fn(side),
+        label: t(`conflicts.menu.${kind}.${side}`), icon, disabled: !one || !has(side), onClick: () => fn(side),
       }))
     return [
-      { label: 'Merge', icon: <MergeRegular />, bold: true, shortcut: 'M', disabled: !one, onClick: () => merge(single) },
-      { label: tool ? `Open in ${tool}` : 'Open in mergetool', icon: <OpenRegular />, disabled: !one, onClick: () => openExternal(single) },
-      { label: 'Mark conflict as solved', icon: <CheckmarkRegular />, disabled: selected.length === 0, onClick: () => { void markSolved() } },
+      { label: t('conflicts.menu.merge'), icon: <MergeRegular />, bold: true, shortcut: 'M', disabled: !one, onClick: () => merge(single) },
+      { label: tool ? t('conflicts.openIn', { tool }) : t('conflicts.openInMergetool'), icon: <OpenRegular />, disabled: !one, onClick: () => openExternal(single) },
+      { label: t('conflicts.markSolved'), icon: <CheckmarkRegular />, disabled: selected.length === 0, onClick: () => { void markSolved() } },
       SEP,
-      { label: `Choose ${sideLabel.local.toLowerCase()}`, icon: <ArrowLeftRegular />, shortcut: 'L', disabled: selected.length === 0, onClick: () => choose('local') },
-      { label: `Choose ${sideLabel.remote.toLowerCase()}`, icon: <ArrowRightRegular />, shortcut: 'R', disabled: selected.length === 0, onClick: () => choose('remote') },
-      { label: 'Choose base', icon: <ArrowUpRegular />, shortcut: 'B', disabled: selected.length === 0 || !selected.some(c => c.base.exists), onClick: () => choose('base') },
+      { label: t('conflicts.menu.choose', { side: sideLabel.local.toLowerCase() }), icon: <ArrowLeftRegular />, shortcut: 'L', disabled: selected.length === 0, onClick: () => choose('local') },
+      { label: t('conflicts.menu.choose', { side: sideLabel.remote.toLowerCase() }), icon: <ArrowRightRegular />, shortcut: 'R', disabled: selected.length === 0, onClick: () => choose('remote') },
+      { label: t('conflicts.menu.chooseBase'), icon: <ArrowUpRegular />, shortcut: 'B', disabled: selected.length === 0 || !selected.some(c => c.base.exists), onClick: () => choose('base') },
       SEP,
-      ...sideItems('Open', <OpenRegular />, side => { api.openConflictSide(single!.path, side).catch(e => notify(errorMessage(e), 'error')) }),
+      ...sideItems('open', <OpenRegular />, side => { api.openConflictSide(single!.path, side).catch(e => notify(errorMessage(e), 'error')) }),
       SEP,
-      ...sideItems('Save', <SaveRegular />, side => {
-        api.saveConflictSideAs(single!.path, side).then(f => f && notify(`Saved to ${f}`)).catch(e => notify(errorMessage(e), 'error'))
-      }).map(m => ({ ...m, label: m.label + ' as…' })),
+      ...sideItems('save', <SaveRegular />, side => {
+        api.saveConflictSideAs(single!.path, side).then(f => f && notify(t('conflicts.saved', { path: f }))).catch(e => notify(errorMessage(e), 'error'))
+      }),
       SEP,
-      { label: 'Open', icon: <DocumentRegular />, disabled: !one || !preview?.exists, onClick: () => { api.openWorkingFile(single!.path).catch(e => notify(errorMessage(e), 'error')) } },
-      { label: 'Show in folder', icon: <FolderOpenRegular />, disabled: !one || !preview?.exists, onClick: () => { api.showInFolder(single!.path).catch(e => notify(errorMessage(e), 'error')) } },
+      { label: t('conflicts.menu.open.file'), icon: <DocumentRegular />, disabled: !one || !preview?.exists, onClick: () => { api.openWorkingFile(single!.path).catch(e => notify(errorMessage(e), 'error')) } },
+      { label: t('conflicts.menu.showInFolder'), icon: <FolderOpenRegular />, disabled: !one || !preview?.exists, onClick: () => { api.showInFolder(single!.path).catch(e => notify(errorMessage(e), 'error')) } },
       SEP,
-      { label: 'File history', icon: <HistoryRegular />, disabled: !one, onClick: () => setSub({ kind: 'history', path: single!.path }) },
+      { label: t('conflicts.menu.fileHistory'), icon: <HistoryRegular />, disabled: !one, onClick: () => setSub({ kind: 'history', path: single!.path }) },
     ]
   }
 
@@ -250,20 +252,18 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
       else await api.resetTo('HEAD', 'hard')
       return true
     })
-    if (ok) { notify('Conflict resolution aborted'); onClose() }
+    if (ok) { notify(t('conflicts.aborted')); onClose() }
   }
   let subDialog: React.ReactNode = null
   switch (sub?.kind) {
     case 'deleted': {
       const c = sub.c, localMissing = !c.local.exists
-      const text = localMissing
-        ? `File ${c.path} does not have a local revision.\nThe file has been deleted locally (${ours}) but modified remotely (${theirs}).\n\nChoose to delete the file or keep the modified version.`
-        : `File ${c.path} does not have a remote revision.\nThe file has been modified locally (${ours}) but deleted remotely (${theirs}).\n\nChoose to delete the file or keep the modified version.`
+      const text = t(localMissing ? 'conflicts.deleted.noLocal' : 'conflicts.deleted.noRemote', { path: c.path, ours, theirs })
       subDialog = (
-        <Dialog title="Solve merge conflict" onClose={closeSub} actions={<>
-          <Button onClick={closeSub}>Cancel</Button>
-          <Button onClick={() => { closeSub(); choose(localMissing ? 'local' : 'remote', [c]) }}>Delete file</Button>
-          <Button appearance="primary" onClick={() => { closeSub(); choose(localMissing ? 'remote' : 'local', [c]) }}>Keep modified</Button></>}>
+        <Dialog title={t('conflicts.solveTitle')} onClose={closeSub} actions={<>
+          <Button onClick={closeSub}>{t('common.cancel')}</Button>
+          <Button onClick={() => { closeSub(); choose(localMissing ? 'local' : 'remote', [c]) }}>{t('conflicts.deleteFile')}</Button>
+          <Button appearance="primary" onClick={() => { closeSub(); choose(localMissing ? 'remote' : 'local', [c]) }}>{t('conflicts.keepModified')}</Button></>}>
           <Text className="pre-wrap">{text}</Text>
         </Dialog>
       )
@@ -272,40 +272,40 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
     case 'binary': {
       const c = sub.c
       subDialog = (
-        <Dialog title="Solve merge conflict" onClose={closeSub} actions={<>
-          <Button onClick={closeSub}>Cancel</Button>
-          {c.base.exists && <Button onClick={() => { closeSub(); choose('base', [c]) }}>Keep base file</Button>}
-          <Button onClick={() => { closeSub(); choose('remote', [c]) }}>Choose remote</Button>
-          <Button appearance="primary" onClick={() => { closeSub(); choose('local', [c]) }}>Choose local</Button></>}>
-          <Text className="pre-wrap">{`File (${c.path}) appears to be a binary file.\nChoose to keep the local (${ours}), remote (${theirs}) or base file.`}</Text>
+        <Dialog title={t('conflicts.solveTitle')} onClose={closeSub} actions={<>
+          <Button onClick={closeSub}>{t('common.cancel')}</Button>
+          {c.base.exists && <Button onClick={() => { closeSub(); choose('base', [c]) }}>{t('conflicts.binary.keepBase')}</Button>}
+          <Button onClick={() => { closeSub(); choose('remote', [c]) }}>{t('conflicts.choose.remote')}</Button>
+          <Button appearance="primary" onClick={() => { closeSub(); choose('local', [c]) }}>{t('conflicts.choose.local')}</Button></>}>
+          <Text className="pre-wrap">{t('conflicts.binary.text', { path: c.path, ours, theirs })}</Text>
         </Dialog>
       )
       break
     }
     case 'askSolved':
       subDialog = (
-        <Dialog title="Conflict solved?" onClose={closeSub} actions={<>
-          <Button onClick={closeSub}>No</Button>
-          <Button appearance="primary" onClick={() => { const p = sub.paths; closeSub(); void markSolved(p) }}>Yes</Button></>}>
-          <Text>Is the merge conflict solved?</Text>
+        <Dialog title={t('conflicts.solved.title')} onClose={closeSub} actions={<>
+          <Button onClick={closeSub}>{t('common.no')}</Button>
+          <Button appearance="primary" onClick={() => { const p = sub.paths; closeSub(); void markSolved(p) }}>{t('common.yes')}</Button></>}>
+          <Text>{t('conflicts.solved.text')}</Text>
         </Dialog>
       )
       break
     case 'reset':
       subDialog = (
-        <Dialog title="Reset" onClose={closeSub} actions={<>
-          <Button onClick={closeSub}>No</Button>
-          <Button appearance="primary" onClick={() => setSub({ kind: 'reset2' })}>Yes</Button></>}>
-          <Text className="pre-wrap">{'You can abort the current conflict resolution by resetting hard.\nAll changes since the last commit will be deleted.\n\nDo you want to reset the changes?'}</Text>
+        <Dialog title={t('conflicts.reset.title')} onClose={closeSub} actions={<>
+          <Button onClick={closeSub}>{t('common.no')}</Button>
+          <Button appearance="primary" onClick={() => setSub({ kind: 'reset2' })}>{t('common.yes')}</Button></>}>
+          <Text className="pre-wrap">{t('conflicts.reset.text')}</Text>
         </Dialog>
       )
       break
     case 'reset2':
       subDialog = (
-        <Dialog title="WARNING!" onClose={closeSub} actions={<>
-          <Button onClick={closeSub}>No</Button>
-          <Button appearance="primary" className="btn-danger" onClick={() => { dontAskReset.commit(); closeSub(); void doReset() }}>Yes, delete all changes</Button></>}>
-          <Text block className="pre-wrap">{'Are you sure you want to DELETE all changes?\n\nThis action cannot be made undone.'}</Text>
+        <Dialog title={t('conflicts.reset2.title')} onClose={closeSub} actions={<>
+          <Button onClick={closeSub}>{t('common.no')}</Button>
+          <Button appearance="primary" className="btn-danger" onClick={() => { dontAskReset.commit(); closeSub(); void doReset() }}>{t('conflicts.reset2.ok')}</Button></>}>
+          <Text block className="pre-wrap">{t('conflicts.reset2.text')}</Text>
           {dontAskReset.checkbox && <div style={{ marginTop: 10 }}>{dontAskReset.checkbox}</div>}
         </Dialog>
       )
@@ -315,19 +315,19 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
       const cont = async () => {
         onClose()
         const res = await run(() => api.continueOperation())
-        if (res && !res.success) notify(res.conflicts.length ? `${res.conflicts.length} new conflicted file(s).` : (res.output || 'Could not continue'), 'error')
-        else if (res && res.conflicts.length > 0) notify(opOutcome(res, 'Continue').text, 'error') // autostash re-apply conflicted
-        else if (res) notify(state === 'merging' ? 'Merge committed' : 'Continued')
+        if (res && !res.success) notify(res.conflicts.length ? t('conflicts.done.newConflicts', { n: res.conflicts.length }) : (res.output || t('conflicts.done.couldNotContinue')), 'error')
+        else if (res && res.conflicts.length > 0) notify(opOutcome(res, 'Continue').text, 'error') // English: opOutcome builds an English sentence; autostash re-apply conflicted
+        else if (res) notify(state === 'merging' ? t('conflicts.done.merged') : t('conflicts.done.continued'))
       }
-      const text = state === 'merging' ? 'All merge conflicts are resolved, you can commit.\nDo you want to commit now?'
-        : state === 'rebasing' ? 'All merge conflicts are resolved.\nYou are in the middle of a rebase, continue rebase?'
-        : state === 'applying' ? 'All merge conflicts are resolved.\nContinue applying patches?'
-        : state === 'normal' ? 'All merge conflicts are resolved.'
-        : `All merge conflicts are resolved.\nContinue the ${state.replace('-ing', '')}?`
+      const text = state === 'merging' ? t('conflicts.done.textMerging')
+        : state === 'rebasing' ? t('conflicts.done.textRebasing')
+        : state === 'applying' ? t('conflicts.done.textApplying')
+        : state === 'normal' ? t('conflicts.done.textNormal')
+        : t('conflicts.done.textOther', { op: state.replace('-ing', '') })
       subDialog = (
-        <Dialog title={state === 'merging' ? 'Commit' : 'Conflicts resolved'} onClose={onClose} actions={state === 'normal'
-          ? <Button appearance="primary" onClick={onClose}>OK</Button>
-          : <><Button onClick={onClose}>Later</Button><Button appearance="primary" onClick={cont}>{state === 'merging' ? 'Commit' : 'Continue'}</Button></>}>
+        <Dialog title={state === 'merging' ? t('conflicts.done.titleCommit') : t('conflicts.done.title')} onClose={onClose} actions={state === 'normal'
+          ? <Button appearance="primary" onClick={onClose}>{t('common.ok')}</Button>
+          : <><Button onClick={onClose}>{t('conflicts.done.later')}</Button><Button appearance="primary" onClick={cont}>{state === 'merging' ? t('conflicts.done.titleCommit') : t('conflicts.done.continue')}</Button></>}>
           <Text className="pre-wrap">{text}</Text>
         </Dialog>
       )
@@ -348,23 +348,23 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
 
   const list = conflicts ?? []
   return (
-    <Dialog xwide title="Resolve merge conflicts" onClose={onClose} actions={<>
+    <Dialog xwide title={t('conflicts.title')} onClose={onClose} actions={<>
       {busy && <Spinner size="tiny" />}
-      <Button icon={<MergeRegular />} disabled={busy || !single} onClick={() => openExternal(single)}>{tool ? `Open in ${tool}` : 'Open in mergetool'}</Button>
-      <Button icon={<MergeRegular />} disabled={busy || list.length === 0} onClick={() => runTool([])}>Start mergetool</Button>
-      <Button icon={<ArrowSyncRegular />} disabled={busy} title="F5" onClick={() => { void load() }}>Rescan merge conflicts</Button>
+      <Button icon={<MergeRegular />} disabled={busy || !single} onClick={() => openExternal(single)}>{tool ? t('conflicts.openIn', { tool }) : t('conflicts.openInMergetool')}</Button>
+      <Button icon={<MergeRegular />} disabled={busy || list.length === 0} onClick={() => runTool([])}>{t('conflicts.start')}</Button>
+      <Button icon={<ArrowSyncRegular />} disabled={busy} title="F5" /* i18n-ignore */ onClick={() => { void load() }}>{t('conflicts.rescan')}</Button>
       <Button icon={<ArrowCounterclockwiseRegular />} className="btn-danger-text" disabled={busy}
               // Unresolved conflicts are uncommitted changes, so the dirty lock of resetHard always asks here (the two steps stay).
-              onClick={() => askReset(() => setSub({ kind: 'reset' }), () => { void doReset() }, true)}>Reset</Button>
-      <Button appearance="primary" onClick={onClose}>Close</Button></>}>
+              onClick={() => askReset(() => setSub({ kind: 'reset' }), () => { void doReset() }, true)}>{t('conflicts.reset.button')}</Button>
+      <Button appearance="primary" onClick={onClose}>{t('common.close')}</Button></>}>
       <div className="rc">
         <div className="rc-left">
-          <Text weight="semibold">Unresolved merge conflicts</Text>
+          <Text weight="semibold">{t('conflicts.unresolved')}</Text>
           <div className="rc-list" tabIndex={0} onKeyDown={onKeyDown}
                onContextMenu={e => { e.preventDefault(); if (selected.length) setMenu({ x: e.clientX, y: e.clientY }) }}>
-            {conflicts === null && <div className="rc-empty"><Spinner size="tiny" label="Loading…" /></div>}
+            {conflicts === null && <div className="rc-empty"><Spinner size="tiny" label={t('common.loading')} /></div>}
             {err && <div className="rc-empty">{err}</div>}
-            {conflicts && !err && list.length === 0 && <div className="rc-empty">There are no unresolved merge conflicts.</div>}
+            {conflicts && !err && list.length === 0 && <div className="rc-empty">{t('conflicts.none')}</div>}
             {list.map(c => (
               <div key={c.path} className={`rc-row${sel.has(c.path) ? ' selected' : ''}`} title={c.path}
                    onMouseDown={e => { if (e.button === 0) onRowClick(e, c); else if (e.button === 2 && !sel.has(c.path)) { anchor.current = c.path; setSel(new Set([c.path])) } }}
@@ -372,16 +372,16 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
                 {c.submodule ? <BoxRegular className="rc-icon" /> : <WarningFilled className="rc-icon rc-warn" />}
                 <span className="rc-name">{c.path.slice(c.path.lastIndexOf('/') + 1)}</span>
                 <span className="rc-dir">{c.path.includes('/') ? c.path.slice(0, c.path.lastIndexOf('/')) : ''}</span>
-                <span className="rc-kind">{kindBadge(c)}</span>
+                <span className="rc-kind">{kindText(c)}</span>
               </div>
             ))}
           </div>
           <div className="rc-detail">
             <div className="rc-desc">
               <WarningFilled className="rc-warn" />
-              <Text className="pre-wrap">{single ? describe(single) : selected.length > 1 ? `${selected.length} files selected` : 'Select file'}</Text>
-              <Button size="small" appearance="primary" icon={<MergeRegular />} disabled={busy || !single} onClick={() => merge(single)}>Merge</Button>
-              <Button size="small" icon={<OpenRegular />} disabled={busy || !single} onClick={() => openExternal(single)}>{tool ? `Open in ${tool}` : 'Open in mergetool'}</Button>
+              <Text className="pre-wrap">{single ? describe(single) : selected.length > 1 ? t('conflicts.nSelected', { n: selected.length }) : t('conflicts.selectFile')}</Text>
+              <Button size="small" appearance="primary" icon={<MergeRegular />} disabled={busy || !single} onClick={() => merge(single)}>{t('conflicts.menu.merge')}</Button>
+              <Button size="small" icon={<OpenRegular />} disabled={busy || !single} onClick={() => openExternal(single)}>{tool ? t('conflicts.openIn', { tool }) : t('conflicts.openInMergetool')}</Button>
             </div>
             <table className="rc-sides"><tbody>
               {(['local', 'base', 'remote'] as ConflictSideName[]).map(side => (
@@ -391,23 +391,23 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
                   <td className="rc-side-actions">
                     <Tooltip content={sideTip[side]} relationship="description">
                       <Button size="small" disabled={busy || selected.length === 0 || (side === 'base' && !selected.some(c => c.base.exists))}
-                              onClick={() => choose(side)}>Choose {side}</Button>
+                              onClick={() => choose(side)}>{t(`conflicts.choose.${side}`)}</Button>
                     </Tooltip>
-                    <Tooltip content={`Open ${side} version`} relationship="label">
+                    <Tooltip content={t(`conflicts.openVersion.${side}`)} relationship="label">
                       <Button size="small" appearance="subtle" icon={<OpenRegular />} disabled={!single || !single[side].exists}
                               onClick={() => { api.openConflictSide(single!.path, side).catch(e => notify(errorMessage(e), 'error')) }} />
                     </Tooltip>
-                    <Tooltip content={`Save ${side} version as…`} relationship="label">
+                    <Tooltip content={t(`conflicts.saveVersion.${side}`)} relationship="label">
                       <Button size="small" appearance="subtle" icon={<SaveRegular />} disabled={!single || !single[side].exists}
-                              onClick={() => { api.saveConflictSideAs(single!.path, side).then(f => f && notify(`Saved to ${f}`)).catch(e => notify(errorMessage(e), 'error')) }} />
+                              onClick={() => { api.saveConflictSideAs(single!.path, side).then(f => f && notify(t('conflicts.saved', { path: f }))).catch(e => notify(errorMessage(e), 'error')) }} />
                     </Tooltip>
                   </td>
                 </tr>
               ))}
             </tbody></table>
             <div className="rc-mark">
-              <Button size="small" icon={<CheckmarkRegular />} disabled={busy || selected.length === 0} onClick={() => { void markSolved() }}>Mark conflict as solved</Button>
-              <span className="muted">Edit the working file by hand (remove the markers), then mark it solved.</span>
+              <Button size="small" icon={<CheckmarkRegular />} disabled={busy || selected.length === 0} onClick={() => { void markSolved() }}>{t('conflicts.markSolved')}</Button>
+              <span className="muted">{t('conflicts.hint')}</span>
             </div>
           </div>
         </div>
@@ -421,30 +421,31 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function kindBadge(c: Conflict): string {
+function kindKey(c: Conflict): 'bothModified' | 'bothAdded' | 'deletedByUs' | 'deletedByThem' | 'addedByThem' | 'addedByUs' | undefined {
   const b = c.base.exists, l = c.local.exists, r = c.remote.exists
-  if (b && l && r) return 'both modified'
-  if (!b && l && r) return 'both added'
-  if (b && !l && r) return 'deleted by us'
-  if (b && l && !r) return 'deleted by them'
-  if (!l) return 'added by them'
-  if (!r) return 'added by us'
-  return ''
+  if (b && l && r) return 'bothModified'
+  if (!b && l && r) return 'bothAdded'
+  if (b && !l && r) return 'deletedByUs'
+  if (b && l && !r) return 'deletedByThem'
+  if (!l) return 'addedByThem'
+  if (!r) return 'addedByUs'
+  return undefined
 }
 
 /** The working file with conflict blocks coloured: ours, base (diff3) and theirs. */
 function ConflictPreview({ conflict, file }: { conflict: Conflict | null; file: ConflictFile | null }) {
+  const { t } = useTranslation()
   const lines = useMemo(() => {
     if (!file?.text) return []
     const all = file.text.replace(/\n$/, '').split('\n')
     let zone: '' | 'ours' | 'base' | 'theirs' = ''
-    return all.slice(0, MAX_PREVIEW_LINES).map(t => {
+    return all.slice(0, MAX_PREVIEW_LINES).map(text => {
       let cls: string = zone
-      if (t.startsWith('<<<<<<<')) { zone = 'ours'; cls = 'marker' }
-      else if (t.startsWith('|||||||') && zone) { zone = 'base'; cls = 'marker' }
-      else if (t.startsWith('=======') && zone) { zone = 'theirs'; cls = 'marker' }
-      else if (t.startsWith('>>>>>>>') && zone) { zone = ''; cls = 'marker' }
-      return { t, cls }
+      if (text.startsWith('<<<<<<<')) { zone = 'ours'; cls = 'marker' }
+      else if (text.startsWith('|||||||') && zone) { zone = 'base'; cls = 'marker' }
+      else if (text.startsWith('=======') && zone) { zone = 'theirs'; cls = 'marker' }
+      else if (text.startsWith('>>>>>>>') && zone) { zone = ''; cls = 'marker' }
+      return { t: text, cls }
     })
   }, [file])
   const [wrap] = useDiffWrap()
@@ -487,20 +488,20 @@ function ConflictPreview({ conflict, file }: { conflict: Conflict | null; file: 
     setPendingJump(-1)
   }, [pendingJump, limit])
 
-  if (!conflict) return <div className="rc-empty">Select a file to see its conflicts</div>
-  if (conflict.submodule) return <div className="rc-empty">Submodule {conflict.path}: choose the local or remote commit.</div>
-  if (!file) return <div className="rc-empty"><Spinner size="tiny" label="Loading…" /></div>
-  if (!file.exists) return <div className="rc-empty">{conflict.path} is deleted in the working directory.</div>
-  if (file.tooLarge) return <div className="rc-empty">{conflict.path} is too large to display.</div>
-  if (file.binary) return <div className="rc-empty">{conflict.path} is a binary file. Choose the local, remote or base version.</div>
+  if (!conflict) return <div className="rc-empty">{t('conflicts.preview.select')}</div>
+  if (conflict.submodule) return <div className="rc-empty">{t('conflicts.preview.submodule', { path: conflict.path })}</div>
+  if (!file) return <div className="rc-empty"><Spinner size="tiny" label={t('common.loading')} /></div>
+  if (!file.exists) return <div className="rc-empty">{t('conflicts.preview.deletedWd', { path: conflict.path })}</div>
+  if (file.tooLarge) return <div className="rc-empty">{t('conflicts.preview.tooLarge', { path: conflict.path })}</div>
+  if (file.binary) return <div className="rc-empty">{t('conflicts.preview.binary', { path: conflict.path })}</div>
   return (
     <div className="rc-preview">
       <div className="rc-preview-bar">
         <Text size={200} className="mono">{conflict.path}</Text>
         <span className="spacer" />
-        <span className="muted">{blocks} conflict{blocks === 1 ? '' : 's'}</span>
-        <Button size="small" appearance="subtle" disabled={blocks === 0} onClick={() => jump(-1)}>Previous</Button>
-        <Button size="small" appearance="subtle" disabled={blocks === 0} onClick={() => jump(1)}>Next</Button>
+        <span className="muted">{t('conflicts.preview.count', { count: blocks })}</span>
+        <Button size="small" appearance="subtle" disabled={blocks === 0} onClick={() => jump(-1)}>{t('conflicts.preview.previous')}</Button>
+        <Button size="small" appearance="subtle" disabled={blocks === 0} onClick={() => jump(1)}>{t('conflicts.preview.next')}</Button>
         <DiffWrapToggle />
       </div>
       <div className={`rc-code${wrap ? ' wrap' : ''}${selAll.className}`} {...selAll.props} ref={box}>
@@ -512,8 +513,8 @@ function ConflictPreview({ conflict, file }: { conflict: Conflict | null; file: 
               : <span className="rc-t">{l.t || ' '}</span>}
           </div>
         ))}
-        {limit < lines.length && <div ref={sentinel} className="diff-more">Loading more lines… ({limit.toLocaleString()} of {lines.length.toLocaleString()})</div>}
-        {lines.length >= MAX_PREVIEW_LINES && <div className="rc-empty">Only the first {MAX_PREVIEW_LINES} lines are shown.</div>}
+        {limit < lines.length && <div ref={sentinel} className="diff-more">{t('conflicts.preview.loadingMore', { shown: limit.toLocaleString(), total: lines.length.toLocaleString() })}</div>}
+        {lines.length >= MAX_PREVIEW_LINES && <div className="rc-empty">{t('conflicts.preview.capped', { max: MAX_PREVIEW_LINES })}</div>}
       </div>
     </div>
   )

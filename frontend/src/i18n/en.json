@@ -1149,5 +1149,459 @@
       "grayNonRelatives": "Gray out non-relatives of the selected commit",
       "button": "View"
     }
+  },
+  "commit": {
+    "clean": {
+      "removed": "Removed {{n}} item(s)",
+      "confirm": "Delete {{n}} item(s) permanently? This cannot be undone.",
+      "back": "Back",
+      "delete": "Delete",
+      "button": "Clean {{n}} item(s)…",
+      "title": "Clean working directory",
+      "directories": "Remove untracked directories (-d)",
+      "untracked": "Untracked files only",
+      "ignoredToo": "Untracked and ignored files (-x)",
+      "onlyIgnored": "Only ignored files (-X)",
+      "scope": "Limit to path (optional)",
+      "loading": "Loading preview…",
+      "nothing": "Nothing to clean",
+      "willDelete": "{{n}} item(s) will be deleted"
+    },
+    "options": {
+      "gpg": {
+        "config": "Use git config (commit.gpgsign)",
+        "default": "Sign with default key",
+        "key": "Sign with key ID…"
+      },
+      "button": "Options",
+      "author": "Author",
+      "authorPlaceholder": "Name <email>",
+      "date": "Date",
+      "dateHint": "Sets the author date",
+      "datePlaceholder": "e.g. 2026-12-17 14:30 or \"yesterday\"",
+      "noVerify": "Skip hooks (--no-verify)",
+      "gpgSigning": "GPG signing",
+      "keyId": "Key ID",
+      "keyIdAria": "GPG key ID",
+      "reset": "Reset"
+    },
+    "flagged": {
+      "title": "Assumed-unchanged / skip-worktree files",
+      "clearAssume": "Clear assume-unchanged",
+      "clearSkip": "Clear skip-worktree",
+      "none": "No files are marked",
+      "assume": "assume unchanged",
+      "skip": "skip worktree"
+    },
+    "more": "More actions",
+    "filtered": "(filtered)",
+    "noFiles": "No files",
+    "hunk": {
+      "stage": "Stage hunk",
+      "discard": "Discard hunk",
+      "unstage": "Unstage hunk"
+    },
+    "committed": "Committed {{hash}}",
+    "pushNotStarted": "Committed, but the push could not start (another remote operation is running)",
+    "undone": "Last commit undone",
+    "action": {
+      "stageSelected": "Stage selected",
+      "stageAll": "Stage all",
+      "discardSelected": "Discard selected",
+      "showUntracked": "Show untracked files",
+      "showIgnored": "Show ignored files",
+      "clean": "Clean working directory…",
+      "flagged": "Assumed-unchanged / skip-worktree files…",
+      "unstageSelected": "Unstage selected",
+      "unstageAll": "Unstage all",
+      "resolveConflicts": "Resolve merge conflicts…",
+      "markResolved": "Mark resolved"
+    },
+    "filterFiles": "Filter files",
+    "section": {
+      "conflicts": "Conflicts",
+      "unstaged": "Unstaged changes",
+      "staged": "Staged changes"
+    },
+    "badge": {
+      "staged": "staged",
+      "workingTree": "working tree"
+    },
+    "line_one": "{{count}} line",
+    "line_other": "{{count}} lines",
+    "stageLines": "Stage {{lines}}",
+    "resetLines": "Reset {{lines}}",
+    "unstageLines": "Unstage {{lines}}",
+    "ignoredFolder": "Ignored folder — its files are not listed",
+    "messagePlaceholder": "Commit message (Ctrl/Cmd+Enter to commit)",
+    "message": "Commit message",
+    "undoLast": "Undo last commit…",
+    "firstLine": "First line: {{len}} / 50 (max {{max}})",
+    "secondLine": "Second line should be empty",
+    "longLine": "Line {{line}} is longer than {{max}}",
+    "recentTip": "Recent messages (Ctrl+Up / Ctrl+Down)",
+    "recent": "Recent messages",
+    "noRecent": "No recent messages",
+    "amend": "Amend",
+    "resetAuthor": "Reset author",
+    "signOff": "Sign-off",
+    "amendCommit": "Amend commit",
+    "commit": "Commit",
+    "amendNoPush": "Amended commits need a force push; use Push options",
+    "commitAndPushTip": "Commit and push",
+    "commitAndPush": "Commit & push",
+    "undo": {
+      "title": "Undo last commit",
+      "button": "Undo commit",
+      "question": "Undo the last commit \"{{first}}\"?",
+      "note": "The commit is removed from the branch; its changes stay staged.",
+      "published": "This commit is already on {{upstream}}. Undoing it rewrites published history; you will have to force-push."
+    },
+    "discard": {
+      "title": "Discard changes",
+      "button": "Discard",
+      "files": "Discard changes in {{n}} file(s)? This cannot be undone.",
+      "untracked": "{{n}} untracked or ignored file(s) will be deleted from disk.",
+      "lines": "Reset {{n}} selected line(s) in the working tree? This cannot be undone.",
+      "hunk": "Discard this hunk from the working tree? This cannot be undone."
+    },
+    "menu": {
+      "copied": "{{what}} copied",
+      "fullPath": "Full path",
+      "relativePath": "Relative path",
+      "wslPath": "WSL path",
+      "cygwinPath": "Cygwin path",
+      "copyFailed": "Copy failed",
+      "copyPaths": "Copy path(s)",
+      "copyRelativePosix": "Copy relative path(s) - POSIX",
+      "copyRelativeNative": "Copy relative path(s) - native",
+      "copyFullNative": "Copy full path(s) - native",
+      "copyFullWsl": "Copy full path(s) - WSL",
+      "copyFullCygwin": "Copy full path(s) - Cygwin",
+      "stashSelected": "Stash selected files…",
+      "resetTo": "Reset file(s) to",
+      "resetIndex": "Index (discard unstaged changes)",
+      "resetHead": "HEAD (discard all changes)",
+      "resetChunk": "Reset chunk of file…",
+      "interactiveAdd": "Interactive add…",
+      "selectAll": "Select all",
+      "collapseAll": "Collapse all",
+      "expandAll": "Expand all",
+      "openDifftool": "Open with difftool",
+      "openWorkingFile": "Open working directory file",
+      "deleteFile": "Delete file",
+      "showInFolder": "Show in folder",
+      "fileHistory": "File history",
+      "blame": "Blame",
+      "findFile": "Find file…",
+      "advanced": "Advanced",
+      "assumeUnchanged": "Assume unchanged",
+      "skipWorktree": "Skip worktree",
+      "addGitignore": "Add file to .gitignore",
+      "addExclude": "Add file to .git/info/exclude"
+    },
+    "markedAssume": "Marked {{n}} file(s) assume-unchanged",
+    "markedSkip": "Marked {{n}} file(s) skip-worktree",
+    "noBlame": "No blame for {{path}}",
+    "nFiles": "{{n}} files",
+    "resetHead": {
+      "title": "Reset to HEAD",
+      "ok": "Reset",
+      "text": "Reset {{what}} to HEAD?\n\nAll staged and unstaged changes will be lost.",
+      "removed": "{{n}} file(s) not in HEAD will be deleted from disk."
+    },
+    "delete": "Delete",
+    "deleteText": "Delete {{what}} from the working directory?\n\nThis cannot be undone.",
+    "blameTitle": "Blame — {{path}}",
+    "hunks": {
+      "stageChunk": "Stage chunk",
+      "confirmReset": "Click again to reset",
+      "resetChunk": "Reset chunk",
+      "titleStage": "Interactive add — {{path}}",
+      "titleReset": "Reset chunk of file — {{path}}",
+      "none": "No unstaged changes left in this file"
+    },
+    "ignore": {
+      "added": "Added {{n}} pattern(s) to {{file}}",
+      "title": "Add to {{file}}",
+      "add": "Add",
+      "patterns": "Patterns to append to {{file}} (one per line)"
+    }
+  },
+  "stash": {
+    "conflicted": "Stash applied with conflicts in {{n}} file(s)",
+    "failed": "Stash failed",
+    "stagedStashed": "Staged changes stashed",
+    "stashed": "Changes stashed",
+    "popped": "Popped {{ref}}",
+    "applied": "Applied {{ref}}",
+    "dropped": "Dropped {{ref}}",
+    "cleared": "All stashes cleared",
+    "renamed": "Renamed {{ref}}",
+    "branchCreated": "Created branch {{name}} from {{ref}}",
+    "tooltip": "Stashes… (stash: Ctrl+Alt+Up, pop: Ctrl+Alt+Down)",
+    "messageOptional": "Message (optional)",
+    "onlyStaged": "Only staged changes",
+    "includeUntracked": "Include untracked files",
+    "keepIndex": "Keep staged changes (--keep-index)",
+    "canTip": "Stash the changes in the working directory",
+    "nothingStaged": "Nothing is staged",
+    "noChanges": "No local changes to stash",
+    "stashChanges": "Stash changes",
+    "manageTitle": "Manage stashes",
+    "clearConfirm": "Delete all {{n}} stashes? This cannot be undone.",
+    "clearAll": "Clear all",
+    "dropConfirm": "Drop {{ref}}? This cannot be undone.",
+    "drop": "Drop",
+    "restoreIndex": "Restore index",
+    "rename": "Rename…",
+    "createBranch": "Create branch…",
+    "clearAllEllipsis": "Clear all…",
+    "apply": "Apply",
+    "pop": "Pop",
+    "renameTitle": "Rename {{ref}}",
+    "messageLabel": "Message",
+    "renameOk": "Rename",
+    "branchTitle": "Create branch from {{ref}}",
+    "branchName": "Branch name",
+    "createOk": "Create",
+    "none": "No stashes",
+    "filesStashed": "Stashed {{n}} file(s)",
+    "filesTitle": "Stash selected files",
+    "filesOk": "Stash",
+    "filesCount": "Stash {{n}} selected file(s)"
+  },
+  "conflicts": {
+    "ask": {
+      "title": "Merge conflicts",
+      "text": "There are unresolved merge conflicts, solve conflicts now?"
+    },
+    "title": "Resolve merge conflicts",
+    "side": {
+      "local": "Local/current ({{side}})",
+      "base": "Base",
+      "remote": "Remote/incoming ({{side}})"
+    },
+    "tip": {
+      "rebaseLocal": "Take only the changes from the branch you are rebasing onto",
+      "rebaseRemote": "Take only the changes from the branch you are rebasing",
+      "local": "Take only the changes from the current branch",
+      "remote": "Take only the changes from the branch you are merging",
+      "base": "Take no changes and revert to base content!"
+    },
+    "noBaseRevision": "There is no base revision for the selected file(s).",
+    "noMergetool": "There is no mergetool configured.\nSet one with: git config --global merge.tool <tool>",
+    "describe": {
+      "both": "The file has been changed both locally ({{ours}}) and remotely ({{theirs}}). Merge the changes.",
+      "bothAdded": "A file with the same name has been created locally ({{ours}}) and remotely ({{theirs}}). Choose the file you want to keep or merge the files.",
+      "deletedLocal": "The file has been deleted locally ({{ours}}) and modified remotely ({{theirs}}). Choose to delete the file or keep the modified version.",
+      "deletedRemote": "The file has been modified locally ({{ours}}) and deleted remotely ({{theirs}}). Choose to delete the file or keep the modified version."
+    },
+    "selectFile": "Select file",
+    "noBase": "no base",
+    "sideDeleted": "deleted",
+    "saved": "Saved to {{path}}",
+    "menu": {
+      "merge": "Merge",
+      "choose": "Choose {{side}}",
+      "chooseBase": "Choose base",
+      "open": {
+        "local": "Open local",
+        "remote": "Open remote",
+        "base": "Open base",
+        "file": "Open"
+      },
+      "save": {
+        "local": "Save local as…",
+        "remote": "Save remote as…",
+        "base": "Save base as…"
+      },
+      "showInFolder": "Show in folder",
+      "fileHistory": "File history"
+    },
+    "openIn": "Open in {{tool}}",
+    "openInMergetool": "Open in mergetool",
+    "markSolved": "Mark conflict as solved",
+    "choose": {
+      "local": "Choose local",
+      "remote": "Choose remote",
+      "base": "Choose base"
+    },
+    "openVersion": {
+      "local": "Open local version",
+      "remote": "Open remote version",
+      "base": "Open base version"
+    },
+    "saveVersion": {
+      "local": "Save local version as…",
+      "remote": "Save remote version as…",
+      "base": "Save base version as…"
+    },
+    "aborted": "Conflict resolution aborted",
+    "deleted": {
+      "noLocal": "File {{path}} does not have a local revision.\nThe file has been deleted locally ({{ours}}) but modified remotely ({{theirs}}).\n\nChoose to delete the file or keep the modified version.",
+      "noRemote": "File {{path}} does not have a remote revision.\nThe file has been modified locally ({{ours}}) but deleted remotely ({{theirs}}).\n\nChoose to delete the file or keep the modified version."
+    },
+    "deleteFile": "Delete file",
+    "keepModified": "Keep modified",
+    "binary": {
+      "keepBase": "Keep base file",
+      "text": "File ({{path}}) appears to be a binary file.\nChoose to keep the local ({{ours}}), remote ({{theirs}}) or base file."
+    },
+    "solved": {
+      "title": "Conflict solved?",
+      "text": "Is the merge conflict solved?"
+    },
+    "reset": {
+      "title": "Reset",
+      "text": "You can abort the current conflict resolution by resetting hard.\nAll changes since the last commit will be deleted.\n\nDo you want to reset the changes?",
+      "button": "Reset"
+    },
+    "reset2": {
+      "title": "WARNING!",
+      "ok": "Yes, delete all changes",
+      "text": "Are you sure you want to DELETE all changes?\n\nThis action cannot be made undone."
+    },
+    "done": {
+      "newConflicts": "{{n}} new conflicted file(s).",
+      "couldNotContinue": "Could not continue",
+      "merged": "Merge committed",
+      "continued": "Continued",
+      "textMerging": "All merge conflicts are resolved, you can commit.\nDo you want to commit now?",
+      "textRebasing": "All merge conflicts are resolved.\nYou are in the middle of a rebase, continue rebase?",
+      "textApplying": "All merge conflicts are resolved.\nContinue applying patches?",
+      "textNormal": "All merge conflicts are resolved.",
+      "textOther": "All merge conflicts are resolved.\nContinue the {{op}}?",
+      "titleCommit": "Commit",
+      "title": "Conflicts resolved",
+      "later": "Later",
+      "continue": "Continue"
+    },
+    "start": "Start mergetool",
+    "rescan": "Rescan merge conflicts",
+    "unresolved": "Unresolved merge conflicts",
+    "none": "There are no unresolved merge conflicts.",
+    "nSelected": "{{n}} files selected",
+    "hint": "Edit the working file by hand (remove the markers), then mark it solved.",
+    "kind": {
+      "bothModified": "both modified",
+      "bothAdded": "both added",
+      "deletedByUs": "deleted by us",
+      "deletedByThem": "deleted by them",
+      "addedByThem": "added by them",
+      "addedByUs": "added by us"
+    },
+    "preview": {
+      "select": "Select a file to see its conflicts",
+      "submodule": "Submodule {{path}}: choose the local or remote commit.",
+      "deletedWd": "{{path}} is deleted in the working directory.",
+      "tooLarge": "{{path}} is too large to display.",
+      "binary": "{{path}} is a binary file. Choose the local, remote or base version.",
+      "count_one": "{{count}} conflict",
+      "count_other": "{{count}} conflicts",
+      "previous": "Previous",
+      "next": "Next",
+      "loadingMore": "Loading more lines… ({{shown}} of {{total}})",
+      "capped": "Only the first {{max}} lines are shown."
+    },
+    "solveTitle": "Solve merge conflict"
+  },
+  "worktrees": {
+    "pickTitle": "Worktree folder",
+    "created": "Created worktree {{path}}",
+    "add": {
+      "title": "Add worktree",
+      "button": "Add",
+      "existing": "Existing branch",
+      "new": "New branch",
+      "detach": "Detached HEAD",
+      "branch": "Branch",
+      "choose": "Choose a branch",
+      "name": "Name",
+      "startPoint": "Start point",
+      "commit": "Commit",
+      "open": "Open the new worktree"
+    },
+    "folder": "Folder",
+    "moved": "Moved worktree to {{dest}}",
+    "move": {
+      "title": "Move worktree",
+      "button": "Move",
+      "worktree": "Worktree",
+      "newFolder": "New folder"
+    },
+    "locked": "Locked {{path}}",
+    "lock": {
+      "title": "Lock worktree",
+      "button": "Lock",
+      "reason": "Reason (optional)"
+    },
+    "removed": "Removed worktree {{path}}",
+    "remove": {
+      "kept": "Branch {{branch}} is kept.",
+      "title": "Remove worktree",
+      "ok": "Remove",
+      "text": "Remove worktree {{path}}? Its folder is deleted.",
+      "force": "Delete anyway",
+      "dirty": "{{path}} has modified or untracked files. Delete them with the worktree?",
+      "submodules": "{{path}} contains submodules. Their checkouts and their repository copies in this worktree, including commits that were not pushed, are deleted. Retry with force?"
+    },
+    "pruned": "Pruned worktrees",
+    "nothingToPrune": "Nothing to prune",
+    "prune": {
+      "title": "Prune worktrees",
+      "ok": "Prune"
+    }
+  },
+  "submodules": {
+    "add": {
+      "title": "Add submodule",
+      "done": "Added submodule {{path}} (staged; commit to finish)",
+      "button": "Add",
+      "url": "Repository URL",
+      "path": "Path",
+      "pathHint": "Relative to the repository root.",
+      "branch": "Branch",
+      "branchPlaceholder": "Remote default"
+    },
+    "manage": {
+      "title": "Submodules",
+      "none": "No submodules. Use Add… to add one.",
+      "path": "Path",
+      "status": "Status",
+      "commit": "Commit",
+      "branch": "Branch",
+      "url": "URL",
+      "add": "Add…",
+      "open": "Open",
+      "openParent": "Open {{parent}}",
+      "initialize": "Initialize",
+      "update": "Update",
+      "updateAll": "Update all",
+      "synchronize": "Synchronize",
+      "remove": "Remove",
+      "removeEllipsis": "Remove…",
+      "recursive": "Recursive",
+      "init": "Initialize uninitialized submodules",
+      "remote": "Use the remote-tracking branch (--remote)",
+      "force": "Force (discard local changes in submodules)",
+      "updateTitle": "Update submodules",
+      "updateOk": "Update",
+      "forceText": "Force discards local changes in the submodules' working trees."
+    },
+    "synced": "Submodule URLs synchronized",
+    "button": {
+      "superproject": "Superproject: {{name}}",
+      "aria": "Submodules",
+      "openSuperproject": "Open superproject {{name}}",
+      "updateAll": "Update all submodules",
+      "initUpdateAll": "Initialize and update all",
+      "syncUrls": "Synchronize URLs",
+      "manage": "Manage submodules…"
+    },
+    "removed": "Removed {{path}}. Commit to finish.",
+    "remove": {
+      "title": "Remove submodule"
+    }
   }
 }

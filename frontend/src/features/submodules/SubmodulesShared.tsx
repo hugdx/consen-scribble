@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { api, errorMessage, type RepoLocation, type Submodule, type UpdateSubmodulesOptions } from '../../api'
 import { useRepo } from '../../state/repo'
 import { getSettings } from '../../state/settings'
@@ -24,6 +25,7 @@ export function withSubmoduleHint(job: Promise<void>): Promise<void> {
  * the sidebar share them (one call, one toast). Idle without a repository (it is mounted on Welcome too).
  */
 export function SubmodulesProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
   const { root, revision, notify } = useRepo()
   const [listData, setList] = useState<Scoped<Submodule[]> | null>(null)
   const [locationData, setLocation] = useState<Scoped<RepoLocation | null> | null>(null)
@@ -58,9 +60,9 @@ export function SubmodulesProvider({ children }: { children: ReactNode }) {
   const load = useMemo<SubmodulesLoad>(() => root ? {
     list: scopedValue(listData, root, IDLE.list), location: scopedValue(locationData, root, null), loading,
   } : IDLE, [root, listData, locationData, loading])
-  const start = useCallback<StartUpdate>((opts, title = 'Update submodules') => {
+  const start = useCallback<StartUpdate>((opts, title = t('submodules.manage.updateTitle')) => {
     if (root) setJob({ opts, title })
-  }, [root])
+  }, [root, t])
 
   return (
     <LoadContext.Provider value={load}>
@@ -88,14 +90,15 @@ export const useUpdateSubmodules = (): StartUpdate => useContext(UpdateContext)
 export function useRemoveSubmodule(onBusy?: (busy: boolean) => void): {
   ask: (submodule: Submodule, show: () => void) => void; remove: (submodule: Submodule) => void
 } {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const askConfirm = useConfirm('removeSubmodule')
   const remove = useCallback((submodule: Submodule) => {
     onBusy?.(true)
     void run(() => api.removeSubmodule(submodule.path, submodule.dirty).then(() => true))
-      .then(ok => { if (ok) notify(`Removed ${submodule.path}. Commit to finish.`) })
+      .then(ok => { if (ok) notify(t('submodules.removed', { path: submodule.path })) })
       .finally(() => onBusy?.(false))
-  }, [run, notify, onBusy])
+  }, [run, notify, onBusy, t])
   const ask = useCallback((s: Submodule, show: () => void) => askConfirm(show, () => remove(s)), [askConfirm, remove])
   return { ask, remove }
 }
@@ -106,8 +109,9 @@ export function RemoveSubmoduleConfirm({ submodule, onBusy, onClose }: {
   /** Called with true while git runs and false when it returned, so the host can disable its controls. */
   onBusy?: (busy: boolean) => void
 }) {
+  const { t } = useTranslation()
   const { remove } = useRemoveSubmodule(onBusy)
-  return <ConfirmDialog confirmKey="removeSubmodule" danger title="Remove submodule" okLabel="Remove" text={removeSubmoduleText(submodule)}
+  return <ConfirmDialog confirmKey="removeSubmodule" danger title={t('submodules.remove.title')} okLabel={t('submodules.manage.remove')} text={removeSubmoduleText(submodule)}
     onOk={() => remove(submodule)} onClose={onClose} />
 }
 

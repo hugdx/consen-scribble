@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Dropdown, Field, Input, Option, Radio, RadioGroup } from '@fluentui/react-components'
 import { api, errorMessage, type Branch, type Worktree } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -16,10 +17,11 @@ import {
 function FolderField({ label, value, disabled, onChange }: {
   label: string; value: string; disabled: boolean; onChange: (v: string) => void
 }) {
+  const { t } = useTranslation()
   const { notify } = useRepo()
   const browse = async () => {
     try {
-      const dir = await api.pickDirectory('Worktree folder')
+      const dir = await api.pickDirectory(t('worktrees.pickTitle'))
       if (dir) onChange(dir)
     } catch (e) { notify(errorMessage(e), 'error') }
   }
@@ -27,7 +29,7 @@ function FolderField({ label, value, disabled, onChange }: {
     <Field label={label}>
       <div style={{ display: 'flex', gap: 6 }}>
         <Input style={{ flex: 1 }} value={value} disabled={disabled} onChange={(_, d) => onChange(d.value)} />
-        <Button disabled={disabled} onClick={() => { void browse() }}>Browse…</Button>
+        <Button disabled={disabled} onClick={() => { void browse() }}>{t('common.browse')}</Button>
       </div>
     </Field>
   )
@@ -35,6 +37,7 @@ function FolderField({ label, value, disabled, onChange }: {
 
 /** `git worktree add`; optionally opens the new worktree afterwards. */
 export function AddWorktreeDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { root, run, notify, openRepo } = useRepo()
   const [branches, setBranches] = useState<Branch[]>([])
   const [worktrees, setWorktrees] = useState<Worktree[]>([])
@@ -80,42 +83,42 @@ export function AddWorktreeDialog({ onClose }: { onClose: () => void }) {
     const path = await run(() => api.addWorktree(opts))
     setBusy(false)
     if (path === undefined) return // the error is shown; the dialog stays open
-    notify(`Created worktree ${path}`)
+    notify(t('worktrees.created', { path }))
     onClose()
     if (form.open) void openRepo(path)
   }
 
   return (
-    <Dialog ignoreBackdropClick title="Add worktree" onClose={close}
+    <Dialog ignoreBackdropClick title={t('worktrees.add.title')} onClose={close}
       actions={<>
-        <Button disabled={busy} onClick={close}>Cancel</Button>
-        <Button appearance="primary" disabled={!!error || busy} onClick={() => { void submit() }}>Add</Button>
+        <Button disabled={busy} onClick={close}>{t('common.cancel')}</Button>
+        <Button appearance="primary" disabled={!!error || busy} onClick={() => { void submit() }}>{t('worktrees.add.button')}</Button>
       </>}>
       <div onKeyDown={enterToSubmit(() => { void submit() })}>
         <RadioGroup value={form.mode} disabled={busy} onChange={(_, d) => update({ mode: d.value as AddWorktreeForm['mode'] })}>
-          <Radio value="existing" label="Existing branch" />
+          <Radio value="existing" label={t('worktrees.add.existing')} />
           {form.mode === 'existing' && (
-            <Dropdown aria-label="Branch" placeholder="Choose a branch" disabled={busy} value={form.branch}
+            <Dropdown aria-label={t('worktrees.add.branch')} placeholder={t('worktrees.add.choose')} disabled={busy} value={form.branch}
               selectedOptions={form.branch ? [form.branch] : []} onOptionSelect={(_, d) => update({ branch: d.optionValue ?? '' })}>
               {free.map(b => <Option key={b.name} value={b.name}>{b.name}</Option>)}
             </Dropdown>)}
-          <Radio value="new" label="New branch" />
+          <Radio value="new" label={t('worktrees.add.new')} />
           {form.mode === 'new' && <>
-            <Field label="Name">
+            <Field label={t('worktrees.add.name')}>
               <Input autoFocus value={form.newBranch} disabled={busy} onChange={(_, d) => update({ newBranch: d.value })} />
             </Field>
-            <Field label="Start point">
-              <Input placeholder="HEAD" value={form.startPoint} disabled={busy} onChange={(_, d) => update({ startPoint: d.value })} />
+            <Field label={t('worktrees.add.startPoint')}>
+              <Input placeholder="HEAD" /* i18n-ignore */ value={form.startPoint} disabled={busy} onChange={(_, d) => update({ startPoint: d.value })} />
             </Field>
           </>}
-          <Radio value="detach" label="Detached HEAD" />
+          <Radio value="detach" label={t('worktrees.add.detach')} />
           {form.mode === 'detach' && (
-            <Field label="Commit">
-              <Input placeholder="HEAD" value={form.startPoint} disabled={busy} onChange={(_, d) => update({ startPoint: d.value })} />
+            <Field label={t('worktrees.add.commit')}>
+              <Input placeholder="HEAD" /* i18n-ignore */ value={form.startPoint} disabled={busy} onChange={(_, d) => update({ startPoint: d.value })} />
             </Field>)}
         </RadioGroup>
-        <FolderField label="Folder" value={form.path} disabled={busy} onChange={path => { setPathEdited(true); update({ path }) }} />
-        <Checkbox checked={form.open} disabled={busy} onChange={(_, d) => update({ open: d.checked === true })} label="Open the new worktree" />
+        <FolderField label={t('worktrees.folder')} value={form.path} disabled={busy} onChange={path => { setPathEdited(true); update({ path }) }} />
+        <Checkbox checked={form.open} disabled={busy} onChange={(_, d) => update({ open: d.checked === true })} label={t('worktrees.add.open')} />
       </div>
     </Dialog>
   )
@@ -123,6 +126,7 @@ export function AddWorktreeDialog({ onClose }: { onClose: () => void }) {
 
 /** `git worktree move`. */
 export function MoveWorktreeDialog({ worktree, onClose }: { worktree: Worktree; onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState(false)
@@ -142,18 +146,18 @@ export function MoveWorktreeDialog({ worktree, onClose }: { worktree: Worktree; 
     })
     setBusy(false)
     if (dest === undefined) return
-    notify(`Moved worktree to ${dest}`)
+    notify(t('worktrees.moved', { dest }))
     onClose()
   }
   return (
-    <Dialog ignoreBackdropClick title="Move worktree" onClose={close}
+    <Dialog ignoreBackdropClick title={t('worktrees.move.title')} onClose={close}
       actions={<>
-        <Button disabled={busy} onClick={close}>Cancel</Button>
-        <Button appearance="primary" disabled={!ok || busy} onClick={() => { void submit() }}>Move</Button>
+        <Button disabled={busy} onClick={close}>{t('common.cancel')}</Button>
+        <Button appearance="primary" disabled={!ok || busy} onClick={() => { void submit() }}>{t('worktrees.move.button')}</Button>
       </>}>
       <div onKeyDown={enterToSubmit(() => { void submit() })}>
-        <Field label="Worktree"><Input readOnly value={worktree.path} /></Field>
-        <FolderField label="New folder" value={to} disabled={busy} onChange={setTo} />
+        <Field label={t('worktrees.move.worktree')}><Input readOnly value={worktree.path} /></Field>
+        <FolderField label={t('worktrees.move.newFolder')} value={to} disabled={busy} onChange={setTo} />
       </div>
     </Dialog>
   )
@@ -161,6 +165,7 @@ export function MoveWorktreeDialog({ worktree, onClose }: { worktree: Worktree; 
 
 /** `git worktree lock --reason`. */
 export function LockWorktreeDialog({ worktree, onClose }: { worktree: Worktree; onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -171,17 +176,17 @@ export function LockWorktreeDialog({ worktree, onClose }: { worktree: Worktree; 
     const done = await run(() => api.lockWorktree(worktree.path, reason.trim()).then(() => true))
     setBusy(false)
     if (!done) return
-    notify(`Locked ${worktree.path}`)
+    notify(t('worktrees.locked', { path: worktree.path }))
     onClose()
   }
   return (
-    <Dialog ignoreBackdropClick title="Lock worktree" onClose={close}
+    <Dialog ignoreBackdropClick title={t('worktrees.lock.title')} onClose={close}
       actions={<>
-        <Button disabled={busy} onClick={close}>Cancel</Button>
-        <Button appearance="primary" disabled={busy} onClick={() => { void submit() }}>Lock</Button>
+        <Button disabled={busy} onClick={close}>{t('common.cancel')}</Button>
+        <Button appearance="primary" disabled={busy} onClick={() => { void submit() }}>{t('worktrees.lock.button')}</Button>
       </>}>
       <div onKeyDown={enterToSubmit(() => { void submit() })}>
-        <Field label="Reason (optional)">
+        <Field label={t('worktrees.lock.reason')}>
           <Input autoFocus value={reason} disabled={busy} onChange={(_, d) => setReason(d.value)} />
         </Field>
       </div>
@@ -200,6 +205,7 @@ export function RemoveWorktreeFlow({ worktree, skipConfirm, onClose }: {
   /** The opener already found `removeWorktree` switched off: remove at once, without the first confirm. */
   skipConfirm?: boolean
 }) {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const [stage, setStage] = useState<RemoveStage>(skipConfirm ? 'busy' : 'confirm')
   // ConfirmDialog calls onClose before onOk: only a close that no OK follows ends the flow.
@@ -219,7 +225,7 @@ export function RemoveWorktreeFlow({ worktree, skipConfirm, onClose }: {
         throw e
       }
     })
-    if (res === 'removed') notify(`Removed worktree ${worktree.path}`)
+    if (res === 'removed') notify(t('worktrees.removed', { path: worktree.path }))
     setStage(res === 'dirty' ? 'force' : res === 'submodules' ? 'forceSubmodules' : 'done')
   }
 
@@ -231,33 +237,34 @@ export function RemoveWorktreeFlow({ worktree, skipConfirm, onClose }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const kept = worktree.branch !== '' && !worktree.detached ? ` Branch ${worktree.branch} is kept.` : ''
+  const kept = worktree.branch !== '' && !worktree.detached ? ' ' + t('worktrees.remove.kept', { branch: worktree.branch }) : ''
   if (stage === 'confirm') return (
-    <ConfirmDialog confirmKey="removeWorktree" danger title="Remove worktree" okLabel="Remove" onClose={closed} onOk={() => { void remove(false) }}
-      text={`Remove worktree ${worktree.path}? Its folder is deleted.${kept}`} />)
+    <ConfirmDialog confirmKey="removeWorktree" danger title={t('worktrees.remove.title')} okLabel={t('worktrees.remove.ok')} onClose={closed} onOk={() => { void remove(false) }}
+      text={t('worktrees.remove.text', { path: worktree.path }) + kept} />)
   if (stage === 'force') return (
-    <ConfirmDialog confirmKey="discardChanges" danger title="Remove worktree" okLabel="Delete anyway" onClose={closed} onOk={() => { void remove(true) }}
-      text={`${worktree.path} has modified or untracked files. Delete them with the worktree?`} />)
+    <ConfirmDialog confirmKey="discardChanges" danger title={t('worktrees.remove.title')} okLabel={t('worktrees.remove.force')} onClose={closed} onOk={() => { void remove(true) }}
+      text={t('worktrees.remove.dirty', { path: worktree.path })} />)
   if (stage === 'forceSubmodules') return (
-    <ConfirmDialog confirmKey="discardChanges" danger title="Remove worktree" okLabel="Delete anyway" onClose={closed} onOk={() => { void remove(true) }}
-      text={`${worktree.path} contains submodules. Their checkouts and their repository copies in this worktree, including commits that were not pushed, are deleted. Retry with force?`} />)
+    <ConfirmDialog confirmKey="discardChanges" danger title={t('worktrees.remove.title')} okLabel={t('worktrees.remove.force')} onClose={closed} onOk={() => { void remove(true) }}
+      text={t('worktrees.remove.submodules', { path: worktree.path })} />)
   return null
 }
 
 /** Lists what `git worktree prune` would remove (dry run), then prunes after a danger confirm. */
 export function PruneWorktreesFlow({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   const [lines, setLines] = useState<string[] | null>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose // the dry run starts once, whatever identity the caller's onClose has
-  const prune = () => { void run(() => api.pruneWorktrees(false)).then(l => { if (l !== undefined) notify('Pruned worktrees') }) }
+  const prune = () => { void run(() => api.pruneWorktrees(false)).then(l => { if (l !== undefined) notify(t('worktrees.pruned')) }) }
 
   useEffect(() => {
     let alive = true
     void run(() => api.pruneWorktrees(true), false).then(l => {
       if (!alive) return
       if (l === undefined) closeRef.current() // the error is shown
-      else if (l.length === 0) { notify('Nothing to prune'); closeRef.current() }
+      else if (l.length === 0) { notify(t('worktrees.nothingToPrune')); closeRef.current() }
       else if (needsConfirm('pruneWorktrees', getSettings().confirmations)) setLines(l)
       else { prune(); closeRef.current() } // switched off: prune after the dry run found something
     })
@@ -266,6 +273,6 @@ export function PruneWorktreesFlow({ onClose }: { onClose: () => void }) {
   }, [run, notify])
 
   if (!lines) return null
-  return <ConfirmDialog confirmKey="pruneWorktrees" danger title="Prune worktrees" okLabel="Prune" text={pruneText(lines)} onClose={onClose}
+  return <ConfirmDialog confirmKey="pruneWorktrees" danger title={t('worktrees.prune.title')} okLabel={t('worktrees.prune.ok')} text={pruneText(lines)} onClose={onClose}
     onOk={prune} />
 }

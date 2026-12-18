@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Field, Spinner, Text, Textarea } from '@fluentui/react-components'
 import {
   AddRegular, ArchiveRegular, ArrowCounterclockwiseRegular, ArrowMaximizeVerticalRegular, ArrowMinimizeVerticalRegular, SelectAllOnRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
@@ -60,6 +61,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
   expandAll: (area: Area, dir: string) => void
   collapseAll: (area: Area, dir: string) => void
 }) {
+  const { t: tr } = useTranslation() // not `t`: the menu helpers below name their Target `t`
   const { root, run, notify } = useRepo()
   const info = useAppInfo()
   const windows = info?.platform.startsWith('windows') ?? false
@@ -68,7 +70,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
 
   const fail = (e: unknown) => notify(errorMessage(e), 'error')
   const copy = (what: string, text: string) =>
-    navigator.clipboard?.writeText(text).then(() => notify(`${what} copied`), () => notify('Copy failed', 'error'))
+    navigator.clipboard?.writeText(text).then(() => notify(tr('commit.menu.copied', { what })), () => notify(tr('commit.menu.copyFailed'), 'error'))
   const fullNative = (p: string) => {
     const sep = windows ? '\\' : '/'
     return root.replace(/[\\/]+$/, '') + sep + (windows ? p.replace(/\//g, '\\') : p)
@@ -112,7 +114,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
   const flag = (t: Target, kind: 'assume' | 'skip') => {
     const ps = paths(t)
     void run(() => (kind === 'assume' ? api.setAssumeUnchanged(ps, true) : api.setSkipWorktree(ps, true))
-      .then(() => notify(`Marked ${ps.length} file(s) ${kind === 'assume' ? 'assume-unchanged' : 'skip-worktree'}`)))
+      .then(() => notify(tr(kind === 'assume' ? 'commit.markedAssume' : 'commit.markedSkip', { n: ps.length }))))
   }
 
   const items = (t: Target, wt: WorktreePathInfo | null): MenuItem[] => {
@@ -129,52 +131,52 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
     const lines = (fn: (p: string) => string) => shown.map(fn).join('\n')
 
     const copyPaths: MenuItem = {
-      label: 'Copy path(s)', icon: <CopyRegular />, onClick: () => {},
+      label: tr('commit.menu.copyPaths'), icon: <CopyRegular />, onClick: () => {},
       children: [
-        { label: 'Copy relative path(s) - POSIX', onClick: () => copy('Relative path', lines(p => p)) },
-        ...show(windows, { label: 'Copy relative path(s) - native', onClick: () => copy('Relative path', lines(p => p.replace(/\//g, '\\'))) }),
-        { label: 'Copy full path(s) - native', bold: true, shortcut: 'Ctrl+C', onClick: () => copy('Full path', lines(fullNative)) },
+        { label: tr('commit.menu.copyRelativePosix'), onClick: () => copy(tr('commit.menu.relativePath'), lines(p => p)) },
+        ...show(windows, { label: tr('commit.menu.copyRelativeNative'), onClick: () => copy(tr('commit.menu.relativePath'), lines(p => p.replace(/\//g, '\\'))) }),
+        { label: tr('commit.menu.copyFullNative'), bold: true, shortcut: 'Ctrl+C', onClick: () => copy(tr('commit.menu.fullPath'), lines(fullNative)) },
         ...show(windows, [
-          { label: 'Copy full path(s) - WSL', onClick: () => copy('WSL path', lines(p => driveToUnix(fullNative(p), '/mnt/'))) },
-          { label: 'Copy full path(s) - Cygwin', onClick: () => copy('Cygwin path', lines(p => driveToUnix(fullNative(p), '/cygdrive/'))) },
+          { label: tr('commit.menu.copyFullWsl'), onClick: () => copy(tr('commit.menu.wslPath'), lines(p => driveToUnix(fullNative(p), '/mnt/'))) },
+          { label: tr('commit.menu.copyFullCygwin'), onClick: () => copy(tr('commit.menu.cygwinPath'), lines(p => driveToUnix(fullNative(p), '/cygdrive/'))) },
         ]),
       ],
     }
 
     const stashFiles: MenuItem[] = [
-      { label: 'Stash selected files…', icon: <ArchiveRegular />, disabled: !canStashFiles(t.files),
+      { label: tr('commit.menu.stashSelected'), icon: <ArchiveRegular />, disabled: !canStashFiles(t.files),
         onClick: () => setDlg({ kind: 'stashFiles', paths: withOldPaths(t), untracked: t.files.some(x => x.state === 'untracked') }) },
     ]
     const head: MenuItem[] = t.area === 'unstaged' ? [
-      { label: 'Stage selected', icon: <ArrowDownRegular />, shortcut: 'S', onClick: () => stage(ps) },
+      { label: tr('commit.action.stageSelected'), icon: <ArrowDownRegular />, shortcut: 'S', onClick: () => stage(ps) },
       {
-        label: 'Reset file(s) to', icon: <ArrowUndoRegular />, onClick: () => {},
+        label: tr('commit.menu.resetTo'), icon: <ArrowUndoRegular />, onClick: () => {},
         children: [
-          { label: 'Index (discard unstaged changes)', shortcut: 'R', danger: true, disabled: !canDestroy(t.files), onClick: () => discard(ps) },
-          { label: 'HEAD (discard all changes)', danger: true, disabled: !canDestroy(t.files), onClick: () => act.resetHead(t) },
+          { label: tr('commit.menu.resetIndex'), shortcut: 'R', danger: true, disabled: !canDestroy(t.files), onClick: () => discard(ps) },
+          { label: tr('commit.menu.resetHead'), danger: true, disabled: !canDestroy(t.files), onClick: () => act.resetHead(t) },
         ],
       },
       ...stashFiles,
-      { label: 'Reset chunk of file…', icon: <ArrowCounterclockwiseRegular />, disabled: !hunkable(one), onClick: () => one && setDlg({ kind: 'hunks', path: one.path, mode: 'reset' }) },
-      { label: 'Interactive add…', icon: <AddRegular />, disabled: !hunkable(one), onClick: () => one && setDlg({ kind: 'hunks', path: one.path, mode: 'stage' }) },
+      { label: tr('commit.menu.resetChunk'), icon: <ArrowCounterclockwiseRegular />, disabled: !hunkable(one), onClick: () => one && setDlg({ kind: 'hunks', path: one.path, mode: 'reset' }) },
+      { label: tr('commit.menu.interactiveAdd'), icon: <AddRegular />, disabled: !hunkable(one), onClick: () => one && setDlg({ kind: 'hunks', path: one.path, mode: 'stage' }) },
     ] : t.area === 'staged' ? [
-      { label: 'Unstage selected', icon: <ArrowUpRegular />, shortcut: 'U', onClick: () => unstage(ps) },
+      { label: tr('commit.action.unstageSelected'), icon: <ArrowUpRegular />, shortcut: 'U', onClick: () => unstage(ps) },
       {
-        label: 'Reset file(s) to', icon: <ArrowUndoRegular />, onClick: () => {},
-        children: [{ label: 'HEAD (discard all changes)', danger: true, disabled: !canDestroy(t.files), onClick: () => act.resetHead(t) }],
+        label: tr('commit.menu.resetTo'), icon: <ArrowUndoRegular />, onClick: () => {},
+        children: [{ label: tr('commit.menu.resetHead'), danger: true, disabled: !canDestroy(t.files), onClick: () => act.resetHead(t) }],
       },
       ...stashFiles,
     ] : [
-      { label: 'Resolve merge conflicts…', icon: <WarningRegular />, bold: true, onClick: openResolveConflicts },
-      { label: 'Mark resolved', icon: <CheckmarkRegular />, onClick: () => stage(ps) },
+      { label: tr('commit.action.resolveConflicts'), icon: <WarningRegular />, bold: true, onClick: openResolveConflicts },
+      { label: tr('commit.action.markResolved'), icon: <CheckmarkRegular />, onClick: () => stage(ps) },
     ]
 
     // A folder is ignored as a whole ("/dir/"), files one by one.
     const ignorePaths = dir !== undefined ? [dir + '/'] : ps
     const folder: MenuItem[] = dir === undefined ? [] : [
-      { label: 'Select all', icon: <SelectAllOnRegular />, onClick: () => selectAll(t.area) },
-      { label: 'Collapse all', icon: <ArrowMinimizeVerticalRegular />, onClick: () => collapseAll(t.area, dir) },
-      { label: 'Expand all', icon: <ArrowMaximizeVerticalRegular />, onClick: () => expandAll(t.area, dir) },
+      { label: tr('commit.menu.selectAll'), icon: <SelectAllOnRegular />, onClick: () => selectAll(t.area) },
+      { label: tr('commit.menu.collapseAll'), icon: <ArrowMinimizeVerticalRegular />, onClick: () => collapseAll(t.area, dir) },
+      { label: tr('commit.menu.expandAll'), icon: <ArrowMaximizeVerticalRegular />, onClick: () => expandAll(t.area, dir) },
       SEP,
     ]
 
@@ -182,32 +184,32 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       ...folder,
       ...head,
       SEP,
-      ...show(dir === undefined && t.area !== 'conflicts', { label: 'Open with difftool', icon: <OpenRegular />, shortcut: 'D', disabled: n !== 1 || !difftoolable(t, f), onClick: () => f && act.difftool(t, f) }),
-      { label: 'Open working directory file', icon: <OpenRegular />, shortcut: 'Shift+F4', disabled: !where || !exists, onClick: () => where && api.openWorkingFile(where).catch(fail) },
-      ...show(t.area !== 'conflicts', { label: 'Delete file', icon: <DeleteRegular />, shortcut: 'Del', danger: true, disabled: !canDestroy(t.files) || (n > 1 ? false : !exists), onClick: () => act.delete(t) }),
+      ...show(dir === undefined && t.area !== 'conflicts', { label: tr('commit.menu.openDifftool'), icon: <OpenRegular />, shortcut: 'D', disabled: n !== 1 || !difftoolable(t, f), onClick: () => f && act.difftool(t, f) }),
+      { label: tr('commit.menu.openWorkingFile'), icon: <OpenRegular />, shortcut: 'Shift+F4', disabled: !where || !exists, onClick: () => where && api.openWorkingFile(where).catch(fail) },
+      ...show(t.area !== 'conflicts', { label: tr('commit.menu.deleteFile'), icon: <DeleteRegular />, shortcut: 'Del', danger: true, disabled: !canDestroy(t.files) || (n > 1 ? false : !exists), onClick: () => act.delete(t) }),
       SEP,
       copyPaths,
-      { label: 'Show in folder', icon: <FolderOpenRegular />, disabled: !where || !exists, onClick: () => where && api.showInFolder(where).catch(fail) },
+      { label: tr('commit.menu.showInFolder'), icon: <FolderOpenRegular />, disabled: !where || !exists, onClick: () => where && api.showInFolder(where).catch(fail) },
       SEP,
-      { label: 'File history', icon: <HistoryRegular />, shortcut: 'H', disabled: !where, onClick: () => where && history(where, dir !== undefined) },
-      { label: 'Blame', icon: <PersonBoardRegular />, shortcut: 'B', disabled: !blameable(f, wt), onClick: () => f && act.blame(f) },
-      { label: 'Find file…', icon: <SearchRegular />, shortcut: 'Ctrl+F', onClick: act.find },
+      { label: tr('commit.menu.fileHistory'), icon: <HistoryRegular />, shortcut: 'H', disabled: !where, onClick: () => where && history(where, dir !== undefined) },
+      { label: tr('commit.menu.blame'), icon: <PersonBoardRegular />, shortcut: 'B', disabled: !blameable(f, wt), onClick: () => f && act.blame(f) },
+      { label: tr('commit.menu.findFile'), icon: <SearchRegular />, shortcut: 'Ctrl+F', onClick: act.find },
       ...show(t.area !== 'conflicts', [
         SEP,
         {
-          label: 'Advanced', icon: <WrenchRegular />, onClick: () => {},
+          label: tr('commit.menu.advanced'), icon: <WrenchRegular />, onClick: () => {},
           children: [
-            { label: 'Assume unchanged', disabled: !taggable(t), onClick: () => flag(t, 'assume') },
-            { label: 'Skip worktree', disabled: !taggable(t), onClick: () => flag(t, 'skip') },
+            { label: tr('commit.menu.assumeUnchanged'), disabled: !taggable(t), onClick: () => flag(t, 'assume') },
+            { label: tr('commit.menu.skipWorktree'), disabled: !taggable(t), onClick: () => flag(t, 'skip') },
           ],
         },
         SEP,
-        { label: 'Assumed-unchanged / skip-worktree files…', icon: <EyeOffRegular />, onClick: () => setDlg({ kind: 'flagged' }) },
+        { label: tr('commit.action.flagged'), icon: <EyeOffRegular />, onClick: () => setDlg({ kind: 'flagged' }) },
       ]),
       ...show(t.area === 'unstaged', [
         SEP,
-        { label: 'Add file to .gitignore', icon: <DocumentDismissRegular />, onClick: () => setDlg({ kind: 'ignore', paths: ignorePaths, exclude: false }) },
-        { label: 'Add file to .git/info/exclude', icon: <EyeOffRegular />, onClick: () => setDlg({ kind: 'ignore', paths: ignorePaths, exclude: true }) },
+        { label: tr('commit.menu.addGitignore'), icon: <DocumentDismissRegular />, onClick: () => setDlg({ kind: 'ignore', paths: ignorePaths, exclude: false }) },
+        { label: tr('commit.menu.addExclude'), icon: <EyeOffRegular />, onClick: () => setDlg({ kind: 'ignore', paths: ignorePaths, exclude: true }) },
       ]),
     ]
   }
@@ -228,11 +230,11 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
     if (t.files.length === 0) return false
     const plain = !ctrl && !e.shiftKey && !e.altKey
     const f = t.focus ?? single(t)
-    if (k === 'c' && ctrl && !e.shiftKey && !e.altKey) { void copy('Full path', paths(t).map(fullNative).join('\n')); return true }
+    if (k === 'c' && ctrl && !e.shiftKey && !e.altKey) { void copy(tr('commit.menu.fullPath'), paths(t).map(fullNative).join('\n')); return true }
     if (k === 'Delete' && plain && t.area !== 'conflicts') { act.delete(t); return true }
     if (k === 'd' && plain && f && t.files.length === 1 && difftoolable(t, f)) { act.difftool(t, f); return true }
     if (k === 'b' && plain && f) {
-      void stat(f).then(wt => blameable(f, wt) ? act.blame(f) : notify(`No blame for ${f.path}`, 'error'))
+      void stat(f).then(wt => blameable(f, wt) ? act.blame(f) : notify(tr('commit.noBlame', { path: f.path }), 'error'))
       return true
     }
     return false
@@ -243,23 +245,24 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
   switch (dlg?.kind) {
     case 'resetHead': {
       const d = dlg
-      dialog = <ConfirmDialog confirmKey="discardChanges" title="Reset to HEAD" danger okLabel="Reset"
-        text={`Reset ${d.paths.length === 1 ? d.paths[0] : `${d.paths.length} files`} to HEAD?\n\nAll staged and unstaged changes will be lost.${d.removed ? `\n${d.removed} file(s) not in HEAD will be deleted from disk.` : ''}`}
+      dialog = <ConfirmDialog confirmKey="discardChanges" title={tr('commit.resetHead.title')} danger okLabel={tr('commit.resetHead.ok')}
+        text={tr('commit.resetHead.text', { what: d.paths.length === 1 ? d.paths[0] : tr('commit.nFiles', { n: d.paths.length }) })
+          + (d.removed ? '\n' + tr('commit.resetHead.removed', { n: d.removed }) : '')}
         onOk={() => void run(() => api.resetToHead(d.paths))} onClose={close} />
       break
     }
     case 'delete': {
       const d = dlg
-      dialog = <ConfirmDialog confirmKey="discardChanges" title="Delete file" danger okLabel="Delete"
-        text={`Delete ${d.paths.length === 1 ? d.paths[0] : `${d.paths.length} files`} from the working directory?\n\nThis cannot be undone.`}
+      dialog = <ConfirmDialog confirmKey="discardChanges" title={tr('commit.menu.deleteFile')} danger okLabel={tr('commit.delete')}
+        text={tr('commit.deleteText', { what: d.paths.length === 1 ? d.paths[0] : tr('commit.nFiles', { n: d.paths.length }) })}
         onOk={() => void run(() => api.deleteFiles(d.paths))} onClose={close} />
       break
     }
     case 'hunks': dialog = <HunkDialog path={dlg.path} mode={dlg.mode} onClose={close} />; break
     case 'blame':
       dialog = (
-        <Dialog xwide title={`Blame — ${dlg.path}`} onClose={close}
-          actions={<Button appearance="primary" onClick={close}>Close</Button>}>
+        <Dialog xwide title={tr('commit.blameTitle', { path: dlg.path })} onClose={close}
+          actions={<Button appearance="primary" onClick={close}>{tr('common.close')}</Button>}>
           <div className="wt-dlg-pane"><BlameView rev="" path={dlg.path} /></div>
         </Dialog>
       )
@@ -289,6 +292,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
  * (discard chosen chunks from the working tree) for one file's unstaged diff.
  */
 function HunkDialog({ path, mode, onClose }: { path: string; mode: 'stage' | 'reset'; onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, revision } = useRepo()
   const [diff, setDiff] = useState<FileDiff | null>(null)
   const [err, setErr] = useState('')
@@ -312,22 +316,22 @@ function HunkDialog({ path, mode, onClose }: { path: string; mode: 'stage' | 're
     ? (hunk: DiffHunk, i: number) => (
       <span className="worktree-hunk-actions">
         {mode === 'stage'
-          ? <Button size="small" icon={<AddRegular />} onClick={() => apply(hunk)}>Stage chunk</Button>
+          ? <Button size="small" icon={<AddRegular />} onClick={() => apply(hunk)}>{t('commit.hunks.stageChunk')}</Button>
           : armed === i
-            ? <Button size="small" appearance="primary" className="worktree-danger-btn" icon={<ArrowUndoRegular />} onClick={() => apply(hunk)}>Click again to reset</Button>
-            : <Button size="small" icon={<ArrowUndoRegular />} className="worktree-danger-text" onClick={() => setArmed(i)}>Reset chunk</Button>}
+            ? <Button size="small" appearance="primary" className="worktree-danger-btn" icon={<ArrowUndoRegular />} onClick={() => apply(hunk)}>{t('commit.hunks.confirmReset')}</Button>
+            : <Button size="small" icon={<ArrowUndoRegular />} className="worktree-danger-text" onClick={() => setArmed(i)}>{t('commit.hunks.resetChunk')}</Button>}
       </span>
     ) : undefined
 
   const empty = diff && diff.hunks.length === 0
   return (
-    <Dialog xwide title={`${mode === 'stage' ? 'Interactive add' : 'Reset chunk of file'} — ${path}`} onClose={onClose} actions={<>
+    <Dialog xwide title={t(mode === 'stage' ? 'commit.hunks.titleStage' : 'commit.hunks.titleReset', { path })} onClose={onClose} actions={<>
       <DiffWrapToggle /><span className="spacer" />
-      <Button appearance="primary" onClick={onClose}>Close</Button></>}>
+      <Button appearance="primary" onClick={onClose}>{t('common.close')}</Button></>}>
       <div className="wt-dlg-pane">
         {err ? <Text className="pre-wrap">{err}</Text>
-          : !diff ? <Spinner size="tiny" label="Loading…" />
-          : empty ? <div className="diff-empty">No unstaged changes left in this file</div>
+          : !diff ? <Spinner size="tiny" label={t('common.loading')} />
+          : empty ? <div className="diff-empty">{t('commit.hunks.none')}</div>
           : <DiffView diff={diff} renderHunkActions={actions} />}
       </div>
     </Dialog>
@@ -336,6 +340,7 @@ function HunkDialog({ path, mode, onClose }: { path: string; mode: 'stage' | 're
 
 /** "Add file to .gitignore" / "Add file to .git/info/exclude": editable patterns, appended on OK. */
 function IgnoreDialog({ paths, exclude, onClose }: { paths: string[]; exclude: boolean; onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, notify } = useRepo()
   // Leading '/' anchors a pattern at the top; escape characters special to gitignore.
   const [text, setText] = useState(() => paths.map(p => '/' + p.replace(/([\\*?[\]!#])/g, '\\$1').replace(/ +$/, m => m.replace(/ /g, '\\ '))).join('\n'))
@@ -343,13 +348,13 @@ function IgnoreDialog({ paths, exclude, onClose }: { paths: string[]; exclude: b
   const ok = () => {
     const patterns = text.split('\n').map(s => s.trim()).filter(Boolean)
     onClose()
-    void run(() => api.addIgnorePatterns(patterns, exclude).then(() => notify(`Added ${patterns.length} pattern(s) to ${file}`)))
+    void run(() => api.addIgnorePatterns(patterns, exclude).then(() => notify(t('commit.ignore.added', { n: patterns.length, file }))))
   }
   return (
-    <Dialog wide title={`Add to ${file}`} onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" icon={<TextBulletListSquareEditRegular />} disabled={!text.trim()} onClick={ok}>Add</Button></>}>
-      <Field label={`Patterns to append to ${file} (one per line)`}>
+    <Dialog wide title={t('commit.ignore.title', { file })} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" icon={<TextBulletListSquareEditRegular />} disabled={!text.trim()} onClick={ok}>{t('commit.ignore.add')}</Button></>}>
+      <Field label={t('commit.ignore.patterns', { file })}>
         <Textarea value={text} onChange={(_, d) => setText(d.value)} resize="vertical" rows={Math.min(12, Math.max(4, paths.length + 1))}
                   textarea={{ className: 'mono' }} />
       </Field>
