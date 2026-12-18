@@ -167,9 +167,17 @@ func (r *Runner) SaveConflictSide(ctx context.Context, path, side, dest string) 
 // ConflictFileText reads the working-tree file (with its conflict markers).
 func (r *Runner) ConflictFileText(full, path string) (ConflictFile, error) {
 	cf := ConflictFile{Path: path}
-	st, err := os.Stat(full)
+	st, err := os.Lstat(full)
 	if err != nil {
 		return cf, nil // deleted in the working tree
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		// Never the target's content (it may be any file of the user, and
+		// saving the result would copy it into the repository): a link is
+		// resolved like a binary file, by picking a side.
+		cf.Exists = true
+		cf.Binary = true
+		return cf, nil
 	}
 	if st.IsDir() {
 		return cf, fmt.Errorf("%s is a directory", path)

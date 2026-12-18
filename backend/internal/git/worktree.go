@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -197,14 +198,17 @@ func (r *Runner) Discard(ctx context.Context, paths []string) error {
 // *directory* entry is a nested repository and deleting it could lose its
 // history.
 func (r *Runner) removeWorktreeFile(p string) error {
-	root, err := filepath.Abs(r.Dir)
-	if err != nil {
-		return err
-	}
-	full := filepath.Join(root, filepath.FromSlash(p))
-	rel, err := filepath.Rel(root, full)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if q := path.Clean(filepath.ToSlash(p)); q == "." || q == ".." {
 		return fmt.Errorf("refusing to delete %q: outside the repository", p)
+	}
+	// Folders are resolved through symlinks: a symlinked folder of the
+	// working tree must not lead the delete outside the repository.
+	full, err := r.worktreeFile(p)
+	if errors.Is(err, errFolderMissing) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("refusing to delete %q: %w", p, err)
 	}
 	fi, err := os.Lstat(full)
 	if err != nil {

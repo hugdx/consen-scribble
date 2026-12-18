@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -82,5 +83,38 @@ func TestBlameWorktree(t *testing.T) {
 	}
 	if len(b.Lines) != 2 || b.Lines[1].Hash != strings.Repeat("0", len(b.Lines[1].Hash)) || b.Lines[0].Hash == b.Lines[1].Hash {
 		t.Fatalf("unexpected blame %+v", b.Lines)
+	}
+}
+
+// A path through a symlinked folder of the working tree leads outside the
+// repository: deleting or blaming it must be refused.
+func TestWorktreePathsThroughSymlinkedFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks")
+	}
+	r := oneCommit(t)
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(r.Dir, "lnk")); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DeleteFiles([]string{"lnk/victim.txt"}); err == nil {
+		t.Error("DeleteFiles followed a symlinked folder")
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatalf("victim deleted: %v", err)
+	}
+	if _, err := r.Blame(context.Background(), "", "lnk/victim.txt"); err == nil {
+		t.Error("worktree blame read through a symlinked folder")
+	}
+	if _, err := r.Blame(context.Background(), "", "../x"); err == nil {
+		t.Error("worktree blame accepted ../")
+	}
+	// Missing files in a missing folder are still ignored.
+	if err := r.DeleteFiles([]string{"gone/x.txt"}); err != nil {
+		t.Errorf("missing folder: %v", err)
 	}
 }

@@ -316,9 +316,22 @@ func (r *Runner) mergeFile(ctx context.Context, local, base, remote []byte) ([]b
 	return out, nil
 }
 
+// errFolderMissing is worktreeFile's error when the file's folder is gone.
+var errFolderMissing = errors.New("folder does not exist")
+
 // repoFile resolves a repository path to a file below the repository,
 // refusing paths that leave it, also through a symbolic link folder.
 func (r *Runner) repoFile(path string) (string, error) {
+	full, err := r.worktreeFile(path)
+	if errors.Is(err, errFolderMissing) {
+		return "", fmt.Errorf("the folder of %s no longer exists; the result was not saved", path)
+	}
+	return full, err
+}
+
+// worktreeFile is repoFile with errFolderMissing when the folder is gone.
+// The last component is not resolved: a symlink there is the file itself.
+func (r *Runner) worktreeFile(path string) (string, error) {
 	if err := checkPath(path); err != nil {
 		return "", err
 	}
@@ -335,7 +348,7 @@ func (r *Runner) repoFile(path string) (string, error) {
 	}
 	dir, err := filepath.EvalSymlinks(filepath.Dir(full))
 	if errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("the folder of %s no longer exists; the result was not saved", path)
+		return "", errFolderMissing
 	}
 	if err != nil {
 		return "", err

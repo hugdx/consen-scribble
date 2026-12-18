@@ -48,3 +48,23 @@ func TestFindGource(t *testing.T) {
 		}
 	}
 }
+
+// A relative PATH entry is resolved against the app's folder by the lookup
+// but against the repository when run: never use one.
+func TestFindGourceSkipsRelativePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("script lookup test is Unix-only")
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bin", "gource"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	t.Setenv("PATH", "bin")
+	if got := tools.FindGource(); got != "" && !filepath.IsAbs(got) {
+		t.Fatalf("FindGource = %q, a relative path", got)
+	}
+}

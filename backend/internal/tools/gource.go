@@ -18,7 +18,9 @@ func FindGource() string {
 		name = "gource.exe"
 	}
 	for _, dir := range filepath.SplitList(git.EnrichedPath(os.Getenv("PATH"))) {
-		if dir == "" {
+		// A relative entry would be checked here against the app's folder but
+		// run against the repository (cmd.Dir), which could supply a program.
+		if dir == "" || !filepath.IsAbs(dir) {
 			continue
 		}
 		p := filepath.Join(dir, name)

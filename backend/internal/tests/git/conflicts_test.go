@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -224,5 +225,30 @@ func TestMergeOptions(t *testing.T) {
 	}
 	if res, err := r.Merge(ctx, MergeOptions{Branch: "other", AllowUnrelated: true}); err != nil || !res.Success {
 		t.Fatalf("%v %+v", err, res)
+	}
+}
+
+// A conflicted path that is a symlink (to ~/.ssh/id_rsa, say) must not show
+// the target's content as the file's text: saving the merge result would
+// copy it into the repository.
+func TestConflictFileTextDoesNotFollowSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks")
+	}
+	r := oneCommit(t)
+	secret := filepath.Join(t.TempDir(), "id_rsa")
+	if err := os.WriteFile(secret, []byte("PRIVATE KEY\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(r.Dir, "key")
+	if err := os.Symlink(secret, link); err != nil {
+		t.Fatal(err)
+	}
+	cf, err := r.ConflictFileText(link, "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(cf.Text, "PRIVATE") || !cf.Binary || !cf.Exists {
+		t.Errorf("cf = %+v, want a non-text entry", cf)
 	}
 }

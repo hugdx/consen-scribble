@@ -5,6 +5,9 @@ import (
 
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -100,5 +103,82 @@ func TestAskpassEnvHook(t *testing.T) {
 	}
 	if atomic.LoadInt32(&releases) != 2 {
 		t.Fatalf("releases=%d, want 2", releases)
+	}
+}
+
+// Read-only commands never authenticate, so they do not get the askpass
+// channel: hooks, filters and fsmonitor they run cannot use it to ask for
+// (or replay) a passphrase. Network and unknown commands still get it.
+func TestAskpassEnvOnlyWhereNeeded(t *testing.T) {
+	r := oneCommit(t)
+	var calls int32
+	old := AskpassEnv
+	AskpassEnv = func(string) ([]string, func()) {
+		atomic.AddInt32(&calls, 1)
+		return []string{"ASKPASS_PROBE=yes"}, func() {}
+	}
+	t.Cleanup(func() { AskpassEnv = old })
+	ctx := context.Background()
+
+	for _, args := range [][]string{
+		{"status", "--porcelain"},
+		{"-c", "x.y=z", "log", "--oneline", "-1"},
+		{"--literal-pathspecs", "diff", "HEAD", "--", "a.txt"},
+		{"rev-parse", "HEAD"},
+		{"-C", r.Dir, "for-each-ref"},
+		{"config", "--get", "user.name"},
+	} {
+		atomic.StoreInt32(&calls, 0)
+		if _, err := r.Run(ctx, nil, args...); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if n := atomic.LoadInt32(&calls); n != 0 {
+			t.Errorf("%v got the askpass env", args)
+		}
+	}
+	for _, args := range [][]string{
+		{"ls-remote", r.Dir},
+		{"-c", "x.y=z", "fetch", r.Dir},
+		{"commit", "--allow-empty", "-q", "-m", "signed commits may need a passphrase"},
+	} {
+		atomic.StoreInt32(&calls, 0)
+		if _, err := r.Run(ctx, nil, args...); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if n := atomic.LoadInt32(&calls); n != 1 {
+			t.Errorf("%v: askpass env issued %d times, want 1", args, n)
+		}
+	}
+}
+
+// Global config must not be read from a repository that happens to contain
+// the temp folder (another user's /tmp/.git or C:\.git).
+func TestNoRepoRunnerIgnoresEnclosingRepository(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("TMPDIR is not how Windows finds the temp folder")
+	}
+	planted := newTestRepo(t)
+	mustGit(t, planted, "config", "x.planted", "yes")
+	tmp := filepath.Join(planted.Dir, "tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tmp)
+	r, err := NoRepoRunner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(r.Dir, tmp) {
+		t.Fatalf("Dir = %s, want under %s", r.Dir, tmp)
+	}
+	v, err := r.GitConfigGet(context.Background(), "", "x.planted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Set {
+		t.Errorf("read config of the enclosing repository: %+v", v)
+	}
+	if st, err := os.Stat(r.Dir); err != nil || st.Mode().Perm() != 0o700 {
+		t.Errorf("Dir mode %v %v", st, err)
 	}
 }

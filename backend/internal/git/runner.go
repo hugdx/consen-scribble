@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,30 @@ type Runner struct {
 	Dir string
 	// GitPath overrides the git binary; empty means look it up in PATH.
 	GitPath string
+
+	noRepo bool // NoRepoRunner: git must not look for a repository above Dir
+}
+
+var noRepoDirs sync.Map // temp folder -> private empty folder
+
+// NoRepoRunner returns a Runner for commands that must see no repository
+// (global and system config, setup checks): it runs in a private empty
+// folder under the temp folder, and git does not look above it, so a
+// repository planted around the temp folder (another user's /tmp/.git or
+// C:\.git) cannot supply config.
+func NoRepoRunner() (*Runner, error) {
+	base := os.TempDir()
+	if v, ok := noRepoDirs.Load(base); ok {
+		if st, err := os.Lstat(v.(string)); err == nil && st.IsDir() {
+			return &Runner{Dir: v.(string), noRepo: true}, nil
+		}
+	}
+	dir, err := os.MkdirTemp(base, "consen-scribble-norepo-")
+	if err != nil {
+		return nil, err
+	}
+	noRepoDirs.Store(base, dir)
+	return &Runner{Dir: dir, noRepo: true}, nil
 }
 
 // baseArgs are prepended to every invocation to get stable, parseable output.
@@ -98,6 +123,44 @@ func OpIDFrom(ctx context.Context) string {
 
 type envKey struct{}
 
+// readOnlyCommands never contact a remote and never sign, so they need no
+// askpass channel. Leaving it out keeps the hooks, filters, textconv and
+// fsmonitor these commands may run from using it to ask for (or replay) a
+// passphrase. cat-file is not listed: --filters runs LFS smudge, which may
+// download.
+var readOnlyCommands = map[string]bool{
+	"status": true, "log": true, "show": true, "diff": true, "diff-tree": true, "diff-index": true,
+	"diff-files": true, "rev-parse": true, "rev-list": true, "for-each-ref": true, "ls-files": true,
+	"ls-tree": true, "config": true, "blame": true, "grep": true, "describe": true, "shortlog": true,
+	"merge-base": true, "check-ignore": true, "check-attr": true, "check-ref-format": true,
+	"name-rev": true, "count-objects": true, "symbolic-ref": true, "show-ref": true, "var": true,
+	"range-diff": true, "whatchanged": true, "cherry": true, "patch-id": true, "hash-object": true,
+	"update-index": true, "--version": true, "version": true,
+}
+
+// subcommand returns git's subcommand in args, skipping global options
+// ("-c k=v" and "-C dir" take a value).
+func subcommand(args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-c" || a == "-C":
+			i++
+		case a == "--version":
+			return a
+		case strings.HasPrefix(a, "-"):
+		default:
+			return a
+		}
+	}
+	return ""
+}
+
+// mayAuthenticate reports whether the git command in args may need the
+// askpass channel (credentials, SSH passphrases, SSH signing). Unknown
+// commands (aliases included) may.
+func mayAuthenticate(args []string) bool { return !readOnlyCommands[subcommand(args)] }
+
 // withEnv returns ctx carrying extra environment for every git child process
 // started with it; entries are appended after command's defaults, so they win.
 func withEnv(ctx context.Context, env ...string) context.Context {
@@ -125,13 +188,16 @@ func (r *Runner) command(ctx context.Context, args []string) (cmd *exec.Cmd, ent
 		"GIT_SEQUENCE_EDITOR=true",
 		"PATH="+EnrichedPath(os.Getenv("PATH")), // GUI apps may start with a minimal PATH
 	)
+	if r.noRepo {
+		cmd.Env = append(cmd.Env, "GIT_CEILING_DIRECTORIES="+filepath.Dir(r.Dir))
+	}
 	ent = registerProc(parent, r.Dir, args, OpIDFrom(ctx), cancel)
 	ent.cmd = cmd
 	askpassEnv := AskpassEnv
 	if quiet, _ := ctx.Value(quietKey{}).(bool); quiet {
 		askpassEnv = AskpassQuietEnv
 	}
-	if askpassEnv != nil {
+	if askpassEnv != nil && mayAuthenticate(args) {
 		env, rel := askpassEnv(OpIDFrom(ctx))
 		cmd.Env = append(cmd.Env, env...)
 		ent.rel = rel

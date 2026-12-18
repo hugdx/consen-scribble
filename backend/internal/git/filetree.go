@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -136,10 +135,19 @@ func (r *Runner) blameWorktree(ctx context.Context, path string, oargs []string)
 		return Blame{}, err
 	}
 	b := Blame{Path: path, Lines: []BlameLine{}, Commits: map[string]BlameCommit{}}
-	full := filepath.Join(r.Dir, filepath.FromSlash(path))
-	st, err := os.Stat(full)
+	full, err := r.worktreeFile(path)
 	if err != nil {
 		return Blame{}, err
+	}
+	// Lstat: a symlink's content for git is its target path, never the
+	// target's bytes (which may be outside the repository).
+	st, err := os.Lstat(full)
+	if err != nil {
+		return Blame{}, err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		b.Binary = true
+		return b, nil
 	}
 	if st.Size() > MaxFileContent {
 		b.TooLarge = true

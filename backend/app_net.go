@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -55,13 +54,16 @@ func (a *App) netClient() (*netclient.Client, error) {
 
 // effectiveProxy is `git config --get http.proxy`; a git failure means none.
 func (a *App) effectiveProxy(root string) string {
-	dir := root
-	if dir == "" {
-		dir = os.TempDir()
+	r := &git.Runner{Dir: root}
+	if root == "" {
+		var err error
+		if r, err = git.NoRepoRunner(); err != nil {
+			return ""
+		}
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
 	defer cancel()
-	v, err := (&git.Runner{Dir: dir}).GitConfigGet(ctx, "", "http.proxy")
+	v, err := r.GitConfigGet(ctx, "", "http.proxy")
 	if err != nil || !v.Set {
 		return ""
 	}

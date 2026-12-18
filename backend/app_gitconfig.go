@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-
 	"consen-scribble/internal/git"
 )
 
@@ -16,7 +14,7 @@ func (a *App) configRunner(scope string) (*git.Runner, error) {
 	if scope == "local" {
 		return nil, errNoRepo
 	}
-	return &git.Runner{Dir: os.TempDir()}, nil
+	return git.NoRepoRunner()
 }
 
 // GitConfigGet reads a key in scope ("" = effective value).
@@ -59,7 +57,9 @@ func (a *App) GitConfigList(scope string) ([]git.ConfigEntry, error) {
 func (a *App) CheckSetup() []git.SetupIssue {
 	r, err := a.repo()
 	if err != nil {
-		r = &git.Runner{Dir: os.TempDir()}
+		if r, err = git.NoRepoRunner(); err != nil {
+			return []git.SetupIssue{}
+		}
 	}
 	return r.CheckSetup(a.ctx)
 }
