@@ -2,6 +2,9 @@
 
 package main
 
-// singleInstanceOwned is only needed on Linux: Windows and macOS forward the
-// command line before OnStartup runs.
-func singleInstanceOwned(string) bool { return false }
+// forwardExitCode is the exit code of a second process that forwarded its
+// command line (cli.Usage documents 0 on Windows and macOS).
+const forwardExitCode = 0
+
+// singleInstanceSupported is always true off Linux: no session bus is needed.
+func singleInstanceSupported() bool { return true }

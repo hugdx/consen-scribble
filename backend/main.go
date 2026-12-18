@@ -71,11 +71,22 @@ func main() {
 	if runtime.GOOS == "linux" {
 		icon = appIcon
 	}
+	// v3 exits the second process inside application.New, before any service
+	// starts. Without a session bus (Linux) the app runs without it.
+	var single *application.SingleInstanceOptions
+	if singleInstanceSupported() {
+		single = &application.SingleInstanceOptions{
+			UniqueID:               clireq.UniqueID(version),
+			OnSecondInstanceLaunch: app.onSecondInstance,
+			ExitCode:               forwardExitCode,
+		}
+	}
 	wapp := application.New(application.Options{
-		Name:        appName,
-		Description: appDescription,
-		Icon:        icon,
-		Services:    []application.Service{application.NewService(app)},
+		SingleInstance: single,
+		Name:           appName,
+		Description:    appDescription,
+		Icon:           icon,
+		Services:       []application.Service{application.NewService(app)},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),
 			Middleware: avatar.Middleware(app.avatarHandler()),

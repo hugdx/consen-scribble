@@ -176,6 +176,16 @@ func ForwardOSArgs(osArgs []string, cwd string) []string {
 	return append([]string{osArgs[0]}, cli.ForwardArgs(osArgs[1:], cwd)...)
 }
 
+// SecondInstanceArgs drops argv[0] from the arguments Wails v3 forwards from
+// the second process (the whole os.Args; v2 sent os.Args[1:]). nil when no
+// argument is left.
+func SecondInstanceArgs(osArgs []string) []string {
+	if len(osArgs) <= 1 {
+		return nil
+	}
+	return osArgs[1:]
+}
+
 // FromSecondInstance resolves the arguments a second launch forwarded. ok is
 // false when the launch only raises the window (no command, help, version). A
 // parse error comes back as a request with Error set. wd is only the fallback

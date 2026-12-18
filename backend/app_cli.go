@@ -45,7 +45,7 @@ func (a *App) onSecondInstance(d application.SecondInstanceData) {
 		return
 	}
 	a.raiseWindow()
-	req, ok := clireq.FromSecondInstance(a.requestContext(), d.Args, d.WorkingDir, clireq.IsDir)
+	req, ok := clireq.FromSecondInstance(a.requestContext(), clireq.SecondInstanceArgs(d.Args), d.WorkingDir, clireq.IsDir)
 	if !ok {
 		return
 	}

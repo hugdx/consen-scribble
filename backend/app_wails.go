@@ -77,9 +77,11 @@ func (a *App) setWindowBackground(r, g, b uint8) {
 	}
 }
 
-// raiseWindow unminimises, shows and focuses the window; nothing before
-// startup finished (Show on a window without a native handle would compete
-// with the pending run). A request from that time stays queued.
+// raiseWindow unminimises and focuses the window; nothing before startup
+// finished. The window is never hidden, so there is no Show(): it would race
+// the unsynchronised w.impl assignment in the pending w.Run(), while
+// UnMinimise and Focus do nothing as long as impl is nil. A request from that
+// time stays queued.
 func (a *App) raiseWindow() {
 	select {
 	case <-a.started:
@@ -88,7 +90,6 @@ func (a *App) raiseWindow() {
 	}
 	if w := a.mainWindow(); w != nil {
 		w.UnMinimise()
-		w.Show()
 		w.Focus()
 	}
 }

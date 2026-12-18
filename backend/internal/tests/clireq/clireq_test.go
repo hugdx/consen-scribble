@@ -305,3 +305,32 @@ func TestResolveClearMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestSecondInstanceArgs(t *testing.T) {
+	cases := []struct {
+		name string
+		in   []string
+		want []string
+	}{
+		{"nil", nil, nil},
+		{"empty", []string{}, nil},
+		{"argv0 only", []string{"/usr/bin/consen-scribble"}, nil},
+		{"strips argv0", []string{"/usr/bin/consen-scribble", "browse", "--cwd=/r", "."}, []string{"browse", "--cwd=/r", "."}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := SecondInstanceArgs(c.in); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestSecondInstanceArgsFeedFromSecondInstance(t *testing.T) {
+	repo := gitInit(t)
+	args := SecondInstanceArgs(ForwardOSArgs([]string{"exe", "browse", "."}, repo))
+	got, ok := FromSecondInstance(context.Background(), args, "/elsewhere", isDir)
+	if !ok || got.Command != "browse" || got.Root != repo {
+		t.Errorf("got %+v ok=%v, want browse in %q", got, ok, repo)
+	}
+}
