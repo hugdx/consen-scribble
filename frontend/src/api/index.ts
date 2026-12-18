@@ -76,6 +76,13 @@ export const api = {
   // platform settings (app_platform.go)
   getTerminalSettings: () => call<T.TerminalPrefs>('GetTerminalSettings'),
   saveTerminalSettings: (t: T.TerminalPrefs) => call<void>('SaveTerminalSettings', t),
+  terminalStart: (root: string, cols: number, rows: number) => call<T.TerminalOpen>('TerminalStart', root, cols, rows),
+  terminalInput: (id: string, dataB64: string) => call<void>('TerminalInput', id, dataB64),
+  terminalResize: (id: string, cols: number, rows: number) => call<void>('TerminalResize', id, cols, rows),
+  terminalAck: (id: string, n: number) => call<void>('TerminalAck', id, n),
+  terminalClose: (id: string) => call<void>('TerminalClose', id),
+  terminalCloseAll: () => call<void>('TerminalCloseAll'),
+  terminalDefaultShell: () => call<string>('TerminalDefaultShell'),
   getUpdateSettings: () => call<T.UpdatePrefs>('GetUpdateSettings'),
   setUpdateMode: (mode: 'ask' | 'on' | 'off') => call<void>('SetUpdateMode', mode),
   skipUpdateVersion: (v: string) => call<void>('SkipUpdateVersion', v),
@@ -370,6 +377,20 @@ export function onBgWaiting(cb: (waiting: boolean) => void): () => void {
   const rt = (window as any)?.runtime
   if (!rt?.EventsOn) return () => {}
   return rt.EventsOn('bg:waiting', cb)
+}
+
+/** Subscribe to "terminal:data" events (base64 output of a Console session). */
+export function onTerminalData(cb: (e: T.TerminalData) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('terminal:data', cb)
+}
+
+/** Subscribe to "terminal:exit" events (the shell of a Console session ended). */
+export function onTerminalExit(cb: (e: T.TerminalExit) => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('terminal:exit', cb)
 }
 
 /** Subscribe to "askpass:prompt" events (ssh asking for a passphrase / host-key confirmation). */

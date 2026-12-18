@@ -347,6 +347,10 @@ export interface Integrations {
   revisionLinks: LinkRule[]; buildStatus: { enabled: boolean }
 }
 export interface TerminalPrefs { shell: string; args: string[] }
+export interface TerminalOpen { id: string; shell: string }
+/** data is base64. */
+export interface TerminalData { id: string; data: string }
+export interface TerminalExit { id: string; code: number }
 /** lastCheck is unix seconds of the last successful check, 0 = never. */
 export interface UpdatePrefs { mode: 'ask' | 'on' | 'off'; lastCheck: number; skipped: string }
 export interface BuildServerConfig {

@@ -18,6 +18,7 @@ import (
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/recent"
 	"consen-scribble/internal/settings"
+	"consen-scribble/internal/terminal"
 	"consen-scribble/internal/tokens"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -50,6 +51,8 @@ type App struct {
 	avatars     atomic.Pointer[settings.Avatars] // provider choice read by the avatar handler (app_avatar.go)
 	avatarCache *avatar.Cache                    // never nil; no folder means it answers nothing
 
+	terms *terminal.Manager // Console sessions (app_terminal.go); never nil
+
 	// scriptsCtx bounds background and after-event scripts; shutdown cancels it.
 	scriptsCtx    context.Context
 	scriptsCancel context.CancelFunc
@@ -61,6 +64,7 @@ func NewApp() *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &App{settings: settings.NewStore(settings.DefaultPath()), tokens: tokens.NewStore(tokens.Keyring()), builds: buildserver.NewService(), scriptsCtx: ctx, scriptsCancel: cancel}
 	a.avatarCache = avatar.NewCache(avatar.DefaultDir(), a.fetchAvatar)
+	a.terms = a.newTerminals()
 	return a
 }
 

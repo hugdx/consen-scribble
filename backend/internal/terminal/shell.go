@@ -1,6 +1,8 @@
 package terminal
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 type Lookup struct {
 	Getenv   func(string) string
 	Exists   func(path string) bool // a regular file
+	Stat     func(path string) (fs.FileInfo, error)
 	LookPath func(name string) (string, error)
 }
 
@@ -21,8 +24,30 @@ func OSLookup() Lookup {
 			fi, err := os.Stat(p)
 			return err == nil && fi.Mode().IsRegular()
 		},
+		Stat:     os.Stat,
 		LookPath: exec.LookPath,
 	}
+}
+
+// ResolveShell turns the stored shell choice into what to run. An empty shell
+// means DefaultShell (no checks). Otherwise the file must be a regular file
+// and, away from Windows, executable.
+func ResolveShell(shell string, args []string, goos string, l Lookup) (string, []string, error) {
+	if shell == "" {
+		s, a := DefaultShell(goos, l)
+		return s, a, nil
+	}
+	fi, err := l.Stat(shell)
+	if err != nil || !fi.Mode().IsRegular() {
+		return "", nil, fmt.Errorf("terminal shell %s was not found", shell)
+	}
+	if goos != "windows" && fi.Mode()&0o111 == 0 {
+		return "", nil, fmt.Errorf("terminal shell %s is not executable", shell)
+	}
+	if args == nil {
+		args = []string{}
+	}
+	return shell, args, nil
 }
 
 // DefaultShell picks the shell and its arguments for goos.
