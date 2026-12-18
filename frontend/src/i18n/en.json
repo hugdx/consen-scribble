@@ -28,7 +28,7 @@
     "gitBusy": "Another git command is still running; wait for it to finish."
   },
   "tabs": {
-    "limit": "You can open at most 20 tabs.",
+    "limit": "You can open at most {{max}} tabs.",
     "switchBusy": "Wait for the running git command to finish before switching tabs."
   },
   "binary": {

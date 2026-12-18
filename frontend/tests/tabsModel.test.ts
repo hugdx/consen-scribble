@@ -204,3 +204,11 @@ describe('tabLabels', () => {
     expect(label(['', ''])).toEqual(['', ''])
   })
 })
+
+describe('restoreTabs duplicates', () => {
+  it('drops an entry whose root is already kept', () => {
+    const s = restoreTabs('{"tabs":[{"root":"/a","view":"history"},{"root":"/b","view":"commit"},{"root":"/a","view":"history"}],"active":2}', counter())
+    expect(roots(s)).toEqual(['/a', '/b'])
+    expect(s.tabs.some(t => t.id === s.active)).toBe(true)
+  })
+})

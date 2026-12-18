@@ -114,6 +114,7 @@ export function restoreTabs(saved: string | null, newId: () => string): TabsStat
     const here = index++
     // Empty tabs beyond the first carry nothing worth restoring.
     if (root === '' && tabs.length > 0) continue
+    if (root !== '' && tabs.some(x => x.root === root)) continue // the same repository twice
     if (tabs.length >= MAX_TABS) break
     const v = (VIEWS as readonly unknown[]).includes(view) && view !== 'console' ? view as MainView : 'history'
     const t: RepoTab = { id: newId(), root, view: v, selected: '' }

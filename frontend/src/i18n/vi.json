@@ -28,7 +28,7 @@
     "gitBusy": "Một lệnh git khác vẫn đang chạy; hãy đợi nó hoàn tất."
   },
   "tabs": {
-    "limit": "Bạn chỉ có thể mở tối đa 20 tab.",
+    "limit": "Bạn chỉ có thể mở tối đa {{max}} tab.",
     "switchBusy": "Hãy đợi lệnh git đang chạy hoàn tất trước khi chuyển tab."
   },
   "binary": {
