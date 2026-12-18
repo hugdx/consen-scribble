@@ -25,6 +25,7 @@
     "refresh": "Làm mới (F5)",
     "history": "Lịch sử",
     "commit": "Commit",
+    "statusLoading": "Kho vẫn đang tải; hãy thử lại sau giây lát.",
     "gitBusy": "Một lệnh git khác vẫn đang chạy; hãy đợi nó hoàn tất.",
     "console": "Console"
   },

@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { useRepo } from '../../state/repo'
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
@@ -24,10 +25,13 @@ export function useCheckoutRequest(): CheckoutRequest | null {
  * once the checkout succeeded.
  */
 export function useCheckout(): (ref: string, after?: () => void) => void {
-  const { status, run } = useRepo()
+  const { status, statusReady, run, notify } = useRepo()
+  const { t } = useTranslation()
   return useCallback((ref, after) => {
+    // Without this repository's status the dirty-tree check below would be skipped: wait for it.
+    if (!statusReady) { notify(t('app.statusLoading'), 'error'); return }
     if (status && hasTrackedChanges(status)) { requestCheckout(ref, after); return }
     const before = status?.headHash ?? ''
     void run(async () => { await api.checkout(ref); return true }).then(ok => { if (ok) { requestSubmoduleAutoUpdate(before); after?.() } })
-  }, [status, run])
+  }, [status, statusReady, run, notify, t])
 }

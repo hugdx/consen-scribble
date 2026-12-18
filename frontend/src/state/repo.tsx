@@ -53,6 +53,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   const [root, setRoot] = useState('')
   // The status always belongs to the root it was read for: after a root change it reads as null until the new one loads.
   const [statusState, setStatusState] = useState<{ root: string; status: Status | null }>({ root: '', status: null })
+  const rootRef = useRef('') // the root last given to setRoot (the state lags a render behind)
   const status = statusState.root === root ? statusState.status : null
   const statusReady = root !== '' && statusState.root === root
   const [revision, setRevision] = useState(0)
@@ -107,7 +108,11 @@ export function RepoProvider({ children }: { children: ReactNode }) {
     api,
     getTabs,
     updateTabs,
-    setRoot: r => { setRoot(r); refresh() },
+    setRoot: r => {
+      // A real root change drops the status, so coming back to a repository (through an empty tab, or A -> B -> A) reloads it.
+      if (rootRef.current !== r) { rootRef.current = r; setStatusState({ root: '', status: null }) }
+      setRoot(r); refresh()
+    },
     flush: flushSettings, // a pending write for the repository being left must land before the backend switches
     askTabLeave,
     fireTabClosed,

@@ -25,6 +25,7 @@
     "refresh": "Refresh (F5)",
     "history": "History",
     "commit": "Commit",
+    "statusLoading": "The repository is still loading; try again in a moment.",
     "gitBusy": "Another git command is still running; wait for it to finish.",
     "console": "Console"
   },
