@@ -75,18 +75,18 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Revision links: quy tắc regex → URL (ví dụ #123 → issue, mã Jira) cho mọi repo hoặc riêng từng repo, hiện thành link trong message commit
 - Mạng: không gửi request nào khi chưa bật tính năng; dùng http.proxy của git (hoặc biến môi trường proxy), có timeout và nút hủy; request API hiện trong Output history
 - Tab repository: mở nhiều repository trong một cửa sổ (Ctrl+Shift+T tab mới, Ctrl+PageUp / Ctrl+PageDown chuyển tab, Ctrl+W đóng tab); tại một thời điểm chỉ một repository đang hoạt động ở backend, nên chuyển tab sẽ mở lại repository của tab đó
-- Console: terminal tích hợp cho từng tab repository, chạy ở thư mục của repo. Shell mặc định theo hệ điều hành (Windows: PowerShell, nếu không có thì `ComSpec`; macOS: `$SHELL` hoặc `/bin/zsh -l`; Linux: `$SHELL` hoặc `/bin/sh`), đổi được ở Settings › Console. Ctrl+\` bật/tắt, Ctrl+Shift+C / Ctrl+Shift+V copy / paste; đóng tab sẽ dừng các tiến trình tab đó đã khởi chạy
-- Merge editor: giải conflict ngay trong app với 3 phía (ours, base, theirs) và kết quả, chọn theo từng hunk; **Save** chỉ ghi file, **Save and mark resolved** ghi rồi `git add`. File nhị phân, đã bị xóa ở một phía, symlink, không phải UTF-8 hoặc quá lớn sẽ chuyển sang merge tool ngoài. Chọn công cụ ở Settings › "Merge conflicts with" (merge editor tích hợp hoặc merge tool)
+- Console: terminal tích hợp cho từng tab repository, chạy ở thư mục của repo. Shell mặc định: Linux `$SHELL`, nếu không có thì `/bin/bash`, rồi `/bin/sh`; Windows `pwsh.exe`, rồi Windows PowerShell, rồi `%ComSpec%`, rồi `cmd.exe`; macOS `$SHELL -l`, nếu không có thì `/bin/zsh -l`. Đổi ở Cài đặt › Console (Settings › Console). Ctrl+` bật/tắt console; Ctrl+Shift+C copy khi đang chọn văn bản (không chọn thì phím đi tới shell), Ctrl+Shift+V paste; trên macOS Cmd+C (khi có vùng chọn) và Cmd+V cũng dùng được. Đóng tab sẽ dừng các tiến trình tab đó đã khởi chạy
+- Merge editor: giải xung đột ngay trong app với ba phía Local / Base / Remote và phần Kết quả, chọn theo từng hunk; **Lưu (Save)** chỉ ghi file, **Lưu và đánh dấu đã giải quyết (Save and mark resolved)** ghi rồi `git add`. File nhị phân hoặc đã bị xóa ở một phía dùng hộp thoại riêng cho nhị phân / file bị xóa trong "Giải quyết xung đột merge". Symlink, file không phải UTF-8 hoặc lớn hơn 4 MiB vẫn mở editor nhưng editor báo "Tệp này không thể merge trong trình soạn thảo tích hợp" và có nút "Mở trong <tool>" (không tự chuyển). Chọn công cụ ở Cài đặt › Nâng cao › "Giải quyết xung đột merge bằng" (Settings › Advanced › Merge conflicts with)
 - Dòng lệnh `consen` (xem mục bên dưới): mở repo và các hộp thoại từ terminal, chuyển tiếp vào cửa sổ đang chạy
 - Kiểm tra bản cập nhật: tùy chọn, mặc định là hỏi (xem mục "Kiểm tra cập nhật" bên dưới)
-- Ngôn ngữ: Settings › Appearance › Language (Theo hệ thống / English / Tiếng Việt)
+- Ngôn ngữ: Cài đặt › Giao diện › Ngôn ngữ (Settings › Appearance › Language): Mặc định của hệ thống / English / Tiếng Việt
 
 ## Dòng lệnh (`consen`)
 
-Cùng một binary dùng cho cả GUI và dòng lệnh. Cú pháp (lấy từ `consen --help`):
+Cùng một binary dùng cho cả GUI và dòng lệnh. Cú pháp (đúng như `consen --help` in ra):
 
 ```
-consen-scribble [command] [args]
+Usage: consen-scribble [command] [args]
   (no arguments)            start normally (restore tabs)
   <folder>                  same as: browse <folder>
   browse [path]             open the repository (History)
@@ -102,22 +102,23 @@ consen-scribble [command] [args]
   init [path]               open the Create repository dialog for path
   -h | --help | help        print usage, exit 0
   --version                 print "Consen - Scribble <version> (<commit>)", exit 0
+Exit codes: 0 for help, version and a normal run; 2 for a usage error. A command forwarded to a running window exits with the window toolkit's code (1 on Linux, 0 on Windows and macOS).
 ```
 
 - Chỉ chạy một cửa sổ (single instance): chạy lệnh lần nữa khi app đang mở thì lệnh được chuyển tiếp vào cửa sổ đó (kèm thư mục hiện tại để path tương đối đúng) và cửa sổ được đưa lên trước; không mở thêm tiến trình GUI.
 - Cài `consen`: gói `.deb` / `.rpm` trên Linux tạo symlink `/usr/bin/consen` trỏ tới `/usr/bin/consen-scribble`. macOS và Windows chưa có bước cài tự động: trên macOS tự tạo symlink, ví dụ `sudo ln -s "/Applications/Consen - Scribble.app/Contents/MacOS/consen-scribble" /usr/local/bin/consen` (điều chỉnh đường dẫn theo nơi bạn cài app); trên Windows thêm thư mục chứa `consen-scribble.exe` vào biến `Path`.
 - Mã thoát: `0` cho help, version và chạy bình thường; `2` khi sai cú pháp (usage error, in usage ra stderr); lệnh được chuyển tiếp vào cửa sổ đang chạy thoát với mã của toolkit cửa sổ do Wails trả về: `1` trên Linux, `0` trên Windows và macOS.
-- Windows: binary là chương trình GUI-subsystem nên cmd.exe và PowerShell không chờ nó kết thúc, và `--help` / `--version` có thể không in ra console. Chỉ thấy mã thoát khi chạy bằng `start /wait consen-scribble.exe ...` (cmd) hoặc `Start-Process -Wait -PassThru consen-scribble.exe ...` (PowerShell).
+- Windows: binary là chương trình GUI-subsystem nên cmd.exe và PowerShell không chờ nó kết thúc, nên `--help` / `--version` vẫn in ra console (app gắn vào console cha) nhưng có thể in sau khi dấu nhắc lệnh đã quay lại. Chỉ thấy mã thoát khi chạy bằng `start /wait consen-scribble.exe ...` (cmd) hoặc `Start-Process -Wait -PassThru consen-scribble.exe ...` (PowerShell).
 
 ## Kiểm tra cập nhật
 
-- Mặc định ở chế độ "hỏi" (ask): app **không gửi request nào** cho đến khi bạn đồng ý bật. Có ba chế độ: hỏi, bật (tự kiểm tra tối đa một lần mỗi ngày) và tắt; bấm "Check for updates" để kiểm tra thủ công.
+- Mặc định ở chế độ "hỏi" (ask): app **không gửi request nào** cho đến khi bạn chọn. Banner hỏi có ba lựa chọn: "Tự động kiểm tra" (bật; tối đa một lần mỗi ngày), "Không, cảm ơn" (tắt) và "Kiểm tra ngay" (một lần). Kiểm tra tự động chỉ chạy trên bản phát hành; bản dev không bao giờ tự kiểm tra. Nút "Kiểm tra bản cập nhật" (Check for updates) nằm trong hộp thoại Giới thiệu (About).
 - Chỉ gọi một endpoint: `https://api.github.com/repos/hugdx/consen-scribble/releases/latest` (bản release mới nhất, không tính draft / pre-release). Không gửi dữ liệu cá nhân, không có định danh người dùng; chỉ có User-Agent `Consen-Scribble/<version>`. Dùng http.proxy của git hoặc biến môi trường proxy như các tính năng mạng khác.
 - App không tải hay cài gì: có bản mới thì chỉ hiện ghi chú phát hành và nút mở trang releases trong trình duyệt.
 
 ## Ngôn ngữ
 
-Settings › Appearance › Language: **Theo hệ thống** (lấy ngôn ngữ ưu tiên đầu tiên của hệ thống thuộc danh sách hỗ trợ, nếu không có thì English), English, hoặc Tiếng Việt. Đổi có hiệu lực ngay, không cần khởi động lại. Bản dịch nằm ở `frontend/src/i18n/en.json` và `vi.json`.
+Cài đặt › Giao diện › Ngôn ngữ (Settings › Appearance › Language): **Mặc định của hệ thống** (lấy ngôn ngữ ưu tiên đầu tiên của hệ thống thuộc danh sách hỗ trợ, nếu không có thì English), English, hoặc Tiếng Việt. Đổi có hiệu lực ngay, không cần khởi động lại. Bản dịch nằm ở `frontend/src/i18n/en.json` và `vi.json`.
 
 ## Giới hạn đã biết
 
@@ -227,7 +228,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 Thủ công: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3`, rồi chạy `wails build` trong thư mục `backend/` (Linux thêm `-tags webkit2_41`; macOS: `-platform darwin/universal`).
 
-Kiểm thử: `cd backend && gofmt -l . && go vet ./... && go test ./...` (kèm `go test -race ./internal/tests/terminal/ ./internal/tests/clireq/ ./internal/tests/updates/`), build chéo `CGO_ENABLED=0 GOOS=windows go build -o /dev/null .` và `GOOS=darwin go build -o /dev/null .`, rồi `cd frontend && npx tsc --noEmit && npm test && npm run build`. CI (`.github/workflows/build.yml`) build trên cả 3 hệ điều hành.
+Kiểm thử (frontend build trước vì `main.go` nhúng `frontend/dist`): `cd frontend && npx tsc --noEmit && npm test && npm run build`, rồi `cd backend && gofmt -l . && go vet ./... && go test ./...` (kèm `go test -race ./internal/tests/terminal/ ./internal/tests/clireq/ ./internal/tests/updates/`), và build chéo `CGO_ENABLED=0 GOOS=windows go build -o /dev/null .` và `CGO_ENABLED=0 GOOS=darwin go build -o /dev/null .`. CI (`.github/workflows/build.yml`) build trên cả 3 hệ điều hành.
 
 ### Version build
 
@@ -276,4 +277,4 @@ scripts/                Script build/dev
 |---|---|---|
 | M10 | Tab repository, Console (terminal tích hợp), merge editor 3 phía, dòng lệnh `consen` + single instance, kiểm tra cập nhật, i18n (vi/en) | Xong |
 
-Còn lại (xem "Giới hạn đã biết"): dịch lỗi từ Go và các thông báo của module thuần, cài `consen` vào PATH trên macOS / Windows, link / tìm kiếm / chia pane trong terminal, sửa kết quả merge tự do, nhiều repository chạy song song. Đăng nhập HTTPS/SSH qua `GIT_ASKPASS` (hộp thoại nhập mật khẩu trong app) vẫn là ý tưởng mở.
+Còn lại (xem "Giới hạn đã biết"): dịch lỗi từ Go và các thông báo của module thuần, cài `consen` vào PATH trên macOS / Windows, link / tìm kiếm / chia pane trong terminal, sửa kết quả merge tự do, nhiều repository chạy song song. Hộp thoại nhập passphrase SSH đã có; đăng nhập HTTPS qua hộp thoại trong app vẫn là việc còn mở.
