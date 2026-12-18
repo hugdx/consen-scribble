@@ -392,7 +392,7 @@ func TestOpenLimitHoldsUnderConcurrency(t *testing.T) {
 	}
 }
 
-func TestOpenRacingCloseAllDoesNotLeaveASession(t *testing.T) {
+func TestOpenRacingShutdownDoesNotLeaveASession(t *testing.T) {
 	farm := &fakeFarm{}
 	started := make(chan struct{})
 	release := make(chan struct{})
@@ -411,11 +411,11 @@ func TestOpenRacingCloseAllDoesNotLeaveASession(t *testing.T) {
 		res <- result{id, err}
 	}()
 	<-started
-	m.CloseAll()
+	m.Shutdown()
 	close(release)
 	r := <-res
 	if r.err == nil {
-		t.Fatalf("Open after CloseAll returned session %s", r.id)
+		t.Fatalf("Open after Shutdown returned session %s", r.id)
 	}
 	if len(m.IDs()) != 0 {
 		t.Fatalf("sessions left: %v", m.IDs())
@@ -425,5 +425,23 @@ func TestOpenRacingCloseAllDoesNotLeaveASession(t *testing.T) {
 	}
 	if _, err := m.Open(Spec{}); err == nil {
 		t.Fatal("Open on a closed manager succeeded")
+	}
+}
+
+func TestOpenAfterCloseAllSucceeds(t *testing.T) {
+	farm := &fakeFarm{}
+	m := NewManager(newRecEmitter(), farm.start)
+	defer m.CloseAll()
+	m.CloseAll() // the page load closes leftover terminals before the first start
+	if _, err := m.Open(Spec{}); err != nil {
+		t.Fatalf("Open after CloseAll: %v", err)
+	}
+}
+
+func TestOpenAfterShutdownFails(t *testing.T) {
+	m := NewManager(newRecEmitter(), (&fakeFarm{}).start)
+	m.Shutdown()
+	if _, err := m.Open(Spec{}); err == nil {
+		t.Fatal("Open after Shutdown succeeded")
 	}
 }

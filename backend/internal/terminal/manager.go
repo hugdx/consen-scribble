@@ -216,12 +216,18 @@ func (m *Manager) Close(id string) error {
 	return err
 }
 
-// CloseAll closes every session and marks the manager closed: an Open that is
-// still starting its shell kills it and fails instead of leaving a session.
-func (m *Manager) CloseAll() {
+// Shutdown marks the manager closed and closes every session: an Open that is
+// still starting its shell kills it and fails, and later Opens fail. Only the
+// application shutdown calls it.
+func (m *Manager) Shutdown() {
 	m.mu.Lock()
 	m.closed = true
 	m.mu.Unlock()
+	m.CloseAll()
+}
+
+// CloseAll closes every current session; new ones can still be opened.
+func (m *Manager) CloseAll() {
 	var wg sync.WaitGroup
 	for _, id := range m.IDs() {
 		wg.Add(1)

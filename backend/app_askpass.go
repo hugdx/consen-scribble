@@ -55,7 +55,7 @@ func (a *App) startAskpass() {
 func (a *App) shutdown(ctx context.Context) {
 	a.scriptsCancel() // first: scripts must not emit events while the window closes
 	a.askpassDown.Store(true)
-	a.terms.CloseAll() // after the gate so no Exit event reaches the closing window; before askpass closes
+	a.terms.Shutdown() // after the gate so no Exit event reaches the closing window; before askpass closes
 	if bg := a.bg.Load(); bg != nil {
 		bg.Stop() // cancels and awaits a running fetch while askpass is still up
 	}
