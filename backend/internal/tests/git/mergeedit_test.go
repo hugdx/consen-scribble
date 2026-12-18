@@ -343,13 +343,11 @@ func TestSaveMergeResultMissingFolder(t *testing.T) {
 
 func TestMergeDocumentSubmodule(t *testing.T) {
 	r := newTestRepo(t)
-	base := commitFile(t, r, "a.txt", "1\n", "one")
+	commitFile(t, r, "a.txt", "1\n", "one")
 	mustGit(t, r, "checkout", "-q", "-b", "feature")
 	theirs := commitFile(t, r, "a.txt", "2\n", "two")
 	mustGit(t, r, "checkout", "-q", "main")
-	ours := commitFile(t, r, "a.txt", "3\n", "three")
-	_ = base
-	_ = ours
+	commitFile(t, r, "a.txt", "3\n", "three")
 	// Different gitlinks for "sub" on the two branches.
 	mustGit(t, r, "update-index", "--add", "--cacheinfo", "160000,"+mustGit(t, r, "rev-parse", "HEAD~1")+",sub")
 	mustGit(t, r, "commit", "-q", "-m", "link main")
