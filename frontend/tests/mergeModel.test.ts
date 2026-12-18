@@ -69,6 +69,35 @@ describe('joinBoth', () => {
     expect(joinBoth('', 'R', '\n')).toBe('R')
     expect(joinBoth('L\r\n', 'R\r\n', '\r\n')).toBe('L\r\nR\r\n')
     expect(joinBoth('L\n', '', '\n')).toBe('L\n')
+    expect(joinBoth('L', '', '\n')).toBe('L')
+  })
+})
+
+describe('fix round 1 edge cases', () => {
+  it('a non-integer index leaves the state unchanged', () => {
+    const s = basic()
+    expect(choose(s, 1.5, 'local')).toBe(s)
+    expect(choose(s, NaN, 'local')).toBe(s)
+    expect(editChunk(s, 1.5, 'x')).toBe(s)
+    expect(resetChunk(choose(s, 1, 'local'), 0.5).res[1]).toBeDefined()
+    const c = choose(s, 1, 'local')
+    expect(resetChunk(c, 1.5)).toBe(c)
+  })
+  it('remoteLocal inserts the EOL when Remote lacks a final newline', () => {
+    const s = choose(initMerge([T('a\n'), C('L\n', 'B\n', 'R'), T('z\n')]), 1, 'remoteLocal')
+    expect(resultText(s)).toBe('a\nR\nL\nz\n')
+  })
+  it('markers with an empty side (no base) have no content line for it', () => {
+    const s = initMerge([T('a\n'), C('L\n', '', 'R\n')])
+    expect(resultText(s)).toBe('a\n<<<<<<< local\nL\n||||||| base\n=======\nR\n>>>>>>> remote\n')
+  })
+  it('an end-of-file conflict where only one side lacks the final newline', () => {
+    const base = [T('a\n'), C('L\n', 'B\n', 'R')]
+    expect(resultText(choose(initMerge(base), 1, 'localRemote'))).toBe('a\nL\nR')
+    expect(resultText(choose(initMerge(base), 1, 'remoteLocal'))).toBe('a\nR\nL\n')
+    const other = [T('a\n'), C('L', 'B\n', 'R\n')]
+    expect(resultText(choose(initMerge(other), 1, 'localRemote'))).toBe('a\nL\nR\n')
+    expect(resultText(choose(initMerge(other), 1, 'remoteLocal'))).toBe('a\nR\nL')
   })
 })
 

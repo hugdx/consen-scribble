@@ -45,7 +45,7 @@ export function detectEol(chunks: MergeChunk[]): '\n' | '\r\n' {
 }
 
 export function joinBoth(a: string, b: string, eol: string): string {
-  return a !== '' && !a.endsWith('\n') ? a + eol + b : a + b
+  return a !== '' && b !== '' && !a.endsWith('\n') ? a + eol + b : a + b
 }
 
 export function chunkResult(c: MergeChunk, r: Resolution | undefined, eol: string): string | null {
@@ -61,7 +61,7 @@ export function chunkResult(c: MergeChunk, r: Resolution | undefined, eol: strin
   }
 }
 
-const isConflict = (s: MergeState, i: number) => i >= 0 && i < s.chunks.length && s.chunks[i].conflict
+const isConflict = (s: MergeState, i: number) => Number.isInteger(i) && i >= 0 && i < s.chunks.length && s.chunks[i].conflict
 
 function withRes(s: MergeState, index: number, r: Resolution): MergeState {
   return { ...s, res: { ...s.res, [index]: r } }
