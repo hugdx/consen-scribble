@@ -24,7 +24,12 @@
     "closeRepository": "Close repository",
     "refresh": "Refresh (F5)",
     "history": "History",
-    "commit": "Commit"
+    "commit": "Commit",
+    "gitBusy": "Another git command is still running; wait for it to finish."
+  },
+  "tabs": {
+    "limit": "You can open at most 20 tabs.",
+    "switchBusy": "Wait for the running git command to finish before switching tabs."
   },
   "binary": {
     "before": "Before",

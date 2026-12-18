@@ -24,7 +24,12 @@
     "closeRepository": "Đóng kho",
     "refresh": "Làm mới (F5)",
     "history": "Lịch sử",
-    "commit": "Commit"
+    "commit": "Commit",
+    "gitBusy": "Một lệnh git khác vẫn đang chạy; hãy đợi nó hoàn tất."
+  },
+  "tabs": {
+    "limit": "Bạn chỉ có thể mở tối đa 20 tab.",
+    "switchBusy": "Hãy đợi lệnh git đang chạy hoàn tất trước khi chuyển tab."
   },
   "binary": {
     "before": "Trước",
