@@ -376,81 +376,74 @@ export const api = {
   setBackgroundFetch: (minutes: number, prune: boolean) => call<void>('SetBackgroundFetch', minutes, prune),
 }
 
-/** Subscribe to "git:progress" events. Returns an unsubscribe function. */
-export function onProgress(cb: (e: T.ProgressEvent) => void): () => void {
+/** The frameless window's own controls (the Wails runtime window calls). */
+export const appWindow = {
+  minimise: (): Promise<void> => Promise.resolve((window as any)?.runtime?.WindowMinimise?.()),
+  toggleMaximise: (): Promise<void> => Promise.resolve((window as any)?.runtime?.WindowToggleMaximise?.()),
+  isMaximised: async (): Promise<boolean> => !!(await (window as any)?.runtime?.WindowIsMaximised?.()),
+  quit: (): Promise<void> => Promise.resolve((window as any)?.runtime?.Quit?.()),
+}
+
+/** Subscribe to a Go->JS event; returns an unsubscribe function (a no-op outside Wails). */
+function on<T>(name: string, cb: (data: T) => void): () => void {
   const rt = (window as any)?.runtime
   if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('git:progress', cb)
+  return rt.EventsOn(name, cb)
+}
+
+/** Subscribe to "git:progress" events. Returns an unsubscribe function. */
+export function onProgress(cb: (e: T.ProgressEvent) => void): () => void {
+  return on('git:progress', cb)
 }
 
 /** Subscribe to "cli:request" events (a forwarded command line is waiting: call api.takeCliRequests). */
 export function onCliRequest(cb: () => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('cli:request', cb)
+  return on('cli:request', cb)
 }
 
 /** Subscribe to "repo:refreshed" events (a background fetch finished). */
 export function onRepoRefreshed(cb: (e: T.BackgroundFetchEvent) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('repo:refreshed', cb)
+  return on('repo:refreshed', cb)
 }
 
 /** Subscribe to "bg:waiting" events (a remote change waits for / stopped waiting for a background fetch). */
 export function onBgWaiting(cb: (waiting: boolean) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('bg:waiting', cb)
+  return on('bg:waiting', cb)
 }
 
 /** Subscribe to "terminal:data" events (base64 output of a Console session). */
 export function onTerminalData(cb: (e: T.TerminalData) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('terminal:data', cb)
+  return on('terminal:data', cb)
 }
 
 /** Subscribe to "terminal:exit" events (the shell of a Console session ended). */
 export function onTerminalExit(cb: (e: T.TerminalExit) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('terminal:exit', cb)
+  return on('terminal:exit', cb)
 }
 
 /** Subscribe to "askpass:prompt" events (ssh asking for a passphrase / host-key confirmation). */
 export function onAskpassPrompt(cb: (p: T.AskpassPrompt) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('askpass:prompt', cb)
+  return on('askpass:prompt', cb)
 }
 
 /** Subscribe to "askpass:cancel" events (prompt withdrawn on the Go side). */
 export function onAskpassCancel(cb: (id: string) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('askpass:cancel', (e: { id: string }) => cb(e.id))
+  return on<{ id: string }>('askpass:cancel', (e) => cb(e.id))
 }
 
 /** Subscribe to "editor:prompt" events (git asks for a commit message). */
 export function onMessagePrompt(cb: (p: T.MessagePrompt) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('editor:prompt', cb)
+  return on('editor:prompt', cb)
 }
 
 /** Subscribe to "editor:cancel" events (prompt withdrawn on the Go side). */
 export function onMessagePromptCancel(cb: (id: string) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('editor:cancel', (e: { id: string }) => cb(e.id))
+  return on<{ id: string }>('editor:cancel', (e) => cb(e.id))
 }
 
 /** Subscribe to "script:finished" events (a background script or an after-event script ended). */
 export function onScriptFinished(cb: (e: T.ScriptFinished) => void): () => void {
-  const rt = (window as any)?.runtime
-  if (!rt?.EventsOn) return () => {}
-  return rt.EventsOn('script:finished', cb)
+  return on('script:finished', cb)
 }
 
 let opCounter = 0

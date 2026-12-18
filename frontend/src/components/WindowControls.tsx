@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Tooltip } from '@fluentui/react-components'
 import { DismissRegular, MaximizeRegular, SquareMultipleRegular, SubtractRegular } from '@fluentui/react-icons'
 import { flushSettings } from '../state/settings'
-import { Quit, WindowIsMaximised, WindowMinimise, WindowToggleMaximise } from '../../wailsjs/runtime/runtime'
+import { appWindow, errorMessage } from '../api'
 
 /**
  * The window has no system title bar (frameless, see main.go): the app's own
@@ -18,7 +18,7 @@ export function WindowControls() {
   const [max, setMax] = useState(false)
   useEffect(() => {
     if (IS_MAC) return
-    const check = () => { WindowIsMaximised().then(setMax).catch(() => {}) }
+    const check = () => { appWindow.isMaximised().then(setMax).catch((e) => console.warn(errorMessage(e))) }
     check()
     window.addEventListener('resize', check)
     return () => window.removeEventListener('resize', check)
@@ -27,13 +27,13 @@ export function WindowControls() {
   return (
     <div className="window-controls">
       <Tooltip content={t('window.minimize')} relationship="label">
-        <button className="window-btn" onClick={() => WindowMinimise()}><SubtractRegular /></button>
+        <button className="window-btn" onClick={() => void appWindow.minimise()}><SubtractRegular /></button>
       </Tooltip>
       <Tooltip content={max ? t('window.restore') : t('window.maximize')} relationship="label">
-        <button className="window-btn" onClick={() => WindowToggleMaximise()}>{max ? <SquareMultipleRegular /> : <MaximizeRegular />}</button>
+        <button className="window-btn" onClick={() => void appWindow.toggleMaximise()}>{max ? <SquareMultipleRegular /> : <MaximizeRegular />}</button>
       </Tooltip>
       <Tooltip content={t('common.close')} relationship="label">
-        <button className="window-btn window-close" onClick={() => void flushSettings().finally(Quit)}><DismissRegular /></button>
+        <button className="window-btn window-close" onClick={() => void flushSettings().finally(() => void appWindow.quit())}><DismissRegular /></button>
       </Tooltip>
     </div>
   )
@@ -43,5 +43,5 @@ export function WindowControls() {
 export function onDragAreaDoubleClick(e: React.MouseEvent) {
   const t = e.target as HTMLElement
   if (IS_MAC) return
-  if (getComputedStyle(t).getPropertyValue('--wails-draggable').trim() === 'drag') WindowToggleMaximise()
+  if (getComputedStyle(t).getPropertyValue('--wails-draggable').trim() === 'drag') void appWindow.toggleMaximise()
 }
