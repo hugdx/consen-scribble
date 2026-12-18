@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAX_TABS, activate, activeTab, clearTab, closeTab, cycle, emptyTabs, newTab, openRoot, restoreTabs, restoreTarget,
+  MAX_TABS, activate, activeTab, clearTab, closeTab, cycle, emptyTabs, newTab, openRoot, clearSelectedIf, restoreTabs, restoreTarget,
   serializeTabs, setSelected, setView, tabLabels, type RepoTab, type TabsState,
 } from '../src/features/tabs/tabsModel'
 
@@ -221,12 +221,25 @@ describe('restoreTarget', () => {
   it('waits while the provider root is still the previous repository', () => {
     expect(restoreTarget(tab(), 't1', '/b')).toBeNull()
   })
-  it('does not override an explicit jump made with the Commit view open', () => {
+  it('gives nothing while the tab shows the Commit view (so a restore never follows a view change)', () => {
     expect(restoreTarget(tab({ view: 'commit' }), 't1', '/a')).toBeNull()
   })
   it('gives nothing without a saved commit, for another tab, or for a missing tab', () => {
     expect(restoreTarget(tab({ selected: '' }), 't1', '/a')).toBeNull()
     expect(restoreTarget(tab(), 't2', '/a')).toBeNull()
     expect(restoreTarget(undefined, 't1', '/a')).toBeNull()
+  })
+})
+
+describe('clearSelectedIf', () => {
+  const st = (): TabsState => ({ tabs: [{ id: 'a', root: '/a', view: 'history', selected: 'abc' }, { id: 'b', root: '/b', view: 'history', selected: 'xyz' }], active: 'a' })
+  it('clears only while the tab still holds that commit', () => {
+    expect(clearSelectedIf(st(), 'a', 'abc').tabs[0].selected).toBe('')
+    expect(clearSelectedIf(st(), 'a', 'abc').tabs[1].selected).toBe('xyz')
+  })
+  it('keeps a newer selection and ignores unknown tabs', () => {
+    const s = st()
+    expect(clearSelectedIf(s, 'a', 'other')).toBe(s)
+    expect(clearSelectedIf(s, 'zz', 'abc')).toBe(s)
   })
 })

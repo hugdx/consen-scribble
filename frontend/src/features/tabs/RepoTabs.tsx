@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { Button, Tooltip } from '@fluentui/react-components'
 import { AddRegular, DismissRegular } from '@fluentui/react-icons'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +14,17 @@ export function RepoTabs() {
   const { switchTab, closeTabById, newRepoTab } = useRepo()
   const labels = tabLabels(tabs)
   const list = useRef<HTMLDivElement>(null)
+  // The active tab stays visible when the strip scrolls; the wheel scrolls it sideways.
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active])
+  useEffect(() => {
+    const el = list.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => { if (e.deltaY !== 0 && el.scrollWidth > el.clientWidth) { e.preventDefault(); el.scrollLeft += e.deltaY } }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
   // Roving tabindex: only the selected tab is in the Tab order; arrows, Home and End move focus (Enter / Space activate).
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const els = Array.from(list.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])

@@ -57,7 +57,7 @@ import { browserTargets } from '../hosting/hostingText'
 import { openInBrowser } from '../hosting/OpenInBrowser'
 import { useHostedRemotes } from '../hosting/useHostedRemotes'
 import { useHistoryJump, type JumpRequest } from '../../state/historyJump'
-import { setSelected as setTabSelected } from '../tabs/tabsModel'
+import { clearSelectedIf, setSelected as setTabSelected } from '../tabs/tabsModel'
 import { updateTabs } from '../tabs/tabsStore'
 import { RangeDiffDialog } from './RangeDiffDialog'
 import { HistoryFilterBar } from './HistoryFilterBar'
@@ -163,30 +163,37 @@ export function HistoryView() {
   const selectedRef = useRef<string | null>(null)
   selectedRef.current = selected
 
+  // Reports the selected commit to its tab (debounced 200 ms). The pending {tab id, hash} lives in a ref: the id is
+  // captured when the selection changes, so a tab switch inside the delay still writes to the tab it belongs to.
+  const pendingSel = useRef<{ id: string; hash: string } | null>(null)
+  const selTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const flushSel = useCallback(() => {
+    clearTimeout(selTimer.current)
+    const p = pendingSel.current
+    pendingSel.current = null
+    if (p) updateTabs(s => setTabSelected(s, p.id, p.hash))
+  }, [])
+  useEffect(() => {
+    if (!selected) return
+    pendingSel.current = { id: tabId, hash: selected }
+    clearTimeout(selTimer.current)
+    selTimer.current = setTimeout(flushSel, 200)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected])
+  useEffect(() => flushSel, [flushSel]) // unmount: a report still waiting is applied, not dropped
+
   // Another repository (a tab switch) has its own selection: drop this one so it is not shown or reported for the wrong tab.
   const shownRoot = useRef(root)
   useEffect(() => {
     if (shownRoot.current === root) return
     shownRoot.current = root
+    flushSel() // the old tab's selection first
     selectedRef.current = null
     setSelected(null)
     setMulti([])
     navBack.current = []
     navFwd.current = []
-  }, [root])
-
-  // Reports the selected commit to its tab (debounced 200 ms). The tab id is captured when the report is scheduled,
-  // so a tab switch inside the delay still writes to the tab the selection belongs to. A report still waiting when the
-  // selection changes again or the view unmounts is applied at once, not dropped.
-  useEffect(() => {
-    if (!selected) return
-    const id = tabId
-    const report = () => updateTabs(s => setTabSelected(s, id, selected))
-    let done = false
-    const timer = setTimeout(() => { done = true; report() }, 200)
-    return () => { clearTimeout(timer); if (!done) report() }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected])
+  }, [root, flushSel])
 
   useEffect(() => {
     setMyEmail('')
@@ -318,13 +325,20 @@ export function HistoryView() {
 
   /** Selects a commit, loading more history pages until it is found. */
   const goTo = async (hash: string, record = true, quiet = false) => {
+    const startRoot = shownRoot.current
+    const id = tabId
     // A quiet restore does not page far for a commit that may be gone.
     for (let n = 0; n < (quiet ? 5 : 40) && !rowsRef.current.some(r => r.commit.hash === hash) && hasMoreRef.current; n++) {
       loadingRef.current = false
       await fetchPage(false)
     }
+    if (shownRoot.current !== startRoot) return // another repository was shown while paging: this answer is stale
     if (rowsRef.current.some(r => r.commit.hash === hash)) select(hash, record)
-    else if (quiet) { const id = tabId; updateTabs(s => setTabSelected(s, id, '')) } // gone (amend, rebase, filters): do not retry on every switch
+    else if (quiet) {
+      // Gone (amend, rebase, filters): forget it so it is not retried on every switch. With more history left (the page cap
+      // was hit) it may still exist: keep it.
+      if (!hasMoreRef.current) updateTabs(s => clearSelectedIf(s, id, hash))
+    }
     else notify(`Commit ${hash.slice(0, 10)} is not in the shown history (check the filters)`, 'error')
   }
 

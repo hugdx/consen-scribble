@@ -105,7 +105,8 @@ function Main({ banner }: { banner: ReactNode }) {
   // "Show in history" (bisect banner): the History view reads the pending hash when it mounts.
   useHistoryJumpRequests(() => setTab('history'))
   // Activating a tab brings back its selected commit, quietly (a commit that is gone just stays unselected).
-  // Not on a view change: a jump requested meanwhile (e.g. "Show in history") must not be overridden.
+  // Deps are only [root, tabId]: a view change must not re-run it, or the saved selection would override a jump
+  // requested meanwhile (e.g. "Show in history" from the Commit view).
   useEffect(() => {
     const target = restoreTarget(getTabs().tabs.find(x => x.id === tabId), tabId, root)
     if (target) requestHistoryJump(target, true)

@@ -91,6 +91,13 @@ export function setSelected(s: TabsState, id: string, hash: string): TabsState {
   return mapTab(s, id, x => ({ ...x, selected: hash }))
 }
 
+/** Forgets a tab's selected commit, but only while it is still `hash` (a newer selection made meanwhile stays). */
+export function clearSelectedIf(s: TabsState, id: string, hash: string): TabsState {
+  const t = s.tabs.find(x => x.id === id)
+  if (!t || t.selected !== hash) return s
+  return mapTab(s, id, x => ({ ...x, selected: '' }))
+}
+
 export function serializeTabs(s: TabsState): string {
   const active = Math.max(0, s.tabs.findIndex(t => t.id === s.active))
   return JSON.stringify({ tabs: s.tabs.map(t => ({ root: t.root, view: t.view })), active })
