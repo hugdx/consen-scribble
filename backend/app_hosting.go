@@ -75,8 +75,7 @@ func (a *App) OpenURL(url string) error {
 	if err := hosting.CheckOpenable(s); err != nil {
 		return err
 	}
-	_ = a.openBrowser(s)
-	return nil
+	return a.openBrowser(s)
 }
 
 // ---- GitHub: pull requests, fork, search, upstream ---------------------------
