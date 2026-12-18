@@ -38,8 +38,12 @@ func normalizeTerminal(t *TerminalPrefs) {
 	}
 }
 
+// normalizeUpdates is for reads: an unknown mode (a hand-edited file) becomes
+// ask, so later saves are not blocked by it.
 func normalizeUpdates(u *UpdatePrefs) {
-	if u.Mode == "" {
+	switch u.Mode {
+	case "ask", "on", "off":
+	default:
 		u.Mode = "ask"
 	}
 }
@@ -63,7 +67,7 @@ func ValidateTerminal(t TerminalPrefs) (TerminalPrefs, error) {
 	}
 	args := make([]string, 0, len(t.Args))
 	for i, a := range t.Args {
-		if len(a) > maxShellArg || strings.ContainsRune(a, 0) || !utf8.ValidString(a) {
+		if len(a) > maxShellArg || strings.IndexFunc(a, unicode.IsControl) >= 0 || !utf8.ValidString(a) {
 			return TerminalPrefs{}, fmt.Errorf("shell argument %d is invalid", i+1)
 		}
 		args = append(args, a)
@@ -79,6 +83,9 @@ func validateUpdates(u UpdatePrefs) error {
 	}
 	if utf8.RuneCountInString(u.Skipped) > maxSkippedRunes {
 		return errors.New("skipped version is too long")
+	}
+	if strings.IndexFunc(u.Skipped, unicode.IsControl) >= 0 {
+		return errors.New("skipped version contains a control character")
 	}
 	return nil
 }
@@ -103,7 +110,9 @@ func (s *Store) SaveUpdates(fn func(*UpdatePrefs) error) error {
 		if err := fn(&u); err != nil {
 			return err
 		}
-		normalizeUpdates(&u)
+		if u.Mode == "" {
+			u.Mode = "ask"
+		}
 		if err := validateUpdates(u); err != nil {
 			return err
 		}

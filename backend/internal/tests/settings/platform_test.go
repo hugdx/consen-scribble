@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	. "consen-scribble/internal/settings"
@@ -37,6 +38,17 @@ func TestPlatformNormalizedOnRead(t *testing.T) {
 	if f.Terminal.Args == nil || f.Updates.Mode != "ask" {
 		t.Fatalf("not normalized: %+v %+v", f.Terminal, f.Updates)
 	}
+	mustWrite(t, p, []byte(`{"version":1,"updates":{"mode":"bogus","lastCheck":7}}`), 0o600)
+	f, err = s.Peek()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Updates.Mode != "ask" || f.Updates.LastCheck != 7 {
+		t.Fatalf("unknown mode not normalized: %+v", f.Updates)
+	}
+	if err := s.SaveUpdates(func(u *UpdatePrefs) error { u.Skipped = "1.0"; return nil }); err != nil {
+		t.Fatalf("save after hand-edited mode: %v", err)
+	}
 }
 
 func TestValidateTerminalTable(t *testing.T) {
@@ -55,6 +67,8 @@ func TestValidateTerminalTable(t *testing.T) {
 		{"17 args", TerminalPrefs{Args: make([]string, 17)}, TerminalPrefs{}, "at most 16 shell arguments"},
 		{"nul arg", TerminalPrefs{Args: []string{"a", "b", "c\x00"}}, TerminalPrefs{}, "shell argument 3 is invalid"},
 		{"long arg", TerminalPrefs{Args: []string{"a", "b", strings.Repeat("x", 513)}}, TerminalPrefs{}, "shell argument 3 is invalid"},
+		{"newline arg", TerminalPrefs{Args: []string{"a", "b", "c\n"}}, TerminalPrefs{}, "shell argument 3 is invalid"},
+		{"escape arg", TerminalPrefs{Args: []string{"a", "b", "c\x1b"}}, TerminalPrefs{}, "shell argument 3 is invalid"},
 		{"512 arg ok", TerminalPrefs{Args: []string{strings.Repeat("x", 512)}}, TerminalPrefs{Args: []string{strings.Repeat("x", 512)}}, ""},
 	}
 	for _, c := range cases {
@@ -164,5 +178,73 @@ func TestSaveUpdatesNewerVersion(t *testing.T) {
 	}
 	if err := s.SaveTerminal(TerminalPrefs{}); !errors.Is(err, ErrNewerVersion) {
 		t.Fatalf("err = %v, want ErrNewerVersion", err)
+	}
+}
+
+func TestSaveUpdatesRejectsControlInSkipped(t *testing.T) {
+	s, _ := newStore(t)
+	err := s.SaveUpdates(func(u *UpdatePrefs) error { u.Skipped = "1.0\n"; return nil })
+	if err == nil || err.Error() != "skipped version contains a control character" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSaveUpdatesFnErrorKeepsFile(t *testing.T) {
+	s, p := newStore(t)
+	if err := s.SaveUpdates(func(u *UpdatePrefs) error { u.Mode = "on"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(p)
+	boom := errors.New("boom")
+	if err := s.SaveUpdates(func(u *UpdatePrefs) error { u.Mode = "off"; return boom }); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+	if after, _ := os.ReadFile(p); string(after) != string(before) {
+		t.Fatal("file changed")
+	}
+}
+
+func TestTerminalAndUpdatesKeepEachOther(t *testing.T) {
+	s, _ := newStore(t)
+	sh := filepath.Join(t.TempDir(), "sh")
+	if err := s.SaveTerminal(TerminalPrefs{Shell: sh, Args: []string{"-l"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveUpdates(func(u *UpdatePrefs) error { u.Mode = "off"; u.LastCheck = 9; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := s.Peek()
+	if f.Terminal.Shell != sh || !reflect.DeepEqual(f.Terminal.Args, []string{"-l"}) {
+		t.Fatalf("SaveUpdates changed terminal: %+v", f.Terminal)
+	}
+	if err := s.SaveTerminal(TerminalPrefs{}); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = s.Peek()
+	if f.Updates != (UpdatePrefs{Mode: "off", LastCheck: 9}) {
+		t.Fatalf("SaveTerminal changed updates: %+v", f.Updates)
+	}
+}
+
+func TestSaveUpdatesConcurrentFields(t *testing.T) {
+	s, _ := newStore(t)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		if err := s.SaveUpdates(func(u *UpdatePrefs) error { u.Mode = "on"; return nil }); err != nil {
+			t.Error(err)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if err := s.SaveUpdates(func(u *UpdatePrefs) error { u.Skipped = "2.0.0"; return nil }); err != nil {
+			t.Error(err)
+		}
+	}()
+	wg.Wait()
+	f, _ := s.Peek()
+	if f.Updates.Mode != "on" || f.Updates.Skipped != "2.0.0" {
+		t.Fatalf("lost a field: %+v", f.Updates)
 	}
 }
