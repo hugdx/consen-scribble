@@ -20,9 +20,11 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
   onSuccess?: (result: R) => OpOutcome['kind'] | void
   onClose: () => void
 }) {
-  const { refresh } = useRepo()
+  const { refresh, notify } = useRepo()
   const opId = useRef(newOpId(title.toLowerCase().replace(/\W+/g, '')))
   const started = useRef(false)
+  const live = useRef(true) // false once start() settled
+  const mounted = useRef(true)
   const logRef = useRef<HTMLDivElement>(null)
   const [lines, setLines] = useState<string[]>([])
   const [percent, setPercent] = useState(-1)
@@ -37,11 +39,27 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
     })
   }, [])
 
+  // Unmounting while the operation still runs (the owner went away) cancels it. StrictMode's simulated
+  // unmount re-mounts at once, so the check waits one tick and cancels only when still unmounted.
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      window.setTimeout(() => {
+        if (!mounted.current && live.current) {
+          live.current = false
+          api.cancelOperation(opId.current).catch(e => notify(errorMessage(e), 'error'))
+        }
+      }, 0)
+    }
+  }, [])
+
   useEffect(() => {
     if (started.current) return
     started.current = true
     let timer: number | undefined
     start(opId.current).then(res => {
+      live.current = false
       refresh()
       const after = progressAfter(onSuccess?.(res))
       // Conflicts: the resolver opens on its own, so this dialog gets out of its way.
@@ -50,6 +68,7 @@ export function ProgressDialog<R>({ title, start, onSuccess, onClose }: {
       setState('ok'); setPercent(100)
       timer = window.setTimeout(onClose, 700)
     }).catch(e => {
+      live.current = false
       setState('failed'); setError(errorMessage(e)); refresh()
     })
     return () => { if (timer) window.clearTimeout(timer) }

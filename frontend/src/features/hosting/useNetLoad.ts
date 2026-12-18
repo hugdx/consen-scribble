@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorMessage, newOpId } from '../../api'
 import { useRepo } from '../../state/repo'
 import { isCancelledMessage } from '../maintenance/maintenanceText'
-
-interface Result<T> { key: string; value: T | null; error: string }
+import { pick, type LoadResult } from './prText'
 
 /**
  * One cancellable load that belongs to `key` (put the repository, remote and selection in it).
@@ -14,7 +13,7 @@ interface Result<T> { key: string; value: T | null; error: string }
 export function useNetLoad<T>(key: string, load: ((opId: string) => Promise<T>) | null, label: string):
   { value: T | null; error: string; loading: boolean; cancel: () => void } {
   const { notify } = useRepo()
-  const [result, setResult] = useState<Result<T> | null>(null)
+  const [result, setResult] = useState<LoadResult<T> | null>(null)
   const loadRef = useRef(load)
   loadRef.current = load
   const current = useRef<{ opId: string; done: boolean } | null>(null)
@@ -29,6 +28,7 @@ export function useNetLoad<T>(key: string, load: ((opId: string) => Promise<T>) 
     const op = { opId: newOpId(label), done: false }
     current.current = op
     let alive = true
+    setResult(r => (r && r.key === key ? null : r)) // an older result of this very key is not the answer to this load
     loadRef.current(op.opId)
       .then(v => { if (alive) setResult({ key, value: v, error: '' }) })
       .catch(e => {
@@ -40,13 +40,5 @@ export function useNetLoad<T>(key: string, load: ((opId: string) => Promise<T>) 
     return () => { alive = false; cancelOp(op) }
   }, [key, enabled, label, cancelOp])
 
-  const mine = result !== null && result.key === key
-  return {
-    value: mine ? result.value : null,
-    error: mine ? result.error : '',
-    loading: enabled && !mine,
-    cancel: () => {
-      cancelOp(current.current)
-    },
-  }
+  return { ...pick(result, key, enabled), cancel: () => cancelOp(current.current) }
 }

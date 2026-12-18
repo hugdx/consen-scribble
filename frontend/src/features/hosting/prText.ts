@@ -18,25 +18,46 @@ export function mergePages(prev: PullRequest[], next: PullRequestPage): PullRequ
 
 /** pr/<n>, then pr/<n>-2, pr/<n>-3, … (never a name in `existing`). */
 export function defaultPrBranch(n: number, existing: string[]): string {
-  const taken = new Set(existing)
+  const taken = new Set(existing.map(b => b.toLowerCase()))
   if (!taken.has(`pr/${n}`)) return `pr/${n}`
   for (let i = 2; ; i++) if (!taken.has(`pr/${n}-${i}`)) return `pr/${n}-${i}`
 }
 
-/** Why a branch name cannot be used ('' when it can). Git's own rules are checked by Go; this refuses the obvious and an existing name. */
+/** Why a branch name cannot be used ('' when it can). Git's own rules are checked by Go; this refuses the obvious and an existing name (case-insensitive: branches collide on case-folding file systems). */
 export function branchProblem(name: string, existing: string[]): string {
   const n = name.trim()
   if (!n) return 'Enter a branch name'
   if (n.startsWith('-')) return 'A branch name cannot start with "-"'
-  if (existing.includes(n)) return `A branch named "${n}" already exists`
+  if (existing.some(b => b.toLowerCase() === n.toLowerCase())) return `A branch named "${n}" already exists`
   return ''
 }
 
-export interface PrList { key: string; items: PullRequest[]; hasMore: boolean }
+/** The list accumulated so far: `pages` is the number of pages that arrived (not the number requested). */
+export interface PrList { key: string; pages: number; items: PullRequest[]; hasMore: boolean }
 
-/** The list after a page arrived: appended to the list of the same key, else a fresh one. */
-export function accumulate(prev: PrList | null, key: string, page: PullRequestPage): PrList {
-  return { key, items: mergePages(prev && prev.key === key ? prev.items : [], page), hasMore: page.hasMore }
+/**
+ * The list after page `pageNumber` of list `key` arrived. Page 1 always starts a fresh list; any other page
+ * counts only as the very next page of the same list (a repeat, a skipped page or another list is ignored).
+ */
+export function accumulate(prev: PrList | null, key: string, pageNumber: number, page: PullRequestPage): PrList {
+  if (pageNumber === 1) return { key, pages: 1, items: mergePages([], page), hasMore: page.hasMore }
+  if (!prev || prev.key !== key || pageNumber !== prev.pages + 1) return prev ?? { key, pages: 0, items: [], hasMore: false }
+  return { key, pages: pageNumber, items: mergePages(prev.items, page), hasMore: page.hasMore }
+}
+
+/** The page to request next: one after what was accumulated for `key`, else 1 (a failed page is asked for again). */
+export function nextPage(acc: PrList | null, key: string): number {
+  return acc && acc.key === key ? acc.pages + 1 : 1
+}
+
+/** The newest result of a load, as tagged with its key. A null value with no error is a load the user cancelled. */
+export interface LoadResult<T> { key: string; value: T | null; error: string }
+
+/** What a load shows for `key`: a result of another key never counts, and a disabled load shows nothing. */
+export function pick<T>(r: LoadResult<T> | null, key: string, enabled: boolean): { value: T | null; error: string; loading: boolean } {
+  if (!enabled) return { value: null, error: '', loading: false }
+  if (!r || r.key !== key) return { value: null, error: '', loading: true }
+  return { value: r.value, error: r.error, loading: false }
 }
 
 /** The repositories whose pull requests can be listed: the remote's own and, for a fork, its parent. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PullRequest, RepoInfo } from '../src/api/types'
-import { accumulate, branchProblem, cloneUrlFor, defaultPrBranch, mergePages, prStateLabel, repoChoices, reviewLocation } from '../src/features/hosting/prText'
+import { accumulate, branchProblem, cloneUrlFor, defaultPrBranch, mergePages, nextPage, pick, prStateLabel, repoChoices, reviewLocation } from '../src/features/hosting/prText'
 
 const pr = (number: number, o: Partial<PullRequest> = {}): PullRequest => ({
   number, title: `t${number}`, state: 'open', draft: false, author: 'a', head: 'h', headRepo: 'o/r', base: 'main',
@@ -31,16 +31,63 @@ describe('mergePages', () => {
   })
 })
 
-describe('accumulate', () => {
-  it('appends a page of the same list and takes its hasMore', () => {
-    const a = accumulate(null, 'k', { items: [pr(2)], hasMore: true })
-    const b = accumulate(a, 'k', { items: [pr(1)], hasMore: false })
-    expect(b.items.map(p => p.number)).toEqual([2, 1])
+describe('accumulate and nextPage', () => {
+  const p1 = { items: [pr(3), pr(2)], hasMore: true }
+  const p2 = { items: [pr(2, { title: 'dup' }), pr(1)], hasMore: false }
+  it('the first load of a list is page 1, then pages follow what was accumulated', () => {
+    expect(nextPage(null, 'k')).toBe(1)
+    const a = accumulate(null, 'k', 1, p1)
+    expect(a.pages).toBe(1)
+    expect(nextPage(a, 'k')).toBe(2)
+    const b = accumulate(a, 'k', 2, p2)
+    expect(b.items.map(p => p.number)).toEqual([3, 2, 1])
+    expect(b.items[1].title).toBe('dup')
     expect(b.hasMore).toBe(false)
+    expect(nextPage(b, 'k')).toBe(3)
   })
-  it('starts over when the list key changed', () => {
-    const a = accumulate(null, 'k1', { items: [pr(2)], hasMore: true })
-    expect(accumulate(a, 'k2', { items: [pr(9)], hasMore: false }).items.map(p => p.number)).toEqual([9])
+  it('after a key change the next load is page 1', () => {
+    const a = accumulate(accumulate(null, 'open', 1, p1), 'open', 2, p2)
+    expect(nextPage(a, 'closed')).toBe(1)
+  })
+  it('returning to an earlier key starts at page 1, never at the old page', () => {
+    const open = accumulate(accumulate(null, 'open', 1, p1), 'open', 2, p2)
+    const closed = accumulate(open, 'closed', 1, { items: [pr(9)], hasMore: false })
+    expect(closed.items.map(p => p.number)).toEqual([9])
+    expect(nextPage(closed, 'open')).toBe(1)
+    const back = accumulate(closed, 'open', 1, p1)
+    expect(back.pages).toBe(1)
+    expect(back.items.map(p => p.number)).toEqual([3, 2])
+  })
+  it('a failed page leaves the count alone, so the next try is the same page', () => {
+    const a = accumulate(null, 'k', 1, p1)
+    // page 2 failed: nothing is accumulated
+    expect(nextPage(a, 'k')).toBe(2)
+  })
+  it('ignores a page that is not the next one or belongs to another list', () => {
+    const a = accumulate(null, 'k', 1, p1)
+    expect(accumulate(a, 'k', 3, p2)).toBe(a)
+    expect(accumulate(a, 'k', 1 + 0, p1).pages).toBe(1) // a fresh page 1 restarts
+    expect(accumulate(a, 'other', 2, p2)).toBe(a)
+    expect(accumulate(null, 'k', 2, p2).items).toEqual([])
+    const done = accumulate(a, 'k', 2, p2)
+    expect(accumulate(done, 'k', 2, p2)).toBe(done) // the same page twice (an effect re-run)
+  })
+})
+
+describe('pick', () => {
+  it('is loading while the result is not for the current key', () => {
+    expect(pick<number>(null, 'a', true)).toEqual({ value: null, error: '', loading: true })
+    expect(pick<number>({ key: 'old', value: 1, error: '' }, 'new', true)).toEqual({ value: null, error: '', loading: true })
+  })
+  it('gives the value or the error of the current key', () => {
+    expect(pick<number>({ key: 'a', value: 1, error: '' }, 'a', true)).toEqual({ value: 1, error: '', loading: false })
+    expect(pick<number>({ key: 'a', value: null, error: 'boom' }, 'a', true)).toEqual({ value: null, error: 'boom', loading: false })
+  })
+  it('a cancelled load (no value, no error) is neither loading nor an error', () => {
+    expect(pick<number>({ key: 'a', value: null, error: '' }, 'a', true)).toEqual({ value: null, error: '', loading: false })
+  })
+  it('nothing to load shows nothing, even with an old result of that key', () => {
+    expect(pick<number>({ key: 'a', value: 1, error: '' }, 'a', false)).toEqual({ value: null, error: '', loading: false })
   })
 })
 
@@ -49,6 +96,7 @@ describe('defaultPrBranch', () => {
     expect(defaultPrBranch(7, [])).toBe('pr/7')
     expect(defaultPrBranch(7, ['pr/7'])).toBe('pr/7-2')
     expect(defaultPrBranch(7, ['pr/7', 'pr/7-2'])).toBe('pr/7-3')
+    expect(defaultPrBranch(7, ['PR/7'])).toBe('pr/7-2')
   })
 })
 
@@ -58,6 +106,7 @@ describe('branchProblem', () => {
     expect(branchProblem('  ', [])).toBe('Enter a branch name')
     expect(branchProblem('main', ['main'])).toBe('A branch named "main" already exists')
     expect(branchProblem(' main ', ['main'])).toBe('A branch named "main" already exists')
+    expect(branchProblem('PR/7', ['pr/7'])).toBe('A branch named "PR/7" already exists')
     expect(branchProblem('-x', [])).toBe('A branch name cannot start with "-"')
   })
 })

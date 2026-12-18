@@ -8,7 +8,7 @@ import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { fetchSourceFor } from './hostingText'
-import { accumulate, branchProblem, cloneUrlFor, defaultPrBranch, prStateLabel, repoChoices, reviewLocation, type PrList } from './prText'
+import { accumulate, branchProblem, cloneUrlFor, defaultPrBranch, nextPage, prStateLabel, repoChoices, reviewLocation, type PrList } from './prText'
 import { useHostedRemotes } from './useHostedRemotes'
 import { useNetLoad } from './useNetLoad'
 import './hosting.css'
@@ -138,12 +138,17 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<PrState>('open')
   const [tick, setTick] = useState(0)
   const listKey = `${root}|${remote}|${repo}|${state}|${tick}`
-  const [pageSel, setPageSel] = useState({ key: '', n: 1 })
-  const page = pageSel.key === listKey ? pageSel.n : 1
-  const pageLoad = useNetLoad(`${listKey}|p${page}`, remote && repo ? opId => api.listPullRequests(opId, remote, repo, state, page) : null, 'prlist')
+  // `more` = a Load more click (page, plus a counter so the same page can be asked again after a failure).
+  // Everything about the list is dropped in the render where its key changed, so a list always starts at page 1.
+  const [more, setMore] = useState<{ page: number; seq: number } | null>(null)
   const [acc, setAcc] = useState<PrList | null>(null)
+  const [seenKey, setSeenKey] = useState(listKey)
+  if (seenKey !== listKey) { setSeenKey(listKey); setMore(null); setAcc(null) }
+  const page = seenKey === listKey && more ? more.page : 1
+  const pageKey = `${listKey}|p${page}|${seenKey === listKey && more ? more.seq : 0}`
+  const pageLoad = useNetLoad(pageKey, remote && repo ? opId => api.listPullRequests(opId, remote, repo, state, page) : null, 'prlist')
   useEffect(() => {
-    if (pageLoad.value) setAcc(prev => accumulate(prev, listKey, pageLoad.value!))
+    if (pageLoad.value) setAcc(prev => accumulate(prev, listKey, page, pageLoad.value!))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageLoad.value])
   const items: PullRequest[] = acc && acc.key === listKey ? acc.items : []
@@ -152,7 +157,8 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
   const [selSel, setSelSel] = useState<{ key: string; n: number } | null>(null)
   const selKey = `${root}|${remote}|${repo}|${state}`
   const number = selSel && selSel.key === selKey ? selSel.n : 0
-  const detailLoad = useNetLoad<PullRequestDetail>(`${root}|${remote}|${repo}|#${number}|${tick}`,
+  const [detailTry, setDetailTry] = useState(0)
+  const detailLoad = useNetLoad<PullRequestDetail>(`${root}|${remote}|${repo}|#${number}|${tick}|${detailTry}`,
     number > 0 && remote ? opId => api.getPullRequest(opId, remote, repo, number) : null, 'prdetail')
   const detail = detailLoad.value && detailLoad.value.info.number === number ? detailLoad.value : null
 
@@ -166,7 +172,7 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog xwide title="Pull requests" ignoreBackdropClick onClose={onClose} actions={<>
-      {(loadingList || detailLoad.loading) && <Button onClick={cancelAll}>Cancel loading</Button>}
+      {(loadingList || detailLoad.loading || infoLoad.loading) && <Button onClick={cancelAll}>Cancel loading</Button>}
       <Button appearance="primary" onClick={onClose}>Close</Button></>}>
       {remotes.length === 0 && <MessageBar intent="info"><MessageBarBody>No GitHub remote with API access.</MessageBarBody></MessageBar>}
       <div className="pr-bar">
@@ -186,6 +192,7 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
           </Select>
         </Field>
         <Button onClick={() => setTick(t => t + 1)}>Refresh</Button>
+        {infoLoad.loading && <Spinner size="tiny" label="Loading repository…" />}
       </div>
       {infoLoad.error && <MessageBar intent="warning"><MessageBarBody className="remote-error">{infoLoad.error}</MessageBarBody></MessageBar>}
       <div className="pr-split">
@@ -205,12 +212,16 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
             )
           })}
           {loadingList && <Spinner size="tiny" label="Loading pull requests…" />}
-          {hasMore && !loadingList && <Button onClick={() => setPageSel({ key: listKey, n: page + 1 })}>Load more</Button>}
+          {hasMore && !loadingList && <Button onClick={() => setMore(m => ({ page: nextPage(acc, listKey), seq: (m?.seq ?? 0) + 1 }))}>Load more</Button>}
         </div>
         <div className="pr-main">
           {number === 0 && <Text className="muted">Select a pull request.</Text>}
           {number > 0 && detailLoad.loading && <Spinner size="small" label="Loading pull request…" />}
           {number > 0 && detailLoad.error && <MessageBar intent="error"><MessageBarBody className="remote-error">{detailLoad.error}</MessageBarBody></MessageBar>}
+          {number > 0 && !detailLoad.loading && !detailLoad.error && !detail && (
+            <div className="pr-actions"><Text className="muted">The pull request was not loaded.</Text><Button onClick={() => setDetailTry(t => t + 1)}>Retry</Button></div>
+          )}
+          {number > 0 && detailLoad.error && <div className="pr-actions"><Button onClick={() => setDetailTry(t => t + 1)}>Retry</Button></div>}
           {detail && <>
             <div className="pr-actions">
               <Button onClick={() => open(detail.info.url)}>Open in browser</Button>
