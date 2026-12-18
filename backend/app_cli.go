@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"os"
+	"log"
 	"time"
 
 	"consen-scribble/internal/cli"
@@ -19,16 +19,11 @@ type CLIRequest = clireq.Request
 // cliTakeWait bounds how long TakeCLIRequests waits for startup to finish.
 const cliTakeWait = 5 * time.Second
 
-func isDirPath(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
-}
-
 // requestContext is the context for resolving a request. A second launch can
 // arrive before startup stored the window context.
 func (a *App) requestContext() context.Context {
-	if a.ctx != nil {
-		return a.ctx
+	if c := a.loadCtx(); c != nil {
+		return c
 	}
 	return context.Background()
 }
@@ -49,19 +44,34 @@ func (a *App) TakeCLIRequests() []CLIRequest {
 // onSecondInstance runs in the first instance when another process was
 // launched. It always raises the window; a command is queued and announced.
 func (a *App) onSecondInstance(d options.SecondInstanceData) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("cli: second instance: %v", r)
+		}
+	}()
 	if a.askpassDown.Load() {
 		return
 	}
-	if a.ctx != nil {
-		runtime.WindowUnminimise(a.ctx)
-		runtime.WindowShow(a.ctx)
+	ctx := a.loadCtx()
+	if ctx != nil {
+		runtime.WindowUnminimise(ctx)
+		runtime.WindowShow(ctx)
 	}
-	req, ok := clireq.FromSecondInstance(a.requestContext(), d.Args, d.WorkingDirectory, isDirPath)
+	req, ok := clireq.FromSecondInstance(a.requestContext(), d.Args, d.WorkingDirectory, clireq.IsDir)
 	if !ok {
 		return
 	}
 	a.cliQueue.Push(req)
-	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "cli:request")
+	if ctx != nil {
+		runtime.EventsEmit(ctx, "cli:request")
 	}
+}
+
+// loadCtx returns the window context, nil until startup stored it. It is safe
+// to call from the single-instance goroutine.
+func (a *App) loadCtx() context.Context {
+	if p := a.winCtx.Load(); p != nil {
+		return *p
+	}
+	return nil
 }

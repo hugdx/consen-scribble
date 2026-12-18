@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -232,5 +233,73 @@ func TestFromSecondInstance(t *testing.T) {
 				t.Errorf("got %+v %v, want %+v %v", got, ok, c.want, c.ok)
 			}
 		})
+	}
+}
+
+func TestConsoleStreamNeedsReopen(t *testing.T) {
+	const invalid = ^uintptr(0)
+	cases := []struct {
+		name string
+		fd   uintptr
+		ft   uint32
+		want bool
+	}{
+		{"null handle", 0, 0, true},
+		{"invalid handle", invalid, 0, true},
+		{"unknown type", 0x1c, 0, true},
+		{"disk file (redirect)", 0x1c, 1, false},
+		{"console", 0x1c, 2, false},
+		{"pipe", 0x1c, 3, false},
+	}
+	for _, c := range cases {
+		if got := ConsoleStreamNeedsReopen(c.fd, c.ft); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestSecondInstanceErrorIsRedacted(t *testing.T) {
+	got, ok := FromSecondInstance(context.Background(), []string{"--cwd=" + t.TempDir(), "https://u:tok@host/r"}, "/x", isDir)
+	if !ok || strings.Contains(got.Error, "tok@") || !strings.Contains(got.Error, "https://***@host/r") {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestStartWithoutWorkingDirectory(t *testing.T) {
+	want := "consen-scribble: cannot determine the current folder\n\n" + cli.Usage
+	for _, args := range [][]string{{"browse"}, {"clone"}, {"commit", "rel"}} {
+		o := Start(args, "", isDir, "1", "")
+		if o.Exit != 2 || o.Run || o.Stderr != want {
+			t.Errorf("%v: got %+v", args, o)
+		}
+	}
+	abs := t.TempDir()
+	for _, args := range [][]string{nil, {"--help"}, {"--version"}, {"commit", abs}, {"blame", filepath.Join(abs, "f")}} {
+		if o := Start(args, "", isDir, "1", ""); o.Exit != 0 {
+			t.Errorf("%v: got %+v", args, o)
+		}
+	}
+}
+
+func TestResolveClearMessages(t *testing.T) {
+	ctx := context.Background()
+	repo := gitInit(t)
+	sub := filepath.Join(repo, "sub")
+	os.Mkdir(sub, 0o755)
+	for _, cmd := range []string{"blame", "filehistory"} {
+		got := Resolve(ctx, cli.Invocation{Command: cmd, Dir: filepath.Dir(sub), File: sub})
+		if want := cmd + " needs a file, not a folder"; got.Error != want {
+			t.Errorf("%s: error = %q", cmd, got.Error)
+		}
+	}
+	gitDir := filepath.Join(repo, ".git")
+	for _, inv := range []cli.Invocation{
+		{Command: "browse", Dir: filepath.Join(gitDir, "refs")},
+		{Command: "blame", Dir: gitDir, File: filepath.Join(gitDir, "HEAD")},
+	} {
+		got := Resolve(ctx, inv)
+		if !strings.HasPrefix(got.Error, "not in a work tree") || strings.Contains(got.Error, "fatal") || got.Root != "" {
+			t.Errorf("%s: %+v", inv.Command, got)
+		}
 	}
 }

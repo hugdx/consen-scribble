@@ -45,7 +45,7 @@ func main() {
 	if err != nil {
 		cwd = "" // ForwardOSArgs then keeps os.Args as it is
 	}
-	out := clireq.Start(os.Args[1:], cwd, isDirPath, version, appInfo().Commit)
+	out := clireq.Start(os.Args[1:], cwd, clireq.IsDir, version, appInfo().Commit)
 	if !out.Run {
 		attachParentConsole()
 		fmt.Fprint(os.Stdout, out.Stdout)

@@ -67,6 +67,7 @@ type App struct {
 	startInv   cli.Invocation
 	cliQueue   *clireq.Queue
 	deferStart bool
+	winCtx     atomic.Pointer[context.Context] // a.ctx for the single-instance goroutine
 	startOnce  sync.Once
 	started    chan struct{}
 }
@@ -83,6 +84,7 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.winCtx.Store(&ctx)
 	if !a.deferStart {
 		a.begin()
 	}

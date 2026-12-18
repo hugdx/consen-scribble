@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -43,6 +42,10 @@ func Resolve(ctx context.Context, inv cli.Invocation) Request {
 		req.Dir = inv.Dir
 		return req
 	case "blame", "filehistory":
+		if IsDir(inv.File) {
+			req.Error = inv.Command + " needs a file, not a folder"
+			return req
+		}
 		root, rel, err := (&git.Runner{}).RepoRelative(ctx, inv.File)
 		if err != nil {
 			req.Error = git.RedactURL(err.Error())
@@ -66,10 +69,7 @@ func topLevel(ctx context.Context, dir string) (string, error) {
 	}
 	root, err := (&git.Runner{Dir: dir}).TopLevel(ctx)
 	if err != nil {
-		if strings.Contains(err.Error(), "not a git repository") {
-			return "", fmt.Errorf("not a git repository: %s", dir)
-		}
-		return "", err
+		return "", git.ExplainTopLevelError(err, dir)
 	}
 	return filepath.Clean(root), nil // git prints '/' separators on Windows
 }
@@ -128,9 +128,16 @@ type Outcome struct {
 // Start parses the process arguments (without the program name). Exit codes:
 // 0 for help, version and a normal run; 2 for a usage error.
 func Start(args []string, cwd string, isDir func(string) bool, version, commit string) Outcome {
+	usage := func(msg string) Outcome {
+		return Outcome{Exit: 2, Stderr: "consen-scribble: " + msg + "\n\n" + cli.Usage}
+	}
 	inv, err := cli.Parse(args, cwd, isDir)
 	if err != nil {
-		return Outcome{Exit: 2, Stderr: "consen-scribble: " + err.Error() + "\n\n" + cli.Usage}
+		return usage(err.Error())
+	}
+	// Without a working directory a relative path (or the default ".") cannot be resolved.
+	if cwd == "" && (inv.Command != "" && (!filepath.IsAbs(inv.Dir) || (inv.File != "" && !filepath.IsAbs(inv.File)))) {
+		return usage("cannot determine the current folder")
 	}
 	switch {
 	case inv.Help:
@@ -176,10 +183,24 @@ func ForwardOSArgs(osArgs []string, cwd string) []string {
 func FromSecondInstance(ctx context.Context, args []string, wd string, isDir func(string) bool) (Request, bool) {
 	inv, err := cli.Parse(args, wd, isDir)
 	if err != nil {
-		return Request{Error: err.Error()}, true
+		return Request{Error: git.RedactURL(err.Error())}, true
 	}
 	if inv.Command == "" {
 		return Request{}, false
 	}
 	return Resolve(ctx, inv), true
+}
+
+// ConsoleStreamNeedsReopen decides, from the handle Go holds for a standard
+// stream and its Windows file type (0 = FILE_TYPE_UNKNOWN), whether the stream
+// is unusable and must be reopened on the console. A redirected stream (disk
+// file, pipe) or a console stream is left alone. Call it before AttachConsole.
+func ConsoleStreamNeedsReopen(fd uintptr, fileType uint32) bool {
+	return fd == 0 || fd == ^uintptr(0) || fileType == 0
+}
+
+// IsDir reports whether p is an existing folder.
+func IsDir(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
 }

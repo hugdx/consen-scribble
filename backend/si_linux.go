@@ -3,7 +3,9 @@
 package main
 
 import (
+	"context"
 	"strings"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -21,8 +23,11 @@ func singleInstanceOwned(uniqueID string) bool {
 		return false
 	}
 	defer conn.Close()
+	// A hung bus must not delay start-up: on timeout the name counts as not owned.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
 	var owned bool
-	if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, name).Store(&owned); err != nil {
+	if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, name).Store(&owned); err != nil {
 		return false
 	}
 	return owned
