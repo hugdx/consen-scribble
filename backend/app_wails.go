@@ -65,7 +65,7 @@ func isDialogCancel(err error) bool { return err != nil && err.Error() == "cance
 // emit sends a Go to JS event.
 func (a *App) emit(name string, data ...any) {
 	if a.askpassDown.Load() {
-		return // shutting down: emit would block on the UI thread
+		return // shutting down: nothing more reaches the closing window
 	}
 	if wa := a.wapp(); wa != nil {
 		wa.Event.Emit(name, data...)

@@ -1,6 +1,9 @@
 package lifecycle_test
 
 import (
+	"io"
+	"log"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -31,29 +34,46 @@ func TestRunBoundedGivesUp(t *testing.T) {
 }
 
 func TestRunBoundedPanicIsContained(t *testing.T) {
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
 	if !RunBounded(func() { panic("boom") }, time.Second) {
 		t.Fatal("want true after contained panic")
 	}
 }
 
-func TestRunBoundedStepsRunInOrder(t *testing.T) {
+func TestRunStepsHangDoesNotStopLaterSteps(t *testing.T) {
+	block := make(chan struct{})
+	defer close(block)
+	var ran []string
 	var mu sync.Mutex
-	var got []int
-	RunBounded(func() {
-		for i := 0; i < 4; i++ {
-			mu.Lock()
-			got = append(got, i)
-			mu.Unlock()
-		}
-	}, time.Second)
+	rec := func(n string) func() {
+		return func() { mu.Lock(); ran = append(ran, n); mu.Unlock() }
+	}
+	failed := RunSteps([]Step{
+		{Name: "a", Fn: rec("a")},
+		{Name: "hang", Fn: func() { <-block }},
+		{Name: "c", Fn: rec("c")},
+	}, 20*time.Millisecond, 100*time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
-	for i, v := range got {
-		if v != i {
-			t.Fatalf("order %v", got)
-		}
+	if len(ran) != 2 || ran[0] != "a" || ran[1] != "c" {
+		t.Fatalf("ran %v", ran)
 	}
-	if len(got) != 4 {
-		t.Fatalf("got %v", got)
+	if len(failed) != 1 || failed[0] != "hang" {
+		t.Fatalf("failed %v", failed)
+	}
+}
+
+func TestRunStepsTotalBounded(t *testing.T) {
+	block := make(chan struct{})
+	defer close(block)
+	hang := func() { <-block }
+	start := time.Now()
+	failed := RunSteps([]Step{{Name: "x", Fn: hang}, {Name: "y", Fn: hang}, {Name: "z", Fn: hang}}, 30*time.Millisecond, 60*time.Millisecond)
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("took %s", d)
+	}
+	if len(failed) != 3 || failed[2] != "z" {
+		t.Fatalf("failed %v", failed)
 	}
 }

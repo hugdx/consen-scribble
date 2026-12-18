@@ -49,7 +49,7 @@ func (a *App) onSecondInstance(d application.SecondInstanceData) {
 		a.cliQueue.Push(req) // synchronous: Take keeps the arrival order
 	}
 	// v3 calls this listener from the UI thread through a 1-slot buffer;
-	// raising and emitting wait on that thread (InvokeSync), so they run in
+	// raising waits on that thread (InvokeSync), so it runs in
 	// their own goroutine, or a burst of launches would hang the first instance.
 	go func() {
 		defer func() {

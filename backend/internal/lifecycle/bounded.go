@@ -29,3 +29,31 @@ func RunBounded(fn func(), limit time.Duration) (finished bool) {
 		return false
 	}
 }
+
+// Step is one named shutdown step.
+type Step struct {
+	Name string
+	Fn   func()
+}
+
+// RunSteps runs steps in order, each under RunBounded with perStep or what is
+// left of the total budget, whichever is smaller. A step that hangs is logged and abandoned; later steps still
+// run while budget remains. Once the budget is spent the rest are skipped and
+// logged. It returns the names of the steps that gave up or were skipped.
+func RunSteps(steps []Step, perStep, total time.Duration) (failed []string) {
+	deadline := time.Now().Add(total)
+	for _, st := range steps {
+		left := time.Until(deadline)
+		if left <= 0 {
+			log.Printf("shutdown: skipped %s, budget of %s spent", st.Name, total)
+			failed = append(failed, st.Name)
+			continue
+		}
+		limit := min(left, perStep)
+		if !RunBounded(st.Fn, limit) {
+			log.Printf("shutdown: gave up after %s in %s", limit, st.Name)
+			failed = append(failed, st.Name)
+		}
+	}
+	return failed
+}
