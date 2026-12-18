@@ -54,6 +54,7 @@ func okRows() []okRow {
 		{"help -h", []string{"-h"}, Invocation{Help: true}},
 		{"help word", []string{"help"}, Invocation{Help: true}},
 		{"version", []string{"--version"}, Invocation{Version: true}},
+		{"cwd arg", []string{"--cwd=" + abs("/w/other"), "browse", "."}, Invocation{Command: "browse", Dir: abs("/w/other")}},
 		{"stash", []string{"stash"}, Invocation{Command: "stash", Dir: repo}},
 	}
 }
@@ -147,5 +148,89 @@ func TestUsage(t *testing.T) {
 	}
 	if strings.Contains(Usage, "--cwd") {
 		t.Fatal("--cwd must not be documented")
+	}
+}
+
+func TestForwardArgsKeepsExistingCwd(t *testing.T) {
+	args := []string{"--cwd=" + abs("/w/other"), "browse", "."}
+	got := ForwardArgs(args, abs("/w/repo"))
+	if !reflect.DeepEqual(got, args) {
+		t.Fatalf("got %v, want %v", got, args)
+	}
+	got = ForwardArgs(append([]string{"-psn_0_1"}, args...), abs("/w/repo"))
+	if !reflect.DeepEqual(got, args) {
+		t.Fatalf("with psn: got %v, want %v", got, args)
+	}
+}
+
+func TestNormalizePathWindows(t *testing.T) {
+	cwd := `C:\w\repo`
+	if got, err := NormalizePath("windows", cwd, `\foo`); err != nil || got != `C:\foo` {
+		t.Fatalf("root-relative: %q %v", got, err)
+	}
+	if got, err := NormalizePath("windows", `\\srv\share\x`, `\foo`); err != nil || got != `\\srv\share\foo` {
+		t.Fatalf("unc root-relative: %q %v", got, err)
+	}
+	_, err := NormalizePath("windows", cwd, `C:foo`)
+	ue, ok := err.(*UsageError)
+	if !ok || ue.Msg != `drive-relative path "C:foo" is not supported` {
+		t.Fatalf("drive-relative: %v", err)
+	}
+	for _, p := range []string{`C:\foo`, `C:/foo`, `sub\a`, `C:`, `..\x`} {
+		got, err := NormalizePath("windows", cwd, p)
+		if p == `C:` {
+			if err == nil {
+				t.Fatalf("bare drive %q should be rejected", p)
+			}
+			continue
+		}
+		if err != nil || got != p {
+			t.Fatalf("%q: %q %v", p, got, err)
+		}
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		if got, err := NormalizePath(goos, "/w", `C:foo`); err != nil || got != `C:foo` {
+			t.Fatalf("%s must not change: %q %v", goos, got, err)
+		}
+	}
+}
+
+func TestParseMoreEdges(t *testing.T) {
+	cwd := abs("/w/repo")
+	// a command word beats a same-named folder
+	dir := func(p string) bool { return p == in("browse") || isDirFn(p) }
+	got, err := Parse([]string{"browse"}, cwd, dir)
+	if err != nil || got != (Invocation{Command: "browse", Dir: cwd}) {
+		t.Fatalf("command vs folder: %+v %v", got, err)
+	}
+	got, err = Parse([]string{"blame", "--help"}, cwd, isDirFn)
+	if err != nil || !got.Help {
+		t.Fatalf("blame --help: %+v %v", got, err)
+	}
+	for _, a := range [][]string{{"blame", "a", "b"}, {"clone", "u", "v"}, {abs("/w/other"), "x"}} {
+		_, err := Parse(a, cwd, isDirFn)
+		if ue, ok := err.(*UsageError); !ok || ue.Msg != "too many arguments" {
+			t.Fatalf("%v: %v", a, err)
+		}
+	}
+	got, err = Parse([]string{"--"}, cwd, isDirFn)
+	if err != nil || got != (Invocation{}) {
+		t.Fatalf("--: %+v %v", got, err)
+	}
+	// -psn_ after -- is a file name
+	got, err = Parse([]string{"blame", "--", "-psn_x"}, cwd, isDirFn)
+	if err != nil || got.File != in("-psn_x") {
+		t.Fatalf("psn after --: %+v %v", got, err)
+	}
+	fa := ForwardArgs([]string{"blame", "--", "-psn_x"}, cwd)
+	if !reflect.DeepEqual(fa, []string{"--cwd=" + cwd, "blame", "--", "-psn_x"}) {
+		t.Fatalf("forward kept psn? %v", fa)
+	}
+}
+
+func TestUsageVersionLine(t *testing.T) {
+	want := `--version                 print "Consen - Scribble <version> (<commit>)", exit 0`
+	if !strings.Contains(Usage, want) {
+		t.Fatalf("Usage lacks %q", want)
 	}
 }

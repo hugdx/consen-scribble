@@ -8,6 +8,7 @@ package cli
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -46,7 +47,7 @@ const Usage = `Usage: consen-scribble [command] [args]
   clone [url]               open the Clone dialog (destination folder: the current directory)
   init [path]               open the Create repository dialog for path
   -h | --help | help        print usage, exit 0
-  --version                 print the version, exit 0
+  --version                 print "Consen - Scribble <version> (<commit>)", exit 0
 Exit codes: 0 for help, version and a normal run; 2 for a usage error. A command forwarded to a running window exits with the window toolkit's code (1 on Linux, 0 on Windows and macOS).
 `
 
@@ -54,9 +55,13 @@ const cwdPrefix = "--cwd="
 
 func isPSN(a string) bool { return strings.HasPrefix(a, "-psn_") }
 
+// dropPSN removes -psn_* arguments before "--"; after it they are file names.
 func dropPSN(args []string) []string {
 	out := make([]string, 0, len(args))
-	for _, a := range args {
+	for i, a := range args {
+		if a == "--" {
+			return append(out, args[i:]...)
+		}
 		if !isPSN(a) {
 			out = append(out, a)
 		}
@@ -72,14 +77,62 @@ func ForwardArgs(args []string, cwd string) []string {
 	if len(rest) == 0 {
 		return []string{}
 	}
+	if strings.HasPrefix(rest[0], cwdPrefix) {
+		return rest
+	}
 	return append([]string{cwdPrefix + cwd}, rest...)
 }
 
-func resolve(cwd, p string) string {
-	if filepath.IsAbs(p) {
-		return filepath.Clean(p)
+// NormalizePath rejects or completes the Windows path forms that filepath
+// cannot resolve against a cwd: a drive-relative path ("C:foo") is rejected and
+// a root-relative path ("\\foo") gets the cwd's volume. goos is an input so the
+// logic can be tested on any OS. Other GOOS values return p unchanged.
+func NormalizePath(goos, cwd, p string) (string, error) {
+	if goos != "windows" {
+		return p, nil
 	}
-	return filepath.Join(cwd, p)
+	isSep := func(c byte) bool { return c == '\\' || c == '/' }
+	if len(p) >= 2 && p[1] == ':' && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z') {
+		if len(p) == 2 || !isSep(p[2]) {
+			return "", usageErr("drive-relative path \"" + p + "\" is not supported")
+		}
+		return p, nil
+	}
+	if len(p) >= 1 && isSep(p[0]) && !(len(p) >= 2 && isSep(p[1])) {
+		return winVolume(cwd) + p, nil
+	}
+	return p, nil
+}
+
+// winVolume returns the drive ("C:") or UNC share prefix of a Windows path.
+func winVolume(p string) string {
+	if len(p) >= 2 && p[1] == ':' {
+		return p[:2]
+	}
+	if len(p) >= 5 && (p[0] == '\\' || p[0] == '/') && (p[1] == '\\' || p[1] == '/') {
+		n := 0
+		for i := 2; i < len(p); i++ {
+			if p[i] == '\\' || p[i] == '/' {
+				n++
+				if n == 2 {
+					return p[:i]
+				}
+			}
+		}
+		return p
+	}
+	return ""
+}
+
+func resolve(cwd, p string) (string, error) {
+	p, err := NormalizePath(runtime.GOOS, cwd, p)
+	if err != nil {
+		return "", err
+	}
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p), nil
+	}
+	return filepath.Join(cwd, p), nil
 }
 
 var pathCommands = map[string]string{
@@ -151,7 +204,10 @@ func Parse(args []string, cwd string, isDir func(string) bool) (Invocation, erro
 		if len(rest) > 1 {
 			return Invocation{}, usageErr("too many arguments")
 		}
-		f := resolve(cwd, rest[0])
+		f, err := resolve(cwd, rest[0])
+		if err != nil {
+			return Invocation{}, err
+		}
 		return Invocation{Command: word, File: f, Dir: filepath.Dir(f)}, nil
 	case "clone":
 		if len(rest) > 1 {
@@ -169,16 +225,20 @@ func Parse(args []string, cwd string, isDir func(string) bool) (Invocation, erro
 		}
 		dir := filepath.Clean(cwd)
 		if len(rest) == 1 {
-			dir = resolve(cwd, rest[0])
+			d, err := resolve(cwd, rest[0])
+			if err != nil {
+				return Invocation{}, err
+			}
+			dir = d
 		}
 		return Invocation{Command: cmd, Dir: dir}, nil
 	}
 	// Not a command: a bare existing folder means browse.
-	if isDir != nil && isDir(resolve(cwd, word)) {
+	if d, err := resolve(cwd, word); err == nil && isDir != nil && isDir(d) {
 		if len(rest) > 0 {
 			return Invocation{}, usageErr("too many arguments")
 		}
-		return Invocation{Command: "browse", Dir: resolve(cwd, word)}, nil
+		return Invocation{Command: "browse", Dir: d}, nil
 	}
 	return Invocation{}, usageErr("unknown command \"" + word + "\"")
 }
