@@ -34,7 +34,7 @@ func (a *App) TakeCLIRequests() []CLIRequest {
 }
 
 // onSecondInstance runs in the first instance when another process was
-// launched. It always raises the window; a command is queued and announced.
+// launched. It always raises the window (asynchronously); a command is queued and announced.
 func (a *App) onSecondInstance(d application.SecondInstanceData) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -44,13 +44,24 @@ func (a *App) onSecondInstance(d application.SecondInstanceData) {
 	if a.askpassDown.Load() {
 		return
 	}
-	a.raiseWindow()
 	req, ok := clireq.FromSecondInstance(a.requestContext(), clireq.SecondInstanceArgs(d.Args), d.WorkingDir, clireq.IsDir)
-	if !ok {
-		return
+	if ok {
+		a.cliQueue.Push(req) // synchronous: Take keeps the arrival order
 	}
-	a.cliQueue.Push(req)
-	a.emit("cli:request")
+	// v3 calls this listener from the UI thread through a 1-slot buffer;
+	// raising and emitting wait on that thread (InvokeSync), so they run in
+	// their own goroutine, or a burst of launches would hang the first instance.
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("cli: second instance: %v", r)
+			}
+		}()
+		a.raiseWindow()
+		if ok {
+			a.emit("cli:request")
+		}
+	}()
 }
 
 // loadCtx returns the application context once start-up is done, else nil.

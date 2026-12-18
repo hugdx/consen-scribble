@@ -15,8 +15,8 @@ import (
 // app_cli.go, which hold the application options).
 func TestWailsImportsConfinedToSeam(t *testing.T) {
 	const appPkg = "github.com/wailsapp/wails/v3/pkg/application"
-	// app_cli.go may import only the application package; Task 5 changes this
-	// entry when it moves the application options out.
+	// app_cli.go may import only the application package: it needs
+	// application.SecondInstanceData for the single-instance listener.
 	allowedImports := map[string]string{"app_cli.go": appPkg}
 	allowed := map[string]bool{"main.go": true, "app_wails.go": true}
 	files, err := filepath.Glob("../../../*.go")

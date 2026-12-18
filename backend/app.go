@@ -94,7 +94,7 @@ func (a *App) begin1() {
 	a.scriptsCtx, a.scriptsCancel = context.WithCancel(ctx)
 	sch := bgfetch.New(bgfetch.Config{Fetch: a.backgroundFetch, Busy: a.bgBusy})
 	a.bg.Store(sch)
-	// SetBackgroundFetch may have arrived before the scheduler existed (deferred start).
+	// SetBackgroundFetch may have arrived before the scheduler existed.
 	if d := time.Duration(a.bgEvery.Load()); d > 0 {
 		sch.SetInterval(d)
 	}

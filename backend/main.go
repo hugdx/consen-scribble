@@ -14,6 +14,7 @@ import (
 	"consen-scribble/internal/editor"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/dist
@@ -95,7 +96,7 @@ func main() {
 		Linux:      application.LinuxOptions{ProgramName: "consen-scribble"}, // WM_CLASS, matches the .desktop StartupWMClass
 		OnShutdown: app.shutdown,
 	})
-	app.wails.app = wapp
+	app.wails.app.Store(wapp)
 
 	win := wapp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            appName,
@@ -110,6 +111,7 @@ func main() {
 		Frameless: runtime.GOOS != "darwin",
 		Mac:       application.MacWindow{TitleBar: application.MacTitleBarHiddenInset},
 	})
+	win.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { app.markWindowReady() })
 	app.wails.win.Store(win)
 
 	if err := wapp.Run(); err != nil {

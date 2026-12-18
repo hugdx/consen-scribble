@@ -14,9 +14,14 @@ import (
 // wailsHost holds the Wails application and its main window. main stores both
 // before Run; the window is nil until then.
 type wailsHost struct {
-	app *application.App
-	win atomic.Pointer[application.WebviewWindow]
+	app   atomic.Pointer[application.App]
+	win   atomic.Pointer[application.WebviewWindow]
+	ready atomic.Bool // set once the window's runtime is loaded (native handle exists)
 }
+
+// wapp returns the Wails application, nil until main stored it. The
+// single-instance listener starts inside application.New, before that.
+func (a *App) wapp() *application.App { return a.wails.app.Load() }
 
 // mainWindow returns the main window, nil until main created it.
 func (a *App) mainWindow() *application.WebviewWindow {
@@ -59,8 +64,8 @@ func isDialogCancel(err error) bool { return err != nil && err.Error() == "cance
 
 // emit sends a Go to JS event.
 func (a *App) emit(name string, data ...any) {
-	if a.wails.app != nil {
-		a.wails.app.Event.Emit(name, data...)
+	if wa := a.wapp(); wa != nil {
+		wa.Event.Emit(name, data...)
 	}
 }
 
@@ -77,15 +82,14 @@ func (a *App) setWindowBackground(r, g, b uint8) {
 	}
 }
 
-// raiseWindow unminimises and focuses the window; nothing before startup
-// finished. The window is never hidden, so there is no Show(): it would race
-// the unsynchronised w.impl assignment in the pending w.Run(), while
-// UnMinimise and Focus do nothing as long as impl is nil. A request from that
-// time stays queued.
+// raiseWindow unminimises and focuses the window. It does nothing until the
+// window's runtime is ready (the native handle then exists; before that
+// w.impl is assigned by the pending w.Run() without synchronisation); the
+// request stays queued and TakeCLIRequests delivers it. The window is never
+// hidden, so there is no Show(). It waits on the UI thread (InvokeSync), so
+// the single-instance listener must call it from its own goroutine.
 func (a *App) raiseWindow() {
-	select {
-	case <-a.started:
-	default:
+	if !a.wails.ready.Load() {
 		return
 	}
 	if w := a.mainWindow(); w != nil {
@@ -94,8 +98,11 @@ func (a *App) raiseWindow() {
 	}
 }
 
+// markWindowReady is the WindowRuntimeReady handler.
+func (a *App) markWindowReady() { a.wails.ready.Store(true) }
+
 func (a *App) openDialog(o dialogOpts, dirs bool) *application.OpenFileDialogStruct {
-	return a.wails.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+	return a.wapp().Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
 		CanChooseDirectories: dirs,
 		CanChooseFiles:       !dirs,
 		CanCreateDirectories: dirs,
@@ -108,7 +115,7 @@ func (a *App) openDialog(o dialogOpts, dirs bool) *application.OpenFileDialogStr
 }
 
 // dialogReady reports whether a dialog can be shown.
-func (a *App) dialogReady() bool { return a.wails.app != nil && a.mainWindow() != nil }
+func (a *App) dialogReady() bool { return a.wapp() != nil && a.mainWindow() != nil }
 
 // dialogPickDir shows the folder chooser; "" when cancelled.
 func (a *App) dialogPickDir(o dialogOpts) (string, error) {
@@ -157,7 +164,7 @@ func (a *App) dialogSaveFile(o dialogOpts) (string, error) {
 	if !a.dialogReady() {
 		return "", nil
 	}
-	p, err := a.wails.app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+	p, err := a.wapp().Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
 		Title:                o.Title,
 		Directory:            o.Dir,
 		Filename:             o.Filename,
@@ -174,8 +181,8 @@ func (a *App) dialogSaveFile(o dialogOpts) (string, error) {
 
 // openBrowser opens url in the system browser.
 func (a *App) openBrowser(url string) error {
-	if a.wails.app == nil {
+	if a.wapp() == nil {
 		return nil
 	}
-	return a.wails.app.Browser.OpenURL(url)
+	return a.wapp().Browser.OpenURL(url)
 }
