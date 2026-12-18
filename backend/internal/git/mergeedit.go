@@ -265,7 +265,13 @@ func (r *Runner) MergeDocument(ctx context.Context, path string) (MergeDocument,
 	if n := len(chunks); n > 0 && chunks[n-1].Conflict {
 		last := &chunks[n-1]
 		fix := func(side *string, src []byte) {
-			if len(src) > 0 && src[len(src)-1] != '\n' {
+			if len(src) == 0 || src[len(src)-1] == '\n' {
+				return
+			}
+			// git appends "\r\n" to a CRLF side, "\n" to any other.
+			if strings.HasSuffix(*side, "\r\n") && src[len(src)-1] != '\r' {
+				*side = strings.TrimSuffix(*side, "\r\n")
+			} else {
 				*side = strings.TrimSuffix(*side, "\n")
 			}
 		}
@@ -328,6 +334,9 @@ func (r *Runner) repoFile(path string) (string, error) {
 		return "", err
 	}
 	dir, err := filepath.EvalSymlinks(filepath.Dir(full))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("the folder of %s no longer exists; the result was not saved", path)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -367,6 +376,9 @@ func (r *Runner) SaveMergeResult(ctx context.Context, path, text string, markRes
 			return fmt.Errorf("%s is a directory", path)
 		}
 		if st.Mode().IsRegular() {
+			if st.Mode().Perm()&0o200 == 0 {
+				return fmt.Errorf("the file is read-only: %s; the result was not saved", path)
+			}
 			mode = st.Mode().Perm()
 		}
 	}
@@ -376,6 +388,9 @@ func (r *Runner) SaveMergeResult(ctx context.Context, path, text string, markRes
 	}
 	name := tmp.Name()
 	_, werr := tmp.WriteString(text)
+	if werr == nil {
+		werr = tmp.Sync()
+	}
 	if cerr := tmp.Close(); werr == nil {
 		werr = cerr
 	}

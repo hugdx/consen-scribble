@@ -10,11 +10,14 @@ import (
 
 // MergeDocument reads a conflicted file from its three stages and merges them
 // into chunks. A case the editor cannot handle returns Supported == false with
-// the reason.
-func (a *App) MergeDocument(path string) (git.MergeDocument, error) {
+// the reason. root must be the open repository.
+func (a *App) MergeDocument(root, path string) (git.MergeDocument, error) {
 	r, err := a.repo()
 	if err != nil {
 		return git.MergeDocument{Chunks: []git.MergeChunk{}}, err
+	}
+	if !git.SamePath(root, r.Dir) {
+		return git.MergeDocument{Chunks: []git.MergeChunk{}}, fmt.Errorf("the repository changed; the merge document for %s was not loaded", path)
 	}
 	return r.MergeDocument(a.ctx, path)
 }
