@@ -5,3 +5,11 @@
 .hosting-actions { text-align: right; white-space: nowrap; }
 .hosting-server { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .hosting-server > .fui-Field { width: 190px; }
+
+.rev-link { color: var(--colorBrandForeground1); text-decoration: underline; cursor: pointer; border-radius: 2px; }
+.rev-link:hover { color: var(--colorBrandForeground2Hover); }
+.rev-link:focus-visible { outline: 2px solid var(--colorStrokeFocus2); outline-offset: 1px; }
+.rev-links-error { display: block; font-size: 11px; color: var(--colorPaletteRedForeground1); white-space: pre-wrap; }
+.rev-rules-name { font-weight: 600; }
+.rev-rules-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--fontFamilyMonospace); }
+.rev-preview { white-space: pre-wrap; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; min-height: 2em; }

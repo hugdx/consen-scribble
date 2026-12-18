@@ -23,6 +23,7 @@ import { useRepo } from '../../state/repo'
 import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { keyName, runCommand, useCommand } from '../../state/hotkeys'
 import { Avatar } from '../hosting/Avatar'
+import { LinkedText } from '../hosting/LinkedText'
 import { FileHistoryDialog } from './FileHistoryDialog'
 
 const STATE_ICON: Record<string, string> = {
@@ -244,7 +245,7 @@ function CommitInfo({ detail, onSelectHash, onNoteChanged }: {
       <div className="history-meta-line"><span className="muted">Changes</span> {files.length} file{files.length === 1 ? '' : 's'},{' '}
         <span className="plus">+{added}</span> <span className="minus">-{deleted}</span></div>
       <ContainedLines hash={c.hash} />
-      <pre className="history-meta-body">{c.subject}{c.body ? `\n\n${c.body}` : ''}</pre>
+      <pre className="history-meta-body"><LinkedText text={`${c.subject}${c.body ? `\n\n${c.body}` : ''}`} revision={c.hash} /></pre>
       <div className="history-notes">
         {c.notes && <>
           <Text as="h4" size={300} weight="semibold" block>Notes</Text>

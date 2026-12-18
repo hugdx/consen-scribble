@@ -1,6 +1,6 @@
 import { createContext, useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, PlugConnectedRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, PlugConnectedRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular, LinkRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -15,6 +15,7 @@ import { GraphPage } from './pages/GraphPage'
 import { GitConfigPage } from './pages/GitConfigPage'
 import { ProxyPage } from './pages/ProxyPage'
 import { HostingPage } from './pages/HostingPage'
+import { RevisionLinksPage } from './pages/RevisionLinksPage'
 import { AdvancedPage } from './pages/AdvancedPage'
 import { SettingsBusyContext, SettingsDirtyContext } from './settingsBusy'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
@@ -206,6 +207,7 @@ const PAGES: PageDef[] = [
   { id: 'commit', label: 'Commit dialog', icon: <EditRegular />, scoped: true, render: scope => <CommitPage scope={scope} /> },
   { id: 'remote', label: 'Remote', icon: <CloudRegular />, scoped: true, render: scope => <RemotePage scope={scope} /> },
   { id: 'hosting', label: 'Hosting', icon: <PlugConnectedRegular />, render: () => <HostingPage /> },
+  { id: 'revisionLinks', label: 'Revision links', icon: <LinkRegular />, scoped: true, render: scope => <RevisionLinksPage scope={scope} /> },
   { id: 'confirmations', label: 'Confirmations', icon: <CheckmarkCircleRegular />, render: () => <ConfirmationsPage /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: <KeyboardRegular />, render: () => <ShortcutsList /> },
   { id: 'scripts', label: 'Scripts', icon: <PlayRegular />, render: () => <ScriptsPage /> },

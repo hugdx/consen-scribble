@@ -49,3 +49,12 @@ export function useRepoIntegrations(): { data: RepoIntegrationsSnapshot | null; 
   const reload = useCallback(() => setTick(t => t + 1), [])
   return { data: scopedValue(data, root, NONE), reload }
 }
+
+let linksVersion = 0
+const bumpListeners = new Set<() => void>()
+/** Called after revision-link rules are saved: mounted commit messages re-ask Go for their links. */
+export function bumpRevisionLinks(): void { linksVersion++; bumpListeners.forEach(l => l()) }
+/** Changes whenever revision-link rules were saved in this session. */
+export function useRevisionLinksVersion(): number {
+  return useSyncExternalStore(cb => { bumpListeners.add(cb); return () => { bumpListeners.delete(cb) } }, () => linksVersion)
+}
