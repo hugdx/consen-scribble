@@ -38,7 +38,7 @@ func (a *App) TerminalStart(root string, cols, rows int) (TerminalOpen, error) {
 		return TerminalOpen{}, errNoRepo
 	}
 	if !git.SamePath(root, cur) {
-		return TerminalOpen{}, errors.New("the open repository changed; reopen the console")
+		return TerminalOpen{}, errors.New("the repository changed; the terminal was not started")
 	}
 	f, _ := a.settings.Peek() // a damaged file gives the defaults
 	prefs, err := settings.ValidateTerminal(f.Terminal)

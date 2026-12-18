@@ -37,7 +37,11 @@ func ResolveShell(shell string, args []string, goos string, l Lookup) (string, [
 		s, a := DefaultShell(goos, l)
 		return s, a, nil
 	}
-	fi, err := l.Stat(shell)
+	stat := l.Stat
+	if stat == nil {
+		stat = os.Stat
+	}
+	fi, err := stat(shell)
 	if err != nil || !fi.Mode().IsRegular() {
 		return "", nil, fmt.Errorf("terminal shell %s was not found", shell)
 	}

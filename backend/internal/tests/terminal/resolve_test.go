@@ -38,6 +38,12 @@ func TestResolveShell(t *testing.T) {
 			t.Fatalf("got %q %v %v", shell, args, err)
 		}
 	})
+	t.Run("an unset Stat falls back to the file system", func(t *testing.T) {
+		shell, _, err := ResolveShell(exe, nil, runtime.GOOS, Lookup{})
+		if err != nil || shell != exe {
+			t.Fatalf("got %q %v", shell, err)
+		}
+	})
 	t.Run("missing", func(t *testing.T) {
 		p := filepath.Join(dir, "nope")
 		_, _, err := ResolveShell(p, nil, runtime.GOOS, l)
