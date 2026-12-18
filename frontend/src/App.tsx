@@ -38,6 +38,11 @@ import { BisectProvider } from './features/bisect/BisectShared'
 import { SubmoduleAutoUpdateHost, SubmodulesProvider } from './features/submodules/SubmodulesShared'
 import { SubmodulesButton } from './features/submodules/SubmodulesButton'
 import { requestHistoryJump, useHistoryJumpRequests } from './state/historyJump'
+import { FileHistoryDialog } from './features/history/FileHistoryDialog'
+import { RebaseDialog } from './features/rebase/RebaseDialog'
+import { openResolveConflicts } from './features/conflicts/conflictsStore'
+import { CliHost } from './features/cli/CliHost'
+import { useCliFollowUp } from './features/cli/cliFollowUp'
 import { RepoTabs } from './features/tabs/RepoTabs'
 import { activeTab, cycle, restoreTarget, setView as setTabView, type MainView } from './features/tabs/tabsModel'
 import { getTabs, updateTabs, useTabs } from './features/tabs/tabsStore'
@@ -95,7 +100,7 @@ function Welcome() {
 
 function Main({ banner }: { banner: ReactNode }) {
   const { t } = useTranslation()
-  const { root, status, refresh, closeRepo, tabId } = useRepo()
+  const { root, status, refresh, closeRepo, tabId, notify } = useRepo()
   const current = activeTab(useTabs())
   const tab: MainView = current.view
   const setTab = useCallback((v: MainView) => updateTabs(s => setTabView(s, tabId, v)), [tabId])
@@ -120,6 +125,25 @@ function Main({ banner }: { banner: ReactNode }) {
   }, [root, tabId])
   // Ctrl+Space: Git Extensions opens the commit dialog; here, the Commit tab with the message focused.
   useCommand('commit', () => { setTab('commit'); setTimeout(() => runCommand('focusPane4'), 0) })
+  // The command line's `rebase`: the Rebase dialog with no target chosen (only when no operation is in progress).
+  const [rebaseOpen, setRebaseOpen] = useState(false)
+  useCommand('rebaseDialog', status?.state === 'normal' ? () => setRebaseOpen(true) : null)
+  // The command line's `blame` / `filehistory`.
+  const [cliFile, setCliFile] = useState<{ path: string; tab: 'view' | 'blame' } | null>(null)
+  // A forwarded command line opened this repository in a tab: run what it asked for, once the repository is shown.
+  useCliFollowUp(root, f => {
+    switch (f.kind) {
+      case 'view':
+        setTab(f.view)
+        if (f.view === 'commit') runCommand('commit')
+        return
+      case 'command':
+        if (!runCommand(f.command)) notify(t('cli.unavailable', { command: f.command === 'manageStashes' ? 'stash' : f.command === 'rebaseDialog' ? 'rebase' : f.command }), 'error')
+        return
+      case 'conflicts': openResolveConflicts(); return
+      case 'fileHistory': setCliFile({ path: f.path, tab: f.tab })
+    }
+  })
   useCommand('focusPane0', () => {
     if (sideHidden) toggleSide()
     setTimeout(() => document.querySelector<HTMLElement>('.sidebar input, .sidebar [tabindex]')?.focus(), 0)
@@ -172,6 +196,9 @@ function Main({ banner }: { banner: ReactNode }) {
           <div className="tab-body">{tab === 'history' ? <HistoryView /> : tab === 'commit' ? <WorktreeView /> : <ConsoleView />}</div>
         </section>
       </div>
+      {rebaseOpen && <RebaseDialog initialTarget="" onClose={() => setRebaseOpen(false)} />}
+      {cliFile && <FileHistoryDialog path={cliFile.path} isDir={false} rev="" initialTab={cliFile.tab}
+                                     onSelectCommit={requestHistoryJump} onClose={() => setCliFile(null)} />}
       <ConflictsHost />
       <CheckoutHost />
       <SubmoduleAutoUpdateHost />
@@ -293,6 +320,7 @@ function Shell() {
     <MessagePromptHost />
     <ScriptRunHost />
     <ConsoleHost />
+    <CliHost />
     {outputOpen && <OutputHistoryDialog onClose={() => setOutputOpen(false)} />}
     {settings && <SettingsDialog key={settings} initialPage={settings} onClose={() => setSettingsOpen(null)} />}
   </>

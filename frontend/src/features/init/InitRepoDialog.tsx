@@ -6,9 +6,9 @@ import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
 import '../remote/remote.css'
 
-export function InitRepoDialog({ onClose }: { onClose: () => void }) {
+export function InitRepoDialog({ initialPath, onClose }: { initialPath?: string; onClose: () => void }) {
   const { openRepo, notify } = useRepo()
-  const [dir, setDir] = useState('')
+  const [dir, setDir] = useState(initialPath ?? '')
   const [bare, setBare] = useState(false)
   const [busy, setBusy] = useState(false)
 

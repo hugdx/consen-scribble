@@ -21,8 +21,8 @@ type FhTab = 'view' | 'diff' | 'blame'
  * file or directory, with the file's content, diff and blame at the selected
  * commit. `isDir` restricts the tabs to the diff of the files under the folder.
  */
-export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }: {
-  path: string; isDir: boolean; rev: string; onSelectCommit?: (hash: string) => void; onClose: () => void
+export function FileHistoryDialog({ path, isDir, rev, initialTab, onSelectCommit, onClose }: {
+  path: string; isDir: boolean; rev: string; initialTab?: FhTab; onSelectCommit?: (hash: string) => void; onClose: () => void
 }) {
   const [rows, setRows] = useState<GraphRow[]>([])
   const [hasMore, setHasMore] = useState(false)
@@ -33,7 +33,7 @@ export function FileHistoryDialog({ path, isDir, rev, onSelectCommit, onClose }:
   const follow = !isDir && fileHistoryFollow
   const followExact = follow && fileHistoryExactRenames
   const [sel, setSel] = useState<string | null>(null)
-  const [tab, setTab] = useState<FhTab>(isDir ? 'diff' : 'view')
+  const [tab, setTab] = useState<FhTab>(initialTab ?? (isDir ? 'diff' : 'view'))
   const [listH, setListH, listInit] = useSplitSize('layout.fileHistoryListHeight', 220)
   const gen = useRef(0)
   const pathspec = isDir ? path + '/' : path

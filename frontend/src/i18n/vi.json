@@ -28,6 +28,10 @@
     "gitBusy": "Một lệnh git khác vẫn đang chạy; hãy đợi nó hoàn tất.",
     "console": "Console"
   },
+  "cli": {
+    "refused": "Một lệnh từ dòng lệnh đã bị bỏ qua vì đang có hộp thoại mở: {{command}}.",
+    "unavailable": "Dòng lệnh yêu cầu {{command}}, nhưng lệnh này chưa dùng được lúc này."
+  },
   "tabs": {
     "limit": "Bạn chỉ có thể mở tối đa {{max}} tab.",
     "switchBusy": "Hãy đợi lệnh git đang chạy hoàn tất trước khi chuyển tab.",

@@ -20,7 +20,7 @@ export type Command =
   | 'goToParent' | 'goToChild' | 'goToCommit' | 'selectCurrentRevision' | 'navigateBack' | 'navigateForward'
   | 'showAllBranches' | 'showCurrentBranchOnly' | 'resetPathFilter' | 'resetRevisionFilter'
   // internal (no key of their own)
-  | 'fileTreeFind' | 'fileTreeFocus'
+  | 'fileTreeFind' | 'fileTreeFocus' | 'manageStashes' | 'rebaseDialog'
 
 export interface Hotkey { id: string; keys: string; command: Command; label: string; group: string }
 

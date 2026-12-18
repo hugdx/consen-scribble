@@ -30,11 +30,11 @@ function dirname(p: string): string {
   return i > 0 ? t.slice(0, i) : t
 }
 
-/** The Clone dialog: the form, then the progress of the clone. `initialUrl` fills the address. */
-export function CloneDialog({ initialUrl, onClose }: { initialUrl?: string; onClose: () => void }) {
+/** The Clone dialog: the form, then the progress of the clone. `initialUrl` fills the address, `initialParent` the parent folder. */
+export function CloneDialog({ initialUrl, initialParent, onClose }: { initialUrl?: string; initialParent?: string; onClose: () => void }) {
   const { root, openRepo, notify } = useRepo()
   const [url, setUrl] = useState(initialUrl ?? '')
-  const [parent, setParent] = useState(() => (root ? dirname(root) : ''))
+  const [parent, setParent] = useState(() => initialParent ?? (root ? dirname(root) : ''))
   const [name, setName] = useState('')
   const [nameEdited, setNameEdited] = useState(false)
   const [branch, setBranch] = useState('')

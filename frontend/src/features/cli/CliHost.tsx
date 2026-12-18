@@ -1,0 +1,63 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { api, errorMessage, onCliRequest } from '../../api'
+import type { CLIRequest } from '../../api/types'
+import { useRepo } from '../../state/repo'
+import { CloneDialog } from '../remote/CloneButton'
+import { InitRepoDialog } from '../init/InitRepoDialog'
+import { activeTab } from '../tabs/tabsModel'
+import { getTabs } from '../tabs/tabsStore'
+import { clearCliFollowUp, setCliFollowUp } from './cliFollowUp'
+import { planCli } from './cliPlan'
+
+/**
+ * Runs the command lines the backend forwards: at mount (the startup invocation) and on each cli:request event.
+ * Requests run one after another; opening a repository goes through the tabs queue (RepoProvider.openRepo).
+ */
+export function CliHost() {
+  const { t } = useTranslation()
+  const { openRepo, notify, busy } = useRepo()
+  const [clone, setClone] = useState<{ url: string; parentDir: string } | null>(null)
+  const [init, setInit] = useState<string | null>(null)
+  const hostDialog = useRef(false)
+  hostDialog.current = clone !== null || init !== null
+  const chain = useRef<Promise<void>>(Promise.resolve()) // survives a StrictMode remount, so no request is dropped
+  const latest = useRef({ openRepo, notify, busy, t })
+  latest.current = { openRepo, notify, busy, t }
+
+  useEffect(() => {
+    const handle = async (req: CLIRequest) => {
+      const { openRepo, notify, busy, t } = latest.current
+      const action = planCli(req, { busy, dialogOpen: hostDialog.current || !!document.querySelector('.fui-DialogSurface') })
+      switch (action.kind) {
+        case 'none': return
+        case 'refused': notify(t('cli.refused', { command: action.command }), 'error'); return
+        case 'error': notify(action.message, 'error'); return
+        case 'clone': hostDialog.current = true; setClone({ url: action.url, parentDir: action.parentDir }); return
+        case 'init': hostDialog.current = true; setInit(action.dir); return
+        case 'open':
+          setCliFollowUp(action.root, action.followUp)
+          await openRepo(action.root, 'new')
+          // Refused or failed (busy, tab limit, folder gone): the follow-up must not run in another repository later.
+          if (activeTab(getTabs()).root !== action.root) clearCliFollowUp(action.root)
+      }
+    }
+    const drain = () => {
+      chain.current = chain.current.then(async () => {
+        let list: CLIRequest[]
+        try { list = await api.takeCliRequests() } catch (e) { latest.current.notify(errorMessage(e), 'error'); return }
+        for (const req of list) {
+          try { await handle(req) } catch (e) { latest.current.notify(errorMessage(e), 'error') }
+        }
+      })
+    }
+    drain()
+    const off = onCliRequest(drain)
+    return off
+  }, [])
+
+  return <>
+    {clone && <CloneDialog initialUrl={clone.url} initialParent={clone.parentDir} onClose={() => setClone(null)} />}
+    {init !== null && <InitRepoDialog initialPath={init} onClose={() => setInit(null)} />}
+  </>
+}

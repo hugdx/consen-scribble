@@ -24,6 +24,9 @@ contents:
   - src: build/appicon.png
     dst: /usr/share/pixmaps/consen-scribble.png
     file_info: { mode: 0644 }
+  - src: /usr/bin/consen-scribble
+    dst: /usr/bin/consen
+    type: symlink
 
 overrides:
   deb:

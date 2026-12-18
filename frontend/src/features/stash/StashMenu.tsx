@@ -43,6 +43,7 @@ export function StashMenu() {
   useCommand('stash', () => void act.stash({ message: '', includeUntracked: true, keepIndex: false, staged: false, paths: [] }))
   useCommand('stashStaged', () => void act.stash({ message: '', includeUntracked: false, keepIndex: false, staged: true, paths: [] }))
   useCommand('stashPop', () => void act.pop())
+  useCommand('manageStashes', () => setOpen(true)) // the command line's `stash`
 
   return (
     <>

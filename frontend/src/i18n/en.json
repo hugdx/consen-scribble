@@ -28,6 +28,10 @@
     "gitBusy": "Another git command is still running; wait for it to finish.",
     "console": "Console"
   },
+  "cli": {
+    "refused": "A command from the command line was ignored because a dialog is open: {{command}}.",
+    "unavailable": "The command line asked for {{command}}, which is not available right now."
+  },
   "tabs": {
     "limit": "You can open at most {{max}} tabs.",
     "switchBusy": "Wait for the running git command to finish before switching tabs.",
