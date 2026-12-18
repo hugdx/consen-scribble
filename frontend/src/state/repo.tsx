@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Toast, ToastBody, ToastTitle, useId, useToastController } from '@fluentui/react-components'
 import { api, errorMessage, onRepoRefreshed, type BackgroundFetchEvent, type Status } from '../api'
@@ -98,7 +98,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   // (see tabsOrchestrator.ts). Invariant: when the queue is idle, the provider `root` === the active tab's `root`
   // === the last root Go accepted.
   const depsRef = useRef<TabOrchestratorDeps | null>(null)
-  depsRef.current = {
+  useLayoutEffect(() => { depsRef.current = {
     api,
     getTabs,
     updateTabs,
@@ -111,7 +111,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
     notifyLimit: () => notify(t('tabs.limit', { max: MAX_TABS }), 'error'),
     notifyBusy: () => notify(t('tabs.switchBusy'), 'error'),
     newId: newTabId,
-  }
+  } }) // every render, before any effect runs the queue
   const orch = useRef<TabOrchestrator | null>(null)
   if (!orch.current) orch.current = createTabOrchestrator(() => depsRef.current as TabOrchestratorDeps)
   const o = orch.current

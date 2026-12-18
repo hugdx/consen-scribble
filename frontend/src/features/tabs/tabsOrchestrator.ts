@@ -83,6 +83,16 @@ export function createTabOrchestrator(getDeps: () => TabOrchestratorDeps) {
 
     openRepo: (path: string, mode: OpenMode = 'current') => step(async d => {
       await d.flush() // a pending write for the repository being left must land before the backend switches
+      const before = d.getTabs()
+      const cur = activeTab(before)
+      // Anything but reopening the active root changes Go's root (a new tab, a replace, a switch to a held root),
+      // so it is refused up front while a mutating command runs; Go never flips and flips back.
+      // Reopening the active root while busy is allowed: it changes nothing.
+      if (path !== cur.root && refuseWhileBusy(d)) return
+      // The raw path plainly replaces the active tab: ask before Go moves, so nothing shows the new repository's data under the old tab.
+      const plainReplace = mode === 'current' && cur.root !== '' && cur.root !== path && !before.tabs.some(x => x.root === path)
+      // On a decline, Go may still have been moved by a caller outside the queue (initRepository opens the new repository itself), so resync.
+      if (plainReplace && !(await d.askTabLeave(cur.id))) { await resync(d); return }
       let opened: string
       try { opened = await d.api.openRepository(path) } catch (e) { d.notifyError(e); return } // a failed open leaves Go where it was
       // Go has accepted `opened` by now. Every early return below must put it back on the active tab.
@@ -95,7 +105,8 @@ export function createTabOrchestrator(getDeps: () => TabOrchestratorDeps) {
         d.notifyLimit()
         return
       }
-      if (r.replaced && !(await d.askTabLeave(r.replaced))) { await resync(d); return }
+      // Only when the canonical root shows a replacement the raw path did not (a link, a retargeted folder).
+      if (r.replaced && !plainReplace && !(await d.askTabLeave(r.replaced))) { await resync(d); return }
       d.updateTabs(() => r.state)
       if (r.replaced) d.fireTabClosed(r.replaced)
       d.setRoot(activeTab(r.state).root)
