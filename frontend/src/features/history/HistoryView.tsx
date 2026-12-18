@@ -57,6 +57,8 @@ import { browserTargets } from '../hosting/hostingText'
 import { openInBrowser } from '../hosting/OpenInBrowser'
 import { useHostedRemotes } from '../hosting/useHostedRemotes'
 import { useHistoryJump } from '../../state/historyJump'
+import { setSelected as setTabSelected } from '../tabs/tabsModel'
+import { updateTabs } from '../tabs/tabsStore'
 import { RangeDiffDialog } from './RangeDiffDialog'
 import { HistoryFilterBar } from './HistoryFilterBar'
 import { Avatar } from '../hosting/Avatar'
@@ -93,7 +95,7 @@ type Dlg =
   | null
 
 export function HistoryView() {
-  const { root, revision, run, notify, status } = useRepo()
+  const { root, revision, run, notify, status, tabId } = useRepo()
   const [rows, setRows] = useState<GraphRow[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -160,6 +162,28 @@ export function HistoryView() {
   const navFwd = useRef<string[]>([])
   const selectedRef = useRef<string | null>(null)
   selectedRef.current = selected
+
+  // Another repository (a tab switch) has its own selection: drop this one so it is not shown or reported for the wrong tab.
+  const shownRoot = useRef(root)
+  useEffect(() => {
+    if (shownRoot.current === root) return
+    shownRoot.current = root
+    selectedRef.current = null
+    setSelected(null)
+    setMulti([])
+    navBack.current = []
+    navFwd.current = []
+  }, [root])
+
+  // Reports the selected commit to its tab (debounced 200 ms). The tab id is captured when the report is scheduled,
+  // so a tab switch inside the delay still writes to the tab the selection belongs to.
+  useEffect(() => {
+    if (!selected) return
+    const id = tabId
+    const timer = setTimeout(() => updateTabs(s => setTabSelected(s, id, selected)), 200)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected])
 
   useEffect(() => {
     setMyEmail('')

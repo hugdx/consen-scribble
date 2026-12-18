@@ -35,7 +35,10 @@ import { BisectBanner } from './features/bisect/BisectBanner'
 import { BisectProvider } from './features/bisect/BisectShared'
 import { SubmoduleAutoUpdateHost, SubmodulesProvider } from './features/submodules/SubmodulesShared'
 import { SubmodulesButton } from './features/submodules/SubmodulesButton'
-import { useHistoryJumpRequests } from './state/historyJump'
+import { requestHistoryJump, useHistoryJumpRequests } from './state/historyJump'
+import { RepoTabs } from './features/tabs/RepoTabs'
+import { activeTab, cycle, setView as setTabView, type MainView } from './features/tabs/tabsModel'
+import { getTabs, updateTabs, useTabs } from './features/tabs/tabsStore'
 import { ToolsMenu } from './features/tools/ToolsMenu'
 import { RepositoryMenu } from './features/maintenance/RepositoryMenu'
 import logo from './assets/logo.png'
@@ -51,8 +54,6 @@ import { reloadScripts, requestScriptRun, useScripts } from './features/scripts/
 import { finishedToast } from './features/scripts/scriptText'
 import { SetupBanner } from './features/settings/SetupBanner'
 import type { SetupIssue } from './api/types'
-
-type Tab = 'history' | 'commit'
 
 function Welcome() {
   const { t } = useTranslation()
@@ -92,14 +93,23 @@ function Welcome() {
 
 function Main({ banner }: { banner: ReactNode }) {
   const { t } = useTranslation()
-  const { root, status, refresh, closeRepo } = useRepo()
-  const [tab, setTab] = useState<Tab>('history')
+  const { root, status, refresh, closeRepo, tabId } = useRepo()
+  const current = activeTab(useTabs())
+  // The console view arrives with the terminal; until then it reads as history.
+  const tab: 'history' | 'commit' = current.view === 'commit' ? 'commit' : 'history'
+  const setTab = useCallback((v: MainView) => updateTabs(s => setTabView(s, tabId, v)), [tabId])
   const [sideW, setSideW, sideInit] = useSplitSize('layout.sidebarWidth', 240)
   const [sideHidden, setSideHidden] = useState(() => localStorage.getItem('layout.sidebarHidden') === '1')
   const toggleSide = () => setSideHidden(h => { localStorage.setItem('layout.sidebarHidden', h ? '0' : '1'); return !h })
   useCommand('toggleLeftPanel', toggleSide)
   // "Show in history" (bisect banner): the History view reads the pending hash when it mounts.
   useHistoryJumpRequests(() => setTab('history'))
+  // A tab switch (or a return to History) brings back that tab's selected commit. Only once the provider root is the
+  // tab's own: HistoryView would otherwise jump within the previous repository's rows (R32).
+  useEffect(() => {
+    const t = activeTab(getTabs())
+    if (t.id === tabId && t.root === root && t.view === 'history' && t.selected) requestHistoryJump(t.selected)
+  }, [root, tabId, current.view])
   // Ctrl+Space: Git Extensions opens the commit dialog; here, the Commit tab with the message focused.
   useCommand('commit', () => { setTab('commit'); setTimeout(() => runCommand('focusPane4'), 0) })
   useCommand('focusPane0', () => {
@@ -142,7 +152,7 @@ function Main({ banner }: { banner: ReactNode }) {
         </>}
         <section className="content">
           <div className="main-tabs-row">
-          <TabList className="main-tabs" size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as Tab)}>
+          <TabList className="main-tabs" size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as MainView)}>
             <Tab value="history" icon={<HistoryRegular />}>{t('app.history')}</Tab>
             <Tab value="commit" icon={<CheckmarkCircleRegular />}>
               {t('app.commit')} {changes > 0 && <CounterBadge size="small" count={changes} overflowCount={999} />}
@@ -179,7 +189,9 @@ function RepoSettingsLoader() {
 }
 
 function Shell() {
-  const { root, toasterId, refresh, openRepo, closeRepo, notify } = useRepo()
+  const { root, toasterId, refresh, openRepo, closeRepo, switchTab, newRepoTab, notify } = useRepo()
+  const tabsState = useTabs()
+  const showTabs = tabsState.tabs.length >= 2
   const s = useSettings()
   const [settings, setSettingsOpen] = useState<SettingsPage | null>(null)
   const openSettings = useCallback((page: SettingsPage) => setSettingsOpen(page), [])
@@ -251,13 +263,18 @@ function Shell() {
   }, [])
   useCommand('refresh', refresh)
   useCommand('openRepo', () => void pickAndOpenRepo(openRepo))
-  useCommand('closeRepo', root ? () => void closeRepo() : null)
+  useCommand('closeRepo', root || showTabs ? () => void closeRepo() : null)
+  useCommand('newRepoTab', newRepoTab)
+  const cycleTab = (dir: 1 | -1) => { void switchTab(cycle(getTabs(), dir).active) }
+  useCommand('nextRepoTab', showTabs ? () => cycleTab(1) : null)
+  useCommand('prevRepoTab', showTabs ? () => cycleTab(-1) : null)
   useCommand('shortcuts', () => openSettings('shortcuts'))
   useCommand('outputHistory', () => setOutputOpen(true))
   return <>
-    {!root && (
-      <div className={`window-bar drag-area${IS_MAC ? ' mac' : ''}`} onDoubleClick={onDragAreaDoubleClick}>
-        <span className="spacer" /><WindowControls />
+    {(!root || showTabs) && (
+      <div className={`window-bar tabs-row drag-area${IS_MAC ? ' mac' : ''}`} onDoubleClick={onDragAreaDoubleClick}>
+        {showTabs && <RepoTabs />}
+        <span className="spacer" />{!root && <WindowControls />}
       </div>
     )}
     <RepoSettingsLoader />

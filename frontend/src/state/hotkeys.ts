@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { GLOBAL_HOTKEYS, effectiveHotkeys } from './hotkeyModel'
+import { GLOBAL_HOTKEYS, effectiveHotkeys, globalKeyBlocked } from './hotkeyModel'
 import type { Command, Hotkey } from './hotkeyModel'
 
 export { GLOBAL_HOTKEYS }
@@ -119,12 +119,6 @@ export function setScriptHotkeys(map: Map<string, () => void>) { scriptKeys = ma
 /** The global hotkeys with the user's overrides applied. */
 export function effectiveGlobalHotkeys(): Hotkey[] { return effective }
 
-function isEditable(t: EventTarget | null): boolean {
-  const el = t as HTMLElement | null
-  if (!el) return false
-  return el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'
-}
-
 /** Window keydown handler for the global shortcuts. */
 export function handleGlobalKey(e: KeyboardEvent) {
   if (e.defaultPrevented) return // a focused component handled it
@@ -134,9 +128,7 @@ export function handleGlobalKey(e: KeyboardEvent) {
   const cmd = byKey.get(name)
   const script = cmd ? undefined : scriptKeys.get(name)
   if (!cmd && !script) return
-  // Git Extensions' dialogs are modal: while one is open leave it its own keys.
-  if (document.querySelector('.fui-DialogSurface')) return
-  // In a text field, keys without Ctrl/Alt keep their meaning; so do Alt+Left/Right (word moves on macOS).
-  if (isEditable(e.target) && (!/Ctrl|Alt/.test(name) || name === 'Alt+Left' || name === 'Alt+Right')) return
+  // Dialogs are modal (the busy gate does not cover their long operations) and text fields keep their keys.
+  if (globalKeyBlocked(name, cmd, { dialogOpen: !!document.querySelector('.fui-DialogSurface'), target: e.target as HTMLElement | null })) return
   if (cmd) { if (runCommand(cmd)) e.preventDefault() } else if (script) { e.preventDefault(); script() }
 }

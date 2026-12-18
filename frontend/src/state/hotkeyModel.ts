@@ -7,7 +7,10 @@
  * overrides are stored by id in Settings.hotkeys, where '' means unassigned.
  */
 
+import type { EntryTarget } from '../components/textEntry'
+
 export type Command =
+  | 'newRepoTab' | 'nextRepoTab' | 'prevRepoTab' | 'toggleConsole'
   | 'refresh' | 'openRepo' | 'closeRepo' | 'shortcuts' | 'settings' | 'outputHistory'
   | 'commit' | 'createBranch' | 'createTag' | 'checkoutBranch' | 'merge' | 'rebase'
   | 'pull' | 'push' | 'quickFetch' | 'quickPull' | 'quickPullOrFetch' | 'quickPush'
@@ -25,6 +28,9 @@ export const GLOBAL_HOTKEYS: Hotkey[] = [
   // Repository
   { id: 'openRepo', keys: 'Ctrl+O', command: 'openRepo', label: 'Open repository', group: 'Repository' },
   { id: 'closeRepo', keys: 'Ctrl+W', command: 'closeRepo', label: 'Close repository', group: 'Repository' },
+  { id: 'newRepoTab', keys: 'Ctrl+Shift+T', command: 'newRepoTab', label: 'New tab', group: 'Repository' },
+  { id: 'nextRepoTab', keys: 'Ctrl+PageDown', command: 'nextRepoTab', label: 'Next tab', group: 'Repository' },
+  { id: 'prevRepoTab', keys: 'Ctrl+PageUp', command: 'prevRepoTab', label: 'Previous tab', group: 'Repository' },
   { id: 'refresh', keys: 'F5', command: 'refresh', label: 'Refresh', group: 'Repository' },
   { id: 'settings', keys: 'Ctrl+,', command: 'settings', label: 'Settings', group: 'Repository' },
   { id: 'outputHistory', keys: 'Ctrl+Shift+O', command: 'outputHistory', label: 'Output history', group: 'Repository' },
@@ -114,4 +120,33 @@ export function assignHotkey(overrides: Record<string, string>, defs: Hotkey[], 
   if (owner) set(owner.id, '')
   set(id, keys)
   return next
+}
+
+/** Shortcuts that change which repository is shown; they never act from a field or a terminal. */
+const TAB_COMMANDS: readonly Command[] = ['newRepoTab', 'nextRepoTab', 'prevRepoTab']
+
+/** What a key press came from: the focused element, and whether a modal dialog is open. */
+export interface KeyContext {
+  dialogOpen: boolean
+  target: (EntryTarget & { isContentEditable?: boolean }) | null
+}
+
+function isEditableTarget(t: KeyContext['target']): boolean {
+  if (!t) return false
+  const tag = t.tagName?.toUpperCase()
+  return !!t.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
+
+/**
+ * True when a global shortcut must be left alone. `cmd` is undefined for a script's key.
+ * - A modal dialog is open: it keeps its own keys. The busy gate does not cover long operations shown in a
+ *   progress dialog or the scan dialogs, so the open dialog is the signal.
+ * - A text field (a terminal's input is a textarea): keys without Ctrl/Alt keep their meaning, and so do
+ *   Alt+Left/Right (word moves on macOS). The tab shortcuts never act there.
+ */
+export function globalKeyBlocked(name: string, cmd: Command | undefined, ctx: KeyContext): boolean {
+  if (ctx.dialogOpen) return true
+  if (!isEditableTarget(ctx.target)) return false
+  if (cmd !== undefined && TAB_COMMANDS.includes(cmd)) return true
+  return !/Ctrl|Alt/.test(name) || name === 'Alt+Left' || name === 'Alt+Right'
 }

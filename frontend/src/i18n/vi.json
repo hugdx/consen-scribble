@@ -29,7 +29,12 @@
   },
   "tabs": {
     "limit": "Bạn chỉ có thể mở tối đa {{max}} tab.",
-    "switchBusy": "Hãy đợi lệnh git đang chạy hoàn tất trước khi chuyển tab."
+    "switchBusy": "Hãy đợi lệnh git đang chạy hoàn tất trước khi chuyển tab.",
+    "list": "Các tab kho",
+    "empty": "Tab mới",
+    "new": "Tab mới",
+    "close": "Đóng tab {{name}}",
+    "openInNewTab": "Mở trong tab mới…"
   },
   "binary": {
     "before": "Trước",

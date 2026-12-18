@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GLOBAL_HOTKEYS, assignHotkey, effectiveHotkeys, hotkeyOwner, validateHotkey } from '../src/state/hotkeyModel'
+import { GLOBAL_HOTKEYS, assignHotkey, effectiveHotkeys, globalKeyBlocked, hotkeyOwner, validateHotkey } from '../src/state/hotkeyModel'
 
 describe('GLOBAL_HOTKEYS', () => {
   it('has unique ids, and the Ctrl+I entry is revisionFilter', () => {
@@ -79,5 +79,51 @@ describe('assignHotkey', () => {
     const o = { commit: 'Ctrl+K' }
     expect(assignHotkey(o, GLOBAL_HOTKEYS, 'push', '')).toEqual({ commit: 'Ctrl+K', push: '' })
     expect(o).toEqual({ commit: 'Ctrl+K' })
+  })
+})
+
+describe('repository tab hotkeys', () => {
+  const by = (id: string) => GLOBAL_HOTKEYS.find(h => h.id === id)
+  it('are in the table with their keys and group', () => {
+    expect(by('newRepoTab')).toMatchObject({ keys: 'Ctrl+Shift+T', command: 'newRepoTab', label: 'New tab', group: 'Repository' })
+    expect(by('nextRepoTab')).toMatchObject({ keys: 'Ctrl+PageDown', command: 'nextRepoTab', label: 'Next tab', group: 'Repository' })
+    expect(by('prevRepoTab')).toMatchObject({ keys: 'Ctrl+PageUp', command: 'prevRepoTab', label: 'Previous tab', group: 'Repository' })
+  })
+  it('collide with no other default key', () => {
+    const eff = effectiveHotkeys(GLOBAL_HOTKEYS, {})
+    for (const id of ['newRepoTab', 'nextRepoTab', 'prevRepoTab']) {
+      const h = by(id)!
+      expect(hotkeyOwner(h.keys, id, eff, [])).toBeNull()
+      expect(validateHotkey(h.keys)).toBeNull()
+    }
+  })
+})
+
+describe('globalKeyBlocked', () => {
+  const none = { dialogOpen: false, target: null }
+  const input = { tagName: 'INPUT', type: 'text' }
+  const area = { tagName: 'TEXTAREA' } // xterm's helper element is a textarea
+  it('lets a shortcut through when nothing is in the way', () => {
+    expect(globalKeyBlocked('Ctrl+PageDown', 'nextRepoTab', none)).toBe(false)
+    expect(globalKeyBlocked('Ctrl+W', 'closeRepo', { dialogOpen: false, target: { tagName: 'BUTTON' } })).toBe(false)
+  })
+  it('blocks every shortcut while a modal dialog is open (long operations are not covered by the busy gate)', () => {
+    for (const [name, cmd] of [['Ctrl+W', 'closeRepo'], ['Ctrl+Shift+T', 'newRepoTab'], ['Ctrl+PageUp', 'prevRepoTab'], ['Ctrl+O', 'openRepo']] as const) {
+      expect(globalKeyBlocked(name, cmd, { dialogOpen: true, target: null })).toBe(true)
+    }
+    expect(globalKeyBlocked('Ctrl+K', undefined, { dialogOpen: true, target: null })).toBe(true) // a script key
+  })
+  it('keeps the tab shortcuts out of text inputs, text areas (terminal) and editable content', () => {
+    for (const name of ['Ctrl+Shift+T', 'Ctrl+PageDown', 'Ctrl+PageUp']) {
+      const cmd = name === 'Ctrl+Shift+T' ? 'newRepoTab' : name === 'Ctrl+PageDown' ? 'nextRepoTab' : 'prevRepoTab'
+      expect(globalKeyBlocked(name, cmd, { dialogOpen: false, target: input })).toBe(true)
+      expect(globalKeyBlocked(name, cmd, { dialogOpen: false, target: area })).toBe(true)
+      expect(globalKeyBlocked(name, cmd, { dialogOpen: false, target: { tagName: 'DIV', isContentEditable: true } })).toBe(true)
+    }
+  })
+  it('keeps the older rule for other shortcuts: Ctrl and Alt keys still work in a field, bare keys do not', () => {
+    expect(globalKeyBlocked('Ctrl+O', 'openRepo', { dialogOpen: false, target: input })).toBe(false)
+    expect(globalKeyBlocked('F8', 'quickPullOrFetch', { dialogOpen: false, target: input })).toBe(true)
+    expect(globalKeyBlocked('Alt+Left', 'navigateBack', { dialogOpen: false, target: input })).toBe(true)
   })
 })

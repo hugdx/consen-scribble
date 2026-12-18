@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Button, Caption1 } from '@fluentui/react-components'
 import {
   BranchRegular, CheckmarkRegular, ChevronDownRegular, CopyRegular, DismissRegular, FolderOpenRegular, FolderRegular, WarningRegular,
@@ -5,17 +6,19 @@ import {
 import { api, errorMessage } from '../../api'
 import { QuickPicker } from '../../components/QuickPicker'
 import { useRepo } from '../../state/repo'
+import type { OpenMode } from '../tabs/tabsModel'
 import { useCheckout } from '../branches/checkoutStore'
 import './switcher.css'
 
 /** Shows the folder chooser and opens the chosen repository. */
-export async function pickAndOpenRepo(openRepo: (p: string) => Promise<void>) {
+export async function pickAndOpenRepo(openRepo: (p: string, mode?: OpenMode) => Promise<void>, mode: OpenMode = 'current') {
   const dir = await api.pickDirectory('Open repository').catch(() => '')
-  if (dir) await openRepo(dir)
+  if (dir) await openRepo(dir, mode)
 }
 
 /** Toolbar dropdown: switch to a recent repository (with its branch), open or close one. */
 export function RepoSwitcher() {
+  const { t } = useTranslation()
   const { root, openRepo, closeRepo } = useRepo()
   const name = root.split(/[\\/]/).pop()
   return (
@@ -34,6 +37,7 @@ export function RepoSwitcher() {
       onPick={it => { if (it.key !== root) void openRepo(it.key) }}
       actions={[
         { key: 'open', label: 'Open…', icon: <FolderOpenRegular />, shortcut: 'Ctrl+O', onClick: () => void pickAndOpenRepo(openRepo) },
+        { key: 'openNew', label: t('tabs.openInNewTab'), icon: <FolderOpenRegular />, onClick: () => void pickAndOpenRepo(openRepo, 'new') },
         { key: 'close', label: 'Close (go to Dashboard)', icon: <DismissRegular />, shortcut: 'Ctrl+W', onClick: () => void closeRepo() },
       ]}
     />

@@ -29,7 +29,12 @@
   },
   "tabs": {
     "limit": "You can open at most {{max}} tabs.",
-    "switchBusy": "Wait for the running git command to finish before switching tabs."
+    "switchBusy": "Wait for the running git command to finish before switching tabs.",
+    "list": "Repository tabs",
+    "empty": "New tab",
+    "new": "New tab",
+    "close": "Close tab {{name}}",
+    "openInNewTab": "Open in new tab…"
   },
   "binary": {
     "before": "Before",
