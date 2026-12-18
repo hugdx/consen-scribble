@@ -18,6 +18,7 @@ import (
 	"consen-scribble/internal/clireq"
 	"consen-scribble/internal/editor"
 	"consen-scribble/internal/git"
+	"consen-scribble/internal/openfile"
 	"consen-scribble/internal/recent"
 	"consen-scribble/internal/settings"
 	"consen-scribble/internal/terminal"
@@ -55,6 +56,8 @@ type App struct {
 	avatarCache *avatar.Cache                    // never nil; no folder means it answers nothing
 
 	terms *terminal.Manager // Console sessions (app_terminal.go); never nil
+
+	openTemp openfile.TempDirs // private folders for revision / conflict copies opened in other apps
 
 	// scriptsCtx bounds background and after-event scripts; shutdown cancels it.
 	scriptsCtx    context.Context

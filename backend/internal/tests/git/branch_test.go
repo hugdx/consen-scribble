@@ -494,3 +494,21 @@ func TestCheckoutRemoteBranchModes(t *testing.T) {
 		}
 	}
 }
+
+// A remote can deliver a tag named like an option ("-f", "--discard-changes");
+// creating a branch from it must not pass it to git as an option.
+func TestCreateBranchRejectsOptionStart(t *testing.T) {
+	r := oneCommit(t)
+	ctx := context.Background()
+	mustGit(t, r, "branch", "existing")
+	for _, start := range []string{"-f", "--discard-changes", "--track=direct"} {
+		for _, checkout := range []bool{false, true} {
+			if err := r.CreateBranch(ctx, "existing", start, checkout); err == nil {
+				t.Errorf("start %q checkout=%v accepted", start, checkout)
+			}
+		}
+	}
+	if err := r.CreateBranch(ctx, "from-main", "main", false); err != nil {
+		t.Errorf("normal start: %v", err)
+	}
+}

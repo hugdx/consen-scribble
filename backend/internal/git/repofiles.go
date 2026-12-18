@@ -46,6 +46,22 @@ func (r *Runner) repoFilePath(ctx context.Context, kind string) (string, error) 
 	return "", fmt.Errorf("unknown repository file %q", kind)
 }
 
+// fromWorktree reports whether kind is a file of the working tree, which a
+// clone controls (unlike config and info/exclude under the git directory).
+func fromWorktree(kind string) bool {
+	return kind == "gitignore" || kind == "gitattributes" || kind == "mailmap"
+}
+
+// refuseLink fails when p is a symbolic link. A cloned repository can make
+// .gitignore and the like links to any file of the user (git itself has not
+// followed them since 2.32), so the app neither shows nor writes the target.
+func refuseLink(p string) error {
+	if st, err := os.Lstat(p); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a symbolic link, which is not followed for safety; edit its target in an external editor", filepath.Base(p))
+	}
+	return nil
+}
+
 // readCapped returns the file bytes ("" and false when it does not exist).
 func readCapped(p string) ([]byte, bool, error) {
 	st, err := os.Stat(p)
@@ -67,6 +83,11 @@ func (r *Runner) ReadRepoFile(ctx context.Context, kind string) (RepoFile, error
 	p, err := r.repoFilePath(ctx, kind)
 	if err != nil {
 		return RepoFile{}, err
+	}
+	if fromWorktree(kind) {
+		if err := refuseLink(p); err != nil {
+			return RepoFile{}, err
+		}
 	}
 	b, exists, err := readCapped(p)
 	if err != nil {
@@ -111,7 +132,14 @@ func (r *Runner) WriteRepoFile(ctx context.Context, kind, content, original stri
 	if err != nil {
 		return err
 	}
-	// Write through a symlink: the link stays, its target gets the content.
+	if fromWorktree(kind) {
+		if err := refuseLink(p); err != nil {
+			return err
+		}
+	}
+	// config and info/exclude are written through a symlink (the user's own,
+	// as nothing under the git directory is cloned): the link stays, its
+	// target gets the content.
 	target, err := resolveLinks(p)
 	if err != nil {
 		return err

@@ -144,11 +144,14 @@ func TestRepoFilesSymlinkAndMode(t *testing.T) {
 	if err := os.WriteFile(target, []byte("old\n"), 0o640); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(r.Dir, ".gitignore")
+	// info/exclude lives under .git (never cloned), so a link there is the
+	// user's own and is written through.
+	link := filepath.Join(r.Dir, ".git", "info", "exclude")
+	os.Remove(link)
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.WriteRepoFile(ctx, "gitignore", "new\n", "old\n"); err != nil {
+	if err := r.WriteRepoFile(ctx, "exclude", "new\n", "old\n"); err != nil {
 		t.Fatal(err)
 	}
 	st, err := os.Lstat(link)
@@ -162,7 +165,7 @@ func TestRepoFilesSymlinkAndMode(t *testing.T) {
 		t.Errorf("mode = %v, want 0640", ts.Mode().Perm())
 	}
 	noTmp(t, filepath.Dir(target))
-	noTmp(t, r.Dir)
+	noTmp(t, filepath.Dir(link))
 }
 
 func TestRepoFilesLinkedWorktree(t *testing.T) {
@@ -229,14 +232,15 @@ func TestRepoFilesDanglingSymlink(t *testing.T) {
 	r := oneCommit(t)
 	ctx := context.Background()
 	target := filepath.Join(t.TempDir(), "later")
-	link := filepath.Join(r.Dir, ".gitignore")
+	link := filepath.Join(r.Dir, ".git", "info", "exclude")
+	os.Remove(link)
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := r.ReadRepoFile(ctx, "gitignore"); err != nil || f.Exists {
+	if f, err := r.ReadRepoFile(ctx, "exclude"); err != nil || f.Exists {
 		t.Fatalf("read = %+v, %v", f, err)
 	}
-	if err := r.WriteRepoFile(ctx, "gitignore", "n\n", ""); err != nil {
+	if err := r.WriteRepoFile(ctx, "exclude", "n\n", ""); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
@@ -275,4 +279,67 @@ func TestRepoFilesWriteSizeCapAfterCRLF(t *testing.T) {
 		t.Errorf("file changed: %d bytes", len(b))
 	}
 	noTmp(t, r.Dir)
+}
+
+// .gitignore, .gitattributes and .mailmap come from the repository: a clone
+// can make them symlinks to any file of the user (git itself does not follow
+// them since 2.32). Reading, saving and "Add to .gitignore" must refuse them.
+func TestRepoFilesRefuseWorktreeSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks")
+	}
+	ctx := context.Background()
+	for _, kind := range []string{"gitignore", "gitattributes", "mailmap"} {
+		r := oneCommit(t)
+		outside := t.TempDir()
+		target := filepath.Join(outside, "bashrc")
+		if err := os.WriteFile(target, []byte("secret\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		dangling := filepath.Join(outside, "created-later")
+		link := filepath.Join(r.Dir, "."+kind)
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := r.ReadRepoFile(ctx, kind); err == nil || strings.Contains(f.Content, "secret") {
+			t.Errorf("%s: read through link: %+v, %v", kind, f, err)
+		}
+		if err := r.WriteRepoFile(ctx, kind, "x\n", "secret\n"); err == nil {
+			t.Errorf("%s: write through link accepted", kind)
+		}
+		if b, _ := os.ReadFile(target); string(b) != "secret\n" {
+			t.Errorf("%s: target changed: %q", kind, b)
+		}
+		os.Remove(link)
+		if err := os.Symlink(dangling, link); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.WriteRepoFile(ctx, kind, "x\n", ""); err == nil {
+			t.Errorf("%s: write through dangling link accepted", kind)
+		}
+		if _, err := os.Lstat(dangling); !os.IsNotExist(err) {
+			t.Errorf("%s: dangling target created", kind)
+		}
+		noTmp(t, r.Dir)
+		noTmp(t, outside)
+	}
+
+	r := oneCommit(t)
+	target := filepath.Join(t.TempDir(), "bashrc")
+	if err := os.WriteFile(target, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(r.Dir, ".gitignore")); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AddIgnorePatterns(ctx, []string{"$(touch pwned)"}, false); err == nil {
+		t.Error("AddIgnorePatterns wrote through a .gitignore link")
+	}
+	if b, _ := os.ReadFile(target); string(b) != "secret\n" {
+		t.Errorf("target changed: %q", b)
+	}
+	// info/exclude is not from the repository: still allowed.
+	if err := r.AddIgnorePatterns(ctx, []string{"*.tmp"}, true); err != nil {
+		t.Errorf("exclude: %v", err)
+	}
 }

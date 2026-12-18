@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"consen-scribble/internal/git"
-	"consen-scribble/internal/recent"
 )
 
 // Bindings behind the File tree context menu (Git Extensions'
@@ -106,21 +105,22 @@ func (a *App) SaveRevisionFileAs(rev, path string) (string, error) {
 }
 
 // revisionTempFile writes path at rev to a temporary file named like the
-// original (in a folder per revision) and returns its location.
+// original, in a fresh private folder (see openfile.TempDirs), and returns
+// its location.
 func (a *App) revisionTempFile(rev, path string) (string, error) {
 	r, err := a.repo()
 	if err != nil {
 		return "", err
 	}
-	short := rev
-	if len(short) > 10 {
-		short = short[:10]
-	}
-	dir := filepath.Join(os.TempDir(), recent.ConfigDirName, short)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	name := filepath.Base(filepath.FromSlash(path))
+	if err := refuseRunnable(name, 0); err != nil {
 		return "", err
 	}
-	dest := filepath.Join(dir, filepath.Base(filepath.FromSlash(path)))
+	dir, err := a.openTemp.New()
+	if err != nil {
+		return "", err
+	}
+	dest := filepath.Join(dir, name)
 	return dest, r.SaveBlob(a.ctx, rev, path, dest)
 }
 
@@ -131,7 +131,7 @@ func (a *App) OpenRevisionFile(rev, path string) error {
 	if err != nil {
 		return err
 	}
-	return openDefault(tmp)
+	return openSafely(tmp)
 }
 
 // ShowInFolder opens the system file manager with path selected.

@@ -91,6 +91,11 @@ func (r *Runner) CreateBranch(ctx context.Context, name, start string, checkout 
 		args = []string{"branch", name}
 	}
 	if start != "" {
+		// A tag from a remote may be named like an option ("-f" would reset
+		// an existing branch).
+		if err := checkRev(start); err != nil {
+			return err
+		}
 		args = append(args, start)
 	}
 	_, err := r.Run(ctx, nil, args...)

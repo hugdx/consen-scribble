@@ -1,12 +1,10 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 
 	"consen-scribble/internal/git"
-	"consen-scribble/internal/recent"
 )
 
 // Bindings for the Resolve merge conflicts dialog.
@@ -66,15 +64,19 @@ func (a *App) OpenConflictSide(path, side string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(os.TempDir(), recent.ConfigDirName, "conflicts")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	name := sideFileName(path, side)
+	if err := refuseRunnable(name, 0); err != nil {
 		return err
 	}
-	dest := filepath.Join(dir, sideFileName(path, side))
+	dir, err := a.openTemp.New()
+	if err != nil {
+		return err
+	}
+	dest := filepath.Join(dir, name)
 	if err := r.SaveConflictSide(a.ctx, path, side, dest); err != nil {
 		return err
 	}
-	return openDefault(dest)
+	return openSafely(dest)
 }
 
 // SaveConflictSideAs asks where to save the local, remote or base version of
@@ -123,5 +125,5 @@ func (a *App) OpenWorkingFile(path string) error {
 	if err != nil {
 		return err
 	}
-	return openDefault(full)
+	return openSafely(full)
 }

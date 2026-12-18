@@ -115,6 +115,11 @@ func (r *Runner) AddIgnorePatterns(ctx context.Context, patterns []string, exclu
 	if err != nil {
 		return err
 	}
+	if !exclude {
+		if err := refuseLink(file); err != nil {
+			return err
+		}
+	}
 	old, err := os.ReadFile(file)
 	if err != nil && !os.IsNotExist(err) {
 		return err

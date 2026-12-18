@@ -74,6 +74,7 @@ func (a *App) shutdown() {
 			}
 		}},
 		{Name: "editor", Fn: a.closeEditor},
+		{Name: "open copies", Fn: a.openTemp.RemoveAll},
 	}, shutdownStepLimit, shutdownLimit)
 }
 
