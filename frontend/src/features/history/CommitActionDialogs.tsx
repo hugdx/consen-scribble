@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Button, Radio, RadioGroup, Text } from '@fluentui/react-components'
 import { api, type ResetMode } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -6,15 +7,10 @@ import { useRepo } from '../../state/repo'
 import { useConfirm, useConfirmFresh, useDontAskAgain } from '../../state/useConfirm'
 import { useCheckout } from '../branches/checkoutStore'
 
-const RESET_MODES = [
-  ['soft', '— keep index and working tree'],
-  ['mixed', '— keep working tree, reset index'],
-  ['hard', '— discard all changes'],
-  ['merge', '— reset index and files that differ, keep other unstaged changes (staged changes are lost)'],
-  ['keep', '— keep local changes; refuse if a changed file differs between HEAD and the target'],
-] as const satisfies readonly (readonly [ResetMode, string])[]
+const RESET_MODES: readonly ResetMode[] = ['soft', 'mixed', 'hard', 'merge', 'keep']
 
 export function ResetDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const { run } = useRepo()
   const [mode, setMode] = useState<ResetMode>('mixed')
   const [confirm, setConfirm] = useState(false)
@@ -26,21 +22,21 @@ export function ResetDialog({ hash, onClose }: { hash: string; onClose: () => vo
   // The status in state can be stale, so askReset reads a fresh one before it may skip the confirm.
   const submit = () => destructive ? askReset(() => setConfirm(true), doReset) : doReset()
   return (
-    <Dialog title={`Reset current branch to ${hash.slice(0, 7)}`} onClose={close} actions={confirm ? <>
-      <Button onClick={() => setConfirm(false)}>Back</Button>
-      <Button appearance="primary" className="btn-danger" onClick={() => { dontAsk.commit(); doReset() }}>Discard changes and reset</Button></> : <>
-      <Button onClick={close}>Cancel</Button>
+    <Dialog title={t('history.reset.title', { hash: hash.slice(0, 7) })} onClose={close} actions={confirm ? <>
+      <Button onClick={() => setConfirm(false)}>{t('history.reset.back')}</Button>
+      <Button appearance="primary" className="btn-danger" onClick={() => { dontAsk.commit(); doReset() }}>{t('history.reset.discardAndReset')}</Button></> : <>
+      <Button onClick={close}>{t('common.cancel')}</Button>
       <Button appearance="primary" className={destructive ? 'btn-danger' : undefined}
-              onClick={submit}>Reset</Button></>}>
+              onClick={submit}>{t('history.reset.reset')}</Button></>}>
       {confirm ? <>
         <Text block>{mode === 'merge'
-          ? 'A merge reset discards staged changes. This cannot be undone. Continue?'
-          : 'A hard reset discards all uncommitted changes in the working tree. This cannot be undone. Continue?'}</Text>
+          ? t('history.reset.confirmMerge')
+          : t('history.reset.confirmHard')}</Text>
         {dontAsk.checkbox && <div style={{ marginTop: 10 }}>{dontAsk.checkbox}</div>}
       </> : (
         <RadioGroup value={mode} onChange={(_, d) => setMode(d.value as ResetMode)}>
-          {RESET_MODES.map(([m, caption]) => (
-            <Radio key={m} value={m} label={<><b>{m}</b> <span className="muted">{caption}</span></>} />
+          {RESET_MODES.map(m => (
+            <Radio key={m} value={m} label={<><b>{m}</b> <span className="muted">{t(`history.reset.mode.${m}`)}</span></>} />
           ))}
         </RadioGroup>
       )}
@@ -50,9 +46,10 @@ export function ResetDialog({ hash, onClose }: { hash: string; onClose: () => vo
 
 /** Checks out a commit at once, with the toast the dialog gives. */
 function useCheckoutDetached(): (hash: string) => void {
+  const { t } = useTranslation()
   const { notify } = useRepo()
   const checkout = useCheckout()
-  return (hash: string) => checkout(hash, () => notify(`HEAD is now at ${hash.slice(0, 7)} (detached)`))
+  return (hash: string) => checkout(hash, () => notify(t('history.checkout.detached', { hash: hash.slice(0, 7) })))
 }
 
 /**
@@ -67,14 +64,15 @@ export function useCheckoutCommit(): (hash: string, open: () => void) => void {
 
 /** Confirm, then check out a commit (detached HEAD); the same flow for the graph and the reflog. */
 export function CheckoutCommitDialog({ hash, onClose }: { hash: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const checkout = useCheckoutDetached()
   const dontAsk = useDontAskAgain('checkoutCommit')
   return (
-    <Dialog title="Checkout this commit" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" onClick={() => { dontAsk.commit(); onClose(); checkout(hash) }}>Checkout</Button></>}>
-      <Text block>Check out commit <code>{hash.slice(0, 10)}</code>?</Text>
-      <Text block className="muted">HEAD will be detached: new commits will not belong to any branch unless you create one (Ctrl+B).</Text>
+    <Dialog title={t('history.checkout.title')} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" onClick={() => { dontAsk.commit(); onClose(); checkout(hash) }}>{t('history.checkout.checkout')}</Button></>}>
+      <Text block><Trans i18nKey="history.checkout.confirm" values={{ hash: hash.slice(0, 10) }} components={[<code key="hash" />]} /></Text>
+      <Text block className="muted">{t('history.checkout.detachedNote')}</Text>
       {dontAsk.checkbox && <div style={{ marginTop: 10 }}>{dontAsk.checkbox}</div>}
     </Dialog>
   )

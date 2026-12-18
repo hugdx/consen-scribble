@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import {
   Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text, Tooltip,
 } from '@fluentui/react-components'
@@ -95,6 +96,7 @@ type Dlg =
   | null
 
 export function HistoryView() {
+  const { t } = useTranslation()
   const { root, revision, run, notify, status, tabId } = useRepo()
   const [rows, setRows] = useState<GraphRow[]>([])
   const [hasMore, setHasMore] = useState(false)
@@ -137,7 +139,7 @@ export function HistoryView() {
   const askDropStash = useConfirm('dropStash')
   const dontAskDrop = useDontAskAgain('dropStash', dlg?.kind === 'dropStash')
   const openDeleteBranch = useDeleteBranchOpener((name, remote, autoStart) => setDlg({ kind: 'deleteBranch', name, remote, autoStart }))
-  const dropStash = (index: number, ref: string) => { void run(async () => { await api.stashDrop(index); notify(`Dropped ${ref}`) }) }
+  const dropStash = (index: number, ref: string) => { void run(async () => { await api.stashDrop(index); notify(t('history.stash.dropped', { ref })) }) }
   const [features, setFeatures] = useState<GitFeatures>({ updateRefs: false, fixupAmend: false, ort: false })
   // Quick search: typed text in the focused grid selects the next matching loaded row.
   const [qs, setQs] = useState('')
@@ -211,8 +213,8 @@ export function HistoryView() {
   }, [root])
 
   useEffect(() => {
-    const t = setTimeout(() => setQuickApplied(quick), 250)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setQuickApplied(quick), 250)
+    return () => clearTimeout(timer)
   }, [quick])
 
   // On a plain refresh (same filters) reload as many rows as are already shown
@@ -287,7 +289,7 @@ export function HistoryView() {
   const build = useBuildStatuses(visibleHashes)
   const buildOn = !!build.info?.enabled
   const globalBuildOn = useIntegrations()?.buildStatus.enabled ?? false
-  const buildProblem = globalBuildOn && !!build.info?.error ? `Build server setting: ${build.info.error}` : build.error ? `Build status: ${build.error}` : ''
+  const buildProblem = globalBuildOn && !!build.info?.error ? t('history.build.serverSetting', { message: build.info.error }) : build.error ? t('history.build.status', { message: build.error }) : ''
   // The grid's Build cell asks the details panel to show its Build tab.
   const [tabReq, setTabReq] = useState<{ tab: 'build'; seq: number } | null>(null)
   const [buildMenu, setBuildMenu] = useState<{ x: number; y: number } | null>(null)
@@ -339,7 +341,7 @@ export function HistoryView() {
       // was hit) it may still exist: keep it.
       if (!hasMoreRef.current) updateTabs(s => clearSelectedIf(s, id, hash))
     }
-    else notify(`Commit ${hash.slice(0, 10)} is not in the shown history (check the filters)`, 'error')
+    else notify(t('history.goTo.notShown', { hash: hash.slice(0, 10) }), 'error')
   }
 
   // "Show in history" from the bisect banner: waits until rows are loaded (the view may have just mounted).
@@ -390,8 +392,8 @@ export function HistoryView() {
     const refs = cur?.commit.refs ?? []
     const b = refs.find(r => (r.kind === 'branch' && r.name !== curBranch) || (r.kind === 'remote' && !r.name.endsWith('/HEAD')))
     if (b) { openDeleteBranch(b.name, b.kind === 'remote'); return }
-    const t = refs.find(r => r.kind === 'tag')
-    if (t) setDlg({ kind: 'deleteTag', tag: t.name })
+    const tagRef = refs.find(r => r.kind === 'tag')
+    if (tagRef) setDlg({ kind: 'deleteTag', tag: tagRef.name })
   }
 
   const setQuery = (v: string) => {
@@ -448,16 +450,16 @@ export function HistoryView() {
     const h = row.commit.hash
     const other = prev && prev !== h ? prev : null
     const items: MenuItem[] = [
-      { label: 'Compare with working directory', onClick: () => setCmp({ base: h, target: '' }) },
+      { label: t('history.menu.compareWorking'), onClick: () => setCmp({ base: h, target: '' }) },
     ]
-    if (other) items.push({ label: `Compare with selected commit (${other.slice(0, 8)})`, onClick: () => setCmp({ base: other, target: h }) })
-    items.push({ label: 'Diff from merge base with HEAD', onClick: () => {
+    if (other) items.push({ label: t('history.menu.compareSelected', { hash: other.slice(0, 8) }), onClick: () => setCmp({ base: other, target: h }) })
+    items.push({ label: t('history.menu.diffMergeBase'), onClick: () => {
       const n = ++cmpReq.current
       api.mergeBase(h, 'HEAD').then(mb => { if (n === cmpReq.current) setCmp({ base: mb, target: h }) },
         e => { if (n === cmpReq.current) notify(errorMessage(e), 'error') })
     } })
-    if (other) items.push({ label: 'Range diff with selected commit…', onClick: () => setDlg({ kind: 'rangeDiff', a: other, b: h }) })
-    return { label: 'Compare', icon: <BranchCompareRegular />, onClick: () => {}, children: items }
+    if (other) items.push({ label: t('history.menu.rangeDiffSelected'), onClick: () => setDlg({ kind: 'rangeDiff', a: other, b: h }) })
+    return { label: t('history.menu.compare'), icon: <BranchCompareRegular />, onClick: () => {}, children: items }
   }
 
   const advancedItem = (row: GraphRow, sep: MenuItem): MenuItem => {
@@ -466,23 +468,23 @@ export function HistoryView() {
     const isMerge = c.parents.length >= 2
     const staged = normal && (status?.staged?.length ?? 0) > 0
     return {
-      label: 'Advanced', icon: <WrenchRegular />, onClick: () => {},
+      label: t('history.menu.advanced'), icon: <WrenchRegular />, onClick: () => {},
       children: [
-        { label: 'Interactive rebase from here…', disabled: !normal, onClick: () => {
+        { label: t('history.menu.interactiveRebase'), disabled: !normal, onClick: () => {
           const opts = rewriteBase(c)
           void run(() => api.getRebaseTodo({ ...opts, autostash: false }), false).then(todo => {
-            if (todo) setDlg({ kind: 'interactive', opts: { ...opts, autostash: false }, todo, title: `Interactive rebase from ${s}` })
+            if (todo) setDlg({ kind: 'interactive', opts: { ...opts, autostash: false }, todo, title: t('history.menu.interactiveRebaseTitle', { hash: s }) })
           })
         } },
-        { label: 'Reword commit message…', disabled: !normal || isMerge, onClick: () => setDlg({ kind: 'reword', hash: h }) },
-        { label: 'Edit commit (stop to amend)', disabled: !normal || isMerge, onClick: () => { void op(() => api.editCommit(h), 'Edit commit') } },
+        { label: t('history.menu.reword'), disabled: !normal || isMerge, onClick: () => setDlg({ kind: 'reword', hash: h }) },
+        { label: t('history.menu.editCommit'), disabled: !normal || isMerge, onClick: () => { void op(() => api.editCommit(h), 'Edit commit') } },
         sep,
-        { label: 'Create fixup! commit', disabled: !staged, onClick: () => {
-          void run(() => api.createFixupCommit(h, 'fixup', '')).then(r => { if (r !== undefined) notify('Created fixup! commit') })
+        { label: t('history.menu.createFixup'), disabled: !staged, onClick: () => {
+          void run(() => api.createFixupCommit(h, 'fixup', '')).then(r => { if (r !== undefined) notify(t('history.menu.fixupCreated')) })
         } },
-        { label: 'Create squash! commit…', disabled: !staged, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'squash' }) },
-        ...(features.fixupAmend ? [{ label: 'Create amend! commit…', disabled: !normal, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'amend' }) }] : []),
-        { label: 'Amend this commit with staged changes', disabled: !staged || isMerge, onClick: () => { void op(() => api.amendCommit(h), 'Amend commit') } },
+        { label: t('history.menu.createSquash'), disabled: !staged, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'squash' }) },
+        ...(features.fixupAmend ? [{ label: t('history.menu.createAmend'), disabled: !normal, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'amend' }) }] : []),
+        { label: t('history.menu.amendStaged'), disabled: !staged || isMerge, onClick: () => { void op(() => api.amendCommit(h), 'Amend commit') } },
       ],
     }
   }
@@ -498,7 +500,7 @@ export function HistoryView() {
       reset: () => stopBisect(() => setDlg({ kind: 'bisectReset' })),
     }
     return {
-      label: 'Bisect', onClick: () => {},
+      label: t('history.menu.bisect'), onClick: () => {},
       children: bisectMenuModel(!!status?.bisecting, bisect, status?.state ?? 'normal')
         .map(i => ({ label: i.label, disabled: i.disabled, onClick: act[i.id] })),
     }
@@ -509,8 +511,8 @@ export function HistoryView() {
     const targets = browserTargets(row.commit.refs ?? [], row.commit.hash, hosted.list, hosted.current?.remote ?? '')
     if (targets.length === 0) return []
     return [{
-      label: 'Open in browser', icon: <OpenRegular />, onClick: () => {},
-      children: targets.map(t => ({ label: t.label, onClick: () => { void openInBrowser(t.remote, t.target, notify) } })),
+      label: t('history.menu.openInBrowser'), icon: <OpenRegular />, onClick: () => {},
+      children: targets.map(tg => ({ label: tg.label, onClick: () => { void openInBrowser(tg.remote, tg.target, notify) } })),
     }]
   }
 
@@ -522,20 +524,20 @@ export function HistoryView() {
     const stash = row.commit.refs?.find(r => r.kind === 'stash' && /^stash@\{\d+\}$/.test(r.name))
     const sn = stash ? Number(/\d+/.exec(stash.name)![0]) : -1
     const stashItems: MenuItem[] = stash ? [
-      { label: 'Apply stash', onClick: () => { void op(() => api.stashApply(sn, false, false), 'Apply stash') } },
-      { label: 'Pop stash', onClick: () => { void op(() => api.stashApply(sn, true, false), 'Pop stash') } },
-      { label: 'Drop stash…', icon: <DeleteRegular />, danger: true, onClick: () => askDropStash(() => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }), () => dropStash(sn, stash.name)) },
+      { label: t('history.menu.applyStash'), onClick: () => { void op(() => api.stashApply(sn, false, false), 'Apply stash') } },
+      { label: t('history.menu.popStash'), onClick: () => { void op(() => api.stashApply(sn, true, false), 'Pop stash') } },
+      { label: t('history.menu.dropStash'), icon: <DeleteRegular />, danger: true, onClick: () => askDropStash(() => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }), () => dropStash(sn, stash.name)) },
       sep,
     ] : []
     const normal = status?.state === 'normal'
     const picked = multi.length > 1 && multiSet.has(h) ? rows.filter(r => multiSet.has(r.commit.hash) && !r.commit.unreachable && !r.commit.refs?.some(x => x.kind === 'stash')).map(r => r.commit) : []
     const range = picked.length > 1 ? pickedRange(picked) : null
     const multiItems: MenuItem[] = range ? [
-      { label: `Cherry-pick ${picked.length} commits…`, icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: picked }) },
-      { label: `Revert ${picked.length} commits…`, icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: picked }) },
-      { label: `Format patches ${short8(range.from)}..${short8(range.to)}…`, onClick: () => {
+      { label: t('history.menu.cherryPickMany', { count: picked.length }), icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: picked }) },
+      { label: t('history.menu.revertMany', { count: picked.length }), icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: picked }) },
+      { label: t('history.menu.formatPatches', { from: short8(range.from), to: short8(range.to) }), onClick: () => {
         const { from, to } = range
-        setDlg({ kind: 'formatPatch', from, to, single: false, label: `${short8(from)}..${short8(to)} (range, inclusive)` })
+        setDlg({ kind: 'formatPatch', from, to, single: false, label: t('history.menu.patchRangeLabel', { from: short8(from), to: short8(to) }) })
       } },
       sep,
     ] : []
@@ -548,21 +550,21 @@ export function HistoryView() {
       ...checkoutBranchItem(row),
       sep,
       mergeItem(row),
-      { label: 'Rebase current branch onto this…', icon: <ArrowSortUpLinesRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'rebase', upstream: h }) },
-      { label: 'Reset current branch to here…', icon: <ArrowResetRegular />, danger: true, disabled: !normal, onClick: () => setDlg({ kind: 'reset', hash: h }) },
+      { label: t('history.menu.rebaseOnto'), icon: <ArrowSortUpLinesRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'rebase', upstream: h }) },
+      { label: t('history.menu.resetHere'), icon: <ArrowResetRegular />, danger: true, disabled: !normal, onClick: () => setDlg({ kind: 'reset', hash: h }) },
       advancedItem(row, sep),
       bisectItem(row, range),
       ...runScriptItem(row),
       sep,
-      { label: 'Create branch here…', icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
-      { label: 'Create tag here…', icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
-      { label: 'Push to remote branch…', icon: <ArrowUpRegular />, onClick: () => setDlg({ kind: 'push', hash: h }) },
-      { label: 'Format patch…', onClick: () => setDlg({ kind: 'formatPatch', from: '', to: h, single: true, label: `${s} ${row.commit.subject}` }) },
-      { label: 'Archive revision…', onClick: () => setDlg({ kind: 'archive', rev: h }) },
+      { label: t('history.menu.createBranch'), icon: <BranchForkRegular />, shortcut: 'Ctrl+B', onClick: () => setDlg({ kind: 'branch', hash: h }) },
+      { label: t('history.menu.createTag'), icon: <TagRegular />, shortcut: 'Ctrl+T', onClick: () => setDlg({ kind: 'tag', hash: h }) },
+      { label: t('history.menu.push'), icon: <ArrowUpRegular />, onClick: () => setDlg({ kind: 'push', hash: h }) },
+      { label: t('history.menu.formatPatch'), onClick: () => setDlg({ kind: 'formatPatch', from: '', to: h, single: true, label: `${s} ${row.commit.subject}` }) },
+      { label: t('history.menu.archiveRevision'), onClick: () => setDlg({ kind: 'archive', rev: h }) },
       sep,
-      { label: `Checkout this commit (${s})…`, icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => askCheckoutCommit(h, () => setDlg({ kind: 'checkoutCommit', hash: h })) },
-      { label: 'Revert this commit…', icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
-      { label: 'Cherry-pick this commit…', icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: [row.commit] }) },
+      { label: t('history.menu.checkoutCommit', { hash: s }), icon: <CheckmarkRegular />, disabled: status?.headHash === h && !!status?.detached, onClick: () => askCheckoutCommit(h, () => setDlg({ kind: 'checkoutCommit', hash: h })) },
+      { label: t('history.menu.revertCommit'), icon: <ArrowUndoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'revert', commits: [row.commit] }) },
+      { label: t('history.menu.cherryPickCommit'), icon: <ArrowRedoRegular />, disabled: !normal, onClick: () => setDlg({ kind: 'cherryPick', commits: [row.commit] }) },
       sep,
       ...renameItem(row),
       ...deleteItem(row),
@@ -581,11 +583,11 @@ export function HistoryView() {
       (r.kind === 'branch' && r.name !== cur) || (r.kind === 'remote' && !r.name.endsWith('/HEAD')))
     if (refs.length === 0) return []
     return [{
-      label: 'Checkout branch…', icon: <BranchRegular />, onClick: () => {},
+      label: t('history.menu.checkoutBranch'), icon: <BranchRegular />, onClick: () => {},
       children: [...refs].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'branch' ? -1 : 1)).map(r => ({
         label: r.name, icon: r.kind === 'remote' ? <CloudRegular /> : <BranchRegular />,
         onClick: () => {
-          if (r.kind === 'branch') checkout(r.name, () => notify(`Switched to ${r.name}`))
+          if (r.kind === 'branch') checkout(r.name, () => notify(t('history.switchedTo', { name: r.name })))
           else setDlg({ kind: 'checkoutRemote', ref: r.name })
         },
       })),
@@ -598,8 +600,8 @@ export function HistoryView() {
     const c = row.commit
     const cur = status && !status.detached ? status.branch : ''
     const branches = (c.refs ?? []).filter(r => (r.kind === 'branch' || r.kind === 'remote') && !(r.kind === 'branch' && r.name === cur))
-    const label = 'Merge into current branch…'
-    const commitItem: MenuItem = { label: `Commit ${c.shortHash}`, onClick: () => setDlg({ kind: 'merge', target: c.hash, label: c.shortHash }) }
+    const label = t('history.menu.mergeInto')
+    const commitItem: MenuItem = { label: t('history.menu.commitShort', { hash: c.shortHash }), onClick: () => setDlg({ kind: 'merge', target: c.hash, label: c.shortHash }) }
     if (branches.length === 0) return { ...commitItem, label, icon: <MergeRegular /> }
     return {
       label, icon: <MergeRegular />, onClick: () => {},
@@ -619,7 +621,7 @@ export function HistoryView() {
       (r.kind === 'branch' && r.name !== cur) || (r.kind === 'remote' && !r.name.endsWith('/HEAD')))
     if (refs.length === 0) return []
     return [{
-      label: 'Delete branch', icon: <DeleteRegular />, danger: true, onClick: () => {},
+      label: t('history.menu.deleteBranch'), icon: <DeleteRegular />, danger: true, onClick: () => {},
       children: refs.map(r => ({
         label: r.name, icon: r.kind === 'remote' ? <CloudRegular /> : <BranchRegular />,
         onClick: () => openDeleteBranch(r.name, r.kind === 'remote'),
@@ -633,7 +635,7 @@ export function HistoryView() {
   const copyItem = (row: GraphRow): MenuItem => {
     const c = row.commit
     const copy = (what: string, text: string) => () => {
-      navigator.clipboard?.writeText(text).then(() => notify(`${what} copied`), () => notify('Copy failed', 'error'))
+      navigator.clipboard?.writeText(text).then(() => notify(t('history.tree.copied', { what })), () => notify(t('history.copyFailed'), 'error'))
     }
     const short = (v: string) => { const one = v.replace(/\s+/g, ' ').trim(); return one.length > 40 ? one.slice(0, 39) + '…' : one }
     const value = (label: string, v: string, preview = v): MenuItem => ({ label: `${label}:   ${short(preview)}`, onClick: copy(label, v) })
@@ -650,16 +652,16 @@ export function HistoryView() {
     }
     const date = (sec: number) => new Date(sec * 1000).toLocaleString()
     return {
-      label: 'Copy to clipboard', icon: <CopyRegular />, onClick: () => {},
+      label: t('history.copy.title'), icon: <CopyRegular />, onClick: () => {},
       children: [
-        ...refGroup('Branches', ['branch', 'remote'], <BranchRegular />),
-        ...refGroup('Tags', ['tag'], <TagRegular />),
-        value('Commit hash', c.hash, c.shortHash), // the full hash is copied
-        value('Message', c.body ? `${c.subject}\n\n${c.body}` : c.subject),
-        value('Author', `${c.authorName} <${c.authorEmail}>`),
+        ...refGroup(t('history.copy.branches'), ['branch', 'remote'], <BranchRegular />),
+        ...refGroup(t('history.copy.tags'), ['tag'], <TagRegular />),
+        value(t('history.copy.hash'), c.hash, c.shortHash), // the full hash is copied
+        value(t('history.copy.message'), c.body ? `${c.subject}\n\n${c.body}` : c.subject),
+        value(t('history.copy.author'), `${c.authorName} <${c.authorEmail}>`),
         ...(c.authorDate === c.commitDate
-          ? [value('Date', date(c.authorDate))]
-          : [value('Author date', date(c.authorDate)), value('Commit date', date(c.commitDate))]),
+          ? [value(t('history.copy.date'), date(c.authorDate))]
+          : [value(t('history.copy.authorDate'), date(c.authorDate)), value(t('history.copy.commitDate'), date(c.commitDate))]),
       ],
     }
   }
@@ -669,7 +671,7 @@ export function HistoryView() {
     const refs = (row.commit.refs ?? []).filter(r => r.kind === 'branch')
     if (refs.length === 0) return []
     return [{
-      label: 'Rename branch…', icon: <BranchRegular />, onClick: () => {},
+      label: t('history.menu.renameBranch'), icon: <BranchRegular />, onClick: () => {},
       children: refs.map(r => ({ label: r.name, icon: <BranchRegular />, onClick: () => setDlg({ kind: 'renameBranch', branch: r.name }) })),
     }]
   }
@@ -679,7 +681,7 @@ export function HistoryView() {
     const tags = (row.commit.refs ?? []).filter(r => r.kind === 'tag')
     if (tags.length === 0) return []
     return [{
-      label: 'Verify signature…', icon: <TagRegular />, onClick: () => {},
+      label: t('history.menu.verifySignature'), icon: <TagRegular />, onClick: () => {},
       children: tags.map(r => ({ label: r.name, icon: <TagRegular />, onClick: () => setDlg({ kind: 'verifyTag', tag: r.name }) })),
     }]
   }
@@ -689,7 +691,7 @@ export function HistoryView() {
     const tags = (row.commit.refs ?? []).filter(r => r.kind === 'tag')
     if (tags.length === 0) return []
     return [{
-      label: 'Delete tag', icon: <DeleteRegular />, danger: true, onClick: () => {},
+      label: t('history.menu.deleteTag'), icon: <DeleteRegular />, danger: true, onClick: () => {},
       children: tags.map(r => ({ label: r.name, icon: <TagRegular />, onClick: () => setDlg({ kind: 'deleteTag', tag: r.name }) })),
     }]
   }
@@ -714,7 +716,7 @@ export function HistoryView() {
     if (list.length === 0 || stashHashes.has(row.commit.hash)) return []
     const h = row.commit.hash
     const hashes = multi.length > 1 && multiSet.has(h) ? scriptHashes : [h]
-    return [{ label: 'Run script', icon: <PlayRegular />, onClick: () => {}, children: list.map(x => ({ label: x.name, shortcut: x.hotkey || undefined, onClick: () => requestScriptRun(x, hashes) })) }]
+    return [{ label: t('history.menu.runScript'), icon: <PlayRegular />, onClick: () => {}, children: list.map(x => ({ label: x.name, shortcut: x.hotkey || undefined, onClick: () => requestScriptRun(x, hashes) })) }]
   }
   const graphW = Math.min(maxLanes, 24) * LANE_W + 4
 
@@ -724,27 +726,30 @@ export function HistoryView() {
                         pathFilter={pathFilter} onPathFilter={setPathFilter} onClearPath={() => setPathFilter('')}
                         loading={loading} inputRef={searchRef}
                         compareChip={compare && (
-                          <span className="history-compare-chip" title="Comparing two revisions (Esc to dismiss)">
-                            <BranchCompareRegular /> Comparing {mergeBaseShown ? `merge base ${mergeBaseShown.slice(0, 8)}` : compare.base.slice(0, 8)} → {compare.target ? compare.target.slice(0, 8) : 'Working directory'}
-                            <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label="Dismiss comparison" onClick={() => setCmp(null)} />
+                          <span className="history-compare-chip" title={t('history.chip.title')}>
+                            <BranchCompareRegular /> {t('history.chip.comparing', {
+                              base: mergeBaseShown ? t('history.compare.mergeBaseAt', { hash: mergeBaseShown.slice(0, 8) }) : compare.base.slice(0, 8),
+                              target: compare.target ? compare.target.slice(0, 8) : t('history.compare.workingDirectory'),
+                            })}
+                            <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label={t('history.chip.dismiss')} onClick={() => setCmp(null)} />
                           </span>)} />
       <div className="history-list" tabIndex={0} onKeyDown={onKeyDown} ref={listRef}>
         <div className="history-header">
-          <div style={{ width: graphW }}>Graph</div>
+          <div style={{ width: graphW }}>{t('history.header.graph')}</div>
           {(buildOn || buildProblem) && (
-            <div className="history-c-build" role="img" aria-label="Build status" onContextMenu={e => { if (buildOn) { e.preventDefault(); setBuildMenu({ x: e.clientX, y: e.clientY }) } }}>
+            <div className="history-c-build" role="img" aria-label={t('history.build.label')} onContextMenu={e => { if (buildOn) { e.preventDefault(); setBuildMenu({ x: e.clientX, y: e.clientY }) } }}>
               {buildProblem
                 ? <Tooltip content={buildProblem} relationship="description">
-                    <button type="button" className="build-warn" aria-label={`${buildProblem}. Refresh`} onClick={build.refresh}><WarningRegular /></button>
+                    <button type="button" className="build-warn" aria-label={t('history.build.problemRefresh', { problem: buildProblem })} onClick={build.refresh}><WarningRegular /></button>
                   </Tooltip>
-                : <span title="Build status" />}
+                : <span title={t('history.build.label')} />}
             </div>)}
-          <div className="history-c-subject">Message</div>
-          <div className="history-c-author">Author</div><div className="history-c-date">Date</div><div className="history-c-hash">Hash</div>
+          <div className="history-c-subject">{t('history.header.message')}</div>
+          <div className="history-c-author">{t('history.header.author')}</div><div className="history-c-date">{t('history.header.date')}</div><div className="history-c-hash">{t('history.header.hash')}</div>
         </div>
         <div className="history-scroll" ref={scroller} onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
           {error && <div className="history-empty">{error}</div>}
-          {!error && !loading && rows.length === 0 && <div className="history-empty">No commits</div>}
+          {!error && !loading && rows.length === 0 && <div className="history-empty">{t('history.rangeDiff.noCommits')}</div>}
           <div style={{ height: total, position: 'relative' }}>
             {rows.slice(first, last).map((r, k) => {
               const i = first + k, c = r.commit
@@ -793,7 +798,7 @@ export function HistoryView() {
             })}
           </div>
         </div>
-        {qs && <div className={`history-quicksearch${qsMiss ? ' miss' : ''}`}>Search: {qs}</div>}
+        {qs && <div className={`history-quicksearch${qsMiss ? ' miss' : ''}`}>{t('history.quickSearch', { text: qs })}</div>}
       </div>
       <Splitter dir="row" size={bottomH} onChange={setBottomH} initial={bottomInit} min={120} minRest={140} after />
       <div className="history-bottom" style={{ height: bottomH }}>{compare
@@ -804,7 +809,7 @@ export function HistoryView() {
                        buildEnabled={buildOn} tabRequest={tabReq} onBuildRefresh={build.refresh} />}</div>
 
       {buildMenu && <ContextMenu x={buildMenu.x} y={buildMenu.y} onClose={() => setBuildMenu(null)}
-                                items={[{ label: 'Refresh build status', icon: <ArrowResetRegular />, onClick: build.refresh }]} />}
+                                items={[{ label: t('history.build.refresh'), icon: <ArrowResetRegular />, onClick: build.refresh }]} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row, menu.prev)} onClose={() => setMenu(null)} />}
       {dlg?.kind === 'branch' && <CreateBranchDialog start={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
@@ -825,14 +830,14 @@ export function HistoryView() {
       {dlg?.kind === 'checkoutRemote' && <CheckoutRemoteDialog remoteRef={dlg.ref} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'checkoutCommit' && <CheckoutCommitDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'dropStash' && (
-        <Dialog title="Drop stash" onClose={() => setDlg(null)} actions={<>
-          <Button onClick={() => setDlg(null)}>Cancel</Button>
+        <Dialog title={t('history.stash.dropTitle')} onClose={() => setDlg(null)} actions={<>
+          <Button onClick={() => setDlg(null)}>{t('common.cancel')}</Button>
           <Button appearance="primary" className="btn-danger" onClick={() => {
             const { index, ref } = dlg; setDlg(null)
             dontAskDrop.commit()
             dropStash(index, ref)
-          }}>Drop</Button></>}>
-          <Text block>Drop {dlg.ref}? This cannot be undone.</Text>
+          }}>{t('history.stash.dropButton')}</Button></>}>
+          <Text block>{t('history.stash.dropConfirm', { ref: dlg.ref })}</Text>
           {dontAskDrop.checkbox && <div style={{ marginTop: 10 }}>{dontAskDrop.checkbox}</div>}
         </Dialog>
       )}
@@ -850,6 +855,7 @@ export function HistoryView() {
 
 /** Ctrl+Shift+G: select a commit by hash, branch, tag or any revision expression. */
 function GoToCommitDialog({ onClose, onGo }: { onClose: () => void; onGo: (hash: string) => void }) {
+  const { t } = useTranslation()
   const [rev, setRev] = useState('')
   const [err, setErr] = useState('')
   const go = async () => {
@@ -857,10 +863,10 @@ function GoToCommitDialog({ onClose, onGo }: { onClose: () => void; onGo: (hash:
     try { onGo(await api.resolveCommit(rev)) } catch (e) { setErr(errorMessage(e)) }
   }
   return (
-    <Dialog title="Go to commit" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!rev.trim()} onClick={() => void go()}>Go</Button></>}>
-      <Field label="Commit hash, branch, tag or revision (e.g. HEAD~3)" validationMessage={err || undefined}>
+    <Dialog title={t('history.goTo.title')} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!rev.trim()} onClick={() => void go()}>{t('history.goTo.go')}</Button></>}>
+      <Field label={t('history.goTo.label')} validationMessage={err || undefined}>
         <Input autoFocus value={rev} onChange={(_, d) => { setRev(d.value); setErr('') }} onKeyDown={e => e.key === 'Enter' && void go()} />
       </Field>
     </Dialog>
@@ -873,6 +879,7 @@ function GoToCommitDialog({ onClose, onGo }: { onClose: () => void; onGo: (hash:
  * existing local branch to it, or check it out detached.
  */
 function CheckoutRemoteDialog({ remoteRef, onClose }: { remoteRef: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const { run, notify, status } = useRepo()
   const checkout = useCheckout()
   const defName = remoteRef.slice(remoteRef.indexOf('/') + 1)
@@ -893,28 +900,28 @@ function CheckoutRemoteDialog({ remoteRef, onClose }: { remoteRef: string; onClo
     if (!ok) return
     onClose()
     const n = name.trim()
-    if (mode === 'switch') { checkout(defName, () => notify(`Switched to ${defName}`)); return }
+    if (mode === 'switch') { checkout(defName, () => notify(t('history.switchedTo', { name: defName }))); return }
     const before = status?.headHash ?? ''
     void run(async () => {
       await api.checkoutRemoteBranch(remoteRef, n, mode)
       requestSubmoduleAutoUpdate(before)
-      notify(mode === 'detach' ? `HEAD is now at ${remoteRef} (detached)` : `Switched to ${n}`)
+      notify(mode === 'detach' ? t('history.checkout.detached', { hash: remoteRef }) : t('history.switchedTo', { name: n }))
     })
   }
   return (
-    <Dialog title={`Checkout remote branch ${remoteRef}`} onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!ok} onClick={go}>Checkout</Button></>}>
-      {locals === null ? <Spinner size="tiny" label="Loading…" /> : <>
+    <Dialog title={t('history.remoteCheckout.title', { ref: remoteRef })} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!ok} onClick={go}>{t('history.checkout.checkout')}</Button></>}>
+      {locals === null ? <Spinner size="tiny" label={t('common.loading')} /> : <>
         <RadioGroup value={mode} onChange={(_, d) => setMode(d.value as typeof mode)}>
-          {locals.includes(defName) && <Radio value="switch" label={<>Checkout the existing local branch <b>{defName}</b></>} />}
-          <Radio value="create" label="Create a local branch tracking it" />
-          <Radio value="reset" label={<>Reset a local branch to it <span className="muted">(commits only on the local branch are lost)</span></>} />
-          <Radio value="detach" label="Checkout as detached HEAD" />
+          {locals.includes(defName) && <Radio value="switch" label={<Trans i18nKey="history.remoteCheckout.existing" values={{ name: defName }} components={[<b key="name" />]} />} />}
+          <Radio value="create" label={t('history.remoteCheckout.create')} />
+          <Radio value="reset" label={<Trans i18nKey="history.remoteCheckout.reset" components={[<span key="note" className="muted" />]} />} />
+          <Radio value="detach" label={t('history.remoteCheckout.detach')} />
         </RadioGroup>
         {(mode === 'create' || mode === 'reset') && (
-          <Field label="Local branch name" required
-                 validationMessage={mode === 'create' && exists ? `A local branch named ${name.trim()} already exists` : undefined}>
+          <Field label={t('history.remoteCheckout.localName')} required
+                 validationMessage={mode === 'create' && exists ? t('history.remoteCheckout.exists', { name: name.trim() }) : undefined}>
             <Input autoFocus value={name} onChange={(_, d) => setName(d.value)} onKeyDown={e => e.key === 'Enter' && go()} />
           </Field>
         )}

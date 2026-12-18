@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text,
 } from '@fluentui/react-components'
@@ -11,16 +12,17 @@ import { useDontAskAgain } from '../../state/useConfirm'
 import { archivePrefix } from '../patch/patchForm'
 
 /** Yes/No question (Git Extensions' MessageBox confirmations). */
-export function ConfirmDialog({ title, text, okLabel = 'OK', danger, confirmKey, disabled, onOk, onClose }: {
+export function ConfirmDialog({ title, text, okLabel, danger, confirmKey, disabled, onOk, onClose }: {
   title: string; text: string; okLabel?: string; danger?: boolean; disabled?: boolean; confirmKey?: ConfirmKey; onOk: () => void; onClose: () => void
 }) {
+  const { t } = useTranslation()
   const { checkbox, commit } = useDontAskAgain(confirmKey ?? 'discardChanges')
   const dontAsk = confirmKey ? checkbox : null
   return (
     <Dialog title={title} onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
       <Button appearance="primary" className={danger ? 'btn-danger' : undefined} disabled={disabled}
-              onClick={() => { if (confirmKey) commit(); onClose(); onOk() }}>{okLabel}</Button>
+              onClick={() => { if (confirmKey) commit(); onClose(); onOk() }}>{okLabel ?? t('common.ok')}</Button>
     </>}>
       <Text className="pre-wrap">{text}</Text>
       {dontAsk && <div style={{ marginTop: 10 }}>{dontAsk}</div>}
@@ -28,16 +30,14 @@ export function ConfirmDialog({ title, text, okLabel = 'OK', danger, confirmKey,
   )
 }
 
-const FORMATS = [
-  { id: 'zip', label: 'zip', ext: 'zip' },
-  { id: 'tar', label: 'tar', ext: 'tar' },
-  { id: 'tar.gz', label: 'tar.gz', ext: 'tar.gz' },
-] as const
+/** Archive format ids; each is also the file extension. */
+const FORMATS = ['zip', 'tar', 'tar.gz'] as const
 
 /** "Archive…": `git archive` of the revision, optionally restricted to a path. */
 export function ArchiveDialog({ rev, path, onClose }: { rev: string; path: string; onClose: () => void }) {
+  const { t } = useTranslation()
   const { root, run, notify } = useRepo()
-  const [format, setFormat] = useState<(typeof FORMATS)[number]['id']>('zip')
+  const [format, setFormat] = useState<(typeof FORMATS)[number]>('zip')
   const [restrict, setRestrict] = useState(path !== '')
   const [restrictPath, setRestrictPath] = useState(path)
   const [prefix, setPrefix] = useState('')
@@ -45,34 +45,33 @@ export function ArchiveDialog({ rev, path, onClose }: { rev: string; path: strin
   const repoName = root.split(/[\\/]/).pop() || 'archive'
 
   const save = async () => {
-    const f = FORMATS.find(x => x.id === format)!
     const what = restrict && restrictPath ? `-${restrictPath.replace(/[\\/]+$/, '').split('/').pop()}` : ''
     let out = ''
     try {
-      out = await api.pickSaveFile('Save archive as', `${repoName}${what}-${rev.slice(0, 8)}.${f.ext}`, `${f.label} archive`, `*.${f.ext}`)
+      out = await api.pickSaveFile(t('history.archive.saveAs'), `${repoName}${what}-${rev.slice(0, 8)}.${format}`, t('history.archive.filterName', { format }), `*.${format}`)
     } catch (e) { notify(errorMessage(e), 'error'); return }
     if (!out) return
     setBusy(true)
     const ok = await run(() => api.archive({ revision: rev, path: restrict ? restrictPath.trim() : '', format, output: out, prefix: archivePrefix(prefix) }).then(() => true), false)
     setBusy(false)
-    if (ok) { notify(`Archive saved to ${out}`); onClose() }
+    if (ok) { notify(t('history.archive.saved', { path: out })); onClose() }
   }
 
   return (
-    <Dialog ignoreBackdropClick title="Archive" onClose={busy ? () => {} : onClose} actions={<>
-      <Button disabled={busy} onClick={onClose}>Cancel</Button>
+    <Dialog ignoreBackdropClick title={t('history.archive.title')} onClose={busy ? () => {} : onClose} actions={<>
+      <Button disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
       <Button appearance="primary" disabled={busy || (restrict && !restrictPath.trim())} onClick={save}>
-        {busy ? <Spinner size="extra-tiny" /> : 'Save as…'}
+        {busy ? <Spinner size="extra-tiny" /> : t('history.archive.saveAsButton')}
       </Button></>}>
-      <Field label="Revision"><Input readOnly value={rev} /></Field>
-      <Field label="Archive format">
+      <Field label={t('history.archive.revision')}><Input readOnly value={rev} /></Field>
+      <Field label={t('history.archive.format')}>
         <RadioGroup layout="horizontal" value={format} onChange={(_, d) => setFormat(d.value as typeof format)}>
-          {FORMATS.map(f => <Radio key={f.id} value={f.id} label={f.label} />)}
+          {FORMATS.map(f => <Radio key={f} value={f} label={f} />)}
         </RadioGroup>
       </Field>
-      <Checkbox label="Restrict to path" checked={restrict} onChange={(_, d) => setRestrict(!!d.checked)} />
-      <Input disabled={!restrict} value={restrictPath} onChange={(_, d) => setRestrictPath(d.value)} placeholder="path/in/repository" />
-      <Field label="Prefix (folder inside the archive)">
+      <Checkbox label={t('history.archive.restrict')} checked={restrict} onChange={(_, d) => setRestrict(!!d.checked)} />
+      <Input disabled={!restrict} value={restrictPath} onChange={(_, d) => setRestrictPath(d.value)} placeholder={t('history.archive.pathPlaceholder')} />
+      <Field label={t('history.archive.prefix')}>
         <Input value={prefix} onChange={(_, d) => setPrefix(d.value)} placeholder={`${repoName}/`} />
       </Field>
     </Dialog>
@@ -83,6 +82,7 @@ const MAX_MATCHES = 500
 
 /** "Find file…": search the tree's paths, Enter selects the file in the tree. */
 export function FindFileDialog({ paths, onPick, onClose }: { paths: string[]; onPick: (path: string) => void; onClose: () => void }) {
+  const { t } = useTranslation()
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
@@ -112,13 +112,13 @@ export function FindFileDialog({ paths, onPick, onClose }: { paths: string[]; on
   }
 
   return (
-    <Dialog wide title="Find file" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!matches[active]} onClick={() => pick(matches[active])}>Select</Button></>}>
-      <Input autoFocus contentBefore={<SearchRegular />} placeholder="Type part of a file name or path…"
+    <Dialog wide title={t('history.findFile.title')} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!matches[active]} onClick={() => pick(matches[active])}>{t('history.findFile.select')}</Button></>}>
+      <Input autoFocus contentBefore={<SearchRegular />} placeholder={t('history.findFile.placeholder')}
              value={q} onChange={(_, d) => setQ(d.value)} onKeyDown={onKeyDown} />
       <div className="qp-list find-list" role="listbox" ref={listRef}>
-        {q.trim() && matches.length === 0 && <div className="qp-empty">No matching files</div>}
+        {q.trim() && matches.length === 0 && <div className="qp-empty">{t('history.findFile.none')}</div>}
         {matches.map((p, i) => {
           const slash = p.lastIndexOf('/')
           return (
@@ -130,7 +130,7 @@ export function FindFileDialog({ paths, onPick, onClose }: { paths: string[]; on
             </div>
           )
         })}
-        {matches.length >= MAX_MATCHES && <div className="qp-empty">Showing the first {MAX_MATCHES} matches</div>}
+        {matches.length >= MAX_MATCHES && <div className="qp-empty">{t('history.findFile.capped', { count: MAX_MATCHES })}</div>}
       </div>
     </Dialog>
   )

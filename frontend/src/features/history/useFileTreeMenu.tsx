@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   ArchiveRegular, ArrowCounterclockwiseRegular, ArrowMinimizeVerticalRegular, ArrowMaximizeVerticalRegular,
   CopyRegular, FilterRegular, GlobeRegular, FolderOpenRegular, HistoryRegular, OpenRegular, PersonBoardRegular, SaveRegular, SearchRegular, BoxRegular,
@@ -48,6 +49,7 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
   onExpandSubtree: (dir: string) => void
   onCollapseAll: () => void
 }) {
+  const { t } = useTranslation()
   const { root, run, notify, openRepo } = useRepo()
   const info = useAppInfo()
   const hosted = useHostedRemotes().current
@@ -61,7 +63,7 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
   const fail = (e: unknown) => notify(String(e), 'error')
 
   const copy = (what: string, text: string) =>
-    navigator.clipboard?.writeText(text).then(() => notify(`${what} copied`), () => notify('Copy failed', 'error'))
+    navigator.clipboard?.writeText(text).then(() => notify(t('history.tree.copied', { what })), () => notify(t('history.copyFailed'), 'error'))
 
   const fullNative = (p: string) => {
     const sep = windows ? '\\' : '/'
@@ -73,8 +75,8 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
     openSubmodule: (it: TreeItem) => { void openRepo(fullNative(it.path)) },
     reset: (it: TreeItem) => setDlg({ kind: 'reset', item: it }),
     openTemp: (it: TreeItem) => { api.openRevisionFile(rev, it.path).catch(fail) },
-    saveAs: (it: TreeItem) => { api.saveRevisionFileAs(rev, it.path).then(f => f && notify(`Saved to ${f}`)).catch(fail) },
-    copyFullNative: (it: TreeItem) => copy('Full path', fullNative(it.path)),
+    saveAs: (it: TreeItem) => { api.saveRevisionFileAs(rev, it.path).then(f => f && notify(t('history.tree.savedTo', { path: f }))).catch(fail) },
+    copyFullNative: (it: TreeItem) => copy(t('history.tree.fullPath'), fullNative(it.path)),
     openInBrowser: (it: TreeItem) => { if (hosted) void openInBrowser(hosted.remote, { kind: 'file', ref: rev, path: it.path, line: 0, base: '' }, notify) },
     showInFolder: (it: TreeItem) => { api.showInFolder(it.path).catch(fail) },
     filterInGrid: (it: TreeItem) => onFilterPath?.(it.kind === 'dir' ? it.path + '/' : it.path),
@@ -94,42 +96,42 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
     const show = (cond: boolean, m: MenuItem | MenuItem[]): MenuItem[] => cond ? (Array.isArray(m) ? m : [m]) : []
 
     const copyPaths: MenuItem = {
-      label: 'Copy path(s)', icon: <CopyRegular />, onClick: () => {},
+      label: t('history.tree.copyPaths'), icon: <CopyRegular />, onClick: () => {},
       children: [
-        { label: 'Copy relative path(s) - POSIX', onClick: () => copy('Relative path', it.path) },
-        ...show(windows, { label: 'Copy relative path(s) - native', onClick: () => copy('Relative path', it.path.replace(/\//g, '\\')) }),
-        { label: 'Copy full path(s) - native', bold: true, shortcut: 'Ctrl+C', onClick: () => copy('Full path', fullNative(it.path)) },
+        { label: t('history.tree.copyRelativePosix'), onClick: () => copy(t('history.tree.relativePath'), it.path) },
+        ...show(windows, { label: t('history.tree.copyRelativeNative'), onClick: () => copy(t('history.tree.relativePath'), it.path.replace(/\//g, '\\')) }),
+        { label: t('history.tree.copyFullNative'), bold: true, shortcut: 'Ctrl+C', onClick: () => copy(t('history.tree.fullPath'), fullNative(it.path)) },
         ...show(windows, [
-          { label: 'Copy full path(s) - WSL', onClick: () => copy('WSL path', driveToUnix(fullNative(it.path), '/mnt/')) },
-          { label: 'Copy full path(s) - Cygwin', onClick: () => copy('Cygwin path', driveToUnix(fullNative(it.path), '/cygdrive/')) },
+          { label: t('history.tree.copyFullWsl'), onClick: () => copy(t('history.tree.wslPath'), driveToUnix(fullNative(it.path), '/mnt/')) },
+          { label: t('history.tree.copyFullCygwin'), onClick: () => copy(t('history.tree.cygwinPath'), driveToUnix(fullNative(it.path), '/cygdrive/')) },
         ]),
       ],
     }
 
     return [
-      ...show(openSub, { label: 'Open submodule', icon: <BoxRegular />, bold: true, onClick: () => act.openSubmodule(it) }),
-      ...show(selected, { label: 'Reset to selected revision', icon: <ArrowCounterclockwiseRegular />, danger: true, onClick: () => act.reset(it) }),
+      ...show(openSub, { label: t('history.tree.openSubmodule'), icon: <BoxRegular />, bold: true, onClick: () => act.openSubmodule(it) }),
+      ...show(selected, { label: t('history.tree.resetToRevision'), icon: <ArrowCounterclockwiseRegular />, danger: true, onClick: () => act.reset(it) }),
       SEP,
       ...show(isFile, [
-        { label: 'Open this revision (temp file)', icon: <OpenRegular />, shortcut: 'Ctrl+F3', onClick: () => act.openTemp(it) },
-        { label: 'Save as…', icon: <SaveRegular />, onClick: () => act.saveAs(it) },
-        ...show(!!hosted, { label: 'Open in browser', icon: <GlobeRegular />, onClick: () => act.openInBrowser(it) }),
+        { label: t('history.tree.openTemp'), icon: <OpenRegular />, shortcut: 'Ctrl+F3', onClick: () => act.openTemp(it) },
+        { label: t('history.tree.saveAs'), icon: <SaveRegular />, onClick: () => act.saveAs(it) },
+        ...show(!!hosted, { label: t('history.tree.openInBrowser'), icon: <GlobeRegular />, onClick: () => act.openInBrowser(it) }),
         SEP,
       ]),
       ...show(selected, [
         copyPaths,
-        { label: 'Show in folder', icon: <FolderOpenRegular />, disabled: !exists, onClick: () => act.showInFolder(it) },
+        { label: t('history.tree.showInFolder'), icon: <FolderOpenRegular />, disabled: !exists, onClick: () => act.showInFolder(it) },
         SEP,
       ]),
-      { label: 'Filter file in grid', icon: <FilterRegular />, shortcut: 'F', disabled: !selected || !onFilterPath, onClick: () => act.filterInGrid(it) },
-      { label: 'View history', icon: <HistoryRegular />, shortcut: 'H', bold: !openSub, disabled: !selected, onClick: () => act.history(it) },
-      ...show(isFile, { label: 'Blame', icon: <PersonBoardRegular />, shortcut: 'B', checked: blame, onClick: act.blame }),
-      { label: 'Archive…', icon: <ArchiveRegular />, disabled: !selected, onClick: () => act.archive(it) },
+      { label: t('history.tree.filterInGrid'), icon: <FilterRegular />, shortcut: 'F', disabled: !selected || !onFilterPath, onClick: () => act.filterInGrid(it) },
+      { label: t('history.tree.viewHistory'), icon: <HistoryRegular />, shortcut: 'H', bold: !openSub, disabled: !selected, onClick: () => act.history(it) },
+      ...show(isFile, { label: t('history.tree.blame'), icon: <PersonBoardRegular />, shortcut: 'B', checked: blame, onClick: act.blame }),
+      { label: t('history.tree.archive'), icon: <ArchiveRegular />, disabled: !selected, onClick: () => act.archive(it) },
       SEP,
-      { label: 'Find file…', icon: <SearchRegular />, shortcut: 'Ctrl+F', disabled: paths.length === 0, onClick: act.find },
+      { label: t('history.tree.findFile'), icon: <SearchRegular />, shortcut: 'Ctrl+F', disabled: paths.length === 0, onClick: act.find },
       ...show(isFolder, [
-        { label: 'Expand', icon: <ArrowMaximizeVerticalRegular />, onClick: () => onExpandSubtree(it.path) },
-        { label: 'Collapse all', icon: <ArrowMinimizeVerticalRegular />, onClick: onCollapseAll },
+        { label: t('history.tree.expand'), icon: <ArrowMaximizeVerticalRegular />, onClick: () => onExpandSubtree(it.path) },
+        { label: t('history.tree.collapseAll'), icon: <ArrowMinimizeVerticalRegular />, onClick: onCollapseAll },
       ]),
     ]
   }
@@ -141,7 +143,7 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
   /** Activation (double-click / Enter): file history for files, open for submodules. */
   const activate = (item: TreeItem) => {
     if (item.kind === 'file' && item.submodule) {
-      stat(item).then(wt => wt?.exists ? act.openSubmodule(item) : notify(`Submodule ${item.path} is not checked out`, 'error'))
+      stat(item).then(wt => wt?.exists ? act.openSubmodule(item) : notify(t('history.tree.submoduleNotCheckedOut', { path: item.path }), 'error'))
     } else if (item.kind === 'file') act.history(item)
   }
 
@@ -167,9 +169,9 @@ export function useFileTreeMenu({ rev, paths, blame, setBlame, onSelectCommit, o
   let dialog: ReactNode = null
   switch (dlg?.kind) {
     case 'reset':
-      dialog = <ConfirmDialog confirmKey="discardChanges" title="Reset" danger okLabel="Reset"
-        text={`Are you sure you want to reset this ${dlg.item.kind === 'dir' ? 'directory' : 'file'} to ${rev.slice(0, 7)}?\n\n${dlg.item.path}\n\nUncommitted changes to it will be lost.`}
-        onOk={() => run(() => api.resetPathToRevision(rev, dlg.item.path).then(() => notify(`${dlg.item.path} reset to ${rev.slice(0, 7)}`)))} onClose={close} />
+      dialog = <ConfirmDialog confirmKey="discardChanges" title={t('history.tree.resetTitle')} danger okLabel={t('history.tree.resetTitle')}
+        text={t(dlg.item.kind === 'dir' ? 'history.tree.resetTextDir' : 'history.tree.resetTextFile', { rev: rev.slice(0, 7), path: dlg.item.path })}
+        onOk={() => run(() => api.resetPathToRevision(rev, dlg.item.path).then(() => notify(t('history.tree.resetDone', { path: dlg.item.path, rev: rev.slice(0, 7) }))))} onClose={close} />
       break
     case 'archive': dialog = <ArchiveDialog rev={rev} path={dlg.path} onClose={close} />; break
     case 'find': dialog = <FindFileDialog paths={paths} onPick={onFindFile} onClose={close} />; break

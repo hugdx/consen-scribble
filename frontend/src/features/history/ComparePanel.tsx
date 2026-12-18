@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Spinner } from '@fluentui/react-components'
 import { ArrowSwapRegular } from '@fluentui/react-icons'
 import { api, errorMessage, type FileChange } from '../../api'
@@ -16,6 +17,7 @@ export function ComparePanel({ base, target, onSwap, onClose, onSelectHash, onRa
   /** Reports the resolved merge base in "From merge base" mode, else null. */
   onMergeBase: (hash: string | null) => void
 }) {
+  const { t } = useTranslation()
   const { revision } = useRepo()
   const worktree = target === ''
   const [fromMB, setFromMB] = useState(false)
@@ -47,18 +49,18 @@ export function ComparePanel({ base, target, onSwap, onClose, onSelectHash, onRa
   return (
     <div className="history-details">
       <div className="compare-bar">
-        <span className="muted">Compare</span>
-        <code>{fromMB ? (mb ? `merge base ${short(mb)}` : 'merge base') : short(base)}</code>
+        <span className="muted">{t('history.compare.compare')}</span>
+        <code>{fromMB ? (mb ? t('history.compare.mergeBaseAt', { hash: short(mb) }) : t('history.compare.mergeBase')) : short(base)}</code>
         <span>→</span>
-        <code>{worktree ? 'Working directory' : short(target)}</code>
+        <code>{worktree ? t('history.compare.workingDirectory') : short(target)}</code>
         <span className="spacer" />
-        <Button size="small" icon={<ArrowSwapRegular />} disabled={worktree} onClick={onSwap}>Swap</Button>
-        <Checkbox label="From merge base" checked={fromMB} onChange={(_, d) => setFromMB(!!d.checked)} />
-        <Button size="small" disabled={worktree} onClick={onRangeDiff}>Range diff…</Button>
-        <Button size="small" onClick={onClose}>Close</Button>
+        <Button size="small" icon={<ArrowSwapRegular />} disabled={worktree} onClick={onSwap}>{t('history.compare.swap')}</Button>
+        <Checkbox label={t('history.compare.fromMergeBase')} checked={fromMB} onChange={(_, d) => setFromMB(!!d.checked)} />
+        <Button size="small" disabled={worktree} onClick={onRangeDiff}>{t('history.compare.rangeDiff')}</Button>
+        <Button size="small" onClick={onClose}>{t('common.close')}</Button>
       </div>
       <div className="history-dbody">
-        {!cur ? <div className="history-details-empty"><Spinner size="tiny" label="Loading…" /></div>
+        {!cur ? <div className="history-details-empty"><Spinner size="tiny" label={t('common.loading')} /></div>
           : cur.err ? <div className="history-details-empty">{cur.err}</div>
           : <CommitDiff source={{ kind: 'compare', base: cur.base, target }} files={cur.files} onSelectHash={onSelectHash} />}
       </div>

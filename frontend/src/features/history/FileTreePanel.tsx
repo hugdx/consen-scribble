@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Dropdown, Input, Option, Spinner, ToggleButton } from '@fluentui/react-components'
 import {
   ChevronDownRegular, ChevronRightRegular, DocumentRegular, FilterRegular, FolderFilled, FolderOpenFilled, BoxRegular,
@@ -95,6 +96,7 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
   /** "Filter file in grid": restrict the history to a path. */
   onFilterPath?: (pathspec: string) => void
 }) {
+  const { t } = useTranslation()
   const [entries, setEntries] = useState<TreeEntry[] | null>(null)
   const [loadedHash, setLoadedHash] = useState('')
   const [err, setErr] = useState('')
@@ -136,12 +138,12 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
     setGrep(null) // never show old hits under a new query / regex / commit
     if (!active || !grepText) return
     let live = true
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api.grepFiles(hash, grepText, { regex: grepRegex, ignoreCase: true })
         .then(g => { if (live) setGrep(g) })
         .catch(e => { if (live) { setGrep(null); setGrepErr(errorMessage(e)) } })
     }, 400)
-    return () => { live = false; clearTimeout(t) }
+    return () => { live = false; clearTimeout(timer) }
   }, [hash, active, grepText, grepRegex])
   const hitCounts = useMemo(() => {
     if (!grepText || !grep) return null
@@ -266,18 +268,18 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
     if (!effSel || effSel.kind !== 'dir' || !entries) return ''
     const prefix = effSel.path + '/'
     const files = entries.filter(e => e.path.startsWith(prefix)).map(e => e.path.slice(prefix.length)).sort(byName)
-    const shownFiles = files.length > MAX_DIR_LISTING ? [...files.slice(0, MAX_DIR_LISTING), `… ${files.length - MAX_DIR_LISTING} more`] : files
+    const shownFiles = files.length > MAX_DIR_LISTING ? [...files.slice(0, MAX_DIR_LISTING), t('history.fileTree.moreFiles', { count: files.length - MAX_DIR_LISTING })] : files
     return `(${files.length}) ${prefix}\n\n${shownFiles.join('\n')}\n`
-  }, [effSel?.kind, effSel?.path, entries])
+  }, [effSel?.kind, effSel?.path, entries, t])
 
   let view: React.ReactNode
-  if (!effSel) view = <div className="diff-empty">Select a file or directory</div>
+  if (!effSel) view = <div className="diff-empty">{t('history.fileTree.selectFile')}</div>
   else if (effSel.kind === 'dir') view = <CodeView text={dirListing} />
-  else if (effSel.submodule) view = <div className="diff-empty">Submodule {effSel.path}</div>
+  else if (effSel.submodule) view = <div className="diff-empty">{t('history.fileTree.submodule', { path: effSel.path })}</div>
   else if (contentErr) view = <div className="diff-empty">{contentErr}</div>
-  else if (!content) view = <div className="diff-empty"><Spinner size="tiny" label="Loading…" /></div>
-  else if (content.tooLarge) view = <div className="diff-empty">{content.path} is too large to display ({fmtSize(content.size)})</div>
-  else if (content.binary) view = <div className="diff-empty">Binary file {content.path} ({fmtSize(content.size)})</div>
+  else if (!content) view = <div className="diff-empty"><Spinner size="tiny" label={t('common.loading')} /></div>
+  else if (content.tooLarge) view = <div className="diff-empty">{t('history.fileHistory.tooLarge', { path: content.path, size: fmtSize(content.size) })}</div>
+  else if (content.binary) view = <div className="diff-empty">{t('history.fileHistory.binary', { path: content.path, size: fmtSize(content.size) })}</div>
   else view = <CodeView text={content.text} path={content.path} />
   if (blame && effSel?.kind === 'file' && !effSel.submodule) view = <BlameView rev={hash} path={effSel.path} onSelectCommit={onSelectHash} />
 
@@ -285,32 +287,32 @@ export function FileTreePanel({ hash, active, onSelectHash, onFilterPath }: {
     <div className="ft">
       <div className="ft-left" style={{ width: leftW }}>
         <div className="ft-filter-bar">
-          <Dropdown size="small" className="ft-mode" aria-label="Search in" value={mode === 'name' ? 'Name' : 'Content'} selectedOptions={[mode]}
+          <Dropdown size="small" className="ft-mode" aria-label={t('history.fileTree.searchIn')} value={mode === 'name' ? t('history.fileTree.modeName') : t('history.fileTree.modeContent')} selectedOptions={[mode]}
                     onOptionSelect={(_, d) => d.optionValue && setMode(d.optionValue as 'name' | 'content')}>
-            <Option value="name">Name</Option>
-            <Option value="content">Content</Option>
+            <Option value="name">{t('history.fileTree.modeName')}</Option>
+            <Option value="content">{t('history.fileTree.modeContent')}</Option>
           </Dropdown>
           <Input className="ft-filter" size="small" contentBefore={<FilterRegular />}
-                 placeholder={mode === 'content' ? 'Search file contents (git grep)…' : 'Filter files using a regular expression…'}
+                 placeholder={mode === 'content' ? t('history.fileTree.searchContentPlaceholder') : t('history.fileTree.filterPlaceholder')}
                  appearance="filled-darker" aria-invalid={re?.bad || (mode === 'content' && !!grepErr) || undefined}
-                 title={mode === 'content' ? 'Case-insensitive search in the content of tracked files at this commit'
-                   : re?.bad ? 'Invalid regular expression: matching as plain text' : 'Regular expression, case-insensitive, matched against the full path'}
+                 title={mode === 'content' ? t('history.fileTree.contentHint')
+                   : re?.bad ? t('history.fileTree.invalidRegex') : t('history.fileTree.regexHint')}
                  value={filter} onChange={(_, d) => { setFilter(d.value); if (scroller.current) scroller.current.scrollTop = 0 }} />
           {mode === 'content' && (
-            <ToggleButton size="small" checked={grepRegex} title="Regular expression" onClick={() => setGrepRegex(v => !v)}>.*</ToggleButton>
+            <ToggleButton size="small" checked={grepRegex} title={t('history.filter.regex')} onClick={() => setGrepRegex(v => !v)}>.*</ToggleButton>
           )}
         </div>
         {mode === 'content' && (grepErr || (grepText && grep)) && (
           <div className={`ft-caption${grepErr ? ' error' : ''}`}>
-            {grepErr || `${grep!.hits.length} matches in ${hitCounts!.size} files${grep!.truncated ? ` (first ${grep!.hits.length} matches)` : ''}`}
+            {grepErr || t(grep!.truncated ? 'history.fileTree.matchesTruncated' : 'history.fileTree.matches', { matches: grep!.hits.length, files: hitCounts!.size })}
           </div>
         )}
         <div className="ft-scroll" ref={scroller} tabIndex={0} onKeyDown={onKeyDown}
              onScroll={e => setScrollTop(e.currentTarget.scrollTop)}
              onContextMenu={e => { e.preventDefault(); if (!stale) ftMenu.openMenu(e.clientX, e.clientY, effSel) }}>
           {err && <div className="history-details-empty">{err}</div>}
-          {!err && entries && !stale && rows.length === 0 && <div className="history-details-empty">{filter ? (mode === 'content' && !hitCounts && !grepErr ? 'Searching…' : 'No matching files') : 'Empty tree'}</div>}
-          {(stale && !err) && <div className="history-details-empty"><Spinner size="tiny" label="Loading…" /></div>}
+          {!err && entries && !stale && rows.length === 0 && <div className="history-details-empty">{filter ? (mode === 'content' && !hitCounts && !grepErr ? t('history.fileTree.searching') : t('history.findFile.none')) : t('history.fileTree.empty')}</div>}
+          {(stale && !err) && <div className="history-details-empty"><Spinner size="tiny" label={t('common.loading')} /></div>}
           {!stale && (
             <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
               {rows.slice(first, last).map((r, k) => {

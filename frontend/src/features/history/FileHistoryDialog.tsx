@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Spinner, Tab, TabList } from '@fluentui/react-components'
 import { api, EMPTY_LOG_FILTERS, errorMessage, type CommitDetail, type FileContent, type FileDiff, type GraphRow } from '../../api'
 import { Dialog } from '../../components/Dialog'
@@ -24,6 +25,7 @@ type FhTab = 'view' | 'diff' | 'blame'
 export function FileHistoryDialog({ path, isDir, rev, initialTab, onSelectCommit, onClose }: {
   path: string; isDir: boolean; rev: string; initialTab?: FhTab; onSelectCommit?: (hash: string) => void; onClose: () => void
 }) {
+  const { t } = useTranslation()
   const [rows, setRows] = useState<GraphRow[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -68,22 +70,22 @@ export function FileHistoryDialog({ path, isDir, rev, initialTab, onSelectCommit
   const selPath = selected?.path || path
 
   return (
-    <Dialog xwide title={`File history — ${pathspec}`} onClose={onClose} actions={<>
-      {onSelectCommit && <Button disabled={!sel} onClick={() => { if (sel) { onSelectCommit(sel); onClose() } }}>Select in history</Button>}
-      <Button appearance="primary" onClick={onClose}>Close</Button></>}>
+    <Dialog xwide title={t('history.fileHistory.title', { path: pathspec })} onClose={onClose} actions={<>
+      {onSelectCommit && <Button disabled={!sel} onClick={() => { if (sel) { onSelectCommit(sel); onClose() } }}>{t('history.fileHistory.selectInHistory')}</Button>}
+      <Button appearance="primary" onClick={onClose}>{t('common.close')}</Button></>}>
       <div className="fh">
         <div className="fh-bar">
-          <Checkbox label="All branches" checked={allRefs} onChange={(_, d) => setAllRefs(!!d.checked)} />
-          {!isDir && <Checkbox label="Follow renames" checked={fileHistoryFollow} onChange={(_, d) => setSettings({ fileHistoryFollow: !!d.checked })} />}
-          {!isDir && <Checkbox label="Exact renames only" checked={fileHistoryExactRenames} disabled={!fileHistoryFollow}
+          <Checkbox label={t('history.filter.allBranches')} checked={allRefs} onChange={(_, d) => setAllRefs(!!d.checked)} />
+          {!isDir && <Checkbox label={t('history.fileHistory.followRenames')} checked={fileHistoryFollow} onChange={(_, d) => setSettings({ fileHistoryFollow: !!d.checked })} />}
+          {!isDir && <Checkbox label={t('history.fileHistory.exactRenames')} checked={fileHistoryExactRenames} disabled={!fileHistoryFollow}
                                onChange={(_, d) => setSettings({ fileHistoryExactRenames: !!d.checked })} />}
-          {loading && <Spinner size="extra-tiny" label="Loading…" />}
+          {loading && <Spinner size="extra-tiny" label={t('common.loading')} />}
           <span className="spacer" />
-          <span className="muted">{rows.length}{hasMore ? '+' : ''} commit{rows.length === 1 ? '' : 's'}</span>
+          <span className="muted">{t('history.fileHistory.count', { count: rows.length, more: hasMore ? '+' : '' })}</span>
         </div>
         <div className="fh-list" style={{ height: listH }} tabIndex={0} onKeyDown={onKeyDown}>
           {err && <div className="history-details-empty">{err}</div>}
-          {!err && !loading && rows.length === 0 && <div className="history-details-empty">No commits change {pathspec}</div>}
+          {!err && !loading && rows.length === 0 && <div className="history-details-empty">{t('history.fileHistory.noCommits', { path: pathspec })}</div>}
           {rows.map(r => {
             const c = r.commit
             return (
@@ -97,17 +99,17 @@ export function FileHistoryDialog({ path, isDir, rev, initialTab, onSelectCommit
               </div>
             )
           })}
-          {hasMore && !loading && <div className="fh-more"><Button size="small" appearance="subtle" onClick={() => load(false, rows.length)}>Load more…</Button></div>}
+          {hasMore && !loading && <div className="fh-more"><Button size="small" appearance="subtle" onClick={() => load(false, rows.length)}>{t('history.fileHistory.loadMore')}</Button></div>}
         </div>
         <Splitter dir="row" size={listH} onChange={setListH} initial={listInit} min={80} minRest={160} />
         <div className="fh-detail">
           <TabList size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as FhTab)}>
-            {!isDir && <Tab value="view">View</Tab>}
-            <Tab value="diff">Diff</Tab>
-            {!isDir && <Tab value="blame">Blame</Tab>}
+            {!isDir && <Tab value="view">{t('history.fileHistory.tabView')}</Tab>}
+            <Tab value="diff">{t('history.fileHistory.tabDiff')}</Tab>
+            {!isDir && <Tab value="blame">{t('history.fileHistory.tabBlame')}</Tab>}
           </TabList>
           <div className="fh-pane">
-            {!selected ? <div className="diff-empty">Select a commit</div>
+            {!selected ? <div className="diff-empty">{t('history.fileHistory.selectCommit')}</div>
               : tab === 'view' ? <FileAt rev={selected.hash} path={selPath} />
               : tab === 'blame' ? <BlameView rev={selected.hash} path={selPath} onSelectCommit={h => setSel(h)} />
               : isDir ? <FolderDiff hash={selected.hash} dir={path} />
@@ -120,6 +122,7 @@ export function FileHistoryDialog({ path, isDir, rev, initialTab, onSelectCommit
 }
 
 function FileAt({ rev, path }: { rev: string; path: string }) {
+  const { t } = useTranslation()
   const [c, setC] = useState<FileContent | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -128,10 +131,10 @@ function FileAt({ rev, path }: { rev: string; path: string }) {
     api.getFileContent(rev, path).then(x => live && setC(x)).catch(e => live && setErr(errorMessage(e)))
     return () => { live = false }
   }, [rev, path])
-  if (err) return <div className="diff-empty">{/does not exist|exists on disk|not a file/.test(err) ? `${path} does not exist in this commit (deleted)` : err}</div>
-  if (!c) return <div className="diff-empty"><Spinner size="tiny" label="Loading…" /></div>
-  if (c.tooLarge) return <div className="diff-empty">{path} is too large to display ({fmtSize(c.size)})</div>
-  if (c.binary) return <div className="diff-empty">Binary file {path} ({fmtSize(c.size)})</div>
+  if (err) return <div className="diff-empty">{/does not exist|exists on disk|not a file/.test(err) ? t('history.fileHistory.deleted', { path }) : err}</div>
+  if (!c) return <div className="diff-empty"><Spinner size="tiny" label={t('common.loading')} /></div>
+  if (c.tooLarge) return <div className="diff-empty">{t('history.fileHistory.tooLarge', { path, size: fmtSize(c.size) })}</div>
+  if (c.binary) return <div className="diff-empty">{t('history.fileHistory.binary', { path, size: fmtSize(c.size) })}</div>
   return <div className="fh-scroll"><CodeView text={c.text} path={path} /></div>
 }
 
@@ -156,6 +159,7 @@ function FileDiffAt({ hash, path }: { hash: string; path: string }) {
 }
 
 function FolderDiff({ hash, dir }: { hash: string; dir: string }) {
+  const { t } = useTranslation()
   const [detail, setDetail] = useState<CommitDetail | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -166,6 +170,6 @@ function FolderDiff({ hash, dir }: { hash: string; dir: string }) {
   }, [hash])
   const files = useMemo(() => (detail?.files ?? []).filter(f => f.path.startsWith(dir + '/') || f.oldPath?.startsWith(dir + '/')), [detail, dir])
   if (err) return <div className="diff-empty">{err}</div>
-  if (!detail) return <div className="diff-empty"><Spinner size="tiny" label="Loading…" /></div>
+  if (!detail) return <div className="diff-empty"><Spinner size="tiny" label={t('common.loading')} /></div>
   return <CommitDiff source={{ kind: 'commit', hash, parents: detail.commit.parents ?? [], parent: 0 }} files={files} />
 }
