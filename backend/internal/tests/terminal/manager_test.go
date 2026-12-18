@@ -391,3 +391,39 @@ func TestOpenLimitHoldsUnderConcurrency(t *testing.T) {
 		t.Fatalf("%d opens succeeded, %d listed", ok, len(m.IDs()))
 	}
 }
+
+func TestOpenRacingCloseAllDoesNotLeaveASession(t *testing.T) {
+	farm := &fakeFarm{}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	m := NewManager(newRecEmitter(), func(s Spec) (Process, error) {
+		close(started)
+		<-release // the shell is still starting while CloseAll runs
+		return farm.start(s)
+	})
+	type result struct {
+		id  string
+		err error
+	}
+	res := make(chan result, 1)
+	go func() {
+		id, err := m.Open(Spec{})
+		res <- result{id, err}
+	}()
+	<-started
+	m.CloseAll()
+	close(release)
+	r := <-res
+	if r.err == nil {
+		t.Fatalf("Open after CloseAll returned session %s", r.id)
+	}
+	if len(m.IDs()) != 0 {
+		t.Fatalf("sessions left: %v", m.IDs())
+	}
+	if farm.at(0).killCount() == 0 {
+		t.Fatal("the late shell was not killed")
+	}
+	if _, err := m.Open(Spec{}); err == nil {
+		t.Fatal("Open on a closed manager succeeded")
+	}
+}

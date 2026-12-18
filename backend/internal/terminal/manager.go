@@ -3,6 +3,7 @@ package terminal
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -38,6 +39,8 @@ type session struct {
 	finished chan struct{} // closed after Exit was emitted
 }
 
+var errClosed = errors.New("terminals are closed")
+
 // Manager owns the terminal sessions.
 type Manager struct {
 	em    Emitter
@@ -46,6 +49,7 @@ type Manager struct {
 	mu       sync.Mutex
 	sessions map[string]*session
 	starting map[string]struct{} // reserved ids whose process is being started
+	closed   bool                // CloseAll ran: no session may be opened or finish starting
 }
 
 // NewManager makes a manager that starts shells with start.
@@ -63,6 +67,10 @@ func (m *Manager) Open(spec Spec) (string, error) {
 	id := hex.EncodeToString(raw[:])
 
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return "", errClosed
+	}
 	if len(m.sessions)+len(m.starting) >= MaxSessions {
 		m.mu.Unlock()
 		return "", fmt.Errorf("too many terminals are open (%d)", MaxSessions)
@@ -78,11 +86,27 @@ func (m *Manager) Open(spec Spec) (string, error) {
 		m.mu.Unlock()
 		return "", err
 	}
+	m.mu.Lock()
+	if m.closed { // CloseAll ran while the shell was starting
+		delete(m.starting, id)
+		m.mu.Unlock()
+		_ = proc.Kill()
+		_, _ = proc.Wait() // reap it
+		return "", errClosed
+	}
+	m.mu.Unlock()
 	pumpDone := make(chan struct{})
 	s := &session{id: id, proc: proc, pumpDone: pumpDone, finished: make(chan struct{})}
 	s.pump = NewPump(proc, func(b []byte) { m.em.Data(id, b) }, func(error) { close(pumpDone) })
 	m.mu.Lock()
 	delete(m.starting, id)
+	if m.closed { // closed between the check above and now
+		m.mu.Unlock()
+		_ = proc.Kill()
+		s.pump.Stop()
+		_, _ = proc.Wait()
+		return "", errClosed
+	}
 	m.sessions[id] = s
 	m.mu.Unlock()
 	go m.watch(s, pumpDone)
@@ -192,8 +216,12 @@ func (m *Manager) Close(id string) error {
 	return err
 }
 
-// CloseAll closes every session.
+// CloseAll closes every session and marks the manager closed: an Open that is
+// still starting its shell kills it and fails instead of leaving a session.
 func (m *Manager) CloseAll() {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
 	var wg sync.WaitGroup
 	for _, id := range m.IDs() {
 		wg.Add(1)
