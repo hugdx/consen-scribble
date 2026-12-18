@@ -14,6 +14,8 @@ import (
 	"consen-scribble/internal/avatar"
 	"consen-scribble/internal/bgfetch"
 	"consen-scribble/internal/buildserver"
+	"consen-scribble/internal/cli"
+	"consen-scribble/internal/clireq"
 	"consen-scribble/internal/editor"
 	"consen-scribble/internal/git"
 	"consen-scribble/internal/recent"
@@ -56,13 +58,24 @@ type App struct {
 	// scriptsCtx bounds background and after-event scripts; shutdown cancels it.
 	scriptsCtx    context.Context
 	scriptsCancel context.CancelFunc
+
+	// Command line (app_cli.go). startInv is the parsed command line of this
+	// process; cliQueue holds requests until the frontend takes them. With
+	// deferStart (another instance owns the lock, Linux) startup only stores
+	// the context and the real start-up work waits for domReady, which never
+	// fires when Wails exits after forwarding. started closes when it is done.
+	startInv   cli.Invocation
+	cliQueue   *clireq.Queue
+	deferStart bool
+	startOnce  sync.Once
+	started    chan struct{}
 }
 
 var errNoRepo = errors.New("no repository is open")
 
 func NewApp() *App {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &App{settings: settings.NewStore(settings.DefaultPath()), tokens: tokens.NewStore(tokens.Keyring()), builds: buildserver.NewService(), scriptsCtx: ctx, scriptsCancel: cancel}
+	a := &App{settings: settings.NewStore(settings.DefaultPath()), tokens: tokens.NewStore(tokens.Keyring()), builds: buildserver.NewService(), scriptsCtx: ctx, scriptsCancel: cancel, cliQueue: clireq.NewQueue(), started: make(chan struct{})}
 	a.avatarCache = avatar.NewCache(avatar.DefaultDir(), a.fetchAvatar)
 	a.terms = a.newTerminals()
 	return a
@@ -70,12 +83,36 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if !a.deferStart {
+		a.begin()
+	}
+}
+
+// domReady runs the deferred start-up work (see deferStart).
+func (a *App) domReady(context.Context) {
+	if a.deferStart {
+		a.begin()
+	}
+}
+
+// begin does the start-up work once: scripts, background fetch, the askpass
+// and editor servers, avatar preferences and the command line of this process.
+func (a *App) begin() {
+	a.startOnce.Do(a.begin1)
+}
+
+func (a *App) begin1() {
+	defer close(a.started)
+	ctx := a.ctx
 	a.scriptsCancel()
 	a.scriptsCtx, a.scriptsCancel = context.WithCancel(ctx)
 	a.bg = bgfetch.New(bgfetch.Config{Fetch: a.backgroundFetch, Busy: a.bgBusy})
 	a.startAskpass()
 	a.startEditor()
 	a.refreshAvatarPrefs()
+	if a.startInv.Command != "" {
+		a.cliQueue.Push(a.resolveCLI(a.startInv))
+	}
 }
 
 // repo returns a Runner bound to the open repository.

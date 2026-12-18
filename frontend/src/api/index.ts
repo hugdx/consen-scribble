@@ -41,6 +41,8 @@ export const EMPTY_REBASE: T.RebaseOptions = {
 export const api = {
   // repository (app.go)
   appInfo: () => call<T.AppInfo>('GetAppInfo'),
+  /** Pending command-line requests, oldest first; waits for startup to finish. Never null. */
+  takeCliRequests: () => call<T.CLIRequest[]>('TakeCLIRequests'),
   gitVersion: () => call<string>('GitVersion'),
   gitFeatures: () => call<T.GitFeatures>('GitFeatures'),
   // git config scopes and setup check (app_gitconfig.go); scope '' = effective (get/list only)
@@ -378,6 +380,13 @@ export function onProgress(cb: (e: T.ProgressEvent) => void): () => void {
   const rt = (window as any)?.runtime
   if (!rt?.EventsOn) return () => {}
   return rt.EventsOn('git:progress', cb)
+}
+
+/** Subscribe to "cli:request" events (a forwarded command line is waiting: call api.takeCliRequests). */
+export function onCliRequest(cb: () => void): () => void {
+  const rt = (window as any)?.runtime
+  if (!rt?.EventsOn) return () => {}
+  return rt.EventsOn('cli:request', cb)
 }
 
 /** Subscribe to "repo:refreshed" events (a background fetch finished). */

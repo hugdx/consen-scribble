@@ -184,6 +184,11 @@ export interface AppInfo {
   buildDate: string; goVersion: string; platform: string
 }
 
+/** A command line the window should act on (backend app_cli.go). root is empty for clone, init and on error. */
+export interface CLIRequest {
+  command: string; root: string; file: string; url: string; dir: string; error: string
+}
+
 export interface AskpassPrompt {
   id: string; kind: 'passphrase' | 'hostkey' | 'generic'; text: string
   keyPath: string; canRemember: boolean; verifiable: boolean

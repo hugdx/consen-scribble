@@ -3,11 +3,13 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"fmt"
 	"os"
 	"runtime"
 
 	"consen-scribble/internal/askpass"
 	"consen-scribble/internal/avatar"
+	"consen-scribble/internal/clireq"
 	"consen-scribble/internal/editor"
 
 	"github.com/wailsapp/wails/v2"
@@ -36,8 +38,27 @@ func main() {
 		os.Exit(askpass.RunHelper(os.Args[1:], os.Stdout))
 	}
 
+	// Command line. Help, version and usage errors never start Wails; relative
+	// paths resolve against the working directory, which a forward to a running
+	// instance must carry (macOS would report the executable's folder).
+	cwd, err := os.Getwd()
+	if err != nil {
+		cwd = "" // ForwardOSArgs then keeps os.Args as it is
+	}
+	out := clireq.Start(os.Args[1:], cwd, isDirPath, version, appInfo().Commit)
+	if !out.Run {
+		attachParentConsole()
+		fmt.Fprint(os.Stdout, out.Stdout)
+		fmt.Fprint(os.Stderr, out.Stderr)
+		os.Exit(out.Exit)
+	}
+	os.Args = clireq.ForwardOSArgs(os.Args, cwd)
+
 	// Create an instance of the app structure
 	app := NewApp()
+	app.startInv = out.Inv
+	uniqueID := clireq.UniqueID(version)
+	app.deferStart = singleInstanceOwned(uniqueID)
 
 	// The window colour must match the theme before the first paint. Peek
 	// never renames a damaged file, so the frontend's LoadSettings still sees it.
@@ -50,7 +71,7 @@ func main() {
 	}
 
 	// Create application with options
-	err := wails.Run(&options.App{
+	err = wails.Run(&options.App{
 		Title:  appName,
 		Width:  1280,
 		Height: 800,
@@ -68,7 +89,12 @@ func main() {
 			TitleBar: mac.TitleBarHiddenInset(),
 		},
 		OnStartup:  app.startup,
+		OnDomReady: app.domReady,
 		OnShutdown: app.shutdown,
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId:               uniqueID,
+			OnSecondInstanceLaunch: app.onSecondInstance,
+		},
 		Linux: &linux.Options{
 			Icon:        appIcon,
 			ProgramName: "consen-scribble", // WM_CLASS, matches the .desktop StartupWMClass
