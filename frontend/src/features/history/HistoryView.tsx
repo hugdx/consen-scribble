@@ -477,14 +477,14 @@ export function HistoryView() {
           })
         } },
         { label: t('history.menu.reword'), disabled: !normal || isMerge, onClick: () => setDlg({ kind: 'reword', hash: h }) },
-        { label: t('history.menu.editCommit'), disabled: !normal || isMerge, onClick: () => { void op(() => api.editCommit(h), 'Edit commit') } },
+        { label: t('history.menu.editCommit'), disabled: !normal || isMerge, onClick: () => { void op(() => api.editCommit(h), 'Edit commit') } }, // English: opOutcome builds an English sentence
         sep,
         { label: t('history.menu.createFixup'), disabled: !staged, onClick: () => {
           void run(() => api.createFixupCommit(h, 'fixup', '')).then(r => { if (r !== undefined) notify(t('history.menu.fixupCreated')) })
         } },
         { label: t('history.menu.createSquash'), disabled: !staged, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'squash' }) },
         ...(features.fixupAmend ? [{ label: t('history.menu.createAmend'), disabled: !normal, onClick: () => setDlg({ kind: 'fixupMsg', hash: h, fixup: 'amend' }) }] : []),
-        { label: t('history.menu.amendStaged'), disabled: !staged || isMerge, onClick: () => { void op(() => api.amendCommit(h), 'Amend commit') } },
+        { label: t('history.menu.amendStaged'), disabled: !staged || isMerge, onClick: () => { void op(() => api.amendCommit(h), 'Amend commit') } }, // English: opOutcome builds an English sentence
       ],
     }
   }
@@ -524,8 +524,8 @@ export function HistoryView() {
     const stash = row.commit.refs?.find(r => r.kind === 'stash' && /^stash@\{\d+\}$/.test(r.name))
     const sn = stash ? Number(/\d+/.exec(stash.name)![0]) : -1
     const stashItems: MenuItem[] = stash ? [
-      { label: t('history.menu.applyStash'), onClick: () => { void op(() => api.stashApply(sn, false, false), 'Apply stash') } },
-      { label: t('history.menu.popStash'), onClick: () => { void op(() => api.stashApply(sn, true, false), 'Pop stash') } },
+      { label: t('history.menu.applyStash'), onClick: () => { void op(() => api.stashApply(sn, false, false), 'Apply stash') } }, // English: opOutcome builds an English sentence
+      { label: t('history.menu.popStash'), onClick: () => { void op(() => api.stashApply(sn, true, false), 'Pop stash') } }, // English: opOutcome builds an English sentence
       { label: t('history.menu.dropStash'), icon: <DeleteRegular />, danger: true, onClick: () => askDropStash(() => setDlg({ kind: 'dropStash', index: sn, ref: stash.name }), () => dropStash(sn, stash.name)) },
       sep,
     ] : []
@@ -814,6 +814,7 @@ export function HistoryView() {
       {dlg?.kind === 'branch' && <CreateBranchDialog start={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'push' && <PushDialog initial={{ commit: dlg.hash }} onClose={() => setDlg(null)} />}
+      {/* English: opOutcome builds an English sentence (the `Merge …` label of op) */}
       {dlg?.kind === 'merge' && <MergeDialog branch={dlg.target} label={dlg.label} current={status?.detached ? undefined : status?.branch}
         onClose={() => setDlg(null)} onSubmit={o => { setDlg(null); void op(() => api.merge(o), `Merge ${dlg.label}`, res => mergeOutcome(res, dlg.label, o.noCommit || o.squash)) }} />}
       {dlg?.kind === 'cherryPick' && <CherryPickDialog commits={dlg.commits} onClose={() => setDlg(null)} onDone={() => setMulti([])} />}

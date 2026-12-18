@@ -747,8 +747,8 @@
       "mergesNo": "Không có commit merge",
       "mergesOnly": "Chỉ commit merge",
       "limit": "Giới hạn số commit (0 = không giới hạn)",
-      "firstParent": "Chỉ parent đầu tiên",
-      "simplifyDecoration": "Đơn giản hóa theo nhãn ref"
+      "firstParent": "Chỉ theo commit cha đầu tiên",
+      "simplifyDecoration": "Đơn giản hóa theo ref"
     },
     "copyFailed": "Sao chép thất bại",
     "blame": {
@@ -760,7 +760,7 @@
       "move": {
         "off": "Tắt",
         "file": "Trong cùng tệp (-M)",
-        "sameCommit": "Từ các tệp đổi trong cùng commit (-C)",
+        "sameCommit": "Từ các tệp thay đổi trong cùng commit (-C)",
         "anyCommit": "Từ bất kỳ commit nào (-C -C -C)"
       },
       "tooLarge": "{{path}} quá lớn để blame",
@@ -803,7 +803,7 @@
       },
       "selectCommit": "Chọn một commit",
       "chipsMore": "+{{count}} nữa",
-      "containedError": "Chứa trong: {{message}}",
+      "containedError": "Có trong: {{message}}",
       "containedBranches": "Có trong các branch",
       "noBranches": "Không có branch",
       "containedTags": "Có trong các tag",
@@ -833,7 +833,7 @@
       "unknownStatus": "Trạng thái không rõ ({{status}})",
       "signer": "Người ký",
       "key": "Khóa",
-      "fingerprint": "Fingerprint",
+      "fingerprint": "Dấu vân tay",
       "trust": "Độ tin cậy"
     },
     "note": {
@@ -879,7 +879,7 @@
       "mergeBaseAt": "merge base {{hash}}",
       "mergeBase": "merge base",
       "workingDirectory": "Thư mục làm việc",
-      "swap": "Đảo",
+      "swap": "Hoán đổi",
       "fromMergeBase": "Từ merge base",
       "rangeDiff": "Range diff…"
     },
@@ -917,7 +917,7 @@
       "empty": "Cây trống"
     },
     "archive": {
-      "saveAs": "Lưu bản lưu trữ thành",
+      "saveAs": "Lưu tệp lưu trữ thành",
       "filterName": "Bản lưu trữ {{format}}",
       "saved": "Đã lưu bản lưu trữ vào {{path}}",
       "title": "Lưu trữ",
@@ -950,10 +950,10 @@
       "clearPath": "Xóa bộ lọc đường dẫn"
     },
     "stash": {
-      "dropped": "Đã drop {{ref}}",
-      "dropTitle": "Drop stash",
-      "dropButton": "Drop",
-      "dropConfirm": "Drop {{ref}}? Không thể hoàn tác."
+      "dropped": "Đã bỏ {{ref}}",
+      "dropTitle": "Bỏ stash",
+      "dropButton": "Bỏ",
+      "dropConfirm": "Bỏ {{ref}}? Không thể hoàn tác."
     },
     "build": {
       "serverSetting": "Cài đặt build server: {{message}}",
@@ -975,8 +975,8 @@
       "rangeDiffSelected": "Range diff với commit đã chọn…",
       "compare": "So sánh",
       "advanced": "Nâng cao",
-      "interactiveRebase": "Interactive rebase từ đây…",
-      "interactiveRebaseTitle": "Interactive rebase từ {{hash}}",
+      "interactiveRebase": "Rebase tương tác từ đây…",
+      "interactiveRebaseTitle": "Rebase tương tác từ {{hash}}",
       "reword": "Sửa thông điệp commit…",
       "editCommit": "Sửa commit (dừng lại để amend)",
       "createFixup": "Tạo commit fixup!",
@@ -988,7 +988,7 @@
       "openInBrowser": "Mở trong trình duyệt",
       "applyStash": "Apply stash",
       "popStash": "Pop stash",
-      "dropStash": "Drop stash…",
+      "dropStash": "Bỏ stash…",
       "cherryPickMany_other": "Cherry-pick {{count}} commit…",
       "revertMany_other": "Revert {{count}} commit…",
       "formatPatches": "Format patch {{from}}..{{to}}…",
@@ -1056,7 +1056,7 @@
       "revertedOrder": "Revert theo thứ tự này (mới nhất trước) trên {{target}}",
       "noCommit": "Không commit (-n)",
       "recordOrigin": "Thêm dòng 'cherry picked from' (-x)",
-      "mainline": "Parent dùng để so diff (mainline)",
+      "mainline": "Parent làm gốc để so sánh (mainline)",
       "parentWithHash": "Parent {{n}} — {{hash}}",
       "parent": "Parent {{n}}",
       "onlyParent1": "Chỉ parent 1 hợp lệ khi vùng chọn gồm cả commit merge và commit thường",
@@ -1084,11 +1084,11 @@
         "signed": "Ký bằng GPG mặc định",
         "signedKey": "Ký bằng GPG chỉ định"
       },
-      "keyId": "Key Id chỉ định",
+      "keyId": "ID khóa chỉ định",
       "message": "Thông điệp"
     },
     "tree": {
-      "copied": "Đã sao chép {{what}}",
+      "copied": "{{what}}: đã sao chép",
       "savedTo": "Đã lưu vào {{path}}",
       "fullPath": "Đường dẫn đầy đủ",
       "relativePath": "Đường dẫn tương đối",
@@ -1120,23 +1120,23 @@
       "resetDone": "Đã reset {{path}} về {{rev}}"
     },
     "view": {
-      "remoteBranches": "Hiện branch trên remote",
-      "tags": "Hiện tag",
-      "stashes": "Hiện stash",
-      "reflog": "Hiện reflog (commit không còn truy cập được hiện màu xám)",
-      "notes": "Hiện git notes",
-      "firstParent": "Chỉ parent đầu tiên",
-      "simplifyDecoration": "Đơn giản hóa theo nhãn ref",
+      "remoteBranches": "Hiện các branch remote",
+      "tags": "Hiện các tag",
+      "stashes": "Hiện các stash",
+      "reflog": "Hiện reflog (commit không truy cập được hiện màu xám)",
+      "notes": "Hiện git note",
+      "firstParent": "Chỉ theo commit cha đầu tiên",
+      "simplifyDecoration": "Đơn giản hóa theo ref",
       "sort": "Sắp xếp",
       "order": {
         "commitDate": "Ngày commit",
         "authorDate": "Ngày của tác giả",
-        "topological": "Theo topo",
+        "topological": "Theo cấu trúc (topo)",
         "gitDefault": "Mặc định của git"
       },
-      "highlightOwn": "Tô sáng commit của tôi",
-      "grayNonRelatives": "Làm mờ các commit không liên quan đến commit đã chọn",
-      "button": "Xem"
+      "highlightOwn": "Làm nổi bật commit của tôi",
+      "grayNonRelatives": "Làm xám các commit không liên quan đến commit đã chọn",
+      "button": "Hiển thị"
     }
   }
 }
