@@ -44,7 +44,7 @@ func (a *App) DeleteIndexLock() error {
 	opsMu.Lock()
 	n := len(ops)
 	opsMu.Unlock()
-	if n > 0 || (a.bg != nil && a.bg.Running()) {
+	if n > 0 || (a.bg.Load() != nil && a.bg.Load().Running()) {
 		return errors.New("an operation is running in the app; wait for it or cancel it first")
 	}
 	return r.DeleteIndexLock(a.ctx)
@@ -66,15 +66,15 @@ func (a *App) KillGitProcesses() int {
 	}
 	opsMu.Unlock()
 
-	if a.bg != nil {
+	if bg := a.bg.Load(); bg != nil {
 		// Block first, so no new fetch can start while we wait or if the wait
 		// times out; the release is deferred so every path unblocks.
-		unblock := a.bg.Block()
+		unblock := bg.Block()
 		defer unblock()
-		a.bg.CancelRunning()
+		bg.CancelRunning()
 		// Hold only waits for the cancelled fetch to end; it gives up after 2 s.
 		hctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		if rel, err := a.bg.Hold(hctx); err == nil {
+		if rel, err := bg.Hold(hctx); err == nil {
 			defer rel()
 		}
 		cancel()

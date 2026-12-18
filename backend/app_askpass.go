@@ -47,7 +47,7 @@ func (a *App) startAskpass() {
 		log.Printf("askpass: server not started: %v", err)
 		return
 	}
-	a.askpass = srv
+	a.askpass.Store(srv)
 	git.AskpassEnv = srv.Issue
 	git.AskpassQuietEnv = srv.IssueQuiet
 }
@@ -56,21 +56,22 @@ func (a *App) shutdown(ctx context.Context) {
 	a.scriptsCancel() // first: scripts must not emit events while the window closes
 	a.askpassDown.Store(true)
 	a.terms.CloseAll() // after the gate so no Exit event reaches the closing window; before askpass closes
-	if a.bg != nil {
-		a.bg.Stop() // cancels and awaits a running fetch while askpass is still up
+	if bg := a.bg.Load(); bg != nil {
+		bg.Stop() // cancels and awaits a running fetch while askpass is still up
 	}
-	if a.askpass != nil {
-		_ = a.askpass.Close()
+	if srv := a.askpass.Load(); srv != nil {
+		_ = srv.Close()
 	}
 	a.closeEditor()
 }
 
 // AnswerPrompt delivers the user's answer to a pending passphrase prompt.
 func (a *App) AnswerPrompt(id, answer string, remember, cancelled bool) error {
-	if a.askpass == nil {
+	srv := a.askpass.Load()
+	if srv == nil {
 		return errors.New("askpass unavailable")
 	}
-	err := a.askpass.Answer(id, answer, remember, cancelled)
+	err := srv.Answer(id, answer, remember, cancelled)
 	if errors.Is(err, askpass.ErrWrongPassphrase) {
 		return errors.New("wrong passphrase")
 	}

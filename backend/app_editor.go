@@ -42,30 +42,31 @@ func (a *App) startEditor() {
 		log.Printf("editor: server not started: %v", err)
 		return
 	}
-	a.editor = srv
+	a.editor.Store(srv)
 	git.MessageEditorEnv = srv.Issue
 }
 
 // closeEditor shuts the server down so no helper waits for an answer.
 func (a *App) closeEditor() {
-	if a.editor != nil {
-		_ = a.editor.Close()
+	if srv := a.editor.Load(); srv != nil {
+		_ = srv.Close()
 	}
 }
 
 // cancelEditorPrompts releases open prompts (repository switch): their git
 // commands stop instead of waiting for a dialog about another repository.
 func (a *App) cancelEditorPrompts() {
-	if a.editor != nil {
-		a.editor.CancelAll()
+	if srv := a.editor.Load(); srv != nil {
+		srv.CancelAll()
 	}
 }
 
 // AnswerMessage delivers the user's message to a pending commit message prompt
 // (cancelled stops the rebase at that commit).
 func (a *App) AnswerMessage(id, message string, cancelled bool) error {
-	if a.editor == nil {
+	srv := a.editor.Load()
+	if srv == nil {
 		return errors.New("message editor unavailable")
 	}
-	return a.editor.Answer(id, message, cancelled)
+	return srv.Answer(id, message, cancelled)
 }

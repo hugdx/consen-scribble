@@ -21,10 +21,14 @@ type BackgroundFetchEvent struct {
 // asking the user for anything; minutes <= 0 disables it.
 func (a *App) SetBackgroundFetch(minutes int, prune bool) {
 	a.bgPrune.Store(prune)
-	if a.bg == nil {
-		return
+	d := time.Duration(minutes) * time.Minute
+	if d < 0 {
+		d = 0
 	}
-	a.bg.SetInterval(time.Duration(minutes) * time.Minute)
+	a.bgEvery.Store(int64(d)) // begin1 applies it when the scheduler does not exist yet
+	if bg := a.bg.Load(); bg != nil {
+		bg.SetInterval(d)
+	}
 }
 
 // bgBusy skips a tick when no repository is open, a user operation runs, or
@@ -60,14 +64,15 @@ func (a *App) backgroundFetch(ctx context.Context) {
 // A running fetch is never killed (that could leave refs/remotes/*.lock): the
 // caller waits for it, and the UI is told through "bg:waiting" meanwhile.
 func (a *App) holdBackground() (release func()) {
-	if a.bg == nil {
+	bg := a.bg.Load()
+	if bg == nil {
 		return func() {}
 	}
-	if a.bg.Running() {
+	if bg.Running() {
 		runtime.EventsEmit(a.ctx, "bg:waiting", true)
 		defer runtime.EventsEmit(a.ctx, "bg:waiting", false)
 	}
-	rel, err := a.bg.Hold(a.ctx)
+	rel, err := bg.Hold(a.ctx)
 	if err != nil {
 		return func() {}
 	}

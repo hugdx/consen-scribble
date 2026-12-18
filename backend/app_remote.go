@@ -131,11 +131,11 @@ func (a *App) beginOp(opID string) (ctx context.Context, onLine func(string), fi
 	// the op while it waits returns at once (the command then fails as
 	// cancelled); the hold is already dropped in that case.
 	releaseBg := func() {}
-	if a.bg != nil {
-		if a.bg.Running() {
+	if bg := a.bg.Load(); bg != nil {
+		if bg.Running() {
 			emit("Waiting for the background fetch to finish…", -1)
 		}
-		if rel, err := a.bg.Hold(ctx); err == nil {
+		if rel, err := bg.Hold(ctx); err == nil {
 			releaseBg = rel
 		}
 	}

@@ -36,12 +36,13 @@ type App struct {
 	mu   sync.RWMutex
 	root string // absolute path of the open repository, "" if none
 
-	askpass     *askpass.Server       // nil if the server failed to start
+	askpass     atomic.Pointer[askpass.Server] // nil if the server failed to start (written at start, read by bindings)
 	passCache   *askpass.SessionCache // remembered SSH passphrases (memory only)
-	editor      *editor.Server        // nil if the server failed to start
+	editor      atomic.Pointer[editor.Server]  // nil if the server failed to start
 	askpassDown atomic.Bool           // set once shutdown starts; silences askpass UI events
 
-	bg      *bgfetch.Scheduler // background fetch; nil before startup
+	bg      atomic.Pointer[bgfetch.Scheduler] // background fetch; nil before startup
+	bgEvery atomic.Int64                      // requested background fetch interval (ns), applied by begin1 if it arrives first
 	bgPrune atomic.Bool        // --prune for background fetches
 
 	settings *settings.Store // user settings file; never nil
@@ -110,7 +111,12 @@ func (a *App) begin1() {
 	ctx := a.ctx
 	a.scriptsCancel()
 	a.scriptsCtx, a.scriptsCancel = context.WithCancel(ctx)
-	a.bg = bgfetch.New(bgfetch.Config{Fetch: a.backgroundFetch, Busy: a.bgBusy})
+	sch := bgfetch.New(bgfetch.Config{Fetch: a.backgroundFetch, Busy: a.bgBusy})
+	a.bg.Store(sch)
+	// SetBackgroundFetch may have arrived before the scheduler existed (deferred start).
+	if d := time.Duration(a.bgEvery.Load()); d > 0 {
+		sch.SetInterval(d)
+	}
 	a.startAskpass()
 	a.startEditor()
 	a.refreshAvatarPrefs()
