@@ -1,0 +1,12 @@
+# Product metadata for Consen - Scribble (Wails v3 format).
+# Single source of truth: scripts/version.sh reads info.version, and the
+# Windows / macOS asset stamping reads the rest.
+version: '3'
+info:
+  companyName: "Consen"
+  productName: "Consen - Scribble"
+  productIdentifier: "io.consen.scribble"
+  description: "Consen - Scribble: cross-platform Git GUI"
+  copyright: "Copyright © 2026 Consen"
+  comments: "Consen - Scribble: cross-platform Git GUI"
+  version: "0.1.0"

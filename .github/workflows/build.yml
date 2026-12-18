@@ -6,7 +6,7 @@ on:
   pull_request:
 
 env:
-  WAILS_VERSION: v2.17.3 # keep in sync with backend/go.mod
+  WAILS_VERSION: v3.1.0 # keep in sync with backend/go.mod
 
 jobs:
   frontend-typecheck:
@@ -67,11 +67,16 @@ jobs:
         run: npm test
         working-directory: frontend
       - name: Go tests
-        run: go test ./...
+        shell: bash
+        # Linux needs -tags gtk3 (package main links GTK3; default is GTK4).
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then tags="-tags gtk3"; else tags=""; fi
+          go test $tags ./...
         working-directory: backend
+      # TODO(M11 T8): macOS / Windows build steps move to scripts/build.sh / build.ps1.
       - name: Install Wails CLI
         if: runner.os != 'Linux'
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
       - name: Build
         if: runner.os != 'Linux'
         shell: bash
@@ -84,6 +89,18 @@ jobs:
       - name: Build & package (Linux, Docker)
         if: runner.os == 'Linux'
         run: scripts/build-linux-docker.sh --package
+      # After the build so backend/frontend/dist exists for the embed; same
+      # image and mounts as the build.
+      - name: Go vet (Linux, Docker)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e GOFLAGS=-buildvcs=false \
+            -e GOMODCACHE=/gomod -e GOCACHE=/gocache \
+            -v "$(go env GOMODCACHE):/gomod" -v "$(go env GOCACHE):/gocache" \
+            -v "$PWD:/src" -w /src/backend \
+            consen-scribble-linux-build:bookworm \
+            go vet -tags gtk3 ./...
       - name: Upload Linux packages
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4

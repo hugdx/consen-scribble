@@ -60,12 +60,7 @@ jobs:
           source scripts/version.sh
           # Windows VERSIONINFO / NSIS / macOS plist need plain X.Y.Z.
           NUMERIC="$(echo "$VERSION" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo 0.0.0)"
-          node -e '
-            const fs = require("fs"); const p = "backend/wails.json";
-            const j = JSON.parse(fs.readFileSync(p, "utf8"));
-            j.info.productVersion = process.argv[1];
-            fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
-          ' "$NUMERIC"
+          sed -i 's/^  version: .*/  version: "'"$NUMERIC"'"/' build/config.yml
           {
             echo "VERSION=$VERSION"
             echo "COMMIT=$COMMIT"

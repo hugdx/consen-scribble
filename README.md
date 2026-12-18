@@ -236,7 +236,7 @@ Version hiển thị trong Cài đặt › Giới thiệu (Settings › About) �
 
 - Biến môi trường `VERSION` nếu có: `VERSION=1.2.0 scripts/build.sh` (Windows: `$env:VERSION='1.2.0'`).
 - Nếu không: tag git gần nhất dạng `v*` (`v1.2.0` → `1.2.0`; sau tag thêm `-N-gHASH`, có thay đổi chưa commit thêm `-dirty`).
-- Không có tag: `productVersion` trong `backend/wails.json` + `-dev`.
+- Không có tag: `info.version` trong `build/config.yml` + `-dev`.
 
 ### Phát hành (GitHub Release)
 
@@ -258,7 +258,7 @@ Kèm `SHA256SUMS.txt`. Chạy tay từ tab *Actions → release → Run workflow
 ## Cấu trúc dự án
 
 ```
-backend/                Toàn bộ code Go (go.mod, wails.json; thư mục dự án của Wails)
+backend/                Toàn bộ code Go (go.mod; module Go của ứng dụng Wails v3)
 backend/main.go, app*.go  Wails app + các binding Go gọi từ frontend
 backend/internal/git/   Runner (os/exec), parser, DTO dùng chung, định vị git (locate.go)
 build/                  Tài nguyên nền tảng của Wails (icon, manifest, Info.plist, NSIS)

@@ -6,6 +6,8 @@ backend/frontend/dist
 .idea/
 .DS_Store
 build/dist
+build/.gen/
+backend/*.syso
 frontend/package.json.md5
 docs/superpowers/*
 .claude
