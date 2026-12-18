@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Button, Dropdown, Field, Input, Link, Option, Spinner, Switch, Text } from '@fluentui/react-components'
+import { useTranslation } from 'react-i18next'
 import { api, errorMessage } from '../../../api'
 import type { BuildServerConfig, BuildServerInfo, Remote } from '../../../api/types'
 import { useSettingsLayers } from '../../../state/settings'
@@ -11,20 +12,21 @@ import { SettingsNavContext, useReportBusy, useReportDirty } from '../settingsBu
 import '../../hosting/hosting.css'
 
 type BuildType = BuildServerConfig['type']
-const TYPES: { value: BuildType; label: string }[] = [
-  { value: '', label: 'Automatic (from the remote)' },
-  { value: 'none', label: 'None' },
-  { value: 'github-actions', label: 'GitHub Actions' },
-  { value: 'gitlab', label: 'GitLab CI' },
-  { value: 'azure', label: 'Azure Pipelines' },
-  { value: 'jenkins', label: 'Jenkins' },
-]
+const TYPES = [
+  { value: '', labelKey: 'settings.build.typeAuto' },
+  { value: 'none', labelKey: 'settings.build.typeNone' },
+  { value: 'github-actions', labelKey: 'settings.build.typeGithub' },
+  { value: 'gitlab', labelKey: 'settings.build.typeGitlab' },
+  { value: 'azure', labelKey: 'settings.build.typeAzure' },
+  { value: 'jenkins', labelKey: 'settings.build.typeJenkins' },
+] as const satisfies readonly { value: BuildType; labelKey: string }[]
 const EMPTY: BuildServerConfig = { type: '', remote: '', url: '', project: '', job: '', definitions: '' }
 const NO_REMOTES: Remote[] = []
 const DEFAULT_REMOTE = ''
 
 /** Settings › Build server: the global switch, and where the builds of the open repository come from. */
 export function BuildServerPage() {
+  const { t } = useTranslation()
   const { readOnly: fileReadOnly, root } = useSettingsLayers()
   const integrations = useIntegrations()
   const integrationsFailed = useIntegrationsFailed()
@@ -87,7 +89,7 @@ export function BuildServerPage() {
     setBusy(true); setError('')
     try {
       // Another repository could have been opened while the page was shown: never write this draft to it.
-      if (!cur.repoData || cur.repoData.root !== cur.root) throw new Error('The repository settings are not loaded.')
+      if (!cur.repoData || cur.repoData.root !== cur.root) throw new Error(t('settings.repoSettingsNotLoaded'))
       const clean = normalizeConfig(draft)
       await api.saveRepoIntegrations(cur.repoData.root, { ...cur.repoData.integrations, buildServer: clean })
       if (alive.current) setDraft(clean)
@@ -130,81 +132,78 @@ export function BuildServerPage() {
   const fields = fieldsFor(draft.type)
   const remoteNames = remotes.list.map(r => r.name)
   if (draft.remote !== '' && !remoteNames.includes(draft.remote)) remoteNames.push(draft.remote)
-  const typeLabel = TYPES.find(t => t.value === draft.type)?.label ?? draft.type
+  const typeEntry = TYPES.find(x => x.value === draft.type)
+  const typeLabel = typeEntry ? t(typeEntry.labelKey) : draft.type
 
   return (
     <div className="hosting-page">
-      <Text as="h3" weight="semibold" size={400} block>Build status</Text>
-      <Switch label="Show build status" checked={globalOn} disabled={integrations === null || fileReadOnly || busy}
+      <Text as="h3" weight="semibold" size={400} block>{t('settings.build.title')}</Text>
+      <Switch label={t('settings.build.show')} checked={globalOn} disabled={integrations === null || fileReadOnly || busy}
               onChange={(_, d) => void saveGlobal(d.checked)} />
-      <Text size={200} className="muted" block>
-        When on, the app asks the build server for recent builds about once a minute while the history is shown.
-      </Text>
-      {integrations === null && !integrationsFailed && <Spinner size="tiny" label="Loading…" />}
-      {integrationsFailed && <Text className="muted">The integrations settings could not be read.</Text>}
+      <Text size={200} className="muted" block>{t('settings.build.showNote')}</Text>
+      {integrations === null && !integrationsFailed && <Spinner size="tiny" label={t('common.loading')} />}
+      {integrationsFailed && <Text className="muted">{t('settings.build.integrationsUnreadable')}</Text>}
       {globalError && <Text className="settings-error" block>{globalError}</Text>}
 
-      <Text as="h3" weight="semibold" size={400} block className="settings-h">This repository</Text>
-      {!root && <Text className="muted">Open a repository to choose its build server.</Text>}
-      {root && saved === null && repoLoading && <Spinner size="tiny" label="Loading…" />}
-      {root && saved === null && !repoLoading && <Text className="muted">The repository settings could not be read.</Text>}
+      <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.build.thisRepo')}</Text>
+      {!root && <Text className="muted">{t('settings.build.openRepo')}</Text>}
+      {root && saved === null && repoLoading && <Spinner size="tiny" label={t('common.loading')} />}
+      {root && saved === null && !repoLoading && <Text className="muted">{t('settings.build.repoUnreadable')}</Text>}
       {root && saved !== null && <>
-        {readOnly && <Text className="settings-error" size={200}>
-          The settings file was written by a newer version of the app, or could not be loaded: the build server cannot be changed.
-        </Text>}
-        <Field label="Build server">
+        {readOnly && <Text className="settings-error" size={200}>{t('settings.build.readOnly')}</Text>}
+        <Field label={t('settings.build.server')}>
           <Dropdown value={typeLabel} selectedOptions={[draft.type]} disabled={locked}
                     onOptionSelect={(_, d) => d.optionValue !== undefined && set({ type: d.optionValue as BuildType })}>
-            {TYPES.map(t => <Option key={t.value} value={t.value}>{t.label}</Option>)}
+            {TYPES.map(x => <Option key={x.value} value={x.value}>{t(x.labelKey)}</Option>)}
           </Dropdown>
         </Field>
         {fields.includes('remote') && (
-          <Field label="Remote" hint={remotes.error || 'The remote whose host provides the builds.'}>
-            <Dropdown value={draft.remote === '' ? 'Default remote' : draft.remote} selectedOptions={[draft.remote]} disabled={locked}
+          <Field label={t('settings.build.remote')} hint={remotes.error || t('settings.build.remoteHint')}>
+            <Dropdown value={draft.remote === '' ? t('settings.build.defaultRemote') : draft.remote} selectedOptions={[draft.remote]} disabled={locked}
                       onOptionSelect={(_, d) => d.optionValue !== undefined && set({ remote: d.optionValue })}>
-              <Option value={DEFAULT_REMOTE}>Default remote</Option>
+              <Option value={DEFAULT_REMOTE}>{t('settings.build.defaultRemote')}</Option>
               {remoteNames.map(n => <Option key={n} value={n}>{n}</Option>)}
             </Dropdown>
           </Field>
         )}
         {fields.includes('url') && (
-          <Field label={draft.type === 'azure' ? 'Organization URL' : draft.type === 'jenkins' ? 'Jenkins URL' : 'Server URL'}
-                 hint={draft.type === 'gitlab' ? 'Empty = the remote’s server.' : draft.type === 'azure' ? 'For example https://dev.azure.com/org. Empty = the remote’s organization.' : undefined}>
+          <Field label={draft.type === 'azure' ? t('settings.build.orgUrl') : draft.type === 'jenkins' ? t('settings.build.jenkinsUrl') : t('settings.build.serverUrl')}
+                 hint={draft.type === 'gitlab' ? t('settings.build.urlHintGitlab') : draft.type === 'azure' ? t('settings.build.urlHintAzure') : undefined}>
             <Input value={draft.url} disabled={locked} onChange={(_, d) => set({ url: d.value })} />
           </Field>
         )}
         {fields.includes('project') && (
-          <Field label="Project" hint={draft.type === 'gitlab' ? 'Group/project. Empty = the remote’s project.' : 'Empty = the remote’s project.'}>
+          <Field label={t('settings.build.project')} hint={draft.type === 'gitlab' ? t('settings.build.projectHintGitlab') : t('settings.build.projectHint')}>
             <Input value={draft.project} disabled={locked} onChange={(_, d) => set({ project: d.value })} />
           </Field>
         )}
         {fields.includes('job') && (
-          <Field label="Job" hint="The job name, or folder/job for a job in a folder.">
+          <Field label={t('settings.build.job')} hint={t('settings.build.jobHint')}>
             <Input value={draft.job} disabled={locked} onChange={(_, d) => set({ job: d.value })} />
           </Field>
         )}
         {fields.includes('definitions') && (
-          <Field label="Definition IDs" hint="Pipeline numbers separated by commas. Empty = all pipelines.">
+          <Field label={t('settings.build.definitions')} hint={t('settings.build.definitionsHint')}>
             <Input value={draft.definitions} disabled={locked} onChange={(_, d) => set({ definitions: d.value })} />
           </Field>
         )}
         <div className="settings-field">
-          <Button appearance="primary" disabled={locked || !dirty} onClick={() => void save()}>{busy ? <Spinner size="extra-tiny" /> : 'Save'}</Button>
-          <Button disabled={locked || !dirty} onClick={revert}>Revert</Button>
+          <Button appearance="primary" disabled={locked || !dirty} onClick={() => void save()}>{busy ? <Spinner size="extra-tiny" /> : t('common.save')}</Button>
+          <Button disabled={locked || !dirty} onClick={revert}>{t('settings.revert')}</Button>
         </div>
         {error && <Text className="settings-error" block>{error}</Text>}
 
         <Text size={200} block>
-          {!globalOn ? <span className="muted">Turn on “Show build status” to use this setting.</span>
-            : info === null ? <span className="muted">Checking the setting…</span>
+          {!globalOn ? <span className="muted">{t('settings.build.turnOn')}</span>
+            : info === null ? <span className="muted">{t('settings.build.checking')}</span>
             : info.error ? <span className="settings-error">{info.error}</span>
-            : info.enabled ? <>Builds come from {info.label}.</>
-            : <span className="muted">No build server for this repository.</span>}
-          {dirty && globalOn && info !== null && <span className="muted"> (the saved setting; save to apply your changes)</span>}
+            : info.enabled ? <>{t('settings.build.from', { label: info.label })}</>
+            : <span className="muted">{t('settings.build.noServer')}</span>}
+          {dirty && globalOn && info !== null && <span className="muted"> {t('settings.build.savedSetting')}</span>}
         </Text>
         <Text size={200} className="muted" block>
-          Builds are read with the token saved for the server (public repositories may work without one).{' '}
-          <Link onClick={() => goTo('hosting')}>Add a token…</Link>
+          {t('settings.build.tokenNote')}{' '}
+          <Link onClick={() => goTo('hosting')}>{t('settings.build.addToken')}</Link>
         </Text>
       </>}
     </div>

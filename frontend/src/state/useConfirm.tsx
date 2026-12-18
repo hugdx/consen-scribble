@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { Checkbox } from '@fluentui/react-components'
+import { tk } from '../i18n'
 import { api } from '../api'
 import { getSettings, setSettings } from './settings'
-import { dontAskLabel, hasTrackedChanges, needsConfirm, type ConfirmKey } from './confirmations'
+import { CONFIRMATIONS, dontAskLabel, hasTrackedChanges, needsConfirm, type ConfirmKey } from './confirmations'
 
 /**
  * `ask(show, proceed, dirty?)`: calls `show()` to open the confirm, or `proceed()` when the user switched it off.
@@ -20,7 +21,9 @@ export function useDontAskAgain(key: ConfirmKey, open = true): { checkbox: React
   const [checked, setChecked] = useState(false)
   // A dialog hosted by a long-lived parent passes `open`: the tick is cleared when it closes, so Cancel forgets it.
   useEffect(() => { if (!open) setChecked(false) }, [open])
-  const label = dontAskLabel(key)
+  const english = dontAskLabel(key)
+  const lock = CONFIRMATIONS.find(c => c.key === key)?.lock ?? 'never'
+  const label = english === null ? null : tk('confirmations.dontAsk.' + lock, english)
   const checkbox = label === null ? null
     : <Checkbox checked={checked} label={label} onChange={(_, d) => setChecked(!!d.checked)} />
   const commit = () => {

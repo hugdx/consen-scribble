@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Checkbox, Dropdown, Field, Input, MessageBar, MessageBarBody, Option, Spinner, Text, Tooltip } from '@fluentui/react-components'
 import { AddRegular, ArrowSyncRegular, DeleteRegular } from '@fluentui/react-icons'
+import { useTranslation } from 'react-i18next'
 import { api, errorMessage, newOpId } from '../../../api'
 import type { AccountInput, AccountView, HostServer, TokenKind } from '../../../api/types'
 import { Dialog } from '../../../components/Dialog'
@@ -15,19 +16,16 @@ import { useReportBusy, useReportDirty } from '../settingsBusy'
 import '../../hosting/hosting.css'
 
 const KINDS: TokenKind[] = ['github', 'gitlab', 'azure', 'jenkins']
-const URL_PLACEHOLDER: Record<TokenKind, string> = {
-  github: 'https://github.example.com', gitlab: 'https://gitlab.com (empty for gitlab.com)',
-  azure: 'https://dev.azure.com (empty for dev.azure.com)', jenkins: 'https://ci.example.com',
-}
-const HELP: Record<TokenKind, string> = {
-  github: 'A personal access token. Classic: scope repo (or public_repo for public repositories). Fine-grained: Pull requests read / write, Contents read, Actions read, Commit statuses read.',
-  gitlab: 'A personal access token with the read_api scope (build status).',
-  azure: 'A personal access token with Build (read).',
-  jenkins: 'The user name and an API token of that user. The token is sent only to the Jenkins server above.',
-}
+const URL_PLACEHOLDER = {
+  github: 'settings.hosting.urlGithub', gitlab: 'settings.hosting.urlGitlab', azure: 'settings.hosting.urlAzure', jenkins: 'settings.hosting.urlJenkins',
+} as const satisfies Record<TokenKind, string>
+const HELP = {
+  github: 'settings.hosting.helpGithub', gitlab: 'settings.hosting.helpGitlab', azure: 'settings.hosting.helpAzure', jenkins: 'settings.hosting.helpJenkins',
+} as const satisfies Record<TokenKind, string>
 
 /** Add (or replace) an account: the token goes to Go, is verified for GitHub and is kept in the keyring. */
 function AddAccountDialog({ onSaved, onClose }: { onSaved: (v: AccountView) => void; onClose: () => void }) {
+  const { t } = useTranslation()
   const [kind, setKind] = useState<TokenKind>('github')
   const [enterprise, setEnterprise] = useState(false)
   const [url, setUrl] = useState('')
@@ -66,32 +64,30 @@ function AddAccountDialog({ onSaved, onClose }: { onSaved: (v: AccountView) => v
   }
 
   return (
-    <Dialog title="Add account" ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
-      <Button onClick={cancel}>Cancel</Button>
-      <Button appearance="primary" disabled={busy || !ready} onClick={() => void save()}>{busy ? <Spinner size="extra-tiny" /> : 'Save'}</Button>
+    <Dialog title={t('settings.hosting.addAccount')} ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
+      <Button onClick={cancel}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={busy || !ready} onClick={() => void save()}>{busy ? <Spinner size="extra-tiny" /> : t('common.save')}</Button>
     </>}>
       <div className="hosting-form" onKeyDown={enterToSubmit(() => void save())}>
-        <Field label="Kind">
+        <Field label={t('settings.hosting.kind')}>
           <Dropdown disabled={busy} value={TOKEN_KIND_LABEL[kind]} selectedOptions={[kind]}
                     onOptionSelect={(_, d) => { if (d.optionValue) { setKind(d.optionValue as TokenKind); setError('') } }}>
             {KINDS.map(k => <Option key={k} value={k}>{TOKEN_KIND_LABEL[k]}</Option>)}
           </Dropdown>
         </Field>
-        {kind === 'github' && <Checkbox disabled={busy} checked={enterprise} label="A GitHub server other than github.com"
+        {kind === 'github' && <Checkbox disabled={busy} checked={enterprise} label={t('settings.hosting.otherGithub')}
                                         onChange={(_, d) => setEnterprise(!!d.checked)} />}
         {showUrl && (
-          <Field label={kind === 'jenkins' ? 'Server URL' : 'Server URL (optional for the public service)'}>
-            <Input disabled={busy} value={url} placeholder={URL_PLACEHOLDER[kind]} onChange={(_, d) => setUrl(d.value)} />
+          <Field label={kind === 'jenkins' ? t('settings.hosting.serverUrl') : t('settings.hosting.serverUrlOptional')}>
+            <Input disabled={busy} value={url} placeholder={t(URL_PLACEHOLDER[kind])} onChange={(_, d) => setUrl(d.value)} />
           </Field>
         )}
-        {needsUser && <Field label="User name"><Input disabled={busy} value={user} onChange={(_, d) => setUser(d.value)} /></Field>}
-        <Field label="Token">
+        {needsUser && <Field label={t('settings.hosting.userName')}><Input disabled={busy} value={user} onChange={(_, d) => setUser(d.value)} /></Field>}
+        <Field label={t('settings.hosting.token')}>
           <Input disabled={busy} type="password" autoComplete="off" value={token} onChange={(_, d) => setToken(d.value)} />
         </Field>
-        <Text size={200} className="muted" block>{HELP[kind]}</Text>
-        <Text size={200} className="muted" block>
-          Tokens are sent over https only, and only to their own server. They are kept in the system keyring, never in the settings file.
-        </Text>
+        <Text size={200} className="muted" block>{t(HELP[kind])}</Text>
+        <Text size={200} className="muted" block>{t('settings.hosting.tokenNote')}</Text>
         {error && <Text className="settings-error" block>{error}</Text>}
       </div>
     </Dialog>
@@ -108,6 +104,7 @@ const SERVER_LABEL: Record<HostServer['kind'], string> = { github: 'GitHub Enter
 
 /** Settings › Hosting: accounts and tokens, self-hosted servers. */
 export function HostingPage() {
+  const { t } = useTranslation()
   const { readOnly } = useSettingsLayers()
   const { notify } = useRepo()
   const integrations = useIntegrations()
@@ -152,35 +149,33 @@ export function HostingPage() {
     try {
       const w = await api.removeHostToken(a.kind, a.origin)
       if (w) setWarning(w) // the account is gone but the keyring could not be asked; never dropped silently
-    } catch (e) { setAccError(errorMessage(e)) } finally { setBusy(false); setTick(t => t + 1) }
+    } catch (e) { setAccError(errorMessage(e)) } finally { setBusy(false); setTick(n => n + 1) }
   }
   const retry = async () => {
     setBusy(true); setAccError('')
-    try { await api.retryKeyring() } catch (e) { setAccError(errorMessage(e)) } finally { setBusy(false); setTick(t => t + 1) }
+    try { await api.retryKeyring() } catch (e) { setAccError(errorMessage(e)) } finally { setBusy(false); setTick(n => n + 1) }
   }
   const keyringDown = (accounts ?? []).some(a => a.storage.where === 'session' || (!a.hasToken && a.storage.note !== ''))
 
   return (
     <div className="hosting-page">
-      {readOnly && <Text className="settings-error" size={200}>The settings file was written by a newer version of the app, or could not be loaded: accounts and servers cannot be changed.</Text>}
+      {readOnly && <Text className="settings-error" size={200}>{t('settings.hosting.readOnly')}</Text>}
 
-      <Text as="h3" weight="semibold" size={400} block>Accounts and tokens</Text>
-      <Text size={200} className="muted" block>
-        A token lets the app read build status and use the hosting API. The app sends it only to its own server, over https.
-      </Text>
+      <Text as="h3" weight="semibold" size={400} block>{t('settings.hosting.accounts')}</Text>
+      <Text size={200} className="muted" block>{t('settings.hosting.accountsNote')}</Text>
       {loadError && <Text className="settings-error" block>{loadError}</Text>}
       {warning && (
         <MessageBar intent="warning"><MessageBarBody>{warning}</MessageBarBody>
-          <Button size="small" onClick={() => setWarning('')}>Dismiss</Button></MessageBar>
+          <Button size="small" onClick={() => setWarning('')}>{t('settings.dismiss')}</Button></MessageBar>
       )}
       {keyringDown && (
         <MessageBar intent="warning"><MessageBarBody>
-          The system keyring could not be used. Tokens saved now are kept for this session only.
-          {' '}<Button size="small" icon={<ArrowSyncRegular />} disabled={busy} onClick={() => void retry()}>Retry</Button>
+          {t('settings.hosting.keyringDown')}
+          {' '}<Button size="small" icon={<ArrowSyncRegular />} disabled={busy} onClick={() => void retry()}>{t('common.retry')}</Button>
         </MessageBarBody></MessageBar>
       )}
-      {accounts === null && !loadError && <Spinner size="tiny" label="Loading…" />}
-      {accounts !== null && accounts.length === 0 && !loadError && <Text className="muted">No accounts.</Text>}
+      {accounts === null && !loadError && <Spinner size="tiny" label={t('common.loading')} />}
+      {accounts !== null && accounts.length === 0 && !loadError && <Text className="muted">{t('settings.hosting.noAccounts')}</Text>}
       {accounts !== null && accounts.length > 0 && (
         <table className="hosting-table">
           <tbody>
@@ -188,12 +183,12 @@ export function HostingPage() {
               <tr key={`${a.kind}|${a.origin}`}>
                 <td>{accountLabel(a)}</td>
                 <td>
-                  {a.storage.where === 'keyring' && <Tooltip content={a.storage.note || 'Kept in the system keyring'} relationship="description"><Badge appearance="tint" color="success">Keyring</Badge></Tooltip>}
-                  {a.storage.where === 'session' && <Tooltip content={a.storage.note || 'Kept in memory until the app closes'} relationship="description"><Badge appearance="tint" color="warning">This session only</Badge></Tooltip>}
-                  {a.storage.where === '' && <Tooltip content={a.storage.note || 'No token is stored'} relationship="description"><Badge appearance="tint" color="danger">No token</Badge></Tooltip>}
+                  {a.storage.where === 'keyring' && <Tooltip content={a.storage.note || t('settings.hosting.keyringTip')} relationship="description"><Badge appearance="tint" color="success">{t('settings.hosting.keyring')}</Badge></Tooltip>}
+                  {a.storage.where === 'session' && <Tooltip content={a.storage.note || t('settings.hosting.sessionTip')} relationship="description"><Badge appearance="tint" color="warning">{t('settings.hosting.sessionOnly')}</Badge></Tooltip>}
+                  {a.storage.where === '' && <Tooltip content={a.storage.note || t('settings.hosting.noTokenTip')} relationship="description"><Badge appearance="tint" color="danger">{t('settings.hosting.noToken')}</Badge></Tooltip>}
                 </td>
                 <td className="hosting-actions">
-                  <Button size="small" appearance="subtle" icon={<DeleteRegular />} disabled={locked} onClick={() => setRemoving(a)}>Remove</Button>
+                  <Button size="small" appearance="subtle" icon={<DeleteRegular />} disabled={locked} onClick={() => setRemoving(a)}>{t('settings.remove')}</Button>
                 </td>
               </tr>
             ))}
@@ -201,39 +196,37 @@ export function HostingPage() {
         </table>
       )}
       {accError && <Text className="settings-error" block>{accError}</Text>}
-      <div><Button icon={<AddRegular />} disabled={locked} onClick={() => setAdding(true)}>Add account…</Button></div>
+      <div><Button icon={<AddRegular />} disabled={locked} onClick={() => setAdding(true)}>{t('settings.hosting.addAccountButton')}</Button></div>
 
-      <Text as="h3" weight="semibold" size={400} block className="settings-h">Self-hosted servers</Text>
-      <Text size={200} className="muted" block>
-        Servers that are not github.com, gitlab.com, dev.azure.com or bitbucket.org. Host names are separated by commas; the API URL is optional.
-      </Text>
-      {integrations === null && <Text className="muted">The saved servers could not be read.</Text>}
+      <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.hosting.servers')}</Text>
+      <Text size={200} className="muted" block>{t('settings.hosting.serversNote')}</Text>
+      {integrations === null && <Text className="muted">{t('settings.hosting.serversUnreadable')}</Text>}
       {integrations !== null && <>
-        {rows.length === 0 && <Text className="muted">No servers.</Text>}
+        {rows.length === 0 && <Text className="muted">{t('settings.hosting.noServers')}</Text>}
         {rows.map((r, i) => (
           <div key={i} className="hosting-server" onKeyDown={enterToSubmit(() => void saveServers())}>
-            <Field label="Kind">
+            <Field label={t('settings.hosting.kind')}>
               <Dropdown disabled={locked} value={SERVER_LABEL[r.kind]} selectedOptions={[r.kind]}
                         onOptionSelect={(_, d) => d.optionValue && patchRow(i, { kind: d.optionValue as HostServer['kind'] })}>
                 {SERVER_KINDS.map(k => <Option key={k} value={k}>{SERVER_LABEL[k]}</Option>)}
               </Dropdown>
             </Field>
-            <Field label="Host names"><Input disabled={locked} value={r.hosts} placeholder="git.example.com" onChange={(_, d) => patchRow(i, { hosts: d.value })} /></Field>
-            <Field label="Web URL"><Input disabled={locked} value={r.webUrl} placeholder="https://git.example.com" onChange={(_, d) => patchRow(i, { webUrl: d.value })} /></Field>
-            <Field label="API URL (optional)"><Input disabled={locked} value={r.apiUrl} onChange={(_, d) => patchRow(i, { apiUrl: d.value })} /></Field>
-            <Button appearance="subtle" icon={<DeleteRegular />} aria-label="Remove server" disabled={locked} onClick={() => setRows(rs => rs.filter((_, j) => j !== i))} />
+            <Field label={t('settings.hosting.hostNames')}><Input disabled={locked} value={r.hosts} placeholder={t('settings.hosting.hostPlaceholder')} onChange={(_, d) => patchRow(i, { hosts: d.value })} /></Field>
+            <Field label={t('settings.hosting.webUrl')}><Input disabled={locked} value={r.webUrl} placeholder={t('settings.hosting.webUrlPlaceholder')} onChange={(_, d) => patchRow(i, { webUrl: d.value })} /></Field>
+            <Field label={t('settings.hosting.apiUrl')}><Input disabled={locked} value={r.apiUrl} onChange={(_, d) => patchRow(i, { apiUrl: d.value })} /></Field>
+            <Button appearance="subtle" icon={<DeleteRegular />} aria-label={t('settings.hosting.removeServer')} disabled={locked} onClick={() => setRows(rs => rs.filter((_, j) => j !== i))} />
           </div>
         ))}
         {serverError && <Text className="settings-error" block>{serverError}</Text>}
         <div className="settings-field">
-          <Button icon={<AddRegular />} disabled={locked} onClick={() => setRows(rs => [...rs, { kind: 'github', hosts: '', webUrl: '', apiUrl: '' }])}>Add server</Button>
-          <Button appearance="primary" disabled={locked || !dirty} onClick={() => void saveServers()}>{busy ? <Spinner size="extra-tiny" /> : 'Save servers'}</Button>
-          <Button disabled={locked || !dirty} onClick={() => { setRows(JSON.parse(savedJson ?? '[]') as ServerRow[]); setServerError('') }}>Revert</Button>
+          <Button icon={<AddRegular />} disabled={locked} onClick={() => setRows(rs => [...rs, { kind: 'github', hosts: '', webUrl: '', apiUrl: '' }])}>{t('settings.hosting.addServer')}</Button>
+          <Button appearance="primary" disabled={locked || !dirty} onClick={() => void saveServers()}>{busy ? <Spinner size="extra-tiny" /> : t('settings.hosting.saveServers')}</Button>
+          <Button disabled={locked || !dirty} onClick={() => { setRows(JSON.parse(savedJson ?? '[]') as ServerRow[]); setServerError('') }}>{t('settings.revert')}</Button>
         </div>
       </>}
 
-      {adding && <AddAccountDialog onSaved={() => setTick(t => t + 1)} onClose={() => setAdding(false)} />}
-      {removing && <ConfirmDialog title="Remove token" text={`Remove the token for ${accountLabel(removing)}?`} okLabel="Remove" danger
+      {adding && <AddAccountDialog onSaved={() => setTick(n => n + 1)} onClose={() => setAdding(false)} />}
+      {removing && <ConfirmDialog title={t('settings.hosting.removeTokenTitle')} text={t('settings.hosting.removeTokenText', { account: accountLabel(removing) })} okLabel={t('settings.remove')} danger
                                   onOk={() => void remove(removing)} onClose={() => setRemoving(null)} />}
     </div>
   )

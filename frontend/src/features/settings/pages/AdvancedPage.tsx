@@ -35,16 +35,16 @@ export function AdvancedPage() {
   }
 
   return <>
-    <Text as="h3" weight="semibold" size={400} block>Git setup</Text>
+    <Text as="h3" weight="semibold" size={400} block>{t('settings.advanced.gitSetup')}</Text>
     <div className="settings-field">
-      <Switch label="Check git setup at startup" checked={startup.value} onChange={(_, d) => startup.set(d.checked)} />
+      <Switch label={t('settings.advanced.checkAtStartup')} checked={startup.value} onChange={(_, d) => startup.set(d.checked)} />
     </div>
     <div className="settings-field">
-      <Button disabled={checking} onClick={() => void check()}>{checking ? <Spinner size="extra-tiny" /> : 'Check now'}</Button>
+      <Button disabled={checking} onClick={() => void check()}>{checking ? <Spinner size="extra-tiny" /> : t('settings.advanced.checkNow')}</Button>
     </div>
     {error && <Text className="settings-error" block>{error}</Text>}
     {issues && (issues.length === 0
-      ? <Text block>No problems found.</Text>
+      ? <Text block>{t('settings.advanced.noProblems')}</Text>
       : <ul className="settings-issues">
           {issues.map(i => <li key={i.id}><b>{i.severity}</b>: {i.message}</li>)}
         </ul>)}
@@ -58,17 +58,17 @@ export function AdvancedPage() {
       </Field>
     </div>
 
-    <Text as="h3" weight="semibold" size={400} block className="settings-h">Where settings are stored</Text>
-    <Text block className="settings-path">Settings file: {path || '(unknown)'}</Text>
-    <Text block className="settings-path">This repository: {repoPath || '(none)'}</Text>
+    <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.advanced.whereStored')}</Text>
+    <Text block className="settings-path">{t('settings.advanced.settingsFile', { path: path || t('settings.advanced.unknown') })}</Text>
+    <Text block className="settings-path">{t('settings.advanced.thisRepo', { path: repoPath || t('common.none') })}</Text>
 
-    <Text as="h3" weight="semibold" size={400} block className="settings-h">Reset</Text>
+    <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.advanced.reset')}</Text>
     <div>
-      <Button icon={<ArrowResetRegular />} onClick={() => setConfirmReset(true)}>Reset all settings…</Button>
+      <Button icon={<ArrowResetRegular />} onClick={() => setConfirmReset(true)}>{t('settings.advanced.resetAll')}</Button>
     </div>
     {confirmReset && (
-      <ConfirmDialog danger title="Reset all settings" okLabel="Reset"
-        text={'Every setting returns to its default: appearance, shortcuts, confirmations and the overrides of the open repository.\nGit configuration is not changed.'}
+      <ConfirmDialog danger title={t('settings.advanced.resetTitle')} okLabel={t('settings.advanced.reset')}
+        text={t('settings.advanced.resetText')}
         onOk={() => { setGlobalSettings(DEFAULT_SETTINGS); clearRepoSettings(REPO_KEYS) }}
         onClose={() => setConfirmReset(false)} />
     )}

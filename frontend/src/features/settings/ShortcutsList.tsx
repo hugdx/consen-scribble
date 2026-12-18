@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Button, Text } from '@fluentui/react-components'
+import { useTranslation } from 'react-i18next'
+import { tk } from '../../i18n'
 import { GLOBAL_HOTKEYS, LOCAL_HOTKEYS, keyName } from '../../state/hotkeys'
 import { assignHotkey, effectiveHotkeys, hotkeyOwner, validateHotkey } from '../../state/hotkeyModel'
 import { setSettings, useSettings, useSettingsLayers } from '../../state/settings'
 import { api, errorMessage } from '../../api'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { reloadScripts, useScripts } from '../scripts/scriptStore'
+import { slug } from './slug'
 import './settings.css'
 
 const isMac = /Mac/i.test(navigator.platform)
@@ -15,13 +18,15 @@ const MODIFIER_KEYS = ['Control', 'Shift', 'Alt', 'Meta']
 
 /** Capture target: focused while waiting for the next key press; losing focus cancels. */
 function Capture({ onBlur }: { onBlur: () => void }) {
+  const { t } = useTranslation()
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => { ref.current?.focus() }, [])
-  return <span ref={ref} tabIndex={0} className="shortcuts-capture" onBlur={onBlur}>Press a key… (Esc cancels)</span>
+  return <span ref={ref} tabIndex={0} className="shortcuts-capture" onBlur={onBlur}>{t('settings.shortcuts.capture')}</span>
 }
 
 /** All keyboard shortcuts, grouped. The global ones can be changed, cleared and reset. */
 export function ShortcutsList() {
+  const { t } = useTranslation()
   const s = useSettings()
   const [capturing, setCapturing] = useState<string | null>(null)
   const [error, setError] = useState<{ id: string; text: string } | null>(null)
@@ -48,7 +53,7 @@ export function ShortcutsList() {
     if (c.owner.id.startsWith('script:')) {
       // The new assignment could not be saved either, so the script keeps its shortcut. A later failure of
       // the global save after the scripts were saved is accepted: setSettings only fails on a read-only layer.
-      if (readOnly) { setError({ id: c.id, text: 'Settings are read-only, so the shortcut cannot be taken from a script' }); return }
+      if (readOnly) { setError({ id: c.id, text: t('settings.shortcuts.readOnly') }); return }
       const sid = c.owner.id.slice('script:'.length)
       try {
         await api.saveScripts(scripts.map(x => (x.id === sid ? { ...x, hotkey: '' } : x)))
@@ -74,6 +79,8 @@ export function ShortcutsList() {
     if (!groups.has(h.group)) groups.set(h.group, [])
     groups.get(h.group)!.push(h)
   }
+  /** A global shortcut is named in the current language; a script keeps its own name. */
+  const ownerLabel = (o: { id: string; label: string }) => (GLOBAL_HOTKEYS.some(h => h.id === o.id) ? tk('hotkeys.' + o.id, o.label) : o.label)
   const defaultKeys = (id: string) => GLOBAL_HOTKEYS.find(h => h.id === id)!.keys
 
   return (
@@ -81,7 +88,7 @@ export function ShortcutsList() {
       <div className="shortcuts">
         {[...groups].map(([g, items]) => (
           <section key={g} className="shortcuts-group">
-            <h4>{g}</h4>
+            <h4>{tk('hotkeys.groups.' + slug(g), g)}</h4>
             <table><tbody>
               {items.map(h => {
                 const fixed = h.id === 'refresh'
@@ -91,17 +98,17 @@ export function ShortcutsList() {
                     <td className="shortcuts-keys">
                       {capturing === h.id
                         ? <Capture onBlur={() => setCapturing(null)} />
-                        : h.keys === '' ? <span className="shortcuts-none">(none)</span> : <kbd>{show(h.keys)}</kbd>}
+                        : h.keys === '' ? <span className="shortcuts-none">{t('common.none')}</span> : <kbd>{show(h.keys)}</kbd>}
                     </td>
                     <td>
-                      {h.label}
+                      {tk('hotkeys.' + h.id, h.label)}
                       {error?.id === h.id && <div className="shortcuts-error" role="alert">{error.text}</div>}
                     </td>
                     <td className="shortcuts-actions">
                       {!fixed && <>
-                        <Button size="small" appearance="subtle" onClick={() => { setError(null); setCapturing(h.id) }}>Change…</Button>
-                        <Button size="small" appearance="subtle" disabled={h.keys === ''} onClick={() => apply(h.id, '')}>Clear</Button>
-                        <Button size="small" appearance="subtle" disabled={!changed} onClick={() => apply(h.id, defaultKeys(h.id))}>Reset</Button>
+                        <Button size="small" appearance="subtle" onClick={() => { setError(null); setCapturing(h.id) }}>{t('settings.shortcuts.change')}</Button>
+                        <Button size="small" appearance="subtle" disabled={h.keys === ''} onClick={() => apply(h.id, '')}>{t('settings.shortcuts.clear')}</Button>
+                        <Button size="small" appearance="subtle" disabled={!changed} onClick={() => apply(h.id, defaultKeys(h.id))}>{t('settings.shortcuts.reset')}</Button>
                       </>}
                     </td>
                   </tr>
@@ -112,24 +119,24 @@ export function ShortcutsList() {
         ))}
       </div>
       <div style={{ margin: '4px 0 18px' }}>
-        <Button disabled={Object.keys(s.hotkeys).length === 0} onClick={() => { setError(null); setSettings({ hotkeys: {} }) }}>Reset all shortcuts</Button>
+        <Button disabled={Object.keys(s.hotkeys).length === 0} onClick={() => { setError(null); setSettings({ hotkeys: {} }) }}>{t('settings.shortcuts.resetAll')}</Button>
       </div>
-      <Text weight="semibold" block>Shortcuts in focused views (not editable)</Text>
+      <Text weight="semibold" block>{t('settings.shortcuts.localTitle')}</Text>
       <div className="shortcuts" style={{ marginTop: 8 }}>
         {LOCAL_HOTKEYS.map(g => (
           <section key={g.group} className="shortcuts-group">
-            <h4>{g.group}</h4>
+            <h4>{tk('hotkeys.groups.' + slug(g.group), g.group)}</h4>
             <table><tbody>
               {g.items.map(([k, label]) => (
-                <tr key={k + label}><td className="shortcuts-keys">{k.split(' / ').map((x, i) => <span key={i}>{i > 0 && ' / '}<kbd>{show(x)}</kbd></span>)}</td><td>{label}</td></tr>
+                <tr key={k + label}><td className="shortcuts-keys">{k.split(' / ').map((x, i) => <span key={i}>{i > 0 && ' / '}<kbd>{show(x)}</kbd></span>)}</td><td>{tk('hotkeys.local.' + slug(label), label)}</td></tr>
               ))}
             </tbody></table>
           </section>
         ))}
       </div>
       {conflict && (
-        <ConfirmDialog title="Reassign shortcut" okLabel="Reassign"
-          text={`${conflict.keys} is assigned to ${conflict.owner.label}. Reassign it?`}
+        <ConfirmDialog title={t('settings.shortcuts.reassignTitle')} okLabel={t('settings.shortcuts.reassignOk')}
+          text={t('settings.shortcuts.reassignText', { keys: conflict.keys, owner: ownerLabel(conflict.owner) })}
           onOk={() => void reassign(conflict)}
           onClose={() => setConflict(null)} />
       )}

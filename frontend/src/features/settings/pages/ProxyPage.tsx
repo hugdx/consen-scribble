@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Dropdown, Field, Input, Option, Spinner, Tab, TabList, Text } from '@fluentui/react-components'
+import { useTranslation } from 'react-i18next'
 import { api, errorMessage } from '../../../api'
 import type { ConfigValue } from '../../../api/types'
 import { enterToSubmit } from '../../../components/textEntry'
@@ -14,6 +15,7 @@ const KEY = 'http.proxy'
 
 /** Settings › Proxy: http.proxy in the global or the repository's git config. */
 export function ProxyPage() {
+  const { t } = useTranslation()
   const { root } = useRepo()
   const [picked, setPicked] = useState<'global' | 'local'>('global')
   const scope = picked === 'local' && !root ? 'global' : picked
@@ -53,7 +55,7 @@ export function ProxyPage() {
   const run = async (op: () => Promise<void>) => {
     setBusy(true)
     setError('')
-    try { await op(); setTick(t => t + 1) } catch (e) { setError(maskProxyPassword(errorMessage(e))) } finally { setBusy(false) }
+    try { await op(); setTick(n => n + 1) } catch (e) { setError(maskProxyPassword(errorMessage(e))) } finally { setBusy(false) }
   }
   const apply = async () => {
     if (busy || raw !== null) return
@@ -65,49 +67,47 @@ export function ProxyPage() {
 
   return (
     <div className="settings-gitconfig">
-      <Text as="h3" weight="semibold" size={400} block>HTTP proxy for git</Text>
+      <Text as="h3" weight="semibold" size={400} block>{t('settings.proxy.title')}</Text>
       <TabList size="small" selectedValue={scope} onTabSelect={(_, d) => { setPicked(d.value as 'global' | 'local'); setError('') }}>
-        <Tab value="global" disabled={busy}>Global</Tab>
-        <Tab value="local" disabled={!root || busy}>This repository</Tab>
+        <Tab value="global" disabled={busy}>{t('settings.global')}</Tab>
+        <Tab value="local" disabled={!root || busy}>{t('settings.scope.thisRepo')}</Tab>
       </TabList>
       {loadError && <>
         <Text className="settings-error" block>{loadError}</Text>
-        <div><Button onClick={() => setTick(t => t + 1)}>Retry</Button></div>
+        <div><Button onClick={() => setTick(n => n + 1)}>{t('common.retry')}</Button></div>
       </>}
-      {!values && !loadError && <Spinner size="tiny" label="Loading…" />}
+      {!values && !loadError && <Spinner size="tiny" label={t('common.loading')} />}
       {values && <>
         <Text size={200} className="muted" block>
-          {effective ? `In effect: ${maskProxyPassword(effective.value)}` : 'No proxy is configured.'}
+          {effective ? t('settings.proxy.inEffect', { value: maskProxyPassword(effective.value) }) : t('settings.proxy.none')}
         </Text>
         {raw !== null
           ? <>
-              <Field label={`Current value (${scope === 'local' ? 'this repository' : 'global'})`}>
+              <Field label={t('settings.proxy.currentValue', { scope: t(scope === 'local' ? 'settings.proxy.thisRepoLower' : 'settings.proxy.globalLower') })}>
                 <Input readOnly value={maskProxyPassword(raw)} />
               </Field>
-              <Text size={200} className="muted" block>This value is not of the form scheme://[user@]host[:port], so it cannot be edited here.</Text>
+              <Text size={200} className="muted" block>{t('settings.proxy.notEditable')}</Text>
               <div className="settings-field">
-                <Button disabled={busy} onClick={() => { setRaw(null); setForm(EMPTY_FORM) }}>Replace</Button>
-                <Button disabled={busy} onClick={() => void remove()}>Remove</Button>
+                <Button disabled={busy} onClick={() => { setRaw(null); setForm(EMPTY_FORM) }}>{t('settings.proxy.replace')}</Button>
+                <Button disabled={busy} onClick={() => void remove()}>{t('settings.remove')}</Button>
               </div>
             </>
           : <>
               <div className="settings-row" onKeyDown={enterToSubmit(() => void apply())}>
-                <Field label="Scheme">
+                <Field label={t('settings.proxy.scheme')}>
                   <Dropdown disabled={busy} value={form.scheme} selectedOptions={[form.scheme]}
                             onOptionSelect={(_, d) => d.optionValue && patch({ scheme: d.optionValue as ProxyForm['scheme'] })}>
                     {PROXY_SCHEMES.map(s => <Option key={s} value={s}>{s}</Option>)}
                   </Dropdown>
                 </Field>
-                <Field label="Host"><Input disabled={busy} value={form.host} onChange={(_, d) => patch({ host: d.value })} /></Field>
-                <Field label="Port (optional)"><Input disabled={busy} value={form.port} inputMode="numeric" onChange={(_, d) => patch({ port: d.value })} /></Field>
-                <Field label="User name (optional)"><Input disabled={busy} value={form.user} onChange={(_, d) => patch({ user: d.value })} /></Field>
+                <Field label={t('settings.proxy.host')}><Input disabled={busy} value={form.host} onChange={(_, d) => patch({ host: d.value })} /></Field>
+                <Field label={t('settings.proxy.port')}><Input disabled={busy} value={form.port} inputMode="numeric" onChange={(_, d) => patch({ port: d.value })} /></Field>
+                <Field label={t('settings.proxy.user')}><Input disabled={busy} value={form.user} onChange={(_, d) => patch({ user: d.value })} /></Field>
               </div>
-              <Text size={200} className="muted" block>
-                A proxy password is asked for when git needs it, through the credential helper; it is not stored here.
-              </Text>
+              <Text size={200} className="muted" block>{t('settings.proxy.passwordNote')}</Text>
               <div className="settings-field">
-                <Button appearance="primary" disabled={busy} onClick={() => void apply()}>{busy ? <Spinner size="extra-tiny" /> : 'Apply'}</Button>
-                <Button disabled={busy || !current?.set} onClick={() => void remove()}>Remove</Button>
+                <Button appearance="primary" disabled={busy} onClick={() => void apply()}>{busy ? <Spinner size="extra-tiny" /> : t('settings.apply')}</Button>
+                <Button disabled={busy || !current?.set} onClick={() => void remove()}>{t('settings.remove')}</Button>
               </div>
             </>}
       </>}

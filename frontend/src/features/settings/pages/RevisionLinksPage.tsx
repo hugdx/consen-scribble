@@ -3,6 +3,7 @@ import {
   Button, Field, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Spinner, Switch, Text, Textarea,
 } from '@fluentui/react-components'
 import { AddRegular, ArrowDownRegular, ArrowUpRegular, ChevronDownRegular, DeleteRegular, EditRegular } from '@fluentui/react-icons'
+import { useTranslation } from 'react-i18next'
 import { api, errorMessage } from '../../../api'
 import type { LinkRule, TextSegment } from '../../../api/types'
 import { Dialog } from '../../../components/Dialog'
@@ -21,23 +22,24 @@ import '../../hosting/hosting.css'
 
 /** Add or edit one rule. Go checks the pattern and the address when the rules are saved or tested. */
 function RuleDialog({ initial, onOk, onClose }: { initial: LinkRule; onOk: (r: LinkRule) => void; onClose: () => void }) {
+  const { t } = useTranslation()
   const [r, setR] = useState(initial)
   const ready = r.name.trim() !== '' && r.pattern !== '' && r.url.trim() !== ''
   const ok = () => { if (ready) { onOk({ ...r, name: r.name.trim(), url: r.url.trim() }); onClose() } }
   return (
-    <Dialog title={initial.name ? 'Edit rule' : 'Add rule'} ignoreBackdropClick onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!ready} onClick={ok}>OK</Button>
+    <Dialog title={initial.name ? t('settings.revisionLinks.editRule') : t('settings.revisionLinks.addRule')} ignoreBackdropClick onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!ready} onClick={ok}>{t('common.ok')}</Button>
     </>}>
       <div className="hosting-form" onKeyDown={enterToSubmit(ok)}>
-        <Field label="Name"><Input value={r.name} onChange={(_, d) => setR({ ...r, name: d.value })} /></Field>
-        <Field label="Pattern" hint="Go RE2 syntax; no look-around or back-references">
+        <Field label={t('settings.revisionLinks.name')}><Input value={r.name} onChange={(_, d) => setR({ ...r, name: d.value })} /></Field>
+        <Field label={t('settings.revisionLinks.pattern')} hint={t('settings.revisionLinks.patternHint')}>
           <Input value={r.pattern} onChange={(_, d) => setR({ ...r, pattern: d.value })} />
         </Field>
-        <Field label="URL template" hint="{0} = whole match, {1}…{9} = groups, {RepoWebUrl} = web address of the default remote">
+        <Field label={t('settings.revisionLinks.urlTemplate')} hint={t('settings.revisionLinks.urlTemplateHint')}>
           <Input value={r.url} onChange={(_, d) => setR({ ...r, url: d.value })} />
         </Field>
-        <Switch label="Enabled" checked={r.enabled} onChange={(_, d) => setR({ ...r, enabled: d.checked })} />
+        <Switch label={t('settings.revisionLinks.enabled')} checked={r.enabled} onChange={(_, d) => setR({ ...r, enabled: d.checked })} />
       </div>
     </Dialog>
   )
@@ -45,6 +47,7 @@ function RuleDialog({ initial, onOk, onClose }: { initial: LinkRule; onOk: (r: L
 
 /** Settings › Revision links: rules that turn text such as #123 or ABC-12 in a commit message into links. */
 export function RevisionLinksPage({ scope }: { scope: Scope }) {
+  const { t } = useTranslation()
   const { readOnly: fileReadOnly, root } = useSettingsLayers()
   const { notify } = useRepo()
   const integrations = useIntegrations()
@@ -95,11 +98,11 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
     try {
       if (repoScope) {
         // Another repository could have been opened while the page was shown: never write this draft to it.
-        if (!cur.repoData || cur.repoData.root !== cur.root) throw new Error('The repository settings are not loaded.')
+        if (!cur.repoData || cur.repoData.root !== cur.root) throw new Error(t('settings.repoSettingsNotLoaded'))
         await api.saveRepoIntegrations(cur.repoData.root, { ...cur.repoData.integrations, revisionLinks: rows })
         reloadRepo()
       } else {
-        if (!cur.integrations) throw new Error('The integrations settings are not loaded.')
+        if (!cur.integrations) throw new Error(t('settings.revisionLinks.integrationsNotLoaded'))
         await saveIntegrations({ ...cur.integrations, revisionLinks: rows })
       }
       bumpRevisionLinks()
@@ -136,34 +139,32 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
 
   return (
     <div className="hosting-page">
-      {readOnly && <Text className="settings-error" size={200}>
-        The settings file was written by a newer version of the app, or could not be loaded: revision links cannot be changed.
-      </Text>}
-      <Text as="h3" weight="semibold" size={400} block>Revision links</Text>
+      {readOnly && <Text className="settings-error" size={200}>{t('settings.revisionLinks.readOnly')}</Text>}
+      <Text as="h3" weight="semibold" size={400} block>{t('settings.revisionLinks.title')}</Text>
       <Text size={200} className="muted" block>
-        Text in a commit message that matches a rule becomes a link. Rules of this repository replace global rules of the same name; the first match wins.
-        {repoScope ? ' These rules apply to this repository only.' : ''}
+        {t('settings.revisionLinks.note')}
+        {repoScope ? ' ' + t('settings.revisionLinks.repoOnly') : ''}
       </Text>
-      {saved === null && (repoScope ? repoLoading : !integrationsFailed) && <Spinner size="tiny" label="Loading…" />}
-      {saved === null && (repoScope ? !repoLoading : integrationsFailed) && <Text className="muted">{repoScope ? 'The repository rules could not be read.' : 'The saved rules could not be read.'}</Text>}
+      {saved === null && (repoScope ? repoLoading : !integrationsFailed) && <Spinner size="tiny" label={t('common.loading')} />}
+      {saved === null && (repoScope ? !repoLoading : integrationsFailed) && <Text className="muted">{repoScope ? t('settings.revisionLinks.repoUnreadable') : t('settings.revisionLinks.unreadable')}</Text>}
       {saved !== null && <>
-        {rows.length === 0 && <Text className="muted">No rules.</Text>}
+        {rows.length === 0 && <Text className="muted">{t('settings.revisionLinks.none')}</Text>}
         {rows.length > 0 && (
           <table className="hosting-table">
-            <thead><tr><th align="left">Name</th><th align="left">Pattern</th><th align="left">URL</th><th align="left">On</th><th /></tr></thead>
+            <thead><tr><th align="left">{t('settings.revisionLinks.name')}</th><th align="left">{t('settings.revisionLinks.pattern')}</th><th align="left">{t('settings.revisionLinks.url')}</th><th align="left">{t('settings.revisionLinks.on')}</th><th /></tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i}>
                   <td className="rev-rules-name">{r.name}</td>
                   <td><div className="rev-rules-cell" title={r.pattern}>{r.pattern}</div></td>
                   <td><div className="rev-rules-cell" title={r.url}>{r.url}</div></td>
-                  <td><Switch aria-label={`Enable ${r.name}`} checked={r.enabled} disabled={locked}
+                  <td><Switch aria-label={t('settings.revisionLinks.enable', { name: r.name })} checked={r.enabled} disabled={locked}
                               onChange={(_, d) => setRows(rs => upsertRule(rs, i, { ...r, enabled: d.checked }))} /></td>
                   <td className="hosting-actions">
-                    <Button size="small" appearance="subtle" icon={<EditRegular />} disabled={locked} onClick={() => setEditing({ index: i, rule: r })}>Edit…</Button>
-                    <Button size="small" appearance="subtle" icon={<ArrowUpRegular />} aria-label="Move up" disabled={locked || i === 0} onClick={() => setRows(rs => moveRule(rs, i, -1))} />
-                    <Button size="small" appearance="subtle" icon={<ArrowDownRegular />} aria-label="Move down" disabled={locked || i === rows.length - 1} onClick={() => setRows(rs => moveRule(rs, i, 1))} />
-                    <Button size="small" appearance="subtle" icon={<DeleteRegular />} disabled={locked} onClick={() => setRemoving(i)}>Remove</Button>
+                    <Button size="small" appearance="subtle" icon={<EditRegular />} disabled={locked} onClick={() => setEditing({ index: i, rule: r })}>{t('settings.revisionLinks.edit')}</Button>
+                    <Button size="small" appearance="subtle" icon={<ArrowUpRegular />} aria-label={t('settings.revisionLinks.moveUp')} disabled={locked || i === 0} onClick={() => setRows(rs => moveRule(rs, i, -1))} />
+                    <Button size="small" appearance="subtle" icon={<ArrowDownRegular />} aria-label={t('settings.revisionLinks.moveDown')} disabled={locked || i === rows.length - 1} onClick={() => setRows(rs => moveRule(rs, i, 1))} />
+                    <Button size="small" appearance="subtle" icon={<DeleteRegular />} disabled={locked} onClick={() => setRemoving(i)}>{t('settings.remove')}</Button>
                   </td>
                 </tr>
               ))}
@@ -172,25 +173,25 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
         )}
         <div className="settings-field">
           <Button icon={<AddRegular />} disabled={locked}
-                  onClick={() => setEditing({ index: null, rule: { name: '', pattern: '', url: '', enabled: true } })}>Add rule…</Button>
+                  onClick={() => setEditing({ index: null, rule: { name: '', pattern: '', url: '', enabled: true } })}>{t('settings.revisionLinks.add')}</Button>
           <Menu>
             <MenuTrigger disableButtonEnhancement>
-              <Button icon={<ChevronDownRegular />} iconPosition="after" disabled={locked}>Add preset</Button>
+              <Button icon={<ChevronDownRegular />} iconPosition="after" disabled={locked}>{t('settings.revisionLinks.addPreset')}</Button>
             </MenuTrigger>
             <MenuPopover><MenuList>
               {LINK_PRESETS.map((p, i) => <MenuItem key={p.label} onClick={() => addPreset(i)}>{p.label}</MenuItem>)}
             </MenuList></MenuPopover>
           </Menu>
-          <Button appearance="primary" disabled={locked || !dirty} onClick={() => void save()}>{busy ? <Spinner size="extra-tiny" /> : 'Save'}</Button>
-          <Button disabled={locked || !dirty} onClick={revert}>Revert</Button>
+          <Button appearance="primary" disabled={locked || !dirty} onClick={() => void save()}>{busy ? <Spinner size="extra-tiny" /> : t('common.save')}</Button>
+          <Button disabled={locked || !dirty} onClick={revert}>{t('settings.revert')}</Button>
         </div>
         {error && <Text className="settings-error" block>{error}</Text>}
 
-        <Text as="h3" weight="semibold" size={400} block className="settings-h">Test</Text>
-        <Field label="Sample message" hint="Shows the rules above, saved or not.">
+        <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.revisionLinks.test')}</Text>
+        <Field label={t('settings.revisionLinks.sample')} hint={t('settings.revisionLinks.sampleHint')}>
           <Textarea rows={3} resize="vertical" value={sample} onChange={(_, d) => setSample(d.value)} />
         </Field>
-        <div className="rev-preview" aria-label="Preview">
+        <div className="rev-preview" aria-label={t('settings.revisionLinks.preview')}>
           {shown && !shown.error && shown.segs.length > 0 ? <SegmentsView segs={shown.segs} onOpen={open} /> : sample}
         </div>
         {shown?.error && <Text className="settings-error" block>{shown.error}</Text>}
@@ -199,8 +200,8 @@ export function RevisionLinksPage({ scope }: { scope: Scope }) {
       {editing && <RuleDialog key={editing.index ?? 'new'} initial={editing.rule} onClose={() => setEditing(null)}
                               onOk={r => setRows(rs => upsertRule(rs, editing.index, r))} />}
       {removing !== null && rows[removing] && (
-        <ConfirmDialog title="Remove rule" text={`Remove the rule "${rows[removing].name}"?`}
-                       okLabel="Remove" danger
+        <ConfirmDialog title={t('settings.revisionLinks.removeTitle')} text={t('settings.revisionLinks.removeText', { name: rows[removing].name })}
+                       okLabel={t('settings.remove')} danger
                        onOk={() => setRows(rs => removeRule(rs, removing))} onClose={() => setRemoving(null)} />
       )}
     </div>

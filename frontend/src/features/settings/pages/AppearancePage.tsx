@@ -14,7 +14,7 @@ import { fontFamilyError as fontError } from '../../../state/themePalette'
 import { DEFAULT_SETTINGS, setGlobalSettings, useSettingsLayers, type LanguageSetting, type Settings, type ThemeMode } from '../../../state/settings'
 import { useSettingField } from '../useSettingField'
 
-const SAMPLE = `// Preview
+const SAMPLE = /* i18n-ignore */ `// Preview
 import { readFile } from 'node:fs/promises'
 
 /** Counts the lines of a file. */
@@ -30,6 +30,7 @@ type AvatarProvider = AvatarPrefs['provider']
 
 /** Settings > Appearance > Avatars: where commit author pictures come from (saved with the integrations). */
 function AvatarsSection() {
+  const { t } = useTranslation()
   const { readOnly } = useSettingsLayers()
   const integrations = useIntegrations()
   const saved = integrations?.avatars
@@ -88,8 +89,8 @@ function AvatarsSection() {
   const urlChanged = avatarUrlChanged(saved, shown, url)
   const applyUrl = () => { if (urlChanged) void apply({ provider: 'custom', customUrl: url.trim() }) }
   return <>
-    <Text as="h3" weight="semibold" size={400} block className="settings-h">Avatars</Text>
-    <Field hint="Shown beside commit authors. Off makes no requests at all.">
+    <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.avatars.title')}</Text>
+    <Field hint={t('settings.avatars.hint')}>
       <RadioGroup value={shown} disabled={locked}
                   onChange={(_, d) => {
                     const v = d.value as AvatarProvider
@@ -98,35 +99,35 @@ function AvatarsSection() {
                     setPickedCustom(false); setUrlDraft(null)
                     if (v !== saved?.provider) void apply({ provider: v, customUrl: '' })
                   }}>
-        <Radio value="off" label="Off" />
-        <Radio value="initials" label="Initials only" />
-        <Radio value="gravatar" label="Gravatar" />
-        <Radio value="custom" label="Custom URL" />
+        <Radio value="off" label={t('settings.avatars.off')} />
+        <Radio value="initials" label={t('settings.avatars.initials')} />
+        <Radio value="gravatar" label="Gravatar" /* i18n-ignore */ />
+        <Radio value="custom" label={t('settings.avatars.custom')} />
       </RadioGroup>
     </Field>
     {shown === 'custom' && (
       <div className="settings-row" style={{ alignItems: "flex-end" }} onKeyDown={enterToSubmit(applyUrl)}>
-        <Field label="Avatar URL" style={{ flex: 1 }}
-               hint="Placeholders: {email} (URL-encoded), {md5}, {sha256} (hashes of the lower-case address) and {size} (pixels). It must be http(s) and contain {email}, {md5} or {sha256}.">
-          <Input value={url} disabled={locked} placeholder="https://avatars.example.com/{sha256}?s={size}"
+        <Field label={t('settings.avatars.urlLabel')} style={{ flex: 1 }}
+               hint={t('settings.avatars.urlHint')}>
+          <Input value={url} disabled={locked} placeholder={t('settings.avatars.urlPlaceholder')}
                  onChange={(_, d) => { setUrlDraft(d.value); setError('') }} />
         </Field>
-        <Button appearance="primary" disabled={locked || !urlChanged} onClick={applyUrl}>{busy ? <Spinner size="extra-tiny" /> : 'Apply'}</Button>
+        <Button appearance="primary" disabled={locked || !urlChanged} onClick={applyUrl}>{busy ? <Spinner size="extra-tiny" /> : t('settings.avatars.apply')}</Button>
       </div>
     )}
     {shown === 'custom' && url.includes('{email}') && (
       <Text size={200} block className="settings-warning">
-        {'{email}'} sends the address itself to that server. Prefer {'{sha256}'} or {'{md5}'}, which send only a hash.
+        {t('settings.avatars.emailWarning')}
       </Text>
     )}
     {error && <Text className="settings-error" block>{error}</Text>}
     <Text size={200} className="muted" block>
-      Gravatar and custom URLs are requested by the app only while this is on; images are cached in {cache?.dir ? cache.dir : 'the avatar cache folder'}.
+      {t('settings.avatars.cacheNote', { dir: cache?.dir ? cache.dir : t('settings.avatars.cacheFolder') })}
     </Text>
-    {cache !== null && cache.dir === '' && <Text className="settings-error" size={200} block>Avatars need a cache folder; none is available.</Text>}
+    {cache !== null && cache.dir === '' && <Text className="settings-error" size={200} block>{t('settings.avatars.noCacheFolder')}</Text>}
     <div className="settings-field">
-      <Text size={200} className="muted">{cache ? `${cache.files} file${cache.files === 1 ? '' : 's'}, ${formatBytes(cache.bytes)}` : ''}</Text>
-      <Button disabled={readOnly || busy || clearing || !cache || cache.files === 0} onClick={() => void clear()}>{clearing ? <Spinner size="extra-tiny" /> : 'Clear cache'}</Button>
+      <Text size={200} className="muted">{cache ? t('settings.avatars.files', { count: cache.files, size: formatBytes(cache.bytes) }) : ''}</Text>
+      <Button disabled={readOnly || busy || clearing || !cache || cache.files === 0} onClick={() => void clear()}>{clearing ? <Spinner size="extra-tiny" /> : t('settings.avatars.clearCache')}</Button>
     </div>
     {cacheError && <Text className="settings-error" block>{cacheError}</Text>}
     {clearError && <Text className="settings-error" block>{clearError}</Text>}
@@ -156,27 +157,27 @@ export function AppearancePage() {
       </Dropdown>
     </Field>
 
-    <Text as="h3" weight="semibold" size={400} block className="settings-h">Theme</Text>
-    <Field hint="Same as the system follows the operating system live. If the window does not report a preference, the light theme is used.">
+    <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.appearance.theme')}</Text>
+    <Field hint={t('settings.appearance.themeHint')}>
       <RadioGroup value={theme.value} onChange={(_, d) => theme.set(d.value as ThemeMode)}>
-        <Radio value="dark" label="Dark" />
-        <Radio value="light" label="Light" />
-        <Radio value="system" label="Same as the system" />
+        <Radio value="dark" label={t('settings.appearance.dark')} />
+        <Radio value="light" label={t('settings.appearance.light')} />
+        <Radio value="system" label={t('settings.appearance.system')} />
       </RadioGroup>
     </Field>
 
-    <Text as="h3" weight="semibold" size={400} block className="settings-h">Code</Text>
+    <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.appearance.code')}</Text>
     <div className="settings-row">
-      <Field label="Code font" hint="Font names separated by commas; the built-in monospace fonts follow as fallbacks."
+      <Field label={t('settings.appearance.codeFont')} hint={t('settings.appearance.codeFontHint')}
              validationState={err ? 'error' : 'none'} validationMessage={err || undefined}>
-        <Input value={shown} placeholder="Default (Cascadia Code, Consolas, Menlo, …)"
+        <Input value={shown} placeholder={t('settings.appearance.codeFontPlaceholder')}
                onChange={(_, d) => {
                  const v = d.value
                  if (fontError(v)) { setDraft(v); return }
                  setDraft(null); family.set(v)
                }} />
       </Field>
-      <Field label="Code font size" hint="Pixels, 9 to 24. Applies to file views, blame, diffs and conflicts.">
+      <Field label={t('settings.appearance.codeFontSize')} hint={t('settings.appearance.codeFontSizeHint')}>
         <SpinButton value={size.value} min={9} max={24}
                     onChange={(_, d) => {
                       if (d.value == null && (d.displayValue ?? '').trim() === '') return // field cleared while typing
@@ -187,11 +188,11 @@ export function AppearancePage() {
       </Field>
     </div>
 
-    <Text as="h3" weight="semibold" size={400} block className="settings-h">Dates</Text>
+    <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.appearance.dates')}</Text>
     <div className="settings-field">
-      <Switch label="Relative dates in the commit list" checked={rel.value} onChange={(_, d) => rel.set(d.checked)} />
+      <Switch label={t('settings.appearance.relativeDates')} checked={rel.value} onChange={(_, d) => rel.set(d.checked)} />
     </div>
-    <Text size={200} className="muted" block>Off shows the full date and time. Hovering a date always shows it.</Text>
+    <Text size={200} className="muted" block>{t('settings.appearance.relativeNote')}</Text>
 
     <AvatarsSection />
 
@@ -202,7 +203,7 @@ export function AppearancePage() {
         const patch: Record<string, unknown> = {}
         for (const k of KEYS) patch[k] = DEFAULT_SETTINGS[k]
         setGlobalSettings(patch as Partial<Settings>)
-      }}>Restore defaults</Button>
+      }}>{t('settings.restoreDefaults')}</Button>
     </div>
   </>
 }
