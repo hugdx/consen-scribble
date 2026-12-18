@@ -3,6 +3,7 @@ import { api, errorMessage } from '../../api'
 import type { Integrations, RepoIntegrationsSnapshot } from '../../api/types'
 import { useRepo } from '../../state/repo'
 import { scopedValue, type Scoped } from '../submodules/submoduleText'
+import { snapshotFor } from './hostingText'
 
 let current: Integrations | null = null
 let failed = false
@@ -48,7 +49,7 @@ export function useRepoIntegrations(): { data: RepoIntegrationsSnapshot | null; 
     if (!root) return
     let alive = true
     api.getRepoIntegrations()
-      .then(s => { if (alive) setData({ root, value: s }) })
+      .then(s => { if (alive) { const t = snapshotFor(root, s.root, s); if (t) setData(t) } }) // Go read it for another repository: still loading
       .catch(e => { if (alive) { setData({ root, value: null }); notify(errorMessage(e), 'error') } })
     return () => { alive = false }
   }, [root, tick, notify])

@@ -119,3 +119,8 @@ export function remoteNameProblem(name: string, existing: string[]): string {
   if (existing.some(e => e.toLowerCase() === n.toLowerCase())) return `A remote named "${n}" already exists`
   return ''
 }
+
+/** The answer tagged with the repository it is for, or null (drop it) when Go read it for another repository than `root`. */
+export function snapshotFor<T>(root: string, goRoot: string, value: T): { root: string; value: T } | null {
+  return goRoot === root ? { root, value } : null
+}

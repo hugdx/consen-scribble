@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AccountView, Branch, HostedRemote } from '../src/api/types'
 import {
   accountForApi, baseRefFor, remoteNameProblem, cloneUrlOf, defaultPrTitle, forkOwner, githubApiBase, searchServers,
-  HOST_LABEL, TOKEN_KIND_LABEL, accountLabel, browserTargets, fetchSourceFor, forkRemoteName, pickHostedRemote, prHeadState,
+  HOST_LABEL, TOKEN_KIND_LABEL, snapshotFor, accountLabel, browserTargets, fetchSourceFor, forkRemoteName, pickHostedRemote, prHeadState,
 } from '../src/features/hosting/hostingText'
 import { scopedValue } from '../src/features/submodules/submoduleText'
 
@@ -164,5 +164,13 @@ describe('remoteNameProblem', () => {
     expect(remoteNameProblem('  ', [])).not.toBe('')
     expect(remoteNameProblem('Octo', ['origin', 'octo'])).toContain('already exists')
     expect(remoteNameProblem('octo', ['origin'])).toBe('')
+  })
+})
+
+describe('snapshotFor', () => {
+  it('keeps a snapshot of the open repository and drops one that Go read for another', () => {
+    const snap = { root: '/r/a', value: 1 }
+    expect(snapshotFor('/r/a', snap.root, snap.value)).toEqual({ root: '/r/a', value: 1 })
+    expect(snapshotFor('/r/a', '/r/b', snap.value)).toBeNull()
   })
 })
