@@ -15,11 +15,13 @@ import { RepoFileDialog } from '../repofiles/RepoFileDialog'
 import { repoFileTitle } from '../repofiles/repoFileText'
 import type { RepoFileKind } from '../../api/types'
 import type { RepoDialog } from './maintenanceText'
+import { useTranslation } from 'react-i18next'
 
 const FILE_KINDS: RepoFileKind[] = ['gitignore', 'exclude', 'gitattributes', 'mailmap', 'config']
 
 /** Toolbar "Repository" menu (ruling 19). Tasks 7, 8 and 14 add their items and dialogs to the same switch. */
 export function RepositoryMenu() {
+  const { t } = useTranslation()
   const [dlg, setDlg] = useState<RepoDialog | null>(null)
   const close = () => setDlg(null)
   const { root } = useRepo()
@@ -35,31 +37,31 @@ export function RepositoryMenu() {
   return <>
     <Menu onOpenChange={(_, d) => { if (d.open) probeLfs() }}>
       <MenuTrigger disableButtonEnhancement>
-        <Tooltip content="Repository" relationship="label">
-          <Button appearance="subtle" icon={<DatabaseRegular />} aria-label="Repository" />
+        <Tooltip content={t('maintenance.menu.repository')} relationship="label">
+          <Button appearance="subtle" icon={<DatabaseRegular />} aria-label={t('maintenance.menu.repository')} />
         </Tooltip>
       </MenuTrigger>
       <MenuPopover>
         <MenuList>
-          {FILE_KINDS.map(k => <MenuItem key={k} onClick={() => setDlg({ file: k })}>Edit {repoFileTitle(k)}…</MenuItem>)}
+          {FILE_KINDS.map(k => <MenuItem key={k} onClick={() => setDlg({ file: k })}>{t('maintenance.menu.editFile', { title: repoFileTitle(k) })}</MenuItem>)}
           <MenuDivider />
-          <MenuItem onClick={() => setDlg('reflog')}>Reflog…</MenuItem>
+          <MenuItem onClick={() => setDlg('reflog')}>{t('maintenance.menu.reflog')}</MenuItem>
           <Menu>
             <MenuTrigger disableButtonEnhancement>
-              <MenuItem icon={<WrenchRegular />}>Maintenance</MenuItem>
+              <MenuItem icon={<WrenchRegular />}>{t('maintenance.menu.maintenance')}</MenuItem>
             </MenuTrigger>
             <MenuPopover>
               <MenuList>
-                <MenuItem onClick={() => setDlg('gc')}>Compress database (gc)…</MenuItem>
-                <MenuItem onClick={() => setDlg('lost')}>Recover lost objects…</MenuItem>
-                <MenuItem onClick={() => setDlg('indexLock')}>Delete index.lock…</MenuItem>
-                <MenuItem onClick={() => setDlg('kill')}>Kill git processes…</MenuItem>
+                <MenuItem onClick={() => setDlg('gc')}>{t('maintenance.menu.gc')}</MenuItem>
+                <MenuItem onClick={() => setDlg('lost')}>{t('maintenance.menu.lost')}</MenuItem>
+                <MenuItem onClick={() => setDlg('indexLock')}>{t('maintenance.menu.indexLock')}</MenuItem>
+                <MenuItem onClick={() => setDlg('kill')}>{t('maintenance.kill.menu')}</MenuItem>
               </MenuList>
             </MenuPopover>
           </Menu>
           <MenuDivider />
-          <MenuItem onClick={() => setDlg('sparse')}>Sparse checkout…</MenuItem>
-          {lfsAvailable && <MenuItem onClick={() => setDlg('lfs')}>Git LFS…</MenuItem>}
+          <MenuItem onClick={() => setDlg('sparse')}>{t('maintenance.menu.sparse')}</MenuItem>
+          {lfsAvailable && <MenuItem onClick={() => setDlg('lfs')}>Git LFS…</MenuItem> /* i18n-ignore */}
         </MenuList>
       </MenuPopover>
     </Menu>

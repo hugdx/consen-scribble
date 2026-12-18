@@ -9,6 +9,7 @@ import {
   durationText, entryCommand, entryDetails, entryStatus, filterLog, folderName, statusLabel, applyPage, type EntryStatus, type LogState,
 } from './outputText'
 import './output.css'
+import { useTranslation } from 'react-i18next'
 
 const POLL_MS = 1000
 
@@ -18,6 +19,7 @@ const BADGE_COLOR: Record<EntryStatus, 'success' | 'danger' | 'informative' | 'b
 
 /** Tools › Output history: the git commands (and scripts) the app ran, newest first, polled while open. */
 export function OutputHistoryDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { notify } = useRepo()
   const [list, setList] = useState<CommandEntry[]>([])
   const [query, setQuery] = useState('')
@@ -75,28 +77,28 @@ export function OutputHistoryDialog({ onClose }: { onClose: () => void }) {
     if (!selected) return
     try {
       await copyText(entryCommand(selected))
-      notify('Copied')
+      notify(t('stats.notes.copied'))
     } catch (e) { notify(errorMessage(e), 'error') }
   }
 
   return (
-    <Dialog title="Output history" xwide ignoreBackdropClick onClose={busy ? () => {} : onClose}
+    <Dialog title={t('output.title')} xwide ignoreBackdropClick onClose={busy ? () => {} : onClose}
       actions={<>
-        <Button disabled={!selected} onClick={() => void copyCommand()}>Copy command</Button>
-        <Button disabled={busy || list.length === 0} onClick={() => void clear()}>Clear</Button>
-        <Button appearance="primary" disabled={busy} onClick={onClose}>Close</Button>
+        <Button disabled={!selected} onClick={() => void copyCommand()}>{t('output.copyCommand')}</Button>
+        <Button disabled={busy || list.length === 0} onClick={() => void clear()}>{t('output.clear')}</Button>
+        <Button appearance="primary" disabled={busy} onClick={onClose}>{t('common.close')}</Button>
       </>}>
       <div className="output-bar">
-        <Input className="output-filter" value={query} placeholder="Filter by command or folder" aria-label="Filter"
+        <Input className="output-filter" value={query} placeholder={t('output.filterPlaceholder')} aria-label={t('output.filter')}
                onChange={(_, d) => setQuery(d.value)} />
-        <Checkbox label="Failed only" checked={failedOnly} onChange={(_, d) => setFailedOnly(!!d.checked)} />
-        <Text size={200}>{rows.length === list.length ? `${list.length} command(s)` : `${rows.length} of ${list.length} command(s)`}</Text>
+        <Checkbox label={t('output.failedOnly')} checked={failedOnly} onChange={(_, d) => setFailedOnly(!!d.checked)} />
+        <Text size={200}>{rows.length === list.length ? t('output.count', { n: list.length }) : t('output.countOf', { shown: rows.length, total: list.length })}</Text>
       </div>
       <div className="output-table-wrap">
         <table className="output-table">
           <thead><tr>
-            <th className="col-time">Time</th><th className="col-dur">Duration</th><th className="col-status">Status</th>
-            <th className="col-dir">Folder</th><th>Command</th>
+            <th className="col-time">{t('maintenance.reflog.colTime')}</th><th className="col-dur">{t('build.colDuration')}</th><th className="col-status">{t('output.colStatus')}</th>
+            <th className="col-dir">{t('output.colFolder')}</th><th>{t('output.colCommand')}</th>
           </tr></thead>
           <tbody>{rows.map(e => {
             const st = entryStatus(e)
@@ -108,8 +110,8 @@ export function OutputHistoryDialog({ onClose }: { onClose: () => void }) {
                 <td className="col-dur">{durationText(e.duration)}</td>
                 <td className="col-status">
                   <Badge appearance="tint" size="small" color={BADGE_COLOR[st]}>{statusLabel(e)}</Badge>
-                  {e.kind === 'script' && <> <Badge appearance="outline" size="small">script</Badge></>}
-                  {e.kind === 'http' && <> <Badge appearance="outline" size="small">http</Badge></>}
+                  {e.kind === 'script' && <> <Badge appearance="outline" size="small">script{/* i18n-ignore */}</Badge></>}
+                  {e.kind === 'http' && <> <Badge appearance="outline" size="small">http{/* i18n-ignore */}</Badge></>}
                 </td>
                 <td className="col-dir" title={e.dir}>{folderName(e.dir)}</td>
                 <td className="mono" title={entryCommand(e)}>{entryCommand(e).split('\n')[0]}</td>
@@ -117,11 +119,11 @@ export function OutputHistoryDialog({ onClose }: { onClose: () => void }) {
             )
           })}</tbody>
         </table>
-        {rows.length === 0 && <Text block style={{ padding: 8 }}>{list.length === 0 ? 'No commands yet.' : 'No command matches the filter.'}</Text>}
+        {rows.length === 0 && <Text block style={{ padding: 8 }}>{list.length === 0 ? t('output.empty') : t('output.noMatch')}</Text>}
       </div>
       {selected
         ? <pre className="output-details">{entryDetails(selected)}</pre>
-        : <Text>Select a command to see its details.</Text>}
+        : <Text>{t('output.select')}</Text>}
     </Dialog>
   )
 }

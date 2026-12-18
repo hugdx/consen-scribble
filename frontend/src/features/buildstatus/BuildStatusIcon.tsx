@@ -4,6 +4,7 @@ import {
 } from '@fluentui/react-icons'
 import type { BuildState } from '../../api/types'
 import { STATE_LABEL } from './buildModel'
+import { useTranslation } from 'react-i18next'
 
 const ICONS: Record<BuildState, { icon: ReactElement; color: string }> = {
   success: { icon: <CheckmarkCircleFilled />, color: 'var(--colorPaletteGreenForeground1)' },
@@ -17,6 +18,7 @@ const ICONS: Record<BuildState, { icon: ReactElement; color: string }> = {
 
 /** The icon of a build state. The state name is its accessible label. */
 export function BuildStatusIcon({ state }: { state: BuildState }) {
+  const { t } = useTranslation()
   const i = ICONS[state] ?? ICONS.unknown
-  return <span className="build-icon" role="img" aria-label={STATE_LABEL[state] ?? STATE_LABEL.unknown} style={{ color: i.color }}>{i.icon}</span>
+  return <span className="build-icon" role="img" aria-label={t(`build.state.${state in STATE_LABEL ? state : 'unknown'}`)} style={{ color: i.color }}>{i.icon}</span>
 }

@@ -12,6 +12,7 @@ import { accumulate, branchProblem, cloneUrlFor, defaultPrBranch, nextPage, prSt
 import { useHostedRemotes } from './useHostedRemotes'
 import { useNetLoad } from './useNetLoad'
 import './hosting.css'
+import { useTranslation } from 'react-i18next'
 
 type PrState = 'open' | 'closed' | 'all'
 type PrTab = 'description' | 'files' | 'comments'
@@ -21,6 +22,7 @@ const stateColor = (l: string) => (l === 'Open' ? 'success' : l === 'Merged' ? '
 
 /** Asks for the local branch a pull request is fetched into. Free names only; Enter starts. */
 function FetchBranchDialog({ number, onStart, onClose }: { number: number; onStart: (branch: string) => void; onClose: () => void }) {
+  const { t } = useTranslation()
   const { root } = useRepo()
   const [branches, setBranches] = useState<Branch[] | null>(null)
   const [error, setError] = useState('')
@@ -39,13 +41,13 @@ function FetchBranchDialog({ number, onStart, onClose }: { number: number; onSta
     return () => { alive = false }
   }, [root, number])
   const existing = (branches ?? []).filter(b => !b.isRemote).map(b => b.name)
-  const problem = branches === null ? 'Loading…' : branchProblem(name, existing)
+  const problem = branches === null ? t('common.loading') : branchProblem(name, existing)
   const start = () => { if (!problem) onStart(name.trim()) }
   return (
-    <Dialog title={`Fetch pull request #${number}`} ignoreBackdropClick onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!!problem} onClick={start}>Fetch</Button></>}>
-      <Field label="Local branch" validationState={problem && branches !== null && name.trim() ? 'error' : 'none'}
+    <Dialog title={t('hosting.prs.fetchTitle', { number })} ignoreBackdropClick onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!!problem} onClick={start}>{t('hosting.prs.fetch')}</Button></>}>
+      <Field label={t('hosting.prs.localBranch')} validationState={problem && branches !== null && name.trim() ? 'error' : 'none'}
              validationMessage={branches !== null && name.trim() ? problem || undefined : undefined}>
         <Input autoFocus value={name} onChange={(_, d) => { typed.current = true; setName(d.value) }} onKeyDown={enterToSubmit(start)} />
       </Field>
@@ -55,6 +57,7 @@ function FetchBranchDialog({ number, onStart, onClose }: { number: number; onSta
 }
 
 function Comment({ c, onOpen }: { c: PullComment; onOpen: (url: string) => void }) {
+  const { t } = useTranslation()
   const loc = reviewLocation(c)
   return (
     <div className="pr-comment">
@@ -62,7 +65,7 @@ function Comment({ c, onOpen }: { c: PullComment; onOpen: (url: string) => void 
         <Text weight="semibold">{c.author}</Text>
         <span className="muted">{when(c.created)}</span>
         {loc && <span className="mono">{loc}</span>}
-        {c.url && <Link as="button" onClick={() => onOpen(c.url)}>Open</Link>}
+        {c.url && <Link as="button" onClick={() => onOpen(c.url)}>{t('hosting.prs.open')}</Link>}
       </div>
       <pre className="pr-text">{c.body}</pre>
     </div>
@@ -70,6 +73,7 @@ function Comment({ c, onOpen }: { c: PullComment; onOpen: (url: string) => void 
 }
 
 function Detail({ detail, onOpen }: { detail: PullRequestDetail; onOpen: (url: string) => void }) {
+  const { t } = useTranslation()
   const [tab, setTab] = useState<PrTab>('description')
   const [fi, setFi] = useState(0)
   const info = detail.info
@@ -80,18 +84,18 @@ function Detail({ detail, onOpen }: { detail: PullRequestDetail; onOpen: (url: s
     <div className="pr-detail">
       <div className="pr-head">
         <Text weight="bold" size={400}>{info.title} <span className="muted">#{info.number}</span></Text>
-        <Text className="muted">{info.author} · {info.head} → {info.base} · {prStateLabel(info)} · +{info.additions} −{info.deletions} in {info.changedFiles} files</Text>
+        <Text className="muted">{info.author} · {info.head} → {info.base} · {prStateLabel(info)} · +{info.additions} −{info.deletions} {t('hosting.prs.inFiles', { count: info.changedFiles })}</Text>
       </div>
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as PrTab)}>
-        <Tab value="description">Description</Tab>
-        <Tab value="files">Files ({files.length || info.changedFiles})</Tab>
-        <Tab value="comments">Comments ({comments.length})</Tab>
+        <Tab value="description">{t('hosting.create.description')}</Tab>
+        <Tab value="files">{t('hosting.prs.filesTab', { n: files.length || info.changedFiles })}</Tab>
+        <Tab value="comments">{t('hosting.prs.commentsTab', { n: comments.length })}</Tab>
       </TabList>
-      {tab === 'description' && <pre className="pr-text">{info.body.trim() ? info.body : 'No description.'}</pre>}
+      {tab === 'description' && <pre className="pr-text">{info.body.trim() ? info.body : t('hosting.prs.noDescription')}</pre>}
       {tab === 'files' && <>
         {detail.diffError && <MessageBar intent="error"><MessageBarBody className="remote-error">{detail.diffError}</MessageBarBody></MessageBar>}
-        {detail.diffTruncated && <MessageBar intent="warning"><MessageBarBody>The diff is too large to show completely.</MessageBarBody></MessageBar>}
-        {files.length === 0 && !detail.diffError && <Text className="muted">No changed files.</Text>}
+        {detail.diffTruncated && <MessageBar intent="warning"><MessageBarBody>{t('hosting.prs.diffTooLarge')}</MessageBarBody></MessageBar>}
+        {files.length === 0 && !detail.diffError && <Text className="muted">{t('hosting.prs.noFiles')}</Text>}
         {files.length > 0 && (
           <div className="pr-files">
             <div className="pr-filelist">
@@ -106,10 +110,10 @@ function Detail({ detail, onOpen }: { detail: PullRequestDetail; onOpen: (url: s
         )}
       </>}
       {tab === 'comments' && <div className="pr-comments">
-        {comments.length === 0 && <Text className="muted">No comments.</Text>}
+        {comments.length === 0 && <Text className="muted">{t('hosting.prs.noComments')}</Text>}
         {comments.map((c, i) => <Comment key={i} c={c} onOpen={onOpen} />)}
         {info.commentsTruncated && (
-          <Text>More comments on GitHub. <Link as="button" onClick={() => onOpen(info.url)}>Open in browser</Link></Text>
+          <Text>{t('hosting.prs.moreComments')} <Link as="button" onClick={() => onOpen(info.url)}>{t('hosting.openInBrowser')}</Link></Text>
         )}
       </div>}
     </div>
@@ -118,6 +122,7 @@ function Detail({ detail, onOpen }: { detail: PullRequestDetail; onOpen: (url: s
 
 /** Pull requests of a GitHub repository: list, description, diff and comments; fetch one into a local branch. */
 export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { root, notify } = useRepo()
   const { list, current } = useHostedRemotes()
   const openedFor = useRef(root)
@@ -171,34 +176,34 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
   const cancelAll = () => { pageLoad.cancel(); detailLoad.cancel(); infoLoad.cancel() }
 
   return (
-    <Dialog xwide title="Pull requests" ignoreBackdropClick onClose={onClose} actions={<>
-      {(loadingList || detailLoad.loading || infoLoad.loading) && <Button onClick={cancelAll}>Cancel loading</Button>}
-      <Button appearance="primary" onClick={onClose}>Close</Button></>}>
-      {remotes.length === 0 && <MessageBar intent="info"><MessageBarBody>No GitHub remote with API access.</MessageBarBody></MessageBar>}
+    <Dialog xwide title={t('hosting.prs.title')} ignoreBackdropClick onClose={onClose} actions={<>
+      {(loadingList || detailLoad.loading || infoLoad.loading) && <Button onClick={cancelAll}>{t('hosting.cancelLoading')}</Button>}
+      <Button appearance="primary" onClick={onClose}>{t('common.close')}</Button></>}>
+      {remotes.length === 0 && <MessageBar intent="info"><MessageBarBody>{t('hosting.noGithubRemote')}</MessageBarBody></MessageBar>}
       <div className="pr-bar">
-        <Field label="Remote">
+        <Field label={t('hosting.remote')}>
           <Select value={remote} onChange={(_, d) => { setRemoteSel(d.value); setRepoSel('') }}>
             {remotes.map(h => <option key={h.remote} value={h.remote}>{h.remote}</option>)}
           </Select>
         </Field>
-        <Field label="Repository">
+        <Field label={t('hosting.prs.repository')}>
           <Select value={repo} onChange={(_, d) => setRepoSel(d.value)}>
             {choices.map(c => <option key={c} value={c}>{c}</option>)}
           </Select>
         </Field>
-        <Field label="State">
+        <Field label={t('hosting.prs.state')}>
           <Select value={state} onChange={(_, d) => setState(d.value as PrState)}>
-            <option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option>
+            <option value="open">{t('hosting.prs.stateOpen')}</option><option value="closed">{t('hosting.prs.stateClosed')}</option><option value="all">{t('hosting.prs.stateAll')}</option>
           </Select>
         </Field>
-        <Button onClick={() => setTick(t => t + 1)}>Refresh</Button>
-        {infoLoad.loading && <Spinner size="tiny" label="Loading repository…" />}
+        <Button onClick={() => setTick(n => n + 1)}>{t('hosting.refresh')}</Button>
+        {infoLoad.loading && <Spinner size="tiny" label={t('hosting.create.loadingRepo')} />}
       </div>
       {infoLoad.error && <MessageBar intent="warning"><MessageBarBody className="remote-error">{infoLoad.error}</MessageBarBody></MessageBar>}
       <div className="pr-split">
         <div className="pr-list">
           {pageLoad.error && <MessageBar intent="error"><MessageBarBody className="remote-error">{pageLoad.error}</MessageBarBody></MessageBar>}
-          {!loadingList && !pageLoad.error && items.length === 0 && remote && acc?.key === listKey && <Text className="muted">No pull requests.</Text>}
+          {!loadingList && !pageLoad.error && items.length === 0 && remote && acc?.key === listKey && <Text className="muted">{t('hosting.prs.none')}</Text>}
           {items.map(p => {
             const label = prStateLabel(p)
             return (
@@ -211,22 +216,22 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
               </div>
             )
           })}
-          {loadingList && <Spinner size="tiny" label="Loading pull requests…" />}
-          {hasMore && !loadingList && <Button onClick={() => setMore(m => ({ page: nextPage(acc, listKey), seq: (m?.seq ?? 0) + 1 }))}>Load more</Button>}
+          {loadingList && <Spinner size="tiny" label={t('hosting.prs.loadingList')} />}
+          {hasMore && !loadingList && <Button onClick={() => setMore(m => ({ page: nextPage(acc, listKey), seq: (m?.seq ?? 0) + 1 }))}>{t('hosting.prs.loadMore')}</Button>}
         </div>
         <div className="pr-main">
-          {number === 0 && <Text className="muted">Select a pull request.</Text>}
-          {number > 0 && detailLoad.loading && <Spinner size="small" label="Loading pull request…" />}
+          {number === 0 && <Text className="muted">{t('hosting.prs.select')}</Text>}
+          {number > 0 && detailLoad.loading && <Spinner size="small" label={t('hosting.prs.loadingOne')} />}
           {number > 0 && detailLoad.error && <MessageBar intent="error"><MessageBarBody className="remote-error">{detailLoad.error}</MessageBarBody></MessageBar>}
           {number > 0 && !detailLoad.loading && !detailLoad.error && !detail && (
-            <div className="pr-actions"><Text className="muted">The pull request was not loaded.</Text><Button onClick={() => setDetailTry(t => t + 1)}>Retry</Button></div>
+            <div className="pr-actions"><Text className="muted">{t('hosting.prs.notLoaded')}</Text><Button onClick={() => setDetailTry(n => n + 1)}>{t('common.retry')}</Button></div>
           )}
-          {number > 0 && detailLoad.error && <div className="pr-actions"><Button onClick={() => setDetailTry(t => t + 1)}>Retry</Button></div>}
+          {number > 0 && detailLoad.error && <div className="pr-actions"><Button onClick={() => setDetailTry(n => n + 1)}>{t('common.retry')}</Button></div>}
           {detail && <>
             <div className="pr-actions">
-              <Button onClick={() => open(detail.info.url)}>Open in browser</Button>
-              <Button appearance="primary" disabled={!source} title={source ? undefined : 'No remote or clone address for this repository'}
-                      onClick={() => setAsking(true)}>Fetch to branch…</Button>
+              <Button onClick={() => open(detail.info.url)}>{t('hosting.openInBrowser')}</Button>
+              <Button appearance="primary" disabled={!source} title={source ? undefined : t('hosting.prs.noSource')}
+                      onClick={() => setAsking(true)}>{t('hosting.prs.fetchToBranch')}</Button>
             </div>
             <Detail key={detail.info.number} detail={detail} onOpen={open} />
           </>}
@@ -237,9 +242,9 @@ export function PullRequestsDialog({ onClose }: { onClose: () => void }) {
                            onStart={branch => { setAsking(false); setFetching({ branch, number, source }) }} />
       )}
       {fetching && (
-        <ProgressDialog title={`Fetch pull request #${fetching.number}`}
+        <ProgressDialog title={t('hosting.prs.fetchTitle', { number: fetching.number })}
                         start={opId => api.fetchPullRequest(opId, remote, fetching.source, fetching.number, fetching.branch)}
-                        onSuccess={() => { notify(`Fetched pull request #${fetching.number} into ${fetching.branch}`, 'info'); setTick(t => t + 1) }}
+                        onSuccess={() => { notify(t('hosting.prs.fetched', { number: fetching.number, branch: fetching.branch }), 'info'); setTick(n => n + 1) }}
                         onClose={() => setFetching(null)} />
       )}
     </Dialog>

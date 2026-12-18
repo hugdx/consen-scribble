@@ -7,12 +7,14 @@ import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import { isCancelledMessage, lostObjectsView, recoverName } from './maintenanceText'
 import './maintenance.css'
+import { useTranslation } from 'react-i18next'
 
 /** Rows drawn at once: a repository can have thousands of dangling blobs, the filter narrows them. */
 const MAX_ROWS = 500
 
 /** Repository › Recover lost objects: dangling commits and tags (optionally blobs and trees) and how to get them back. */
 export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { notify, refresh } = useRepo()
   const opId = useRef(newOpId('lostobjects'))
   const started = useRef(false)
@@ -42,11 +44,12 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
           const msg = errorMessage(e)
           const c = isCancelledMessage(msg)
           setScanCancelled(c)
-          setScanError(c ? 'The scan was cancelled.' : msg)
+          setScanError(c ? t('maintenance.lost.scanCancelled') : msg)
           setObjects([])
         })
     }
     return () => { alive.current = false; off() }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const scanning = objects === null
@@ -74,7 +77,7 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
     setBusy(true)
     try {
       await api.recoverObject(sel.hash, naming.kind, name)
-      notify(`${naming.kind === 'branch' ? 'Branch' : 'Tag'} ${name} created`)
+      notify(naming.kind === 'branch' ? t('maintenance.lost.branchCreated', { name }) : t('maintenance.lost.tagCreated', { name }))
       setObjects(l => (l ?? []).filter(o => o.hash !== sel.hash))
       setSelected(''); setPreview(null); setNaming(null)
       refresh()
@@ -84,29 +87,29 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
     if (!sel || busy) return
     setBusy(true)
     try {
-      const dest = await api.pickSaveFile('Save blob as', `${sel.hash.slice(0, 7)}.bin`, 'All files', '*')
-      if (dest) { await api.saveLostBlob(sel.hash, dest); notify(`Saved ${dest}`) }
+      const dest = await api.pickSaveFile(t('maintenance.lost.saveBlobAs'), `${sel.hash.slice(0, 7)}.bin`, t('maintenance.lost.allFiles'), '*')
+      if (dest) { await api.saveLostBlob(sel.hash, dest); notify(t('maintenance.lost.saved', { dest })) }
     } catch (e) { notify(errorMessage(e), 'error') } finally { setBusy(false) }
   }
 
   return (
-    <Dialog title="Recover lost objects" xwide ignoreBackdropClick onClose={scanning || busy ? () => {} : onClose} actions={<>
-      {scanning && <Button onClick={() => { api.cancelOperation(opId.current).catch(e => notify(errorMessage(e), 'error')) }}>Cancel scan</Button>}
-      <Button appearance={scanning ? 'secondary' : 'primary'} disabled={scanning || busy} onClick={onClose}>Close</Button></>}>
+    <Dialog title={t('maintenance.lost.title')} xwide ignoreBackdropClick onClose={scanning || busy ? () => {} : onClose} actions={<>
+      {scanning && <Button onClick={() => { api.cancelOperation(opId.current).catch(e => notify(errorMessage(e), 'error')) }}>{t('maintenance.lost.cancelScan')}</Button>}
+      <Button appearance={scanning ? 'secondary' : 'primary'} disabled={scanning || busy} onClick={onClose}>{t('common.close')}</Button></>}>
       <div className="maint-split">
-        <Text className="maint-current">Lists objects no branch, tag or reflog references.</Text>
-        {scanning && <Text className="maint-current">{progress || 'Scanning the object database…'}</Text>}
+        <Text className="maint-current">{t('maintenance.lost.intro')}</Text>
+        {scanning && <Text className="maint-current">{progress || t('maintenance.lost.scanning')}</Text>}
         {scanError && <MessageBar intent={scanCancelled ? 'info' : 'error'}><MessageBarBody className="remote-error">{scanError}</MessageBarBody></MessageBar>}
-        {!scanning && objects && objects.length === 0 && !scanError && <Text>No lost objects found.</Text>}
+        {!scanning && objects && objects.length === 0 && !scanError && <Text>{t('maintenance.lost.none')}</Text>}
         {!scanning && objects && objects.length > 0 && <>
           <div className="maint-bar">
-            <Checkbox checked={showAll} onChange={(_, d) => setShowAll(!!d.checked)} label="Show blobs and trees" />
-            <Input value={filter} placeholder="Filter by hash, author or subject" onChange={(_, d) => setFilter(d.value)} />
-            <Text className="maint-current">{visible.length} shown</Text>
+            <Checkbox checked={showAll} onChange={(_, d) => setShowAll(!!d.checked)} label={t('maintenance.lost.showAll')} />
+            <Input value={filter} placeholder={t('maintenance.lost.filter')} onChange={(_, d) => setFilter(d.value)} />
+            <Text className="maint-current">{t('maintenance.lost.shown', { n: visible.length })}</Text>
           </div>
           <div className="maint-tablewrap">
             <table className="maint-table">
-              <thead><tr><th>Type</th><th>Hash</th><th>Date</th><th>Author</th><th>Subject</th></tr></thead>
+              <thead><tr><th>{t('maintenance.lost.colType')}</th><th>{t('maintenance.lost.colHash')}</th><th>{t('maintenance.lost.colDate')}</th><th>{t('maintenance.lost.colAuthor')}</th><th>{t('maintenance.lost.colSubject')}</th></tr></thead>
               <tbody>
                 {visible.slice(0, MAX_ROWS).map(o => (
                   <tr key={o.hash} className={o.hash === selected ? 'selected' : undefined} onClick={() => { if (!busy) select(o) }}>
@@ -117,23 +120,23 @@ export function LostObjectsDialog({ onClose }: { onClose: () => void }) {
               </tbody>
             </table>
           </div>
-          {truncated && <Text className="maint-current">Showing the first {objects.length.toLocaleString('en-US')}. More lost objects exist than are listed.</Text>}
-          {visible.length > MAX_ROWS && <Text className="maint-current">Showing the first {MAX_ROWS} of {visible.length}. Use the filter to narrow the list.</Text>}
+          {truncated && <Text className="maint-current">{t('maintenance.lost.truncated', { n: objects.length.toLocaleString('en-US') })}</Text>}
+          {visible.length > MAX_ROWS && <Text className="maint-current">{t('maintenance.lost.capped', { max: MAX_ROWS, total: visible.length })}</Text>}
           {sel && <>
             <div className="maint-actions">
               {naming ? <>
-                <Input autoFocus value={naming.name} disabled={busy} aria-label={naming.kind === 'branch' ? 'Branch name' : 'Tag name'}
+                <Input autoFocus value={naming.name} disabled={busy} aria-label={naming.kind === 'branch' ? t('maintenance.lost.branchName') : t('maintenance.lost.tagName')}
                        onChange={(_, d) => setNaming({ ...naming, name: d.value })} onKeyDown={enterToSubmit(() => void recover())} />
                 <Button appearance="primary" disabled={busy || naming.name.trim() === ''} onClick={() => void recover()}>
-                  {naming.kind === 'branch' ? 'Create branch' : 'Create tag'}</Button>
-                <Button disabled={busy} onClick={() => setNaming(null)}>Back</Button>
+                  {naming.kind === 'branch' ? t('maintenance.lost.createBranch') : t('maintenance.lost.createTag')}</Button>
+                <Button disabled={busy} onClick={() => setNaming(null)}>{t('hosting.back')}</Button>
               </> : <>
-                {sel.type === 'commit' && <Button disabled={busy} onClick={() => startNaming('branch')}>Create branch…</Button>}
-                <Button disabled={busy} onClick={() => startNaming('tag')}>Create tag…</Button>
-                {sel.type === 'blob' && <Button disabled={busy} onClick={() => void saveAs()}>Save as…</Button>}
+                {sel.type === 'commit' && <Button disabled={busy} onClick={() => startNaming('branch')}>{t('maintenance.lost.createBranchEllipsis')}</Button>}
+                <Button disabled={busy} onClick={() => startNaming('tag')}>{t('maintenance.lost.createTagEllipsis')}</Button>
+                {sel.type === 'blob' && <Button disabled={busy} onClick={() => void saveAs()}>{t('maintenance.lost.saveAs')}</Button>}
               </>}
             </div>
-            <pre className="maint-preview">{previewError || (preview ? preview.text + (preview.truncated ? '\n(truncated)' : '') : 'Loading preview…')}</pre>
+            <pre className="maint-preview">{previewError || (preview ? preview.text + (preview.truncated ? `\n${t('maintenance.lost.truncatedPreview')}` : '') : t('maintenance.lost.loadingPreview'))}</pre>
           </>}
         </>}
       </div>

@@ -11,11 +11,13 @@ import { CreateBranchDialog } from '../branches/CreateBranchDialog'
 import { CheckoutCommitDialog, ResetDialog, useCheckoutCommit } from '../history/CommitActionDialogs'
 import { reflogKey, reflogKind, reflogPage, reflogReloadLimit } from './maintenanceText'
 import './maintenance.css'
+import { useTranslation } from 'react-i18next'
 
 const PAGE = 500
 
 /** Repository › Reflog: the reflog of HEAD or a local branch, with the actions that bring an old commit back. */
 export function ReflogDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { notify, status, revision } = useRepo()
   const alive = useRef(true)
   const req = useRef(0)
@@ -63,30 +65,31 @@ export function ReflogDialog({ onClose }: { onClose: () => void }) {
   const locked = sub !== null
   const normal = status?.state === 'normal'
   const askCheckout = useCheckoutCommit()
+  const showInHistory = t('maintenance.reflog.showInHistory')
   const items = (e: ReflogEntry): MenuItem[] => [
-    { label: 'Checkout this commit…', disabled: !normal || locked, onClick: () => askCheckout(e.hash, () => setSub({ kind: 'checkout', hash: e.hash })) },
-    { label: 'Reset current branch to here…', disabled: !normal || locked, onClick: () => setSub({ kind: 'reset', hash: e.hash }) },
-    { label: 'Create branch here…', disabled: locked, onClick: () => setSub({ kind: 'branch', hash: e.hash }) },
+    { label: t('maintenance.reflog.checkout'), disabled: !normal || locked, onClick: () => askCheckout(e.hash, () => setSub({ kind: 'checkout', hash: e.hash })) },
+    { label: t('maintenance.reflog.reset'), disabled: !normal || locked, onClick: () => setSub({ kind: 'reset', hash: e.hash }) },
+    { label: t('maintenance.reflog.createBranch'), disabled: locked, onClick: () => setSub({ kind: 'branch', hash: e.hash }) },
     SEP,
-    { label: 'Show in history', onClick: () => { onClose(); requestHistoryJump(e.hash) } },
-    { label: 'Copy hash', onClick: () => { copyText(e.hash).catch(err => notify(errorMessage(err), 'error')) } },
+    { label: showInHistory, onClick: () => { onClose(); requestHistoryJump(e.hash) } },
+    { label: t('maintenance.reflog.copyHash'), onClick: () => { copyText(e.hash).catch(err => notify(errorMessage(err), 'error')) } },
   ]
 
   return (
-    <Dialog title="Reflog" xwide ignoreBackdropClick onClose={onClose} actions={<Button appearance="primary" onClick={onClose}>Close</Button>}>
+    <Dialog title={t('maintenance.reflog.title')} xwide ignoreBackdropClick onClose={onClose} actions={<Button appearance="primary" onClick={onClose}>{t('common.close')}</Button>}>
       <div className="maint-split">
         <div className="maint-bar">
-          <Select value={ref} aria-label="Reference" onChange={(_, d) => switchRef(d.value)}>
-            <option value="HEAD">HEAD</option>
+          <Select value={ref} aria-label={t('maintenance.reflog.reference')} onChange={(_, d) => switchRef(d.value)}>
+            <option value="HEAD">HEAD{/* i18n-ignore */}</option>
             {branches.map(b => <option key={b} value={`refs/heads/${b}`}>{b}</option>)}
           </Select>
-          {loading && <Text className="maint-current">Loading…</Text>}
-          {!loading && entries.length === 0 && <Text>The reflog is empty.</Text>}
+          {loading && <Text className="maint-current">{t('common.loading')}</Text>}
+          {!loading && entries.length === 0 && <Text>{t('maintenance.reflog.empty')}</Text>}
         </div>
         {entries.length > 0 && (
           <div className="maint-tablewrap" style={{ maxHeight: '52vh' }}>
             <table className="maint-table">
-              <thead><tr><th>Selector</th><th>Time</th><th>Action</th><th>Hash</th><th>Subject</th></tr></thead>
+              <thead><tr><th>{t('maintenance.reflog.colSelector')}</th><th>{t('maintenance.reflog.colTime')}</th><th>{t('maintenance.reflog.colAction')}</th><th>{t('maintenance.lost.colHash')}</th><th>{t('maintenance.lost.colSubject')}</th></tr></thead>
               <tbody>
                 {entries.map(e => (
                   <tr key={e.selector} className={reflogKey(e) === selected ? 'selected' : undefined}
@@ -102,15 +105,15 @@ export function ReflogDialog({ onClose }: { onClose: () => void }) {
             </table>
           </div>
         )}
-        {full && <div><Button disabled={loading} onClick={() => load(entries.length, PAGE)}>Load more</Button></div>}
+        {full && <div><Button disabled={loading} onClick={() => load(entries.length, PAGE)}>{t('hosting.prs.loadMore')}</Button></div>}
         <div className="maint-actions">
           {(sel ? items(sel) : []).filter(i => !i.sep).map(i => (
-            i.label === 'Show in history'
-              ? <Tooltip key={i.label} content="Unreachable commits appear only with View › Reflog" relationship="description">
+            i.label === showInHistory
+              ? <Tooltip key={i.label} content={t('maintenance.reflog.unreachableTip')} relationship="description">
                   <Button disabled={i.disabled} onClick={i.onClick}>{i.label}</Button></Tooltip>
               : <Button key={i.label} disabled={i.disabled} onClick={i.onClick}>{i.label}</Button>
           ))}
-          {!sel && entries.length > 0 && <Text className="maint-current">Select an entry to act on it.</Text>}
+          {!sel && entries.length > 0 && <Text className="maint-current">{t('maintenance.reflog.select')}</Text>}
         </div>
       </div>
       {menu && sel && <ContextMenu x={menu.x} y={menu.y} items={items(sel)} onClose={() => setMenu(null)} />}

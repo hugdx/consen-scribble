@@ -5,11 +5,11 @@ import { Dialog } from '../../components/Dialog'
 import { enterToSubmit } from '../../components/textEntry'
 import { useRepo } from '../../state/repo'
 import '../maintenance/maintenance.css'
-
-export const GOURCE_MISSING = 'Gource was not found. Install it (https://gource.io) and make sure it is on PATH.'
+import { useTranslation } from 'react-i18next'
 
 /** Tools › Gource: a repository history visualisation in its own window. */
 export function GourceDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { notify } = useRepo()
   const alive = useRef(true)
   const [path, setPath] = useState<string | null>(null) // null while looking
@@ -30,16 +30,16 @@ export function GourceDialog({ onClose }: { onClose: () => void }) {
   }
   const missing = path === ''
   return (
-    <Dialog title="Gource" ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
-      <Button onClick={onClose} disabled={busy}>{missing ? 'Close' : 'Cancel'}</Button>
-      {!missing && <Button appearance="primary" disabled={busy || path === null} onClick={() => { void start() }}>Start</Button>}</>}>
-      {path === null && <Text>Looking for Gource…</Text>}
-      {missing && <Text className="pre-wrap">{GOURCE_MISSING}</Text>}
+    <Dialog title="Gource" /* i18n-ignore */ ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
+      <Button onClick={onClose} disabled={busy}>{missing ? t('common.close') : t('common.cancel')}</Button>
+      {!missing && <Button appearance="primary" disabled={busy || path === null} onClick={() => { void start() }}>{t('tools.gource.start')}</Button>}</>}>
+      {path === null && <Text>{t('tools.gource.looking')}</Text>}
+      {missing && <Text className="pre-wrap">{t('tools.gource.missing')}</Text>}
       {path && (
         <div className="maint-form" onKeyDown={enterToSubmit(() => { void start() })}>
           <Text className="maint-path">{path}</Text>
-          <Field label="Extra arguments" hint="Separated by spaces; quotes are not supported.">
-            <Input value={extra} onChange={(_, d) => setExtra(d.value)} placeholder="--seconds-per-day 0.5" disabled={busy} />
+          <Field label={t('tools.gource.extra')} hint={t('tools.gource.extraHint')}>
+            <Input value={extra} onChange={(_, d) => setExtra(d.value)} placeholder="--seconds-per-day 0.5" /* i18n-ignore */ disabled={busy} />
           </Field>
         </div>
       )}

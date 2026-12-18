@@ -11,8 +11,7 @@ import { CreatePullRequestDialog } from './CreatePullRequestDialog'
 import { ForkDialog } from './ForkDialog'
 import { PullRequestsDialog } from './PullRequestsDialog'
 import { useHostedRemotes } from './useHostedRemotes'
-
-export const NO_HOST = 'No remote on a known host (GitHub, GitLab, Azure DevOps, Bitbucket, Gitea)'
+import { useTranslation } from 'react-i18next'
 
 const remoteTitle = (h: HostedRemote) => `${h.remote} (${HOST_LABEL[h.repo.kind]}: ${h.repo.owner ? h.repo.owner + '/' : ''}${h.repo.name})`
 
@@ -20,8 +19,9 @@ const remoteTitle = (h: HostedRemote) => `${h.remote} (${HOST_LABEL[h.repo.kind]
 function RemoteAction({ label, list, current, disabled, onPick }: {
   label: string; list: HostedRemote[]; current: HostedRemote | null; disabled?: boolean; onPick: (remote: string) => void
 }) {
+  const { t } = useTranslation()
   if (list.length <= 1 || !current) {
-    return <MenuItem disabled={disabled || !current} title={current ? undefined : NO_HOST} onClick={() => current && onPick(current.remote)}>{label}</MenuItem>
+    return <MenuItem disabled={disabled || !current} title={current ? undefined : t('hosting.menu.noHost')} onClick={() => current && onPick(current.remote)}>{label}</MenuItem>
   }
   return (
     <Menu>
@@ -37,9 +37,10 @@ function RemoteAction({ label, list, current, disabled, onPick }: {
 
 /** Toolbar "Hosting" menu: open the repository, its pull requests or a new pull request in the browser; Hosting settings. */
 export function HostingMenu() {
+  const { t } = useTranslation()
   const { status, notify } = useRepo()
   const { list, current } = useHostedRemotes()
-  const open = (remote: string, t: WebTarget) => { void openInBrowser(remote, t, notify) }
+  const open = (remote: string, target: WebTarget) => { void openInBrowser(remote, target, notify) }
   const head = status && !status.detached ? status.branch : ''
   const [dialog, setDialog] = useState<'' | 'prs' | 'create' | 'fork' | 'upstream'>('')
   const apiRemote = list.some(h => h.repo.kind === 'github' && h.api)
@@ -47,27 +48,27 @@ export function HostingMenu() {
     <>
     <Menu>
       <MenuTrigger disableButtonEnhancement>
-        <Tooltip content="Hosting" relationship="label">
-          <Button appearance="subtle" icon={<CloudRegular />} aria-label="Hosting" />
+        <Tooltip content={t('hosting.menu.hosting')} relationship="label">
+          <Button appearance="subtle" icon={<CloudRegular />} aria-label={t('hosting.menu.hosting')} />
         </Tooltip>
       </MenuTrigger>
       <MenuPopover>
         <MenuList>
-          <RemoteAction label="Open repository in browser" list={list} current={current}
+          <RemoteAction label={t('hosting.menu.openRepo')} list={list} current={current}
                         onPick={r => open(r, { kind: 'repo', ref: '', path: '', line: 0, base: '' })} />
-          <RemoteAction label="Open pull requests in browser" list={list} current={current}
+          <RemoteAction label={t('hosting.menu.openPulls')} list={list} current={current}
                         onPick={r => open(r, { kind: 'pulls', ref: '', path: '', line: 0, base: '' })} />
-          <RemoteAction label="Create pull request in browser" list={list} current={current} disabled={!head}
+          <RemoteAction label={t('hosting.menu.createInBrowser')} list={list} current={current} disabled={!head}
                         onPick={r => open(r, { kind: 'newPullRequest', ref: head, path: '', line: 0, base: '' })} />
           {apiRemote && <>
             <MenuDivider />
-            <MenuItem onClick={() => setDialog('prs')}>Pull requests…</MenuItem>
-            <MenuItem onClick={() => setDialog('create')}>Create pull request…</MenuItem>
-            <MenuItem onClick={() => setDialog('fork')}>Fork repository…</MenuItem>
-            <MenuItem onClick={() => setDialog('upstream')}>Add upstream remote…</MenuItem>
+            <MenuItem onClick={() => setDialog('prs')}>{t('hosting.menu.pulls')}</MenuItem>
+            <MenuItem onClick={() => setDialog('create')}>{t('hosting.menu.create')}</MenuItem>
+            <MenuItem onClick={() => setDialog('fork')}>{t('hosting.menu.fork')}</MenuItem>
+            <MenuItem onClick={() => setDialog('upstream')}>{t('hosting.menu.upstream')}</MenuItem>
           </>}
           <MenuDivider />
-          <MenuItem onClick={() => openSettingsPage('hosting')}>Hosting settings…</MenuItem>
+          <MenuItem onClick={() => openSettingsPage('hosting')}>{t('hosting.menu.settings')}</MenuItem>
         </MenuList>
       </MenuPopover>
     </Menu>

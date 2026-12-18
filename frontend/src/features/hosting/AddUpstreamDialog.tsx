@@ -8,9 +8,11 @@ import { useCloseOnRootChange } from './hostingHooks'
 import { useHostedRemotes } from './useHostedRemotes'
 import { useNetLoad } from './useNetLoad'
 import './hosting.css'
+import { useTranslation } from 'react-i18next'
 
 /** Adds the "upstream" remote that points to the parent of a fork. */
 export function AddUpstreamDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { root, run } = useRepo()
   useCloseOnRootChange(onClose)
   const { list, current } = useHostedRemotes()
@@ -35,23 +37,23 @@ export function AddUpstreamDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title="Add upstream remote" ignoreBackdropClick onClose={adding ? () => {} : onClose} actions={<>
-      {plan.loading && <Button onClick={plan.cancel}>Cancel loading</Button>}
-      <Button onClick={onClose} disabled={adding}>{p && !p.exists ? 'Cancel' : 'Close'}</Button>
-      {p && !p.exists && <Button appearance="primary" disabled={adding} onClick={add}>Add</Button>}</>}>
+    <Dialog title={t('hosting.upstream.title')} ignoreBackdropClick onClose={adding ? () => {} : onClose} actions={<>
+      {plan.loading && <Button onClick={plan.cancel}>{t('hosting.cancelLoading')}</Button>}
+      <Button onClick={onClose} disabled={adding}>{p && !p.exists ? t('common.cancel') : t('common.close')}</Button>
+      {p && !p.exists && <Button appearance="primary" disabled={adding} onClick={add}>{t('hosting.upstream.add')}</Button>}</>}>
       <div className="remote-form">
-        {github.length === 0 && <MessageBar intent="info"><MessageBarBody>No GitHub remote with API access.</MessageBarBody></MessageBar>}
+        {github.length === 0 && <MessageBar intent="info"><MessageBarBody>{t('hosting.noGithubRemote')}</MessageBarBody></MessageBar>}
         {github.length > 1 && (
-          <Field label="Remote">
+          <Field label={t('hosting.remote')}>
             <Select value={remote} onChange={(_, d) => { setRemoteSel(d.value); setError('') }}>
               {github.map(h => <option key={h.remote} value={h.remote}>{h.remote}</option>)}
             </Select>
           </Field>
         )}
-        {plan.loading && <Spinner size="tiny" label="Looking up the parent repository…" />}
+        {plan.loading && <Spinner size="tiny" label={t('hosting.upstream.lookingUp')} />}
         {plan.error && <MessageBar intent="error"><MessageBarBody className="remote-error">{plan.error}</MessageBarBody></MessageBar>}
-        {p && p.exists && <Text>A remote already points to {p.parent}.</Text>}
-        {p && !p.exists && <Text>Add remote "{p.name}" → {p.url}?</Text>}
+        {p && p.exists && <Text>{t('hosting.upstream.exists', { parent: p.parent })}</Text>}
+        {p && !p.exists && <Text>{t('hosting.upstream.confirm', { name: p.name, url: p.url })}</Text>}
         {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
       </div>
     </Dialog>

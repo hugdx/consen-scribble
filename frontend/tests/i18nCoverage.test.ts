@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 
 /** Paths relative to frontend/src: files or folders whose .tsx files must not contain untranslated text. */
-const TRANSLATED: string[] = ['App.tsx', 'components', 'state', 'features/tabs', 'features/cli', 'features/console', 'features/mergeeditor', 'features/updates', 'features/settings', 'features/history', 'features/worktree', 'features/stash', 'features/conflicts', 'features/worktrees', 'features/submodules', 'features/branches', 'features/remote', 'features/switcher', 'features/init', 'features/askpass', 'features/dashboard']
+const TRANSLATED: string[] = ['App.tsx', 'components', 'state', 'features/tabs', 'features/cli', 'features/console', 'features/mergeeditor', 'features/updates', 'features/settings', 'features/history', 'features/worktree', 'features/stash', 'features/conflicts', 'features/worktrees', 'features/submodules', 'features/branches', 'features/remote', 'features/switcher', 'features/init', 'features/askpass', 'features/dashboard', 'features/hosting', 'features/buildstatus', 'features/maintenance', 'features/tools', 'features/stats', 'features/output']
 
 export interface Untranslated { line: number; text: string }
 

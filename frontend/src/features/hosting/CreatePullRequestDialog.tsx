@@ -13,9 +13,11 @@ import { repoChoices } from './prText'
 import { useHostedRemotes } from './useHostedRemotes'
 import { useNetLoad } from './useNetLoad'
 import './hosting.css'
+import { Trans, useTranslation } from 'react-i18next'
 
 /** Create a pull request in two steps: the form, then the exact request for review. */
 export function CreatePullRequestDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { root, status, notify } = useRepo()
   useCloseOnRootChange(onClose)
   const { list, current } = useHostedRemotes()
@@ -100,10 +102,10 @@ export function CreatePullRequestDialog({ onClose }: { onClose: () => void }) {
 
   if (created) {
     return (
-      <Dialog title="Pull request created" ignoreBackdropClick onClose={onClose} actions={<>
-        <Button onClick={() => open(created.url)}>Open in browser</Button>
-        <Button appearance="primary" onClick={onClose}>Close</Button></>}>
-        <Text>Pull request <b>#{created.number}</b> was created.</Text>
+      <Dialog title={t('hosting.create.doneTitle')} ignoreBackdropClick onClose={onClose} actions={<>
+        <Button onClick={() => open(created.url)}>{t('hosting.openInBrowser')}</Button>
+        <Button appearance="primary" onClick={onClose}>{t('common.close')}</Button></>}>
+        <Text><Trans i18nKey="hosting.create.created" values={{ number: created.number }} components={[<b key="number" />]} /></Text>
         <Text className="muted">{created.title}</Text>
       </Dialog>
     )
@@ -112,14 +114,14 @@ export function CreatePullRequestDialog({ onClose }: { onClose: () => void }) {
   if (plan) {
     const noToken = accountsLoaded && !account
     return (
-      <Dialog title="Create pull request: review" ignoreBackdropClick onClose={guard} actions={<>
+      <Dialog title={t('hosting.create.reviewTitle')} ignoreBackdropClick onClose={guard} actions={<>
         {op.busy && <Spinner size="tiny" />}
-        {op.busy ? <Button onClick={op.cancel}>Cancel</Button> : <Button onClick={() => { setPlan(null); setError('') }}>Back</Button>}
+        {op.busy ? <Button onClick={op.cancel}>{t('common.cancel')}</Button> : <Button onClick={() => { setPlan(null); setError('') }}>{t('hosting.back')}</Button>}
         <Button appearance="primary" disabled={op.busy || !account} onClick={create}
-                title={noToken ? 'Add a GitHub token in Settings › Hosting first' : undefined}>Create pull request</Button></>}>
-        <Text>This request will be sent to GitHub.</Text>
+                title={noToken ? t('hosting.addTokenFirstTip') : undefined}>{t('hosting.menu.createButton')}</Button></>}>
+        <Text>{t('hosting.fork.sentToGithub')}</Text>
         <OutgoingPreview outgoing={plan.outgoing} account={account ? accountLabel(account) : ''} />
-        {noToken && <MessageBar intent="warning"><MessageBarBody>Add a GitHub token in Settings › Hosting first.</MessageBarBody></MessageBar>}
+        {noToken && <MessageBar intent="warning"><MessageBarBody>{t('hosting.addTokenFirst')}</MessageBarBody></MessageBar>}
         {accountsError && <MessageBar intent="warning"><MessageBarBody className="remote-error">{accountsError}</MessageBarBody></MessageBar>}
         {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
       </Dialog>
@@ -127,53 +129,53 @@ export function CreatePullRequestDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title="Create pull request" ignoreBackdropClick onClose={planning ? () => {} : onClose} actions={<>
-      <Button disabled={planning} onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!ready} onClick={next}>Next</Button></>}>
+    <Dialog title={t('hosting.create.title')} ignoreBackdropClick onClose={planning ? () => {} : onClose} actions={<>
+      <Button disabled={planning} onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!ready} onClick={next}>{t('hosting.next')}</Button></>}>
       <div className="remote-form">
-        {remotes.length === 0 && <MessageBar intent="info"><MessageBarBody>No GitHub remote with API access.</MessageBarBody></MessageBar>}
+        {remotes.length === 0 && <MessageBar intent="info"><MessageBarBody>{t('hosting.noGithubRemote')}</MessageBarBody></MessageBar>}
         <div className="pr-bar">
-          <Field label="Remote (where the branch is pushed)">
+          <Field label={t('hosting.create.remoteField')}>
             <Select value={remote} onChange={(_, d) => { setRemoteSel(d.value); setBaseRepoSel('') }}>
               {remotes.map(h => <option key={h.remote} value={h.remote}>{h.remote}</option>)}
             </Select>
           </Field>
-          <Field label="Base repository">
+          <Field label={t('hosting.create.baseRepo')}>
             <Select value={baseRepo} onChange={(_, d) => setBaseRepoSel(d.value)}>
               {choices.map(c => <option key={c} value={c}>{c}</option>)}
             </Select>
           </Field>
-          <Field label="Base branch">
+          <Field label={t('hosting.create.baseBranch')}>
             <Input value={base} onChange={(_, d) => setBaseSel({ repo: baseRepo, branch: d.value })} onKeyDown={enterToSubmit(next)} />
           </Field>
-          <Field label="Head branch">
+          <Field label={t('hosting.create.headBranch')}>
             <Select value={head} onChange={(_, d) => setHeadSel(d.value)}>
               {locals.map(b => <option key={b} value={b}>{b}</option>)}
             </Select>
           </Field>
         </div>
-        {info.loading && <Spinner size="tiny" label="Loading repository…" />}
+        {info.loading && <Spinner size="tiny" label={t('hosting.create.loadingRepo')} />}
         {info.error && <MessageBar intent="warning"><MessageBarBody className="remote-error">{info.error}</MessageBarBody></MessageBar>}
         {branchError && <MessageBar intent="error"><MessageBarBody className="remote-error">{branchError}</MessageBarBody></MessageBar>}
         {headState && headState.kind !== 'ok' && (
           <MessageBar intent="warning"><MessageBarBody>
-            {headState.kind === 'missing' ? `${head} is not on ${remote} yet.` : `${headState.ahead} commit${headState.ahead === 1 ? '' : 's'} of ${head} not pushed to ${remote}.`}
+            {headState.kind === 'missing' ? t('hosting.create.notOnRemote', { head, remote }) : t('hosting.create.notPushed', { count: headState.ahead, head, remote })}
           </MessageBarBody></MessageBar>
         )}
         <div className="pr-actions">
-          <Button disabled={!head || !remote} onClick={() => setPushing(true)}>Push…</Button>
-          <Button onClick={() => setBranchTick(t => t + 1)}>Refresh</Button>
+          <Button disabled={!head || !remote} onClick={() => setPushing(true)}>{t('hosting.create.push')}</Button>
+          <Button onClick={() => setBranchTick(n => n + 1)}>{t('hosting.refresh')}</Button>
         </div>
-        <Field label="Title">
+        <Field label={t('hosting.create.titleField')}>
           <Input value={title} onChange={(_, d) => setTitleSel({ key: `${root}|${head}`, value: d.value })} onKeyDown={enterToSubmit(next)} />
         </Field>
-        <Field label="Description">
+        <Field label={t('hosting.create.description')}>
           <Textarea rows={6} value={body} onChange={(_, d) => setBody(d.value)} />
         </Field>
-        <Checkbox label="Draft" checked={draft} onChange={(_, d) => setDraft(!!d.checked)} />
+        <Checkbox label={t('hosting.create.draft')} checked={draft} onChange={(_, d) => setDraft(!!d.checked)} />
         {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
       </div>
-      {pushing && <PushDialog initial={{ remote, branch: head }} onClose={() => { setPushing(false); setBranchTick(t => t + 1) }} />}
+      {pushing && <PushDialog initial={{ remote, branch: head }} onClose={() => { setPushing(false); setBranchTick(n => n + 1) }} />}
     </Dialog>
   )
 }

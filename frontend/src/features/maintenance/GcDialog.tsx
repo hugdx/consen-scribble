@@ -9,9 +9,11 @@ import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ProgressDialog } from '../remote/ProgressDialog'
 import { countsSummary, gcCancelledText, gcConfirmText, isCancelledMessage } from './maintenanceText'
 import './maintenance.css'
+import { useTranslation } from 'react-i18next'
 
 /** Repository › Maintenance › Compress database (git gc). */
 export function GcDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { notify } = useRepo()
   const [aggressive, setAggressive] = useState(false)
   const [prune, setPrune] = useState<GcOptions['prune']>('')
@@ -35,27 +37,27 @@ export function GcDialog({ onClose }: { onClose: () => void }) {
       if (isCancelledMessage(errorMessage(e))) notify(gcCancelledText, 'error')
       throw e
     })
-    return <ProgressDialog<GcResult> title="Compress database" start={start}
-      onSuccess={r => notify(`Before: ${countsSummary(r.before)} → After: ${countsSummary(r.after)}`)} onClose={onClose} />
+    return <ProgressDialog<GcResult> title={t('maintenance.gc.title')} start={start}
+      onSuccess={r => notify(t('maintenance.gc.result', { before: countsSummary(r.before), after: countsSummary(r.after) }))} onClose={onClose} />
   }
   if (confirm) {
-    return <ConfirmDialog confirmKey="gcPruneNow" title="Compress database" text={gcConfirmText(prune) ?? ''} okLabel="Compress" danger
+    return <ConfirmDialog confirmKey="gcPruneNow" title={t('maintenance.gc.title')} text={gcConfirmText(prune) ?? ''} okLabel={t('maintenance.gc.compress')} danger
                           onOk={() => setRunning(true)} onClose={() => setConfirm(false)} />
   }
   return (
-    <Dialog title="Compress database" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" onClick={compress}>Compress</Button></>}>
+    <Dialog title={t('maintenance.gc.title')} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" onClick={compress}>{t('maintenance.gc.compress')}</Button></>}>
       <div className="maint-form">
-        <Checkbox checked={aggressive} onChange={(_, d) => setAggressive(!!d.checked)} label="Aggressive (slower, smaller)" />
-        <Field label="Prune unreachable objects">
+        <Checkbox checked={aggressive} onChange={(_, d) => setAggressive(!!d.checked)} label={t('maintenance.gc.aggressive')} />
+        <Field label={t('maintenance.gc.prune')}>
           <RadioGroup value={prune} onChange={(_, d) => setPrune(d.value as GcOptions['prune'])}>
-            <Radio value="" label="After the default expiry (2 weeks)" />
-            <Radio value="now" label="Now" />
-            <Radio value="never" label="Never" />
+            <Radio value="" label={t('maintenance.gc.pruneDefault')} />
+            <Radio value="now" label={t('maintenance.gc.pruneNow')} />
+            <Radio value="never" label={t('maintenance.gc.pruneNever')} />
           </RadioGroup>
         </Field>
-        <Text className="maint-current">{counts ? `Current: ${countsSummary(counts)}` : 'Counting objects…'}</Text>
+        <Text className="maint-current">{counts ? t('maintenance.gc.current', { summary: countsSummary(counts) }) : t('maintenance.gc.counting')}</Text>
       </div>
     </Dialog>
   )

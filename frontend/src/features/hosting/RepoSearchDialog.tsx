@@ -11,9 +11,11 @@ import { nextPage } from './prText'
 import { accumulateRepos, type RepoList } from './repoSearch'
 import { useNetLoad } from './useNetLoad'
 import './hosting.css'
+import { useTranslation } from 'react-i18next'
 
 /** Search GitHub (github.com or a configured Enterprise server), or list your own repositories; `onPick` gets the clone address. */
 export function RepoSearchDialog({ onPick, onClose }: { onPick: (url: string) => void; onClose: () => void }) {
+  const { t } = useTranslation()
   const integrations = useIntegrations()
   const { accounts } = useAccounts()
   const servers = useMemo(() => searchServers(integrations?.servers ?? []), [integrations])
@@ -53,35 +55,35 @@ export function RepoSearchDialog({ onPick, onClose }: { onPick: (url: string) =>
   const use = () => { if (url) onPick(url) }
 
   return (
-    <Dialog wide title="Search GitHub" ignoreBackdropClick onClose={onClose} actions={<>
-      {load.loading && <Button onClick={load.cancel}>Cancel loading</Button>}
-      <Button onClick={onClose}>Cancel</Button>
+    <Dialog wide title={t('hosting.search.title')} ignoreBackdropClick onClose={onClose} actions={<>
+      {load.loading && <Button onClick={load.cancel}>{t('hosting.cancelLoading')}</Button>}
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
       <Button appearance="primary" disabled={!url} onClick={use}
-              title={chosen && !url ? 'The server gave no usable address for this repository' : undefined}>Use</Button></>}>
+              title={chosen && !url ? t('hosting.search.noAddress') : undefined}>{t('hosting.search.use')}</Button></>}>
       <div className="remote-form">
-        <Field label="Server">
+        <Field label={t('hosting.search.server')}>
           <Select value={apiUrl} onChange={(_, d) => setServerSel(d.value)}>
             {servers.map(s => <option key={s.apiUrl} value={s.apiUrl}>{s.label}</option>)}
           </Select>
         </Field>
         {account && (
           <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as 'search' | 'mine')}>
-            <Tab value="search">Search</Tab>
-            <Tab value="mine">Your repositories</Tab>
+            <Tab value="search">{t('hosting.search.search')}</Tab>
+            <Tab value="mine">{t('hosting.search.mine')}</Tab>
           </TabList>
         )}
         {account && mine && <Text className="muted">{accountLabel(account)}</Text>}
         {!mine && (
           <div className="remote-row">
-            <Input className="grow" autoFocus placeholder="Search repositories" value={typed}
+            <Input className="grow" autoFocus placeholder={t('hosting.search.placeholder')} value={typed}
                    onChange={(_, d) => setTyped(d.value)} onKeyDown={enterToSubmit(search)} />
-            <Button appearance="primary" disabled={!typed.trim()} onClick={search}>Search</Button>
+            <Button appearance="primary" disabled={!typed.trim()} onClick={search}>{t('hosting.search.search')}</Button>
           </div>
         )}
-        <Checkbox label="Use SSH URL" checked={ssh} onChange={(_, d) => setSsh(!!d.checked)} />
+        <Checkbox label={t('hosting.search.ssh')} checked={ssh} onChange={(_, d) => setSsh(!!d.checked)} />
         {load.error && <MessageBar intent="error"><MessageBarBody className="remote-error">{load.error}</MessageBarBody></MessageBar>}
-        <div className="repo-results" role="listbox" aria-label="Repositories">
-          {enabled && !load.loading && !load.error && acc?.key === listKey && items.length === 0 && <Text className="muted">No repositories.</Text>}
+        <div className="repo-results" role="listbox" aria-label={t('hosting.search.repositories')}>
+          {enabled && !load.loading && !load.error && acc?.key === listKey && items.length === 0 && <Text className="muted">{t('hosting.search.none')}</Text>}
           {items.map(r => (
             <div key={r.fullName} role="option" tabIndex={0} aria-selected={r.fullName === selected}
                  className={`repo-item${r.fullName === selected ? ' selected' : ''}`}
@@ -90,12 +92,12 @@ export function RepoSearchDialog({ onPick, onClose }: { onPick: (url: string) =>
                    if (e.key === ' ') { e.preventDefault(); setSelected(r.fullName) }
                    else if (e.key === 'Enter') { e.preventDefault(); setSelected(r.fullName); const u = cloneUrlOf(r, ssh); if (u) onPick(u) }
                  }} onDoubleClick={() => { const u = cloneUrlOf(r, ssh); if (u) onPick(u) }}>
-              <div><Text weight="semibold">{r.fullName}</Text> <span className="muted">★ {r.stars}</span> {r.private && <Badge size="small" appearance="tint">Private</Badge>}</div>
+              <div><Text weight="semibold">{r.fullName}</Text> <span className="muted">★ {r.stars}</span> {r.private && <Badge size="small" appearance="tint">{t('hosting.search.private')}</Badge>}</div>
               {r.description && <div className="repo-item-desc muted">{r.description}</div>}
             </div>
           ))}
-          {load.loading && <Spinner size="tiny" label="Loading…" />}
-          {hasMore && !load.loading && <Button onClick={() => setMore(m => ({ page: nextPage(acc, listKey), seq: (m?.seq ?? 0) + 1 }))}>Load more</Button>}
+          {load.loading && <Spinner size="tiny" label={t('common.loading')} />}
+          {hasMore && !load.loading && <Button onClick={() => setMore(m => ({ page: nextPage(acc, listKey), seq: (m?.seq ?? 0) + 1 }))}>{t('hosting.prs.loadMore')}</Button>}
         </div>
       </div>
     </Dialog>

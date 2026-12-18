@@ -5,6 +5,7 @@ import { useRepo } from '../../state/repo'
 import { useRevisionLinksVersion } from './integrationsStore'
 import { hasLinks, isActivateKey } from './linkRuleForm'
 import './hosting.css'
+import { useTranslation } from 'react-i18next'
 
 /** The segments in order: plain text as text nodes (whitespace untouched), links as keyboard-reachable spans (never <a href>). */
 export function SegmentsView({ segs, onOpen }: { segs: TextSegment[]; onOpen?: (url: string) => void }): ReactElement {
@@ -26,6 +27,7 @@ export function SegmentsView({ segs, onOpen }: { segs: TextSegment[]; onOpen?: (
  * Returns a fragment, so it can sit inside a <pre>.
  */
 export function LinkedText({ text, revision = '' }: { text: string; revision?: string }): ReactElement {
+  const { t } = useTranslation()
   const { root, notify } = useRepo()
   const version = useRevisionLinksVersion()
   const [state, setState] = useState<{ key: string; segs: TextSegment[]; error: string } | null>(null)
@@ -46,7 +48,7 @@ export function LinkedText({ text, revision = '' }: { text: string; revision?: s
   }
   const cur = state && state.key === key ? state : null // an answer for another commit or repository is never shown
   if (!cur || cur.error || !hasLinks(cur.segs)) {
-    return <>{text}{cur?.error && <span className="rev-links-error">Revision links failed: {cur.error}</span>}</>
+    return <>{text}{cur?.error && <span className="rev-links-error">{t('hosting.revisionLinksFailed', { error: cur.error })}</span>}</>
   }
   return <SegmentsView segs={cur.segs} onOpen={open} />
 }

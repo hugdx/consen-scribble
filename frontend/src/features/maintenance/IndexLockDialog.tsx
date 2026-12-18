@@ -7,9 +7,11 @@ import { useRepo } from '../../state/repo'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ageText, indexLockWarning, isGitBusyMessage } from './maintenanceText'
 import './maintenance.css'
+import { useTranslation } from 'react-i18next'
 
 /** Repository › Maintenance › Delete index.lock: never automatic, always a danger confirm. */
 export function IndexLockDialog({ onClose, onKill }: { onClose: () => void; onKill: () => void }) {
+  const { t } = useTranslation()
   const { notify, refresh } = useRepo()
   const [info, setInfo] = useState<IndexLockInfo | null>(null)
   const [confirm, setConfirm] = useState(false)
@@ -26,7 +28,7 @@ export function IndexLockDialog({ onClose, onKill }: { onClose: () => void; onKi
     setBusy(true); setError('')
     try {
       await api.deleteIndexLock()
-      notify('Deleted index.lock')
+      notify(t('maintenance.lock.deleted'))
       refresh()
       onClose()
     } catch (e) {
@@ -35,20 +37,20 @@ export function IndexLockDialog({ onClose, onKill }: { onClose: () => void; onKi
   }
 
   const present = info?.exists === true
-  const modified = present ? `Modified ${ageText(info.modified, Date.now())}` : ''
+  const modified = present ? t('maintenance.lock.modified', { age: ageText(info.modified, Date.now()) }) : ''
   if (confirm && info) {
-    return <ConfirmDialog confirmKey="deleteIndexLock" title="Delete index.lock" okLabel="Delete" danger
+    return <ConfirmDialog confirmKey="deleteIndexLock" title={t('maintenance.lock.title')} okLabel={t('maintenance.lock.delete')} danger
                           text={`${info.path}\n${modified}\n\n${indexLockWarning}`}
                           onOk={() => void del()} onClose={() => setConfirm(false)} />
   }
   return (
-    <Dialog title="Delete index.lock" onClose={busy ? () => {} : onClose} actions={<>
-      <Button onClick={onClose} disabled={busy}>{present ? 'Cancel' : 'Close'}</Button>
-      {present && <Button disabled={busy} onClick={onKill}>Kill git processes…</Button>}
-      {present && <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => setConfirm(true)}>Delete</Button>}</>}>
+    <Dialog title={t('maintenance.lock.title')} onClose={busy ? () => {} : onClose} actions={<>
+      <Button onClick={onClose} disabled={busy}>{present ? t('common.cancel') : t('common.close')}</Button>
+      {present && <Button disabled={busy} onClick={onKill}>{t('maintenance.kill.menu')}</Button>}
+      {present && <Button appearance="primary" className="btn-danger" disabled={busy} onClick={() => setConfirm(true)}>{t('maintenance.lock.delete')}</Button>}</>}>
       <div className="maint-form">
-        {!info && !error && <Spinner size="tiny" label="Checking…" />}
-        {info && !present && <Text>There is no index.lock in this repository.</Text>}
+        {!info && !error && <Spinner size="tiny" label={t('maintenance.lock.checking')} />}
+        {info && !present && <Text>{t('maintenance.lock.none')}</Text>}
         {present && <>
           <Text className="maint-path">{info.path}</Text>
           <Text>{modified}</Text>
@@ -56,7 +58,7 @@ export function IndexLockDialog({ onClose, onKill }: { onClose: () => void; onKi
         </>}
         {error && (
           <MessageBar intent="error"><MessageBarBody className="pre-wrap">{error}</MessageBarBody>
-            {isGitBusyMessage(error) && <Button size="small" onClick={onKill}>Kill git processes…</Button>}</MessageBar>
+            {isGitBusyMessage(error) && <Button size="small" onClick={onKill}>{t('maintenance.kill.menu')}</Button>}</MessageBar>
         )}
       </div>
     </Dialog>

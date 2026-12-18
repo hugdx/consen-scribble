@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { Button } from '@fluentui/react-components'
 import { compactNumber, full, niceTicks, type Series } from './statsModel'
 import './stats.css'
+import { useTranslation } from 'react-i18next'
 
 const colorOf = (slot: number) => (slot === 0 ? 'var(--series-other)' : `var(--series-${slot})`)
 
@@ -47,10 +48,11 @@ function LiveTip({ tip }: { tip: Tip | null }) {
 }
 
 function ModeToggle({ mode, onChange }: { mode: 'chart' | 'table'; onChange: (m: 'chart' | 'table') => void }) {
+  const { t } = useTranslation()
   return (
-    <div className="viz-head" role="group" aria-label="View">
-      <Button size="small" appearance={mode === 'chart' ? 'primary' : 'subtle'} aria-pressed={mode === 'chart'} onClick={() => onChange('chart')}>Chart</Button>
-      <Button size="small" appearance={mode === 'table' ? 'primary' : 'subtle'} aria-pressed={mode === 'table'} onClick={() => onChange('table')}>Table</Button>
+    <div className="viz-head" role="group" aria-label={t('stats.chart.view')}>
+      <Button size="small" appearance={mode === 'chart' ? 'primary' : 'subtle'} aria-pressed={mode === 'chart'} onClick={() => onChange('chart')}>{t('stats.chart.chart')}</Button>
+      <Button size="small" appearance={mode === 'table' ? 'primary' : 'subtle'} aria-pressed={mode === 'table'} onClick={() => onChange('table')}>{t('stats.chart.table')}</Button>
     </div>
   )
 }
@@ -69,6 +71,7 @@ const BAR = 18
 export function BarChart({ rows, format = full, ariaLabel }: {
   rows: { key: string; label: string; value: number }[]; format?: (n: number) => string; ariaLabel: string
 }) {
+  const { t } = useTranslation()
   const [mode, setMode] = useState<'chart' | 'table'>('chart')
   const [tip, setTip] = useState<Tip | null>(null)
   const [stop, setStop] = useState(0) // the one bar in the tab order
@@ -106,18 +109,18 @@ export function BarChart({ rows, format = full, ariaLabel }: {
       {mode === 'table' ? (
         <div className="maint-tablewrap">
           <table className="maint-table viz-table">
-            <thead><tr><th>Name</th><th className="num">Value</th></tr></thead>
+            <thead><tr><th>{t('stats.chart.name')}</th><th className="num">{t('stats.chart.value')}</th></tr></thead>
             <tbody>{rows.map(r => <tr key={r.key}><td>{r.label}</td><td className="num">{format(r.value)}</td></tr>)}</tbody>
           </table>
         </div>
       ) : (
         <div className="viz-plot" ref={wrap} onPointerLeave={() => setTip(null)}>
-          <svg role="group" aria-label={`${ariaLabel}. Arrow keys move between bars.`} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-            {ticks.map(t => {
-              const x = labelW + (t / top) * plotW
-              return <g key={t}>
+          <svg role="group" aria-label={t('stats.chart.barsHint', { label: ariaLabel })} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+            {ticks.map(tick => {
+              const x = labelW + (tick / top) * plotW
+              return <g key={tick}>
                 <line className="viz-grid" x1={x} x2={x} y1={0} y2={rows.length * ROW} />
-                <text x={x} y={rows.length * ROW + 14} textAnchor="middle">{compactNumber(t)}</text>
+                <text x={x} y={rows.length * ROW + 14} textAnchor="middle">{compactNumber(tick)}</text>
               </g>
             })}
             {rows.map((r, i) => {
@@ -151,6 +154,7 @@ const PAD_B = 22
 export function StackedAreaChart({ labels, series, format = full, ariaLabel }: {
   labels: string[]; series: Series[]; format?: (n: number) => string; ariaLabel: string
 }) {
+  const { t } = useTranslation()
   const [mode, setMode] = useState<'chart' | 'table'>('chart')
   const [active, setActive] = useState<{ i: number; y: number } | null>(null)
   const [wrap, width] = useWidth(mode === 'chart')
@@ -193,7 +197,7 @@ export function StackedAreaChart({ labels, series, format = full, ariaLabel }: {
   const tip: Tip | null = active && active.i < n ? {
     x: xAt(active.i), y: active.y, title: labels[active.i],
     rows: [...series].reverse().map((s): Tip['rows'][number] => ({ color: colorOf(s.slot), value: format(s.values[active.i] ?? 0), name: s.label }))
-      .concat([{ value: format(totals[active.i]), name: 'Total' }]),
+      .concat([{ value: format(totals[active.i]), name: t('stats.chart.total') }]),
   } : null
   const xStep = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(plotW / 80))))
 
@@ -208,7 +212,7 @@ export function StackedAreaChart({ labels, series, format = full, ariaLabel }: {
       {mode === 'table' ? (
         <div className="maint-tablewrap">
           <table className="maint-table viz-table">
-            <thead><tr><th>Period</th>{series.map(s => <th className="num" key={s.key}>{s.label}</th>)}<th className="num">Total</th></tr></thead>
+            <thead><tr><th>{t('stats.chart.period')}</th>{series.map(s => <th className="num" key={s.key}>{s.label}</th>)}<th className="num">{t('stats.chart.total')}</th></tr></thead>
             <tbody>{labels.map((l, i) => (
               <tr key={l}><td>{l}</td>{series.map(s => <td className="num" key={s.key}>{format(s.values[i] ?? 0)}</td>)}<td className="num">{format(totals[i])}</td></tr>
             ))}</tbody>
@@ -217,9 +221,9 @@ export function StackedAreaChart({ labels, series, format = full, ariaLabel }: {
       ) : (
         <div className="viz-plot" ref={wrap} onPointerLeave={() => setActive(null)}>
           <svg role="group" aria-label={ariaLabel} width={width} height={PLOT_H + PAD_B} viewBox={`0 0 ${width} ${PLOT_H + PAD_B}`}>
-            {ticks.map(t => <g key={t}>
-              <line className="viz-grid" x1={PAD_L} x2={PAD_L + plotW} y1={yAt(t)} y2={yAt(t)} />
-              <text x={PAD_L - 6} y={yAt(t) + 4} textAnchor="end">{compactNumber(t)}</text>
+            {ticks.map(tick => <g key={tick}>
+              <line className="viz-grid" x1={PAD_L} x2={PAD_L + plotW} y1={yAt(tick)} y2={yAt(tick)} />
+              <text x={PAD_L - 6} y={yAt(tick) + 4} textAnchor="end">{compactNumber(tick)}</text>
             </g>)}
             {labels.map((l, i) => i % xStep === 0 && <text key={l} x={xAt(i)} y={PLOT_H + 15} textAnchor="middle">{l}</text>)}
             {n === 1
@@ -230,7 +234,7 @@ export function StackedAreaChart({ labels, series, format = full, ariaLabel }: {
               : series.map((s, k) => <path key={s.key} className="viz-area" d={areaPath(k)} fill={colorOf(s.slot)} fillOpacity={0.9} />)}
             {active && active.i < n && <line className="viz-cross" x1={xAt(active.i)} x2={xAt(active.i)} y1={0} y2={PLOT_H} />}
             <rect className="viz-surface" tabIndex={0} x={PAD_L} y={0} width={plotW} height={PLOT_H} fill="transparent"
-                  role="img" aria-label={`${ariaLabel}. Arrow keys move between periods.`}
+                  role="img" aria-label={t('stats.chart.periodsHint', { label: ariaLabel })}
                   onPointerMove={move} onKeyDown={key} onFocus={() => setActive(a => a ?? { i: 0, y: 20 })} onBlur={() => setActive(null)} />
           </svg>
           {tip && <Tooltip tip={tip} boxWidth={width} />}

@@ -11,12 +11,14 @@ import { ProgressDialog } from '../remote/ProgressDialog'
 import { useRemotesState } from '../remote/remoteControls'
 import { DEFAULT_PROTECTED, obsoleteConfirmLines, obsoleteKey, obsoleteSummary, splitObsolete } from './toolsText'
 import '../maintenance/maintenance.css'
+import { useTranslation } from 'react-i18next'
 
 /** What a list was searched with. Any change to the fields drops the list, so stale names are never sent. */
 interface Listed { into: string; names: ObsoleteBranch[] }
 
 /** Tools › Delete obsolete branches: branches merged into a target, local (merged-only delete) and optionally remote. */
 export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { status, notify, refresh } = useRepo()
   const { remotes, error: remotesError } = useRemotesState()
   const alive = useRef(true)
@@ -74,7 +76,7 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
         failed = res.failed ?? []
         if (!alive.current) return
         setFailures(failed)
-        if ((res.deleted ?? []).length > 0) notify(`Deleted ${res.deleted.length} local branch(es)`)
+        if ((res.deleted ?? []).length > 0) notify(t('tools.obsolete.deleted', { n: res.deleted.length }))
       }
     } catch (e) {
       if (alive.current) setError(errorMessage(e))
@@ -91,51 +93,51 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
   const toggle = (name: string, on: boolean) => setChecked(c => { const n = new Set(c); if (on) n.add(name); else n.delete(name); return n })
   const all = listed !== null && listed.names.length > 0 && checked.size === listed.names.length
 
-  const confirmText = `${obsoleteSummary(listed ? listed.names.filter(b => checked.has(obsoleteKey(b))) : [])} will be deleted:\n\n${obsoleteConfirmLines(split).join('\n')}`
-    + (split.remote.length > 0 ? `\n\nRemote branches are deleted on ${remote || 'their remote'} and cannot be restored by this app.` : '')
-    + (split.local.length > 0 ? `\n\nLocal branches are deleted only if they are merged into ${listed?.into || 'HEAD'}.` : '')
+  const confirmText = t('tools.obsolete.willDelete', { summary: obsoleteSummary(listed ? listed.names.filter(b => checked.has(obsoleteKey(b))) : []), lines: obsoleteConfirmLines(split).join('\n') })
+    + (split.remote.length > 0 ? `\n\n${t('tools.obsolete.remoteNote', { remote: remote || t('tools.obsolete.theirRemote') })}` : '')
+    + (split.local.length > 0 ? `\n\n${t('tools.obsolete.localNote', { into: listed?.into || 'HEAD' })}` : '')
 
   return <>
-    <Dialog title="Delete obsolete branches" xwide ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
-      <Button disabled={busy} onClick={onClose}>Close</Button>
-      <Button appearance="primary" className="btn-danger" disabled={busy || chosen.length === 0} onClick={() => askDelete(() => setConfirm(true), () => { void runDelete() })}>Delete…</Button></>}>
+    <Dialog title={t('tools.obsolete.title')} xwide ignoreBackdropClick onClose={busy ? () => {} : onClose} actions={<>
+      <Button disabled={busy} onClick={onClose}>{t('common.close')}</Button>
+      <Button appearance="primary" className="btn-danger" disabled={busy || chosen.length === 0} onClick={() => askDelete(() => setConfirm(true), () => { void runDelete() })}>{t('tools.obsolete.deleteButton')}</Button></>}>
       <div className="maint-split">
-        <Text className="maint-current">Lists branches that are merged into the target. Branches checked out in a worktree and protected names are left out.</Text>
+        <Text className="maint-current">{t('tools.obsolete.intro')}</Text>
         <div className="maint-bar">
-          <Field label="Merged into (empty: HEAD)">
+          <Field label={t('tools.obsolete.mergedInto')}>
             <Input value={into} disabled={busy} onChange={(_, d) => edit(setInto)(d.value)} onKeyDown={enterToSubmit(() => void search())} />
           </Field>
-          <Field label="Older than (days)" validationState={daysNum === null ? 'error' : 'none'}>
+          <Field label={t('tools.obsolete.olderThan')} validationState={daysNum === null ? 'error' : 'none'}>
             <Input type="number" min={0} value={days} disabled={busy} onChange={(_, d) => edit(setDays)(d.value)} onKeyDown={enterToSubmit(() => void search())} />
           </Field>
-          <Field label="Protected branches (regular expression)">
+          <Field label={t('tools.obsolete.protected')}>
             <Input value={protectedRe} disabled={busy} onChange={(_, d) => edit(setProtectedRe)(d.value)} onKeyDown={enterToSubmit(() => void search())} />
           </Field>
         </div>
         <div className="maint-bar">
-          <Checkbox checked={withRemote} disabled={busy} label="Also remote branches on" onChange={(_, d) => edit(setWithRemote)(!!d.checked)} />
-          <Dropdown disabled={busy || !withRemote} value={remote} selectedOptions={[remote]} aria-label="Remote"
+          <Checkbox checked={withRemote} disabled={busy} label={t('tools.obsolete.alsoRemote')} onChange={(_, d) => edit(setWithRemote)(!!d.checked)} />
+          <Dropdown disabled={busy || !withRemote} value={remote} selectedOptions={[remote]} aria-label={t('hosting.remote')}
                     onOptionSelect={(_, d) => edit(setRemoteName)(d.optionValue ?? '')}>
             {remotes.map(r => <Option key={r.name} value={r.name}>{r.name}</Option>)}
           </Dropdown>
-          <Button appearance="primary" disabled={!canSearch} onClick={() => void search()}>Search</Button>
+          <Button appearance="primary" disabled={!canSearch} onClick={() => void search()}>{t('hosting.search.search')}</Button>
         </div>
         {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
         {failures.length > 0 && (
           <MessageBar intent="warning"><MessageBarBody className="remote-error">
-            {'Not deleted:\n' + failures.map(f => `${f.name} — ${f.error}`).join('\n')}
+            {t('tools.obsolete.notDeleted', { list: failures.map(f => `${f.name} — ${f.error}`).join('\n') })}
           </MessageBarBody></MessageBar>
         )}
-        {busy && !listed && <Text className="maint-current">Working…</Text>}
-        {listed && listed.names.length === 0 && <Text>No obsolete branches found.</Text>}
+        {busy && !listed && <Text className="maint-current">{t('tools.obsolete.working')}</Text>}
+        {listed && listed.names.length === 0 && <Text>{t('tools.obsolete.none')}</Text>}
         {listed && listed.names.length > 0 && <>
-          <Text className="maint-current">{obsoleteSummary(listed.names)}; {chosen.length} selected.</Text>
+          <Text className="maint-current">{t('tools.obsolete.selected', { summary: obsoleteSummary(listed.names), n: chosen.length })}</Text>
           <div className="maint-tablewrap">
             <table className="maint-table">
               <thead><tr>
-                <th><Checkbox checked={all} aria-label="Select all" disabled={busy}
+                <th><Checkbox checked={all} aria-label={t('tools.obsolete.selectAll')} disabled={busy}
                               onChange={(_, d) => setChecked(d.checked ? new Set(listed.names.map(obsoleteKey)) : new Set())} /></th>
-                <th>Name</th><th>Last commit date</th><th>Author</th><th>Subject</th>
+                <th>{t('build.colName')}</th><th>{t('tools.obsolete.colDate')}</th><th>{t('maintenance.lost.colAuthor')}</th><th>{t('maintenance.lost.colSubject')}</th>
               </tr></thead>
               <tbody>
                 {listed.names.map(b => (
@@ -152,9 +154,9 @@ export function ObsoleteBranchesDialog({ onClose }: { onClose: () => void }) {
         </>}
       </div>
     </Dialog>
-    {confirm && <ConfirmDialog confirmKey="deleteObsoleteBranches" danger title="Delete obsolete branches" okLabel="Delete" text={confirmText}
+    {confirm && <ConfirmDialog confirmKey="deleteObsoleteBranches" danger title={t('tools.obsolete.title')} okLabel={t('maintenance.lock.delete')} text={confirmText}
       onOk={() => void runDelete()} onClose={() => setConfirm(false)} />}
-    {remoteDelete && <ProgressDialog title="Delete remote branches" start={id => api.deleteRemoteBranches(id, remoteDelete)}
+    {remoteDelete && <ProgressDialog title={t('tools.obsolete.deleteRemote')} start={id => api.deleteRemoteBranches(id, remoteDelete)}
       onClose={() => { setRemoteDelete(null); refresh(); void search(true, true) }} />}
   </>
 }

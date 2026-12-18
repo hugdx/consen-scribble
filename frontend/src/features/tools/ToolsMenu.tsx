@@ -17,9 +17,11 @@ import { ReleaseNotesDialog } from '../stats/ReleaseNotesDialog'
 import { StatisticsDialog } from '../stats/StatisticsDialog'
 import { GitFlowDialogs, GitFlowSubmenu, useFlowData, type FlowDialog } from '../gitflow/GitFlowMenu'
 import { GourceDialog } from './GourceDialog'
+import { useTranslation } from 'react-i18next'
 
 /** Toolbar "Tools" menu (Git Extensions' Tools): patches, format-patch and archive of HEAD. */
 export function ToolsMenu() {
+  const { t } = useTranslation()
   const { notify, status } = useRepo()
   const [apply, setApply] = useState(false)
   const [format, setFormat] = useState(false)
@@ -32,7 +34,7 @@ export function ToolsMenu() {
 
   const viewFile = async () => {
     try {
-      const picked = await api.pickFiles('Open patch file', 'Patch files', PATCH_PATTERN)
+      const picked = await api.pickFiles(t('tools.menu.openPatchFile'), t('tools.menu.patchFiles'), PATCH_PATTERN)
       if (picked.length > 0) setViewPath(picked[0])
     } catch (e) { notify(errorMessage(e), 'error') }
   }
@@ -40,36 +42,36 @@ export function ToolsMenu() {
   return <>
     <Menu onOpenChange={(_, d) => { if (d.open) flow.load() }}>
       <MenuTrigger disableButtonEnhancement>
-        <Tooltip content="Tools" relationship="label">
-          <Button appearance="subtle" icon={<WrenchRegular />} aria-label="Tools" />
+        <Tooltip content={t('tools.menu.tools')} relationship="label">
+          <Button appearance="subtle" icon={<WrenchRegular />} aria-label={t('tools.menu.tools')} />
         </Tooltip>
       </MenuTrigger>
       <MenuPopover>
         <MenuList>
-          <MenuItem icon={<HistoryRegular />} onClick={() => runCommand('outputHistory')}>Output history…</MenuItem>
+          <MenuItem icon={<HistoryRegular />} onClick={() => runCommand('outputHistory')}>{t('tools.menu.outputHistory')}</MenuItem>
           <MenuDivider />
-          <MenuItem icon={<DocumentRegular />} onClick={() => setApply(true)}>Apply patches…</MenuItem>
-          <MenuItem icon={<DocumentRegular />} onClick={() => { void viewFile() }}>View patch file…</MenuItem>
-          <MenuItem icon={<DocumentRegular />} onClick={() => setFormat(true)}>Format patches…</MenuItem>
-          <MenuItem icon={<DocumentRegular />} onClick={() => setArchive(true)}>Archive…</MenuItem>
+          <MenuItem icon={<DocumentRegular />} onClick={() => setApply(true)}>{t('tools.menu.applyPatches')}</MenuItem>
+          <MenuItem icon={<DocumentRegular />} onClick={() => { void viewFile() }}>{t('tools.menu.viewPatchFile')}</MenuItem>
+          <MenuItem icon={<DocumentRegular />} onClick={() => setFormat(true)}>{t('tools.menu.formatPatches')}</MenuItem>
+          <MenuItem icon={<DocumentRegular />} onClick={() => setArchive(true)}>{t('tools.menu.archive')}</MenuItem>
           <MenuItem icon={<BranchCompareRegular />} disabled={!status || status.bisecting || status.state !== 'normal'}
-                    onClick={() => setBisectStart(true)}>Start bisect…</MenuItem>
+                    onClick={() => setBisectStart(true)}>{t('tools.menu.startBisect')}</MenuItem>
           <MenuDivider />
-          <MenuItem onClick={() => setBranchTool('obsolete')}>Delete obsolete branches…</MenuItem>
-          <MenuItem onClick={() => setBranchTool('tracking')}>Create local tracking branches…</MenuItem>
-          <MenuItem onClick={() => setBranchTool('large')}>Find large files…</MenuItem>
+          <MenuItem onClick={() => setBranchTool('obsolete')}>{t('tools.menu.obsolete')}</MenuItem>
+          <MenuItem onClick={() => setBranchTool('tracking')}>{t('tools.menu.tracking')}</MenuItem>
+          <MenuItem onClick={() => setBranchTool('large')}>{t('tools.menu.large')}</MenuItem>
           <MenuDivider />
-          <MenuItem onClick={() => setBranchTool('stats')}>Statistics…</MenuItem>
-          <MenuItem onClick={() => setBranchTool('impact')}>Impact graph…</MenuItem>
-          <MenuItem onClick={() => setBranchTool('notes')}>Release notes…</MenuItem>
+          <MenuItem onClick={() => setBranchTool('stats')}>{t('tools.menu.stats')}</MenuItem>
+          <MenuItem onClick={() => setBranchTool('impact')}>{t('tools.menu.impact')}</MenuItem>
+          <MenuItem onClick={() => setBranchTool('notes')}>{t('tools.menu.notes')}</MenuItem>
           <MenuDivider />
-          <MenuItem onClick={() => setBranchTool('gource')}>Gource…</MenuItem>
+          <MenuItem onClick={() => setBranchTool('gource')}>Gource…{/* i18n-ignore */}</MenuItem>
           <GitFlowSubmenu data={flow.data} onPick={setFlowDlg} />
         </MenuList>
       </MenuPopover>
     </Menu>
     {apply && <ApplyPatchDialog onClose={() => setApply(false)} />}
-    {format && <FormatPatchDialog from="" to="HEAD" single label="HEAD" onClose={() => setFormat(false)} />}
+    {format && <FormatPatchDialog from="" to="HEAD" single label="HEAD" /* i18n-ignore */ onClose={() => setFormat(false)} />}
     {archive && <ArchiveDialog rev="HEAD" path="" onClose={() => setArchive(false)} />}
     {bisectStart && <BisectStartDialog bad="HEAD" good="" onClose={() => setBisectStart(false)} />}
     {branchTool === 'obsolete' && <ObsoleteBranchesDialog onClose={() => setBranchTool(null)} />}

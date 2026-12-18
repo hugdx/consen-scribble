@@ -8,12 +8,14 @@ import { isCancelledMessage } from '../maintenance/maintenanceText'
 import { scopedValue, type Scoped } from '../submodules/submoduleText'
 import { BuildStatusIcon } from './BuildStatusIcon'
 import { STATE_LABEL, durationText } from './buildModel'
+import { useTranslation } from 'react-i18next'
 
 interface Report { hash: string; builds: Build[]; error: string; cancelled: boolean }
 const LOOKUP_MS = 300 // arrowing through the grid does not ask the build server for every commit
 
 /** The Build tab: every build of the selected commit, fetched when the tab is open. */
 export function BuildReportPane({ hash, onRefreshed }: { hash: string; onRefreshed?: () => void }) {
+  const { t } = useTranslation()
   const { root, notify } = useRepo()
   const [data, setData] = useState<Scoped<Report> | null>(null)
   const [reload, setReload] = useState(0)
@@ -27,7 +29,7 @@ export function BuildReportPane({ hash, onRefreshed }: { hash: string; onRefresh
     let started = false
     const id = newOpId('build')
     opId.current = id
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       started = true
       api.buildReport(id, root, hash)
         .then(builds => { if (alive) setData({ root, value: { hash, builds: builds ?? [], error: '', cancelled: false } }) })
@@ -39,7 +41,7 @@ export function BuildReportPane({ hash, onRefreshed }: { hash: string; onRefresh
     }, LOOKUP_MS)
     return () => {
       alive = false
-      clearTimeout(t)
+      clearTimeout(timer)
       // Another commit, another repository or a closed tab: a request that already started is stopped.
       if (started) api.cancelOperation(id).catch(e => notifyRef.current(errorMessage(e), 'error'))
     }
@@ -55,24 +57,24 @@ export function BuildReportPane({ hash, onRefreshed }: { hash: string; onRefresh
     <div className="build-pane">
       <div className="build-toolbar">
         {loading
-          ? <><Spinner size="tiny" label="Asking the build server…" /><Button size="small" onClick={cancel}>Cancel</Button></>
-          : <Button size="small" icon={<ArrowSyncRegular />} onClick={refresh}>Refresh</Button>}
+          ? <><Spinner size="tiny" label={t('build.asking')} /><Button size="small" onClick={cancel}>{t('common.cancel')}</Button></>
+          : <Button size="small" icon={<ArrowSyncRegular />} onClick={refresh}>{t('build.refresh')}</Button>}
       </div>
       {!loading && rep.error && <Text className="settings-error" block>{rep.error}</Text>}
-      {!loading && !rep.error && !rep.cancelled && rep.builds.length === 0 && <div className="history-details-empty">No builds for this commit.</div>}
+      {!loading && !rep.error && !rep.cancelled && rep.builds.length === 0 && <div className="history-details-empty">{t('build.none')}</div>}
       {!loading && rep.builds.length > 0 && (
         <table className="build-table">
-          <thead><tr><th /><th align="left">Name</th><th align="left">Description</th><th align="left">Started</th><th align="left">Duration</th><th /></tr></thead>
+          <thead><tr><th /><th align="left">{t('build.colName')}</th><th align="left">{t('build.colDescription')}</th><th align="left">{t('build.colStarted')}</th><th align="left">{t('build.colDuration')}</th><th /></tr></thead>
           <tbody>
             {rep.builds.map((b, i) => (
               <tr key={`${b.id}-${i}`}>
-                <td title={STATE_LABEL[b.state]}><BuildStatusIcon state={b.state} /></td>
+                <td title={t(`build.state.${b.state in STATE_LABEL ? b.state : 'unknown'}`)}><BuildStatusIcon state={b.state} /></td>
                 <td>{b.name}</td>
                 <td className="muted">{b.description}</td>
                 <td>{b.started > 0 ? new Date(b.started * 1000).toLocaleString() : ''}</td>
                 <td>{durationText(b, now)}</td>
                 <td><Button size="small" appearance="subtle" icon={<OpenRegular />} disabled={b.url === ''}
-                            onClick={() => { api.openUrl(b.url).catch(e => notify(errorMessage(e), 'error')) }}>Open</Button></td>
+                            onClick={() => { api.openUrl(b.url).catch(e => notify(errorMessage(e), 'error')) }}>{t('build.open')}</Button></td>
               </tr>
             ))}
           </tbody>

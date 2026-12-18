@@ -11,9 +11,11 @@ import { useAccounts, useCancellableOp, useCloseOnRootChange } from './hostingHo
 import { OutgoingPreview } from './OutgoingPreview'
 import { useHostedRemotes } from './useHostedRemotes'
 import './hosting.css'
+import { Trans, useTranslation } from 'react-i18next'
 
 /** Fork the repository of a GitHub remote: options, the exact request for review, then the result. */
 export function ForkDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { notify, run } = useRepo()
   useCloseOnRootChange(onClose)
   const { list, current } = useHostedRemotes()
@@ -59,12 +61,12 @@ export function ForkDialog({ onClose }: { onClose: () => void }) {
 
   if (result) {
     return (
-      <Dialog title="Repository forked" ignoreBackdropClick onClose={onClose} actions={<>
-        {result.repo.htmlUrl && <Button onClick={() => open(result.repo.htmlUrl)}>Open in browser</Button>}
-        <Button appearance="primary" onClick={onClose}>Close</Button></>}>
-        <Text>Forked as <b>{result.repo.fullName}</b>.</Text>
-        {result.remoteName && !result.remoteError && <Text>Remote <b>{result.remoteName}</b> was added.</Text>}
-        {result.remoteError && <MessageBar intent="warning"><MessageBarBody className="remote-error">The remote was not added: {result.remoteError}</MessageBarBody></MessageBar>}
+      <Dialog title={t('hosting.fork.doneTitle')} ignoreBackdropClick onClose={onClose} actions={<>
+        {result.repo.htmlUrl && <Button onClick={() => open(result.repo.htmlUrl)}>{t('hosting.openInBrowser')}</Button>}
+        <Button appearance="primary" onClick={onClose}>{t('common.close')}</Button></>}>
+        <Text><Trans i18nKey="hosting.fork.forkedAs" values={{ name: result.repo.fullName }} components={[<b key="name" />]} /></Text>
+        {result.remoteName && !result.remoteError && <Text><Trans i18nKey="hosting.fork.remoteAdded" values={{ name: result.remoteName }} components={[<b key="name" />]} /></Text>}
+        {result.remoteError && <MessageBar intent="warning"><MessageBarBody className="remote-error">{t('hosting.fork.remoteNotAdded', { error: result.remoteError })}</MessageBarBody></MessageBar>}
       </Dialog>
     )
   }
@@ -72,15 +74,15 @@ export function ForkDialog({ onClose }: { onClose: () => void }) {
   if (plan) {
     const noToken = loaded && !account
     return (
-      <Dialog title="Fork repository: review" ignoreBackdropClick onClose={op.busy ? () => {} : onClose} actions={<>
+      <Dialog title={t('hosting.fork.reviewTitle')} ignoreBackdropClick onClose={op.busy ? () => {} : onClose} actions={<>
         {op.busy && <Spinner size="tiny" />}
-        {op.busy ? <Button onClick={op.cancel}>Cancel</Button> : <Button onClick={() => { setPlan(null); setError('') }}>Back</Button>}
+        {op.busy ? <Button onClick={op.cancel}>{t('common.cancel')}</Button> : <Button onClick={() => { setPlan(null); setError('') }}>{t('hosting.back')}</Button>}
         <Button appearance="primary" disabled={op.busy || !account} onClick={fork}
-                title={noToken ? 'Add a GitHub token in Settings › Hosting first' : undefined}>Fork</Button></>}>
-        <Text>This request will be sent to GitHub.</Text>
+                title={noToken ? t('hosting.addTokenFirstTip') : undefined}>{t('hosting.fork.fork')}</Button></>}>
+        <Text>{t('hosting.fork.sentToGithub')}</Text>
         <OutgoingPreview outgoing={plan.outgoing} account={account ? accountLabel(account) : ''} />
-        {plan.remoteName && <Text>Then adds remote <b>{plan.remoteName}</b>.</Text>}
-        {noToken && <MessageBar intent="warning"><MessageBarBody>Add a GitHub token in Settings › Hosting first.</MessageBarBody></MessageBar>}
+        {plan.remoteName && <Text><Trans i18nKey="hosting.fork.thenAdds" values={{ name: plan.remoteName }} components={[<b key="name" />]} /></Text>}
+        {noToken && <MessageBar intent="warning"><MessageBarBody>{t('hosting.addTokenFirst')}</MessageBarBody></MessageBar>}
         {accountsError && <MessageBar intent="warning"><MessageBarBody className="remote-error">{accountsError}</MessageBarBody></MessageBar>}
         {error && <MessageBar intent="error"><MessageBarBody className="remote-error">{error}</MessageBarBody></MessageBar>}
       </Dialog>
@@ -88,22 +90,22 @@ export function ForkDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title="Fork repository" ignoreBackdropClick onClose={planning ? () => {} : onClose} actions={<>
-      <Button disabled={planning} onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!canNext} onClick={next}>Next</Button></>}>
+    <Dialog title={t('hosting.fork.title')} ignoreBackdropClick onClose={planning ? () => {} : onClose} actions={<>
+      <Button disabled={planning} onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={!canNext} onClick={next}>{t('hosting.next')}</Button></>}>
       <div className="remote-form">
-        {github.length === 0 && <MessageBar intent="info"><MessageBarBody>No GitHub remote with API access.</MessageBarBody></MessageBar>}
-        <Field label="Repository of remote">
+        {github.length === 0 && <MessageBar intent="info"><MessageBarBody>{t('hosting.noGithubRemote')}</MessageBarBody></MessageBar>}
+        <Field label={t('hosting.fork.repoOfRemote')}>
           <Select value={remote} onChange={(_, d) => setRemoteSel(d.value)}>
             {github.map(h => <option key={h.remote} value={h.remote}>{`${h.remote} (${h.repo.owner}/${h.repo.name})`}</option>)}
           </Select>
         </Field>
-        <Field label="Organisation (optional)" hint="Empty forks into your own account.">
+        <Field label={t('hosting.fork.organisation')} hint={t('hosting.fork.organisationHint')}>
           <Input autoFocus value={organization} onChange={(_, d) => setOrganization(d.value)} onKeyDown={enterToSubmit(next)} />
         </Field>
-        <Checkbox label="Add a remote for the fork" checked={addRemote} onChange={(_, d) => setAddRemote(!!d.checked)} />
+        <Checkbox label={t('hosting.fork.addRemote')} checked={addRemote} onChange={(_, d) => setAddRemote(!!d.checked)} />
         {addRemote && (
-          <Field label="Remote name">
+          <Field label={t('hosting.fork.remoteName')}>
             <Input value={remoteName} onChange={(_, d) => setNameSel(d.value)} onKeyDown={enterToSubmit(next)} />
           </Field>
         )}
