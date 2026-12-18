@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -258,8 +259,8 @@ func (a *App) DeleteRemoteBranches(opID string, names []string) error {
 	return finish(r.DeleteRemoteBranches(ctx, names, onLine))
 }
 
-// Clone clones a repository, opens it, and returns the new repository root
-// ("" without opening for a bare clone).
+// Clone clones a repository and returns the new repository's absolute path,
+// WITHOUT opening it (the frontend tabs queue does that); "" for a bare clone.
 func (a *App) Clone(opID string, opts git.CloneOptions) (string, error) {
 	ctx, onLine, finish := a.beginOp(opID)
 	if err := finish((&git.Runner{}).Clone(ctx, opts, onLine)); err != nil {
@@ -268,7 +269,7 @@ func (a *App) Clone(opID string, opts git.CloneOptions) (string, error) {
 	if opts.Bare {
 		return "", nil
 	}
-	return a.OpenRepository(opts.Directory)
+	return filepath.Abs(opts.Directory)
 }
 
 // CancelOperation cancels a running long operation by opID.

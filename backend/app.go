@@ -166,7 +166,9 @@ func (a *App) OpenRepository(path string) (string, error) {
 }
 
 // InitRepository runs `git init` (or `git init --bare`) in path. A personal
-// repository is opened and its root returned; a bare one returns "".
+// repository's absolute path is returned WITHOUT opening it (the frontend tabs
+// queue is the only thing that changes the open root, via OpenRepository); a
+// bare one returns "".
 func (a *App) InitRepository(path string, bare bool) (string, error) {
 	if err := (&git.Runner{}).Init(a.ctx, path, bare); err != nil {
 		return "", err
@@ -174,7 +176,7 @@ func (a *App) InitRepository(path string, bare bool) (string, error) {
 	if bare {
 		return "", nil
 	}
-	return a.OpenRepository(path)
+	return filepath.Abs(path)
 }
 
 // CurrentRepository returns the open repository root ("" if none).

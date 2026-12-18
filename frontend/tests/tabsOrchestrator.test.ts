@@ -158,17 +158,6 @@ describe('tab orchestrator: openRepo', () => {
     expect(r.go.root).toBe('')
     expectInSync(r)
   })
-  it('a declined leave guard after Go already moved puts Go back on the active tab', async () => {
-    const r = rig({ roots: ['/a', '/b'] })
-    r.at('/a')
-    r.go.root = '/c' // api.initRepository already moved Go to the new repository, outside the queue
-    r.flags.allowLeave = false
-    await r.orch.openRepo('/c', 'current')
-    expect(r.leaveAsked).toEqual(['id0'])
-    expect(r.tabs().tabs.map(t => t.root)).toEqual(['/a', '/b'])
-    expect(r.closed).toEqual([])
-    expectInSync(r)
-  })
   it('opening a root that another tab holds is a switch, refused while busy', async () => {
     const r = rig({ roots: ['/a', '/b'] })
     r.at('/a')

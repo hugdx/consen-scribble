@@ -91,8 +91,7 @@ export function createTabOrchestrator(getDeps: () => TabOrchestratorDeps) {
       if (path !== cur.root && refuseWhileBusy(d)) return
       // The raw path plainly replaces the active tab: ask before Go moves, so nothing shows the new repository's data under the old tab.
       const plainReplace = mode === 'current' && cur.root !== '' && cur.root !== path && !before.tabs.some(x => x.root === path)
-      // On a decline, Go may still have been moved by a caller outside the queue (initRepository opens the new repository itself), so resync.
-      if (plainReplace && !(await d.askTabLeave(cur.id))) { await resync(d); return }
+      if (plainReplace && !(await d.askTabLeave(cur.id))) return
       let opened: string
       try { opened = await d.api.openRepository(path) } catch (e) { d.notifyError(e); return } // a failed open leaves Go where it was
       // Go has accepted `opened` by now. Every early return below must put it back on the active tab.
