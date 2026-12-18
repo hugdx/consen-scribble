@@ -22,6 +22,7 @@ import (
 	"consen-scribble/internal/settings"
 	"consen-scribble/internal/terminal"
 	"consen-scribble/internal/tokens"
+	"consen-scribble/internal/updates"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -29,7 +30,8 @@ import (
 // App is bound to the frontend. Repository-level bindings live here; feature
 // bindings live in app_history.go, app_worktree.go, app_branches.go, app_remote.go.
 type App struct {
-	ctx context.Context
+	ctx        context.Context
+	updateGate updates.Gate // single-flight for CheckForUpdates
 
 	mu   sync.RWMutex
 	root string // absolute path of the open repository, "" if none

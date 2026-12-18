@@ -109,9 +109,10 @@ type Result struct {
 // Evaluate compares the running version with the latest release. A skipped
 // version is not Available for an automatic check (manual false).
 func Evaluate(current string, rel Release, found bool, skipped string, manual bool) (Result, error) {
+	// A version that does not parse is a development build.
 	cur, err := ParseVersion(current)
 	if err != nil {
-		return Result{}, err
+		cur = Version{Dev: true}
 	}
 	res := Result{Current: current, Dev: cur.Dev}
 	if !found {

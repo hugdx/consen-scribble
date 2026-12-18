@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"time"
 
 	"consen-scribble/internal/settings"
@@ -8,17 +9,20 @@ import (
 )
 
 // CheckForUpdates asks GitHub for the latest release. An automatic check
-// (manual false) sends nothing unless the mode is "on" and the last check is
-// older than 24 h; it then returns NotChecked. A manual check always asks.
-// A successful check stores the time.
+// (manual false) sends nothing unless the mode is "on", the version is a
+// release and the last check is older than 24 h, and only one runs at a time;
+// otherwise it returns NotChecked. A manual check always asks. A successful
+// check stores the time; if that save fails the result is still returned.
 func (a *App) CheckForUpdates(opID string, manual bool) (updates.Result, error) {
 	f, err := a.settings.Peek()
 	if err != nil {
 		return updates.Result{}, err
 	}
-	if !manual && !updates.ShouldAutoCheck(f.Updates, time.Now(), version) {
-		return updates.Result{Current: version, NotChecked: true}, nil
+	done, res, ok := a.updateGate.Enter(f.Updates, time.Now(), version, manual)
+	if !ok {
+		return res, nil
 	}
+	defer done()
 	c, err := a.netClient()
 	if err != nil {
 		return updates.Result{}, err
@@ -28,7 +32,7 @@ func (a *App) CheckForUpdates(opID string, manual bool) (updates.Result, error) 
 	if err = finish(err); err != nil {
 		return updates.Result{}, err
 	}
-	res, err := updates.Evaluate(version, rel, found, f.Updates.Skipped, manual)
+	res, err = updates.Evaluate(version, rel, found, f.Updates.Skipped, manual)
 	if err != nil {
 		return updates.Result{}, err
 	}
@@ -36,7 +40,7 @@ func (a *App) CheckForUpdates(opID string, manual bool) (updates.Result, error) 
 		u.LastCheck = time.Now().Unix()
 		return nil
 	}); err != nil {
-		return updates.Result{}, err
+		log.Printf("update check: could not store the check time: %v", err)
 	}
 	return res, nil
 }

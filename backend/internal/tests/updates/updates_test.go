@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,6 +25,7 @@ func TestParseVersionTable(t *testing.T) {
 		{"1.2.3-beta.1", Version{Major: 1, Minor: 2, Patch: 3, Pre: "beta.1", Dev: false}},
 		{"1.2.3-4-gabc1234", Version{Major: 1, Minor: 2, Patch: 3, Pre: "", Dev: true}},
 		{"1.2.3-4-gabc1234-dirty", Version{Major: 1, Minor: 2, Patch: 3, Pre: "", Dev: true}},
+		{"1.2.3-dirty", Version{Major: 1, Minor: 2, Patch: 3, Pre: "", Dev: true}},
 		{"0.1.0-dev", Version{Major: 0, Minor: 1, Patch: 0, Pre: "", Dev: true}},
 		{"dev", Version{Dev: true}},
 	}
@@ -209,6 +212,10 @@ func TestEvaluate(t *testing.T) {
 	if err != nil || !r.NoReleases || r.Available || r.Current != "1.0.0" {
 		t.Fatalf("no releases: %+v %v", r, err)
 	}
+	r, err = Evaluate("nightly", rel, true, "", true)
+	if err != nil || r.Available || !r.Dev || r.Latest != "1.1.0" || r.Current != "nightly" {
+		t.Fatalf("unparsable current: %+v %v", r, err)
+	}
 	_, err = Evaluate("1.0.0", Release{Tag: "banana"}, true, "", false)
 	if err == nil || err.Error() != `the latest release has an unexpected version "banana"` {
 		t.Fatal(err)
@@ -249,5 +256,97 @@ func TestShouldAutoCheck(t *testing.T) {
 		if got := ShouldAutoCheck(c.p, now, c.cur); got != c.want {
 			t.Errorf("%s: got %v", c.name, got)
 		}
+	}
+}
+
+func TestGate(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	on := settings.UpdatePrefs{Mode: "on", LastCheck: now.Add(-48 * time.Hour).Unix()}
+
+	var g Gate
+	done, res, ok := g.Enter(settings.UpdatePrefs{Mode: "ask"}, now, "1.0.0", false)
+	if ok || !res.NotChecked || res.Current != "1.0.0" {
+		t.Fatalf("ask: %+v %v", res, ok)
+	}
+	done()
+
+	done, _, ok = g.Enter(on, now, "1.0.0", false)
+	if !ok {
+		t.Fatal("first automatic check must proceed")
+	}
+	if _, res, ok2 := g.Enter(on, now, "1.0.0", false); ok2 || !res.NotChecked {
+		t.Fatalf("second automatic check while one runs: %+v %v", res, ok2)
+	}
+	done()
+	done() // idempotent
+	done2, _, ok := g.Enter(on, now, "1.0.0", false)
+	if !ok {
+		t.Fatal("must proceed after the first finished")
+	}
+	done2()
+
+	// A manual check always proceeds, even while another runs, and blocks automatic ones.
+	done, _, _ = g.Enter(on, now, "1.0.0", false)
+	d2, _, ok := g.Enter(settings.UpdatePrefs{Mode: "ask"}, now, "dev", true)
+	if !ok {
+		t.Fatal("manual must proceed")
+	}
+	done()
+	if _, _, ok := g.Enter(on, now, "1.0.0", false); ok {
+		t.Fatal("automatic must wait for the manual check")
+	}
+	d2()
+}
+
+func TestGateSingleFlightConcurrent(t *testing.T) {
+	now := time.Now()
+	on := settings.UpdatePrefs{Mode: "on"}
+	var g Gate
+	var n atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if done, _, ok := g.Enter(on, now, "1.0.0", false); ok {
+				n.Add(1)
+				time.Sleep(50 * time.Millisecond)
+				done()
+			}
+		}()
+	}
+	wg.Wait()
+	if n.Load() != 1 {
+		t.Fatalf("%d requests started", n.Load())
+	}
+}
+
+func TestLatestMalformedJSON(t *testing.T) {
+	if _, _, err := Latest(context.Background(), client(t), serve(t, `<html>nope`, 200, nil)); err == nil {
+		t.Fatal("malformed JSON must be an error")
+	}
+}
+
+func TestLatestForbiddenAndRateLimited(t *testing.T) {
+	for _, st := range []int{403, 429} {
+		rel, found, err := Latest(context.Background(), client(t), serve(t, `{"message":"API rate limit exceeded"}`, st, nil))
+		if err == nil || found || rel != (Release{}) {
+			t.Errorf("status %d: %+v %v %v", st, rel, found, err)
+		}
+	}
+}
+
+func TestLatestSameHostRedirectFollowed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/old" {
+			http.Redirect(w, r, "/new", http.StatusMovedPermanently)
+			return
+		}
+		_, _ = w.Write([]byte(releaseJSON))
+	}))
+	t.Cleanup(srv.Close)
+	rel, found, err := Latest(context.Background(), client(t), srv.URL+"/old")
+	if err != nil || !found || rel.Tag != "v1.4.0" {
+		t.Fatal(rel, found, err)
 	}
 }

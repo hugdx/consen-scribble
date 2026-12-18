@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"consen-scribble/internal/settings"
@@ -22,7 +23,8 @@ type Version struct {
 
 var (
 	// `git describe` suffix: -<n>-g<hex>, optionally -dirty.
-	describeRe = regexp.MustCompile(`-\d+-g[0-9a-f]+(-dirty)?$`)
+	// and -dirty alone (exactly on a tag).
+	describeRe = regexp.MustCompile(`(?:-\d+-g[0-9a-f]+)?-dirty$|-\d+-g[0-9a-f]+$`)
 	versionRe  = regexp.MustCompile(`^(\d{1,9})\.(\d{1,9})\.(\d{1,9})(?:-([0-9A-Za-z.-]+))?$`)
 )
 
@@ -144,4 +146,32 @@ func ShouldAutoCheck(p settings.UpdatePrefs, now time.Time, current string) bool
 	}
 	last := time.Unix(p.LastCheck, 0)
 	return last.After(now) || now.Sub(last) >= autoInterval
+}
+
+// Gate decides whether a check may send a request and keeps checks
+// single-flight: while any check runs, an automatic one is refused.
+type Gate struct {
+	mu   sync.Mutex
+	busy int
+}
+
+// Enter returns ok=true when the caller may send a request; it must then call
+// done when the check ends (calling it twice is harmless). With ok=false no
+// request may be sent and res is the answer: NotChecked. A manual check
+// always proceeds, because the user asked.
+func (g *Gate) Enter(p settings.UpdatePrefs, now time.Time, current string, manual bool) (done func(), res Result, ok bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !manual && (g.busy > 0 || !ShouldAutoCheck(p, now, current)) {
+		return func() {}, Result{Current: current, NotChecked: true}, false
+	}
+	g.busy++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			g.mu.Lock()
+			g.busy--
+			g.mu.Unlock()
+		})
+	}, Result{}, true
 }
