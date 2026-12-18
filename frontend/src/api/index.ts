@@ -383,10 +383,15 @@ export const api = {
 
 /** The frameless window's own controls (the Wails runtime window calls). */
 export const appWindow = {
-  minimise: (): Promise<void> => Window.Minimise(),
-  toggleMaximise: (): Promise<void> => Window.ToggleMaximise(),
-  isMaximised: (): Promise<boolean> => Window.IsMaximised(),
-  quit: (): Promise<void> => Application.Quit(),
+  minimise: (): Promise<void> => Window.Minimise().catch(warn),
+  toggleMaximise: (): Promise<void> => Window.ToggleMaximise().catch(warn),
+  isMaximised: (): Promise<boolean> => Window.IsMaximised().catch((e) => { warn(e); return false }),
+  quit: (): Promise<void> => Application.Quit().catch(warn),
+}
+
+/** Window controls are fire-and-forget for callers: log a failed runtime call instead of leaving it unhandled. */
+function warn(e: unknown): void {
+  console.warn(errorMessage(e))
 }
 
 /** Subscribe to a Go->JS event; returns an unsubscribe function. The callback gets the event's data, not the event. */

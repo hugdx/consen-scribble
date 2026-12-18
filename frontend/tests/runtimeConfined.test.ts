@@ -15,8 +15,8 @@ const RUNTIME_USE = new RegExp(
     `\\b(${V2_NAMES})\\b`,
     '\\bQuit\\(',
     // v3 runtime namespaces (the import itself is caught by '@wailsio\\/runtime')
-    '\\b(Call|Events|Clipboard|Application|Browser|Dialogs)\\s*\\.\\s*[A-Z]\\w*\\s*\\(',
-    '\\bWindow\\s*\\.\\s*(Minimise|ToggleMaximise|IsMaximised|Close|Fullscreen|SetTitle)\\w*\\s*\\(',
+    '\\b(Call|Events|Clipboard|Application|Browser|Dialogs|Screens|System|Flags|WML|Create|Updater)\\s*\\.\\s*[A-Z]\\w*\\s*\\(',
+    '\\bWindow\\s*\\.\\s*[A-Z]\\w*\\s*\\(',
   ].join('|'),
 )
 
@@ -58,6 +58,9 @@ describe('Wails runtime seam', () => {
       'Application.Quit()',
       'Window.Minimise()',
       'Browser.OpenURL(u)',
+      'Window.SetTitle(t)',
+      'System.IsDarkMode()',
+      'Screens.GetAll()',
     ]
     // An aliased window (`const w: any = window`) is caught by ALIAS.
     const missed = samples.filter((x) => !RUNTIME_USE.test(x) && !ALIAS.test(x))
