@@ -67,6 +67,13 @@ Bản sao đa nền tảng (Windows / macOS / Linux) của giao diện **Git Ext
 - Pull: merge / rebase / chỉ fast-forward / chỉ fetch, từ remote hoặc URL, auto stash (báo rõ khi stash bị conflict), prune
 - Push: nhiều branch một lúc với tên branch remote khác, xóa branch remote, force-with-lease theo từng ref, --force-if-includes, mọi branch, tab Tags, --recurse-submodules, push một commit lên branch remote bất kỳ
 - Thao tác remote có tiến trình và nút hủy; clone
+- Hosting: nhận diện remote GitHub, GitLab, Azure DevOps, Bitbucket, Gitea (kể cả GitHub Enterprise, GitLab và Gitea tự host khai báo trong Settings › Hosting); mở commit, branch, tag, file, danh sách pull request hoặc tạo pull request trên trình duyệt (menu Hosting, menu chuột phải trên danh sách commit và cây file)
+- GitHub: xem pull request (mô tả, diff, comment), fetch pull request về branch local, tạo pull request, fork (có thêm remote cho fork), thêm remote upstream cho repo fork, tìm repo trên GitHub từ hộp thoại Clone; tạo PR và fork luôn có bước xem lại đúng nội dung sẽ gửi
+- Token GitHub / GitLab / Azure DevOps / Jenkins lưu trong keyring của hệ điều hành (nếu không có keyring thì chỉ giữ trong bộ nhớ đến khi đóng app); token chỉ gửi tới đúng máy chủ của nó, không hiện lại, không ghi vào log
+- Build status: cột trạng thái build trên danh sách commit và tab Build cho GitHub Actions (kèm commit status của CI khác), GitLab CI, Azure Pipelines, Jenkins; tắt mặc định, khi bật chỉ hỏi máy chủ khoảng mỗi phút lúc đang xem lịch sử
+- Avatar tác giả: Gravatar, URL tùy chỉnh hoặc chữ viết tắt; tắt mặc định; ảnh tải qua app và lưu cache trên máy (7 ngày, tối đa 20 MB)
+- Revision links: quy tắc regex → URL (ví dụ #123 → issue, mã Jira) cho mọi repo hoặc riêng từng repo, hiện thành link trong message commit
+- Mạng: không gửi request nào khi chưa bật tính năng; dùng http.proxy của git (hoặc biến môi trường proxy), có timeout và nút hủy; request API hiện trong Output history
 
 ## Ảnh chụp màn hình
 
@@ -211,7 +218,7 @@ scripts/                Script build/dev
 
 ## Xác thực (credentials)
 
-Ứng dụng không tự lưu mật khẩu. Mọi lệnh chạy với `GIT_TERMINAL_PROMPT=0` nên git không bao giờ chờ prompt ẩn. HTTPS dùng credential helper của hệ thống (Git Credential Manager, osxkeychain, libsecret...), SSH dùng `ssh-agent`/khóa đã cấu hình. Nếu chưa cấu hình, thao tác remote sẽ báo lỗi thay vì treo.
+Ứng dụng không tự lưu mật khẩu git; riêng token của GitHub / GitLab / Azure DevOps / Jenkins (dùng cho pull request và build status) được lưu trong keyring của hệ điều hành. Mọi lệnh chạy với `GIT_TERMINAL_PROMPT=0` nên git không bao giờ chờ prompt ẩn. HTTPS dùng credential helper của hệ thống (Git Credential Manager, osxkeychain, libsecret...), SSH dùng `ssh-agent`/khóa đã cấu hình. Nếu chưa cấu hình, thao tác remote sẽ báo lỗi thay vì treo.
 
 ## Lộ trình sau MVP
 
