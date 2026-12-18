@@ -172,7 +172,7 @@
       "revisionLinks": "Liên kết revision",
       "confirmations": "Xác nhận",
       "shortcuts": "Phím tắt",
-      "scripts": "Tập lệnh",
+      "scripts": "Script",
       "gitconfig": "Cấu hình git",
       "proxy": "Proxy",
       "ssh": "Cụm mật khẩu SSH",
@@ -274,7 +274,7 @@
     },
     "shortcuts": {
       "capture": "Nhấn một phím… (Esc để hủy)",
-      "readOnly": "Cài đặt ở chế độ chỉ đọc nên không thể lấy phím tắt từ tập lệnh",
+      "readOnly": "Cài đặt ở chế độ chỉ đọc nên không thể lấy phím tắt từ script",
       "change": "Đổi…",
       "clear": "Xóa",
       "reset": "Đặt lại",
