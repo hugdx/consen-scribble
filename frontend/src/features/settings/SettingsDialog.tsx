@@ -1,7 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
 import { useTranslation } from 'react-i18next'
-import { tk } from '../../i18n'
 import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, PlugConnectedRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular, LinkRegular, BuildingRegular, WindowConsoleRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
@@ -266,7 +265,7 @@ export function SettingsDialog({ onClose, initialPage = 'appearance' }: { onClos
       <SettingsNavContext.Provider value={p => guarded(() => setPageId(p))}>
       <div className="settings">
         <TabList vertical size="small" disabled={busy} selectedValue={def.id} onTabSelect={(_, d) => guarded(() => setPageId(d.value as SettingsPage))} className="settings-nav">
-          {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{tk('settings.nav.' + p.id, p.id)}</Tab>)}
+          {PAGES.map(p => <Tab key={p.id} value={p.id} icon={p.icon}>{t(`settings.nav.${p.id}`)}</Tab>)}
         </TabList>
         <div className="settings-page">
           {def.scoped && <ScopePicker scope={scope} onChange={s => guarded(() => setScope(s))} root={root} busy={busy} />}

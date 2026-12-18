@@ -175,7 +175,7 @@
       "scripts": "Tập lệnh",
       "gitconfig": "Cấu hình git",
       "proxy": "Proxy",
-      "ssh": "Mật khẩu SSH",
+      "ssh": "Cụm cụm mật khẩu SSH",
       "advanced": "Nâng cao",
       "about": "Giới thiệu"
     },
@@ -214,7 +214,7 @@
       "discardOk": "Bỏ"
     },
     "scope": {
-      "resetToGlobal": "Đặt lại về chung",
+      "resetToGlobal": "Đặt lại theo cài đặt chung",
       "appliesToAll": "Áp dụng cho mọi kho",
       "label": "Cài đặt cho",
       "openRepo": "Hãy mở một kho để ghi đè cài đặt cho kho đó",
@@ -264,13 +264,13 @@
       "bgOff": "Tắt",
       "bgEvery": "Mỗi {{minutes}} phút",
       "prune": "Dọn các branch remote đã bị xóa",
-      "bgNote": "Fetch nền không bao giờ hỏi mật khẩu; mật khẩu SSH đã ghi nhớ sẽ được dùng. Remote cần mật khẩu sẽ làm fetch thất bại; lỗi được hiện trên nút Fetch.",
+      "bgNote": "Fetch nền không bao giờ hỏi mật khẩu; cụm mật khẩu SSH đã ghi nhớ sẽ được dùng. Remote cần mật khẩu sẽ làm fetch thất bại; lỗi được hiện trên nút Fetch.",
       "submodules": "Submodule",
       "updateSubmodules": "Cập nhật submodule sau khi checkout và pull",
       "submodulesNote": "Sau khi checkout hoặc pull, chạy git submodule update --recursive (không có --init) cho các submodule đã khởi tạo mà commit được ghi nhận đã thay đổi trong thao tác đó. Submodule do bạn tự di chuyển được giữ nguyên; submodule lồng bên trong một submodule được cập nhật cũng sẽ được cập nhật."
     },
     "ssh": {
-      "title": "Mật khẩu SSH đã ghi nhớ"
+      "title": "Cụm cụm mật khẩu SSH đã ghi nhớ"
     },
     "shortcuts": {
       "capture": "Nhấn một phím… (Esc để hủy)",
@@ -279,7 +279,7 @@
       "clear": "Xóa",
       "reset": "Đặt lại",
       "resetAll": "Đặt lại mọi phím tắt",
-      "localTitle": "Phím tắt trong các khung đang focus (không sửa được)",
+      "localTitle": "Phím tắt trong các khung đang có tiêu điểm (không sửa được)",
       "reassignTitle": "Gán lại phím tắt",
       "reassignOk": "Gán lại",
       "reassignText": "{{keys}} đang được gán cho {{owner}}. Gán lại?"
@@ -301,7 +301,7 @@
       "initials": "Chỉ chữ cái đầu",
       "custom": "URL tùy chỉnh",
       "urlLabel": "URL ảnh đại diện",
-      "urlHint": "Chỗ giữ chỗ: {email} (mã hóa URL), {md5}, {sha256} (băm của địa chỉ viết thường) và {size} (pixel). Phải là http(s) và chứa {email}, {md5} hoặc {sha256}.",
+      "urlHint": "Biến thay thế: {email} (mã hóa URL), {md5}, {sha256} (băm của địa chỉ viết thường) và {size} (pixel). Phải là http(s) và chứa {email}, {md5} hoặc {sha256}.",
       "apply": "Áp dụng",
       "emailWarning": "{email} gửi chính địa chỉ email đến máy chủ đó. Nên dùng {sha256} hoặc {md5}, chỉ gửi giá trị băm.",
       "cacheNote": "Ứng dụng chỉ yêu cầu Gravatar và URL tùy chỉnh khi mục này bật; ảnh được lưu đệm trong {{dir}}.",
@@ -313,7 +313,7 @@
     },
     "revert": "Hoàn lại",
     "apply": "Áp dụng",
-    "remove": "Gỡ",
+    "remove": "Xóa",
     "global": "Chung",
     "graph": {
       "colours": "Màu sắc",
@@ -321,7 +321,7 @@
       "themeDark": "tối",
       "themeLight": "sáng",
       "lane": "Làn {{n}}",
-      "colorBranch": "Branch local",
+      "colorBranch": "Branch cục bộ",
       "colorRemote": "Branch remote",
       "colorTag": "Tag",
       "colorOther": "Ref khác",
@@ -416,11 +416,11 @@
       "webUrl": "URL web",
       "webUrlPlaceholder": "https://git.example.com",
       "apiUrl": "URL API (không bắt buộc)",
-      "removeServer": "Gỡ máy chủ",
+      "removeServer": "Xóa máy chủ",
       "addServer": "Thêm máy chủ",
       "saveServers": "Lưu máy chủ",
-      "removeTokenTitle": "Gỡ token",
-      "removeTokenText": "Gỡ token của {{account}}?"
+      "removeTokenTitle": "Xóa token",
+      "removeTokenText": "Xóa token của {{account}}?"
     },
     "build": {
       "title": "Trạng thái build",
@@ -490,8 +490,8 @@
       "sample": "Nội dung mẫu",
       "sampleHint": "Áp dụng các quy tắc ở trên, đã lưu hay chưa.",
       "preview": "Xem trước",
-      "removeTitle": "Gỡ quy tắc",
-      "removeText": "Gỡ quy tắc \"{{name}}\"?"
+      "removeTitle": "Xóa quy tắc",
+      "removeText": "Xóa quy tắc \"{{name}}\"?"
     }
   },
   "switcher": {
@@ -616,14 +616,14 @@
       "commands": "Lệnh",
       "navigation": "Điều hướng",
       "commitGraph": "Đồ thị commit",
-      "commitGraphFocused": "Đồ thị commit (đang focus)",
+      "commitGraphFocused": "Đồ thị commit (đang có tiêu điểm)",
       "commitTabFileLists": "Tab Commit (danh sách tệp)",
       "commitTabDiff": "Tab Commit (diff)",
-      "diffViewFocused": "Khung diff (đang focus)",
+      "diffViewFocused": "Khung diff (đang có tiêu điểm)",
       "diffTabFileList": "Tab Diff (danh sách tệp)",
       "fileTree": "Cây tệp",
       "resolveMergeConflicts": "Giải quyết xung đột merge",
-      "interactiveRebaseFocused": "Rebase tương tác (đang focus)",
+      "interactiveRebaseFocused": "Rebase tương tác (đang có tiêu điểm)",
       "manageStashes": "Quản lý stash"
     },
     "local": {
@@ -688,18 +688,18 @@
     "stopBisect": "Dừng bisect",
     "undoCommit": "Hoàn tác commit cuối",
     "checkoutCommit": "Checkout một commit (detached HEAD)",
-    "deleteBranch": "Xóa branch local đã merge",
+    "deleteBranch": "Xóa branch cục bộ đã merge",
     "forceDeleteBranch": "Xóa cưỡng bức branch chưa merge",
     "deleteRemoteBranch": "Xóa branch trên remote",
     "deleteObsoleteBranches": "Xóa các branch lỗi thời",
     "forcePush": "Force push hoặc xóa ref trên remote",
-    "removeRemote": "Gỡ một remote",
+    "removeRemote": "Xóa một remote",
     "pruneRemote": "Dọn các branch remote-tracking",
     "dropStash": "Bỏ một stash",
     "clearStashes": "Xóa mọi stash",
-    "removeWorktree": "Gỡ một worktree",
+    "removeWorktree": "Xóa một worktree",
     "pruneWorktrees": "Dọn các worktree",
-    "removeSubmodule": "Gỡ một submodule",
+    "removeSubmodule": "Xóa một submodule",
     "gcPruneNow": "Nén bằng \"prune now\"",
     "deleteIndexLock": "Xóa index.lock",
     "killGitProcesses": "Dừng các tiến trình git",

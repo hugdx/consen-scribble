@@ -57,6 +57,7 @@ export function GraphPage() {
     setGlobalSettings({ graphColors: rest })
   }
   const overridden = Object.keys(overrides[theme] ?? {}).length > 0
+  const orderLabelKey = ORDERS.find(o => o.value === orderValue(order.value))?.labelKey
   const colorLabel = (key: GraphColorKey) => (key.startsWith('lane') ? t('settings.graph.lane', { n: Number(key.slice(4)) + 1 }) : t(COLOR_LABELS[key as keyof typeof COLOR_LABELS]))
   return <>
     <Text as="h3" weight="semibold" size={400} block>{t('settings.graph.colours')}</Text>
@@ -83,7 +84,7 @@ export function GraphPage() {
 
     <Text as="h3" weight="semibold" size={400} block className="settings-h">{t('settings.graph.order')}</Text>
     <Field label={t('settings.graph.sortOrder')}>
-      <Dropdown value={t(ORDERS.find(o => o.value === orderValue(order.value))?.labelKey ?? 'settings.graph.orderDefault')} selectedOptions={[orderValue(order.value)]}
+      <Dropdown value={orderLabelKey ? t(orderLabelKey) : ''} selectedOptions={[orderValue(order.value)]}
                 onOptionSelect={(_, d) => d.optionValue !== undefined && order.set(d.optionValue as LogOrder)}>
         {ORDERS.map(o => <Option key={o.labelKey} value={o.value} text={t(o.labelKey)}>{t(o.labelKey)}</Option>)}
       </Dropdown>

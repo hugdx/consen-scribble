@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { Checkbox } from '@fluentui/react-components'
+import { useTranslation } from 'react-i18next'
 import { tk } from '../i18n'
 import { api } from '../api'
 import { getSettings, setSettings } from './settings'
@@ -18,6 +19,7 @@ export function useConfirm(key: ConfirmKey): (show: () => void, proceed: () => v
 
 /** The "Don't ask again" checkbox of a confirm (null for locked keys); `commit()` saves it when the user confirms. */
 export function useDontAskAgain(key: ConfirmKey, open = true): { checkbox: ReactElement | null; commit: () => void } {
+  useTranslation() // re-renders on a language switch, so the label below follows it
   const [checked, setChecked] = useState(false)
   // A dialog hosted by a long-lived parent passes `open`: the tick is cleared when it closes, so Cancel forgets it.
   useEffect(() => { if (!open) setChecked(false) }, [open])
