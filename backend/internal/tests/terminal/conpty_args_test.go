@@ -2,6 +2,7 @@ package terminaltests
 
 import (
 	"errors"
+	"os/exec"
 	"testing"
 	"unicode/utf16"
 
@@ -79,7 +80,7 @@ func TestEnvBlockNilInherits(t *testing.T) {
 	}
 }
 
-func TestEnvBlockKeepsEntriesWithoutEquals(t *testing.T) {
+func TestEnvBlockRejectsEntriesWithoutEquals(t *testing.T) {
 	_, err := EnvBlock([]string{"NOEQUALS"})
 	if err == nil {
 		t.Fatal("an entry without = must be refused")
@@ -103,6 +104,26 @@ func TestConsoleCoordClamps(t *testing.T) {
 		x, y := ConsoleCoord(c.in)
 		if x != c.cols || y != c.rows {
 			t.Errorf("%v: got %d,%d want %d,%d", c.in, x, y, c.cols, c.rows)
+		}
+	}
+}
+
+func TestResolveShellPath(t *testing.T) {
+	found := func(string) (string, error) { return `C:\Tools\pwsh.exe`, nil }
+	missing := func(string) (string, error) { return "", exec.ErrNotFound }
+	for _, c := range []struct {
+		name, shell, root string
+		look              func(string) (string, error)
+		want              string
+	}{
+		{"directory part kept", `C:\x\sh.exe`, "", missing, `C:\x\sh.exe`},
+		{"slash kept", "/x/sh", "", missing, "/x/sh"},
+		{"bare found", "pwsh.exe", "", found, `C:\Tools\pwsh.exe`},
+		{"bare missing uses SystemRoot", "cmd.exe", `D:\Win\`, missing, `D:\Win\System32\cmd.exe`},
+		{"bare missing default root", "cmd.exe", "", missing, `C:\Windows\System32\cmd.exe`},
+	} {
+		if got := ResolveShellPath(c.shell, c.look, c.root); got != c.want {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
 		}
 	}
 }

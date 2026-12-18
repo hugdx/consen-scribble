@@ -56,3 +56,20 @@ func ConsoleCoord(s Size) (cols, rows int16) {
 	s = ClampSize(s)
 	return int16(s.Cols), int16(s.Rows)
 }
+
+// ResolveShellPath makes a shell usable as CreateProcess's application name.
+// A path with a directory part is returned as is. A bare name (for example
+// "cmd.exe") is looked up with lookPath, falling back to
+// %SystemRoot%\System32\cmd.exe (C:\Windows when systemRoot is empty).
+func ResolveShellPath(shell string, lookPath func(string) (string, error), systemRoot string) string {
+	if strings.ContainsAny(shell, `\/`) {
+		return shell
+	}
+	if p, err := lookPath(shell); err == nil && p != "" {
+		return p
+	}
+	if systemRoot == "" {
+		systemRoot = `C:\Windows`
+	}
+	return strings.TrimRight(systemRoot, `\/`) + `\System32\cmd.exe`
+}

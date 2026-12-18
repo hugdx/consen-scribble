@@ -71,10 +71,10 @@ func startCmd(t *testing.T, dir string) (Process, *conOut) {
 
 func TestConPTYEcho(t *testing.T) {
 	p, out := startCmd(t, t.TempDir())
-	if _, err := p.Write([]byte("echo hi-42\r\n")); err != nil {
+	if _, err := p.Write([]byte("set /a 6*7\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	out.waitFor(t, 10*time.Second, "hi-42", func(s string) bool { return strings.Contains(s, "hi-42") })
+	out.waitFor(t, 10*time.Second, "42", func(s string) bool { return strings.Contains(strings.ReplaceAll(s, "6*7", ""), "42") })
 }
 
 func TestConPTYWorkingDir(t *testing.T) {

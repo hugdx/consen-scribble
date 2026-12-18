@@ -5,6 +5,8 @@ package terminal
 import (
 	"errors"
 	"io"
+	"os"
+	"os/exec"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,14 +20,16 @@ const (
 	// Windows 11 24H2 it can wait for the output to be drained.
 	closeBound = 2 * time.Second
 	// drainGrace gives the output pump time to read what the shell wrote
-	// before it exited (the manager drains for 250 ms) before the console
-	// is closed, which ends the output pipe.
-	drainGrace = 300 * time.Millisecond
+	// before it exited, before the console is closed (which ends the output
+	// pipe). It stays below the manager's 250 ms drain wait, so the reader
+	// normally ends first and the manager does not wait out its timeout.
+	drainGrace = 150 * time.Millisecond
 )
 
 var errConPTYMissing = errors.New("The console needs Windows 10 version 1809 or later.")
 
 type conProc struct {
+	hpcMu  sync.Mutex // guards hpc; 0 once the console was handed to the close path
 	hpc    windows.Handle
 	job    windows.Handle
 	proc   windows.Handle
@@ -59,11 +63,12 @@ func Start(spec Spec) (Process, error) {
 	if len(env) > 0 {
 		envPtr = &env[0]
 	}
-	app, err := windows.UTF16PtrFromString(spec.Shell)
+	shell := ResolveShellPath(spec.Shell, exec.LookPath, os.Getenv("SystemRoot"))
+	app, err := windows.UTF16PtrFromString(shell)
 	if err != nil {
 		return nil, err
 	}
-	cmdline, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(append([]string{spec.Shell}, spec.Args...)))
+	cmdline, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(append([]string{shell}, spec.Args...)))
 	if err != nil {
 		return nil, err
 	}
@@ -99,8 +104,11 @@ func Start(spec Spec) (Process, error) {
 		return fail(err)
 	}
 	failConsole := func(err error) (Process, error) {
+		// Close our pipe ends first so conhost cannot block on a full pipe.
+		windows.CloseHandle(inWrite)
+		windows.CloseHandle(outRead)
 		windows.ClosePseudoConsole(hpc)
-		return fail(err)
+		return nil, err
 	}
 
 	al, err := windows.NewProcThreadAttributeList(1)
@@ -174,7 +182,7 @@ func (p *conProc) watch() {
 	if err := windows.GetExitCodeProcess(p.proc, &code); err != nil || p.killed.Load() {
 		p.code = -1
 	} else {
-		p.code = int(code)
+		p.code = int(int32(code)) // NTSTATUS codes come out negative
 	}
 	close(p.exited)
 	windows.CloseHandle(p.thread)
@@ -226,6 +234,11 @@ func (p *conProc) Write(b []byte) (int, error) {
 
 func (p *conProc) Resize(s Size) error {
 	cols, rows := ConsoleCoord(s)
+	p.hpcMu.Lock()
+	defer p.hpcMu.Unlock()
+	if p.hpc == 0 { // the console is closed or closing
+		return nil
+	}
 	return windows.ResizePseudoConsole(p.hpc, windows.Coord{X: cols, Y: rows})
 }
 
@@ -264,11 +277,18 @@ func (p *conProc) shutdown() {
 				}
 			}
 		}()
+		p.hpcMu.Lock()
+		hpc := p.hpc
+		p.hpc = 0
+		p.hpcMu.Unlock()
 		closed := make(chan struct{})
 		go func() {
-			windows.ClosePseudoConsole(p.hpc)
+			windows.ClosePseudoConsole(hpc)
 			close(closed)
 		}()
+		// When the bound expires the close goroutine, the drainer and the
+		// pipe handles are left to finish on their own: a leak on purpose,
+		// because waiting longer would hang Kill (and the app's shutdown).
 		select {
 		case <-closed:
 		case <-time.After(closeBound):
