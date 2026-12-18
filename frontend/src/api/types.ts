@@ -346,6 +346,9 @@ export interface Integrations {
   avatars: AvatarPrefs; servers: HostServer[]; accounts: HostAccount[]
   revisionLinks: LinkRule[]; buildStatus: { enabled: boolean }
 }
+export interface TerminalPrefs { shell: string; args: string[] }
+/** lastCheck is unix seconds of the last successful check, 0 = never. */
+export interface UpdatePrefs { mode: 'ask' | 'on' | 'off'; lastCheck: number; skipped: string }
 export interface BuildServerConfig {
   type: '' | 'none' | 'github-actions' | 'gitlab' | 'azure' | 'jenkins'
   remote: string; url: string; project: string; job: string; definitions: string

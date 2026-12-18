@@ -45,6 +45,8 @@ type File struct {
 	Scripts      []Script                   `json:"scripts"`
 	Dashboard    Dashboard                  `json:"dashboard"`
 	Integrations Integrations               `json:"integrations"`
+	Terminal     TerminalPrefs              `json:"terminal"`
+	Updates      UpdatePrefs                `json:"updates"`
 }
 
 // LoadResult is what Load reports.
@@ -76,6 +78,8 @@ func defaults() File {
 		Scripts:      []Script{},
 		Dashboard:    Dashboard{Categories: []Category{}, Pinned: []string{}},
 		Integrations: Integrations{Avatars: Avatars{Provider: "off"}, Servers: []HostServer{}, Accounts: []HostAccount{}, RevisionLinks: []LinkRule{}},
+		Terminal:     TerminalPrefs{Args: []string{}},
+		Updates:      UpdatePrefs{Mode: "ask"},
 	}
 }
 
@@ -98,6 +102,8 @@ func normalize(f *File) {
 		f.Dashboard.Pinned = []string{}
 	}
 	normalizeIntegrations(&f.Integrations)
+	normalizeTerminal(&f.Terminal)
+	normalizeUpdates(&f.Updates)
 	for i := range f.Dashboard.Categories {
 		if f.Dashboard.Categories[i].Repos == nil {
 			f.Dashboard.Categories[i].Repos = []string{}

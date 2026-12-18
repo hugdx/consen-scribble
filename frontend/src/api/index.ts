@@ -73,6 +73,12 @@ export const api = {
   saveIntegrations: (i: T.Integrations) => call<void>('SaveIntegrations', i),
   avatarCacheInfo: () => call<T.AvatarCacheInfo>('AvatarCacheInfo'),
   clearAvatarCache: () => call<void>('ClearAvatarCache'),
+  // platform settings (app_platform.go)
+  getTerminalSettings: () => call<T.TerminalPrefs>('GetTerminalSettings'),
+  saveTerminalSettings: (t: T.TerminalPrefs) => call<void>('SaveTerminalSettings', t),
+  getUpdateSettings: () => call<T.UpdatePrefs>('GetUpdateSettings'),
+  setUpdateMode: (mode: 'ask' | 'on' | 'off') => call<void>('SetUpdateMode', mode),
+  skipUpdateVersion: (v: string) => call<void>('SkipUpdateVersion', v),
   getRepoIntegrations: () => call<T.RepoIntegrationsSnapshot>('GetRepoIntegrations'),
   saveRepoIntegrations: (root: string, ri: T.RepoIntegrations) => call<void>('SaveRepoIntegrations', root, ri),
 
