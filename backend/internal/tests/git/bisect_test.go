@@ -75,7 +75,7 @@ func TestBisectFindsBadCommit(t *testing.T) {
 	if info.FirstBad != h[5] {
 		t.Fatalf("FirstBad = %q, want %q", info.FirstBad, h[5])
 	}
-	if !strings.Contains(info.Log, "# first bad commit: ["+h[5]) {
+	if !strings.Contains(info.Log, "# first bad commit: ["+h[5]) && !strings.Contains(info.Log, "# first 'bad' commit: ["+h[5]) {
 		t.Fatalf("log = %q", info.Log)
 	}
 	if err := r.BisectReset(ctx); err != nil {
@@ -198,7 +198,7 @@ func TestBisectTermsFirstParentWorktree(t *testing.T) {
 	if contains(side, info.FirstBad) {
 		t.Fatalf("FirstBad %s is a side commit", info.FirstBad)
 	}
-	if !strings.Contains(info.Log, "# first broken commit: [") {
+	if !strings.Contains(info.Log, "# first broken commit: [") && !strings.Contains(info.Log, "# first 'broken' commit: [") {
 		t.Fatalf("log = %q", info.Log)
 	}
 	if err := w.BisectReset(ctx); err != nil {
@@ -292,5 +292,41 @@ func TestBisectMarkBadRevAfterResult(t *testing.T) {
 	}
 	if _, err := r.BisectMark(ctx, "nosuchrev", "bad"); err == nil {
 		t.Fatal("bad revision accepted after FirstBad")
+	}
+}
+
+// Git 2.55 quotes the term in BISECT_LOG: "# first 'bad' commit: [...]".
+// Older versions write it bare; both must give FirstBad.
+func TestBisectFirstBadQuotedTerm(t *testing.T) {
+	ctx := context.Background()
+	r, h := eightCommits(t)
+	if err := ignoreOut(r.BisectStart(ctx, BisectStartOptions{Bad: "HEAD", Good: []string{h[0]}})); err != nil {
+		t.Fatal(err)
+	}
+	info := bisectState(t, r)
+	for i := 0; i < 5 && info.FirstBad == ""; i++ {
+		verdict := "bad"
+		if readBug(t, r) {
+			verdict = "good"
+		}
+		if _, err := r.BisectMark(ctx, "", verdict); err != nil {
+			t.Fatal(err)
+		}
+		info = bisectState(t, r)
+	}
+	logPath := filepath.Join(r.Dir, ".git", "BISECT_LOG")
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quoted := strings.ReplaceAll(string(data), "# first bad commit: [", "# first 'bad' commit: [")
+	if !strings.Contains(quoted, "# first 'bad' commit: ["+h[5]) {
+		t.Fatalf("log has no result line to quote: %q", data)
+	}
+	if err := os.WriteFile(logPath, []byte(quoted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if fb := bisectState(t, r).FirstBad; fb != h[5] {
+		t.Fatalf("FirstBad = %q, want %q", fb, h[5])
 	}
 }

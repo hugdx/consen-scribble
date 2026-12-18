@@ -78,8 +78,9 @@ func (r *Runner) CheckoutWith(ctx context.Context, o CheckoutOptions) (OpResult,
 		if err != nil {
 			return OpResult{}, err
 		}
-		// Nothing was stashed, so a conflicted merge is not a success: the
-		// conflicts are in the working tree.
+		// A conflicted merge is not a success: the conflicts are in the
+		// working tree. Git 2.55+ also keeps the local changes in a stash
+		// entry then (its advice is in the output); that entry is left to the user.
 		conflicts := r.conflictPaths(ctx)
 		return OpResult{Success: len(conflicts) == 0, Conflicts: conflicts, Output: opOutput(out, nil)}, nil
 	case "reset":

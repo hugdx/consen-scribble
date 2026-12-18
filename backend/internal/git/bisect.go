@@ -18,7 +18,9 @@ var bisectFiles = []string{"BISECT_START", "BISECT_TERMS", "BISECT_LOG", "BISECT
 
 // firstBadRe matches the result line of BISECT_LOG; the term depends on
 // --term-bad (git writes "# first broken commit: [...]" with custom terms).
-var firstBadRe = regexp.MustCompile(`^# first (.+) commit: \[([0-9a-f]{40,64})\]`)
+// Git 2.55+ quotes the term: "# first 'broken' commit: [...]". Terms are
+// valid ref name parts, so they hold neither spaces nor quotes.
+var firstBadRe = regexp.MustCompile(`^# first '?([^' ]+)'? commit: \[([0-9a-f]{40,64})\]`)
 
 // bisecting reports whether a bisect session exists in this worktree.
 func (r *Runner) bisecting(ctx context.Context) (bool, error) {

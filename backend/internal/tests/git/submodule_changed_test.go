@@ -70,7 +70,8 @@ func TestChangedSubmodulesIgnoreSettings(t *testing.T) {
 	mustGit(t, top, "config", "submodule.sub ố.ignore", "all")
 	subDir := &Runner{Dir: top.Dir + "/sub ố"}
 	commitFile(t, subDir, "x.txt", "x\n", "move")
-	mustGit(t, top, "add", "--", "sub ố")
+	// Git 2.54+ skips a submodule with ignore = all in `git add` unless -f.
+	mustGit(t, top, "add", "-f", "--", "sub ố")
 	mustGit(t, top, "commit", "-q", "-m", "moves gitlink")
 	after := mustGit(t, top, "rev-parse", "HEAD")
 	got, err := top.ChangedSubmodules(ctx, before, after)

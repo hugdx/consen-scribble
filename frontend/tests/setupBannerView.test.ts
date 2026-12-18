@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bannerView } from '../src/features/settings/setupBanner'
+import { bannerView } from '../src/features/settings/setupBannerView'
 import type { SetupIssue } from '../src/api/types'
 
 const issue = (id: string, severity: SetupIssue['severity'], fix: SetupIssue['fix'] = ''): SetupIssue => ({ id, severity, message: id, fix })

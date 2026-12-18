@@ -53,7 +53,8 @@ func TestBisectRunFindsBadCommit(t *testing.T) {
 	}
 	found := false
 	for _, l := range lines {
-		found = found || strings.Contains(l, "is the first bad commit")
+		// Git 2.55+ quotes the term: "is the first 'bad' commit".
+		found = found || strings.Contains(l, "is the first bad commit") || strings.Contains(l, "is the first 'bad' commit")
 	}
 	if !found {
 		t.Fatalf("no result line in %q", lines)

@@ -60,7 +60,8 @@ func TestCheckoutWithMerge(t *testing.T) {
 		t.Fatalf("a.txt %q", got)
 	}
 
-	// Conflict: nothing is stashed, so the result is not a success.
+	// Conflict: the result is not a success. Git before 2.55 stashes nothing;
+	// 2.55+ keeps the local changes in one stash entry of its own.
 	mustGit(t, r, "checkout", "-q", "--", "a.txt")
 	mustGit(t, r, "switch", "-q", "main")
 	writeFile(t, r, "a.txt", "1\n2\nmine\n")
@@ -77,8 +78,12 @@ func TestCheckoutWithMerge(t *testing.T) {
 	if st, _ := r.RepoState(bctx); st != RepoClean {
 		t.Fatalf("state %v", st)
 	}
-	if stashCount(t, r) != 0 {
-		t.Fatal("merge mode must not stash")
+	wantStash := 0
+	if r.VersionAtLeast(bctx, 2, 55) {
+		wantStash = 1
+	}
+	if n := stashCount(t, r); n != wantStash {
+		t.Fatalf("stash entries = %d, want %d (merge mode must not stash by itself)", n, wantStash)
 	}
 }
 
