@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { unsupportedRoute } from '../src/features/mergeeditor/mergeRoute'
+import { altNavDirection, needsDiscardConfirm, shownLines, unsupportedRoute } from '../src/features/mergeeditor/mergeRoute'
 
 describe('unsupportedRoute (Ruling 12 table, R26)', () => {
   it('sends binary and deleted conflicts to the existing sub-dialogs', () => {
@@ -14,7 +14,6 @@ describe('unsupportedRoute (Ruling 12 table, R26)', () => {
   })
 })
 
-import { altNavDirection, needsDiscardConfirm, shownLines } from '../src/features/mergeeditor/mergeRoute'
 
 describe('altNavDirection', () => {
   const ev = (key: string, inEditable = false, altKey = true) => ({ key, altKey, inEditable })
@@ -40,9 +39,11 @@ describe('needsDiscardConfirm', () => {
 })
 
 describe('shownLines', () => {
-  it('caps long chunks until expanded', () => {
-    expect(shownLines(10, 500, false)).toBe(10)
-    expect(shownLines(5000, 500, false)).toBe(500)
-    expect(shownLines(5000, 500, true)).toBe(5000)
+  it('grows by one page per click and stops at the total', () => {
+    expect(shownLines(10, 500, 1)).toBe(10)
+    expect(shownLines(5000, 500, 1)).toBe(500)
+    expect(shownLines(5000, 500, 2)).toBe(1000)
+    expect(shownLines(1200, 500, 3)).toBe(1200)
+    expect(shownLines(5000, 500, 0)).toBe(500)
   })
 })

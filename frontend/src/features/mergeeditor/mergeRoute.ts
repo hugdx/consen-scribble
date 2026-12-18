@@ -19,7 +19,7 @@ export function needsDiscardConfirm(hasResolutions: boolean, editing: boolean): 
   return hasResolutions || editing
 }
 
-/** How many lines of a long chunk are drawn: all of them once expanded, else at most `cap`. */
-export function shownLines(total: number, cap: number, all: boolean): number {
-  return all ? total : Math.min(total, cap)
+/** How many lines of a long chunk are drawn: `cap` per page, one more page for each "show more" click. */
+export function shownLines(total: number, cap: number, pages: number): number {
+  return Math.min(total, cap * Math.max(1, pages))
 }

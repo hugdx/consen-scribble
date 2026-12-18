@@ -41,13 +41,13 @@ function ShowAll({ total, shown, onClick }: { total: number; shown: number; onCl
 
 function SideColumn({ title, text, lang, cls }: { title: string; text: string; lang: string; cls: string }) {
   const lines = useMemo(() => sideLines(text), [text])
-  const html = useHighlight(lines, lang, [0, Math.min(lines.length, CAP)])
-  const [all, setAll] = useState(false)
-  const n = shownLines(lines.length, CAP, all)
+  const [pages, setPages] = useState(1)
+  const n = shownLines(lines.length, CAP, pages)
+  const html = useHighlight(lines, lang, [0, n])
   return (
     <div className={`me-col ${cls}`}>
       <div className="me-col-title">{title}</div>
-      <div className="me-col-body"><Lines lines={lines} html={html} to={n} /><ShowAll total={lines.length} shown={n} onClick={() => setAll(true)} /></div>
+      <div className="me-col-body"><Lines lines={lines} html={html} to={n} /><ShowAll total={lines.length} shown={n} onClick={() => setPages(p => p + 1)} /></div>
     </div>
   )
 }
@@ -55,23 +55,24 @@ function SideColumn({ title, text, lang, cls }: { title: string; text: string; l
 function TextRow({ text, position, lang }: { text: string; position: 'before' | 'after' | 'between' | 'all'; lang: string }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [all, setAll] = useState(false)
+  const [pages, setPages] = useState(1)
   const lines = useMemo(() => sideLines(text), [text])
   const c = useMemo(() => collapseText(text, CTX, position), [text, position])
   const collapsed = !open && c.hidden > 0
-  // One highlight pass for head, tail and the expanded text.
-  const html = useHighlight(lines, lang, [0, collapsed ? lines.length : Math.min(lines.length, all ? lines.length : CAP)])
+  // Collapsed: only the visible head and tail are highlighted (as one text); expanded: the lines drawn so far.
+  const view = useMemo(() => (collapsed ? [...c.head, ...c.tail] : lines), [collapsed, c, lines])
+  const n = collapsed ? view.length : shownLines(lines.length, CAP, pages)
+  const html = useHighlight(view, lang, [0, n])
   if (collapsed) {
     return (
       <div className="me-text">
-        <Lines lines={lines} html={html} from={0} to={c.head.length} />
+        <Lines lines={view} html={html} from={0} to={c.head.length} />
         <button type="button" className="me-expand" onClick={() => setOpen(true)}>{t('mergeEditor.unchanged', { count: c.hidden })}</button>
-        <Lines lines={lines} html={html} from={lines.length - c.tail.length} />
+        <Lines lines={view} html={html} from={c.head.length} />
       </div>
     )
   }
-  const n = shownLines(lines.length, CAP, all)
-  return <div className="me-text"><Lines lines={lines} html={html} to={n} /><ShowAll total={lines.length} shown={n} onClick={() => setAll(true)} /></div>
+  return <div className="me-text"><Lines lines={lines} html={html} to={n} /><ShowAll total={lines.length} shown={n} onClick={() => setPages(p => p + 1)} /></div>
 }
 
 const CHOICES: { choice: Exclude<Choice, 'manual'>; key: 'local' | 'remote' | 'localRemote' | 'remoteLocal' | 'base' }[] = [
@@ -184,7 +185,7 @@ export function MergeEditorDialog({ path, onClose, onSaved, onExternal, onUnsupp
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const inEditable = e.target instanceof Element && e.target.closest('textarea, input, [contenteditable]') !== null
+      const inEditable = e.target instanceof Element && e.target.closest('textarea, input, [contenteditable]:not([contenteditable="false"])') !== null
       const dir = altNavDirection({ key: e.key, altKey: e.altKey, inEditable }, editing !== null, confirmClose)
       if (dir === null) return
       e.preventDefault()
