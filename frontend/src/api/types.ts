@@ -219,6 +219,8 @@ export type ConflictSideName = 'local' | 'remote' | 'base'
 export interface ConflictSide { exists: boolean; hash: string; mode: string }
 export interface Conflict { path: string; base: ConflictSide; local: ConflictSide; remote: ConflictSide; submodule: boolean }
 export interface ConflictFile { path: string; exists: boolean; binary: boolean; tooLarge: boolean; text: string }
+export interface MergeChunk { conflict: boolean; text: string; local: string; base: string; remote: string }
+export interface MergeDocument { path: string; supported: boolean; reason: string; chunks: MergeChunk[]; conflicts: number; noBase: boolean; executable: boolean }
 
 export interface RangeDiffEntry {
   oldIndex: number; oldHash: string; status: '=' | '!' | '<' | '>'

@@ -186,6 +186,8 @@ export const api = {
   mergeToolName: () => call<string>('MergeToolName'),
   runMergeTool: (paths: string[]) => call<void>('RunMergeTool', paths),
   openWorkingFile: (path: string) => call<void>('OpenWorkingFile', path),
+  mergeDocument: (path: string) => call<T.MergeDocument>('MergeDocument', path),
+  saveMergeResult: (root: string, path: string, text: string, markResolved: boolean) => call<void>('SaveMergeResult', root, path, text, markResolved),
 
   // working tree (app_worktree.go)
   getStatus: () => call<T.Status>('GetStatus'),
