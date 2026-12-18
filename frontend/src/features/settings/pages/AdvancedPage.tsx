@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Spinner, Switch, Text } from '@fluentui/react-components'
+import { Button, Field, Select, Spinner, Switch, Text } from '@fluentui/react-components'
 import { ArrowResetRegular } from '@fluentui/react-icons'
+import { useTranslation } from 'react-i18next'
 import { api, errorMessage } from '../../../api'
 import type { SetupIssue } from '../../../api/types'
 import { ConfirmDialog } from '../../history/FileTreeDialogs'
@@ -9,8 +10,10 @@ import { useSettingField } from '../useSettingField'
 
 /** Settings › Advanced: the startup setup check, where the settings live, and a full reset. */
 export function AdvancedPage() {
+  const { t } = useTranslation()
   const { path, repoPath } = useSettingsLayers()
   const startup = useSettingField('checkSetupAtStartup', 'global')
+  const mergeEditor = useSettingField('mergeEditor', 'global')
   const [issues, setIssues] = useState<SetupIssue[] | null>(null)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState('')
@@ -45,6 +48,15 @@ export function AdvancedPage() {
       : <ul className="settings-issues">
           {issues.map(i => <li key={i.id}><b>{i.severity}</b>: {i.message}</li>)}
         </ul>)}
+
+    <div className="settings-field">
+      <Field label={t('settings.advanced.mergeEditor')} hint={t('settings.advanced.mergeEditorHint')}>
+        <Select value={mergeEditor.value} onChange={(_, d) => mergeEditor.set(d.value === 'mergetool' ? 'mergetool' : 'builtin')}>
+          <option value="builtin">{t('settings.advanced.mergeEditorBuiltin')}</option>
+          <option value="mergetool">{t('settings.advanced.mergeEditorTool')}</option>
+        </Select>
+      </Field>
+    </div>
 
     <Text as="h3" weight="semibold" size={400} block className="settings-h">Where settings are stored</Text>
     <Text block className="settings-path">Settings file: {path || '(unknown)'}</Text>

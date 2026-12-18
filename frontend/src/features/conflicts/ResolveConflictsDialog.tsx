@@ -8,6 +8,9 @@ import { api, errorMessage, type Conflict, type ConflictFile, type ConflictSideN
 import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
 import { Dialog } from '../../components/Dialog'
 import { useRepo } from '../../state/repo'
+import { getSettings } from '../../state/settings'
+import { MergeEditorDialog } from '../mergeeditor/MergeEditorDialog'
+import { unsupportedRoute } from '../mergeeditor/mergeRoute'
 import { useConfirm, useDontAskAgain } from '../../state/useConfirm'
 import { opOutcome } from '../branches/opOutcome'
 import { FileHistoryDialog } from '../history/FileHistoryDialog'
@@ -24,6 +27,7 @@ type Sub =
   | { kind: 'reset' } | { kind: 'reset2' }    // abort conflict resolution (two confirmations)
   | { kind: 'done' }                          // all conflicts resolved: commit / continue?
   | { kind: 'history'; path: string }
+  | { kind: 'editor'; path: string }          // the built-in 3-way merge editor
   | null
 
 const MAX_PREVIEW_LINES = 200_000
@@ -114,12 +118,30 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
     if (left.length > 0 && paths.length > 0) setSub({ kind: 'askSolved', paths: left.map(c => c.path) })
   }
 
-  /** "Merge" button / double-click: the right action for the kind of conflict. */
+  /** "Merge" button / double-click: the right action for the kind of conflict (the `mergeEditor` setting decides for text). */
   const merge = (c: Conflict | null) => {
     if (!c) return
     if (!c.local.exists || !c.remote.exists) setSub({ kind: 'deleted', c })
     else if (preview?.binary && preview.path === c.path) setSub({ kind: 'binary', c })
+    else if (getSettings().mergeEditor === 'builtin' && !c.submodule) setSub({ kind: 'editor', path: c.path })
     else void runTool([c.path])
+  }
+
+  /** "Open in <tool>": always the external tool, except for the deleted and binary dialogs. */
+  const openExternal = (c: Conflict | null) => {
+    if (!c) return
+    if (!c.local.exists || !c.remote.exists) setSub({ kind: 'deleted', c })
+    else if (preview?.binary && preview.path === c.path) setSub({ kind: 'binary', c })
+    else void runTool([c.path])
+  }
+
+  /** The editor found a binary or deleted file: close it and open that conflict's own dialog. */
+  const editorUnsupported = (path: string, reason: string) => {
+    const c = (conflicts ?? []).find(x => x.path === path)
+    const route = unsupportedRoute(reason)
+    if (c && route === 'binary') setSub({ kind: 'binary', c })
+    else if (c && route === 'deleted') setSub({ kind: 'deleted', c })
+    else setSub(null)
   }
 
   const describe = (c: Conflict): string => {
@@ -193,7 +215,8 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
         label: `${verb} ${side}`, icon, disabled: !one || !has(side), onClick: () => fn(side),
       }))
     return [
-      { label: tool ? `Open in ${tool}` : 'Open in mergetool', icon: <MergeRegular />, bold: true, shortcut: 'M', disabled: !one, onClick: () => merge(single) },
+      { label: 'Merge', icon: <MergeRegular />, bold: true, shortcut: 'M', disabled: !one, onClick: () => merge(single) },
+      { label: tool ? `Open in ${tool}` : 'Open in mergetool', icon: <OpenRegular />, disabled: !one, onClick: () => openExternal(single) },
       { label: 'Mark conflict as solved', icon: <CheckmarkRegular />, disabled: selected.length === 0, onClick: () => { void markSolved() } },
       SEP,
       { label: `Choose ${sideLabel.local.toLowerCase()}`, icon: <ArrowLeftRegular />, shortcut: 'L', disabled: selected.length === 0, onClick: () => choose('local') },
@@ -307,13 +330,21 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
     case 'history':
       subDialog = <FileHistoryDialog path={sub.path} isDir={false} rev="HEAD" onClose={closeSub} />
       break
+    case 'editor': {
+      const p = sub.path
+      subDialog = <MergeEditorDialog path={p} onClose={closeSub}
+        onSaved={() => { closeSub(); refresh(); void load() }}
+        onExternal={() => { closeSub(); void runTool([p]) }}
+        onUnsupported={reason => editorUnsupported(p, reason)} />
+      break
+    }
   }
 
   const list = conflicts ?? []
   return (
     <Dialog xwide title="Resolve merge conflicts" onClose={onClose} actions={<>
       {busy && <Spinner size="tiny" />}
-      <Button icon={<MergeRegular />} disabled={busy || !single} onClick={() => merge(single)}>{tool ? `Open in ${tool}` : 'Open in mergetool'}</Button>
+      <Button icon={<MergeRegular />} disabled={busy || !single} onClick={() => openExternal(single)}>{tool ? `Open in ${tool}` : 'Open in mergetool'}</Button>
       <Button icon={<MergeRegular />} disabled={busy || list.length === 0} onClick={() => runTool([])}>Start mergetool</Button>
       <Button icon={<ArrowSyncRegular />} disabled={busy} title="F5" onClick={() => { void load() }}>Rescan merge conflicts</Button>
       <Button icon={<ArrowCounterclockwiseRegular />} className="btn-danger-text" disabled={busy}
@@ -344,6 +375,7 @@ export function ResolveConflictsDialog({ onClose }: { onClose: () => void }) {
               <WarningFilled className="rc-warn" />
               <Text className="pre-wrap">{single ? describe(single) : selected.length > 1 ? `${selected.length} files selected` : 'Select file'}</Text>
               <Button size="small" appearance="primary" icon={<MergeRegular />} disabled={busy || !single} onClick={() => merge(single)}>Merge</Button>
+              <Button size="small" icon={<OpenRegular />} disabled={busy || !single} onClick={() => openExternal(single)}>{tool ? `Open in ${tool}` : 'Open in mergetool'}</Button>
             </div>
             <table className="rc-sides"><tbody>
               {(['local', 'base', 'remote'] as ConflictSideName[]).map(side => (

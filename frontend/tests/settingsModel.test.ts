@@ -53,6 +53,23 @@ describe('language setting', () => {
   })
 })
 
+describe('mergeEditor setting', () => {
+  it('defaults to builtin and rejects unknown values', () => {
+    expect(DEFAULT_SETTINGS.mergeEditor).toBe('builtin')
+    expect(normalizeSettings({}).mergeEditor).toBe('builtin')
+    expect(normalizeSettings({ mergeEditor: 'x' }).mergeEditor).toBe('builtin')
+    expect(normalizeSettings({ mergeEditor: 3 }).mergeEditor).toBe('builtin')
+  })
+  it('keeps builtin and mergetool', () => {
+    for (const m of ['builtin', 'mergetool']) expect(normalizeSettings({ mergeEditor: m }).mergeEditor).toBe(m)
+  })
+  it('is global only', () => {
+    expect(REPO_KEYS).not.toContain('mergeEditor')
+    expect(normalizeRepoValues({ mergeEditor: 'mergetool' })).toEqual({})
+    expect(writeTarget('mergeEditor', { tabSize: 2 })).toBe('global')
+  })
+})
+
 describe('code font validation', () => {
   it('rejects quotes, backslash and !', () => {
     for (const f of ['a"b"c', "a'b", 'a\\b', 'a!b']) expect(normalizeSettings({ codeFontFamily: f }).codeFontFamily).toBe('')

@@ -152,6 +152,12 @@
       "pickShell": "Chọn shell",
       "note": "Thay đổi áp dụng cho các console được mở sau khi lưu.",
       "readOnly": "Tệp cài đặt được ghi bởi phiên bản mới hơn của ứng dụng hoặc không tải được: không thể thay đổi cài đặt console."
+    },
+    "advanced": {
+      "mergeEditor": "Giải quyết xung đột merge bằng",
+      "mergeEditorBuiltin": "Trình soạn thảo merge tích hợp",
+      "mergeEditorTool": "Merge tool",
+      "mergeEditorHint": "\"Mở trong <tool>\" luôn có trong hộp thoại xung đột."
     }
   },
   "switcher": {
@@ -166,5 +172,40 @@
     "closeOk": "Đóng console",
     "closedNotice": "Console của {{name}} đã được đóng.",
     "clipboardFailed": "Không dùng được bộ nhớ tạm: {{error}}"
+  },
+  "mergeEditor": {
+    "title": "Merge {{path}}",
+    "unsupported": "Tệp này không thể merge trong trình soạn thảo tích hợp.",
+    "openIn": "Mở trong {{tool}}",
+    "openInMergetool": "Mở trong mergetool",
+    "noTool": "Chưa cấu hình mergetool nào.",
+    "unresolvedCount_other": "Còn {{unresolved}} trong {{count}} xung đột chưa giải quyết",
+    "previous": "Xung đột trước",
+    "next": "Xung đột sau",
+    "takeAllLocal": "Lấy tất cả local",
+    "takeAllRemote": "Lấy tất cả remote",
+    "note": "Trình soạn thảo bắt đầu từ ba phiên bản; các thay đổi đã có trong tệp làm việc sẽ bị thay thế khi bạn lưu.",
+    "local": "Local",
+    "base": "Base",
+    "remote": "Remote",
+    "conflictN": "Xung đột {{n}}",
+    "unchanged_other": "{{count}} dòng không đổi",
+    "hunkResult": "Kết quả",
+    "hunkUnresolved": "Chưa giải quyết",
+    "choice": {
+      "local": "Local",
+      "remote": "Remote",
+      "localRemote": "Cả hai (local trước)",
+      "remoteLocal": "Cả hai (remote trước)",
+      "base": "Base"
+    },
+    "edit": "Sửa…",
+    "reset": "Đặt lại",
+    "apply": "Áp dụng",
+    "editLabel": "Kết quả của xung đột {{n}}",
+    "saveMark": "Lưu và đánh dấu đã giải quyết",
+    "discardTitle": "Bỏ các chỉnh sửa merge",
+    "discardText": "Các lựa chọn bạn đã đặt chưa được lưu. Đóng trình soạn thảo merge và bỏ chúng?",
+    "discardOk": "Bỏ"
   }
 }

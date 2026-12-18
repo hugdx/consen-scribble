@@ -152,6 +152,12 @@
       "pickShell": "Choose a shell",
       "note": "Changes apply to consoles started after saving.",
       "readOnly": "The settings file was written by a newer version of the app, or could not be loaded: the console settings cannot be changed."
+    },
+    "advanced": {
+      "mergeEditor": "Merge conflicts with",
+      "mergeEditorBuiltin": "Built-in merge editor",
+      "mergeEditorTool": "Merge tool",
+      "mergeEditorHint": "\"Open in <tool>\" is always available in the conflict dialog."
     }
   },
   "switcher": {
@@ -166,5 +172,42 @@
     "closeOk": "Close console",
     "closedNotice": "The console of {{name}} was closed.",
     "clipboardFailed": "The clipboard is not available: {{error}}"
+  },
+  "mergeEditor": {
+    "title": "Merge {{path}}",
+    "unsupported": "This file cannot be merged in the built-in editor.",
+    "openIn": "Open in {{tool}}",
+    "openInMergetool": "Open in mergetool",
+    "noTool": "There is no mergetool configured.",
+    "unresolvedCount_one": "{{unresolved}} of {{count}} conflict unresolved",
+    "unresolvedCount_other": "{{unresolved}} of {{count}} conflicts unresolved",
+    "previous": "Previous conflict",
+    "next": "Next conflict",
+    "takeAllLocal": "Take all local",
+    "takeAllRemote": "Take all remote",
+    "note": "The editor starts from the three versions; changes already made to the working file are replaced when you save.",
+    "local": "Local",
+    "base": "Base",
+    "remote": "Remote",
+    "conflictN": "Conflict {{n}}",
+    "unchanged_one": "{{count}} unchanged line",
+    "unchanged_other": "{{count}} unchanged lines",
+    "hunkResult": "Result",
+    "hunkUnresolved": "Unresolved",
+    "choice": {
+      "local": "Local",
+      "remote": "Remote",
+      "localRemote": "Both (local first)",
+      "remoteLocal": "Both (remote first)",
+      "base": "Base"
+    },
+    "edit": "Edit…",
+    "reset": "Reset",
+    "apply": "Apply",
+    "editLabel": "Result of conflict {{n}}",
+    "saveMark": "Save and mark resolved",
+    "discardTitle": "Discard merge edits",
+    "discardText": "The resolutions you made have not been saved. Close the merge editor and discard them?",
+    "discardOk": "Discard"
   }
 }

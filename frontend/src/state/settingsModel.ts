@@ -4,6 +4,7 @@ import type { ViewPrefs } from '../features/history/logFilter'
 import { isConfirmKey } from './confirmations'
 import { GRAPH_COLORS, fontFamilyError, isHexColor, stripFontQuotes, type GraphColorOverrides } from './themePalette'
 
+export type MergeEditorSetting = 'builtin' | 'mergetool'
 export type ThemeMode = 'dark' | 'light' | 'system'
 export type { GraphColorOverrides }
 
@@ -80,6 +81,8 @@ export interface Settings {
   checkSetupAtStartup: boolean
   /** UI language; 'system' follows the operating system. Global only (not a repository key). */
   language: LanguageSetting
+  /** What "Merge" does for a text conflict: the built-in 3-way editor or the configured mergetool. Global only. */
+  mergeEditor: MergeEditorSetting
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -121,6 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hotkeys: {},
   checkSetupAtStartup: true,
   language: 'system',
+  mergeEditor: 'builtin',
 }
 
 export const BG_FETCH_MINUTES = [0, 5, 10, 15, 30, 60]
@@ -194,6 +198,7 @@ const NORMALIZERS: { [K in keyof Settings]: Norm<Settings[K]> } = {
   hotkeys: hotkeyNorm,
   checkSetupAtStartup: bool,
   language: oneOf<LanguageSetting>(['system', 'en', 'vi']),
+  mergeEditor: oneOf<MergeEditorSetting>(['builtin', 'mergetool']),
 }
 
 const ALL_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]
