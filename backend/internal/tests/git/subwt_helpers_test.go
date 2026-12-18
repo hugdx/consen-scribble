@@ -13,11 +13,21 @@ import (
 // /private/var) and cleaning; case-insensitive on Windows.
 func samePath(t *testing.T, got, want string) {
 	t.Helper()
-	norm := func(p string) string {
+	// Resolves symlinks and Windows 8.3 short names (t.TempDir is under
+	// RUNNER~1 on CI while git prints the long name); for a missing file the
+	// longest existing ancestor is resolved.
+	var norm func(p string) string
+	norm = func(p string) string {
+		p = filepath.Clean(p)
 		if e, err := filepath.EvalSymlinks(p); err == nil {
-			p = e
+			return filepath.Clean(e)
 		}
-		return filepath.Clean(p)
+		dir, base := filepath.Split(p)
+		dir = filepath.Clean(dir)
+		if base == "" || dir == p {
+			return p
+		}
+		return filepath.Join(norm(dir), base)
 	}
 	g, w := norm(got), norm(want)
 	if g == w || (runtime.GOOS == "windows" && strings.EqualFold(g, w)) {

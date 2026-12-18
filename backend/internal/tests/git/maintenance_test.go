@@ -25,7 +25,10 @@ func TestGc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Loose <= 0 || c.LooseSize <= 0 {
+	// count-objects sizes are in KiB of disk use; on Windows (no block
+	// counts) a few tiny objects round down to 0.
+	sizes := runtime.GOOS != "windows"
+	if c.Loose <= 0 || (sizes && c.LooseSize <= 0) {
 		t.Errorf("counts before gc = %+v", c)
 	}
 
@@ -36,7 +39,7 @@ func TestGc(t *testing.T) {
 	if res.Before.Loose <= 0 {
 		t.Errorf("Before = %+v", res.Before)
 	}
-	if res.After.Loose != 0 || res.After.Packs < 1 || res.After.PackSize <= 0 {
+	if res.After.Loose != 0 || res.After.Packs < 1 || (sizes && res.After.PackSize <= 0) {
 		t.Errorf("After = %+v", res.After)
 	}
 

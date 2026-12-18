@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"path"
 )
 
 // Lookup abstracts the environment so DefaultShell can be tested for any OS.
@@ -72,12 +72,12 @@ func DefaultShell(goos string, l Lookup) (shell string, args []string) {
 		}
 		return "cmd.exe", []string{}
 	case "darwin":
-		if s := l.Getenv("SHELL"); filepath.IsAbs(s) && l.Exists(s) {
+		if s := l.Getenv("SHELL"); path.IsAbs(s) && l.Exists(s) {
 			return s, []string{"-l"}
 		}
 		return "/bin/zsh", []string{"-l"}
 	default:
-		if s := l.Getenv("SHELL"); filepath.IsAbs(s) && l.Exists(s) {
+		if s := l.Getenv("SHELL"); path.IsAbs(s) && l.Exists(s) {
 			return s, []string{}
 		}
 		if l.Exists("/bin/bash") {

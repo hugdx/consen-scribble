@@ -5,6 +5,7 @@ import (
 
 	"context"
 	"fmt"
+	"runtime"
 	"testing"
 )
 
@@ -109,6 +110,9 @@ func TestLogShowsEveryStash(t *testing.T) {
 }
 
 func TestLogPathIsLiteral(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("'*' is not allowed in a Windows file name")
+	}
 	r := newTestRepo(t)
 	commitFile(t, r, "a*.txt", "1\n", "star")
 	commitFile(t, r, "ab.txt", "2\n", "plain")

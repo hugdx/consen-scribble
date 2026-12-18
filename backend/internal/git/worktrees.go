@@ -33,14 +33,20 @@ type AddWorktreeOptions struct {
 	Detach     bool   `json:"detach"`
 }
 
-// normPath resolves symlinks (falling back to the cleaned input when the path
-// does not exist) and cleans it.
+// normPath resolves symlinks (and 8.3 short names on Windows) and cleans the
+// path. For a path that does not exist (a lock file, a file not yet written)
+// the longest existing ancestor is resolved and the rest kept as it is.
 func normPath(p string) string {
 	p = filepath.Clean(p)
 	if e, err := filepath.EvalSymlinks(p); err == nil {
-		p = e
+		return filepath.Clean(e)
 	}
-	return filepath.Clean(p)
+	dir, base := filepath.Split(p)
+	dir = filepath.Clean(dir)
+	if base == "" || dir == p {
+		return p
+	}
+	return filepath.Join(normPath(dir), base)
 }
 
 // foldPath applies the case rule of path comparisons: lower case on Windows

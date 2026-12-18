@@ -129,6 +129,11 @@ func Start(spec Spec) (Process, error) {
 
 	si := windows.StartupInfoEx{ProcThreadAttributeList: al.List()}
 	si.Cb = uint32(unsafe.Sizeof(si))
+	// Without STARTF_USESTDHANDLES the child inherits the parent's standard
+	// handles when they are redirected (a pipe, as in CI or when started from
+	// another program) and bypasses the pseudo console. Null handles make it use
+	// the pseudo console for all three.
+	si.Flags |= windows.STARTF_USESTDHANDLES
 	var pi windows.ProcessInformation
 	err = windows.CreateProcess(app, cmdline, nil, nil, false,
 		windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT|windows.CREATE_SUSPENDED,

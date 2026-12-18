@@ -35,6 +35,11 @@ func (r *Runner) Location(ctx context.Context) (RepoLocation, error) {
 		GitDir: clean(lines[1]),
 	}
 	loc.CommonDir = clean(r.absPath(filepath.FromSlash(lines[2])))
+	// A relative common dir is joined to r.Dir, which may be spelled another
+	// way (an 8.3 short name on Windows); when it is the git dir, use that.
+	if !filepath.IsAbs(filepath.FromSlash(lines[2])) && samePathOS(loc.CommonDir, loc.GitDir) {
+		loc.CommonDir = loc.GitDir
+	}
 	if len(lines) > 3 && lines[3] != "" {
 		loc.Superproject = clean(lines[3])
 	}
