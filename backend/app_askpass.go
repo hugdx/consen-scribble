@@ -4,9 +4,11 @@ import (
 	"errors"
 	"log"
 	"os"
+	"time"
 
 	"consen-scribble/internal/askpass"
 	"consen-scribble/internal/git"
+	"consen-scribble/internal/lifecycle"
 )
 
 // askpassUI forwards passphrase prompts to the frontend as Wails events.
@@ -49,17 +51,25 @@ func (a *App) startAskpass() {
 	git.AskpassQuietEnv = srv.IssueQuiet
 }
 
+// shutdownLimit bounds the blocking part of shutdown. Wails v3 runs OnShutdown
+// on the UI thread, so a step stuck behind that thread must not hang quit.
+const shutdownLimit = 10 * time.Second
+
 func (a *App) shutdown() {
 	a.scriptsCancel() // first: scripts must not emit events while the window closes
 	a.askpassDown.Store(true)
-	a.terms.Shutdown() // after the gate so no Exit event reaches the closing window; before askpass closes
-	if bg := a.bg.Load(); bg != nil {
-		bg.Stop() // cancels and awaits a running fetch while askpass is still up
+	if !lifecycle.RunBounded(func() {
+		a.terms.Shutdown() // after the gate so no Exit event reaches the closing window; before askpass closes
+		if bg := a.bg.Load(); bg != nil {
+			bg.Stop() // cancels and awaits a running fetch while askpass is still up
+		}
+		if srv := a.askpass.Load(); srv != nil {
+			_ = srv.Close()
+		}
+		a.closeEditor()
+	}, shutdownLimit) {
+		log.Printf("shutdown: gave up after %s", shutdownLimit)
 	}
-	if srv := a.askpass.Load(); srv != nil {
-		_ = srv.Close()
-	}
-	a.closeEditor()
 }
 
 // AnswerPrompt delivers the user's answer to a pending passphrase prompt.

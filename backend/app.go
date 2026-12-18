@@ -37,7 +37,7 @@ type App struct {
 	askpass     atomic.Pointer[askpass.Server] // nil if the server failed to start (written at start, read by bindings)
 	passCache   *askpass.SessionCache          // remembered SSH passphrases (memory only)
 	editor      atomic.Pointer[editor.Server]  // nil if the server failed to start
-	askpassDown atomic.Bool                    // set once shutdown starts; silences askpass UI events
+	askpassDown atomic.Bool                    // set once shutdown starts; silences every Go→JS event
 
 	bg      atomic.Pointer[bgfetch.Scheduler] // background fetch; nil before startup
 	bgEvery atomic.Int64                      // requested background fetch interval (ns), applied by begin1 if it arrives first
