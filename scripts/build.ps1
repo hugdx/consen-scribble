@@ -5,8 +5,7 @@
 # The portable exe does not embed WebView2; the installer installs it.
 param(
   [ValidateSet('amd64', 'arm64')][string]$Arch = 'amd64',
-  [switch]$Nsis,
-  [Parameter(ValueFromRemainingArguments = $true)][string[]]$GoArgs = @()
+  [switch]$Nsis
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -20,7 +19,7 @@ Need npm  'Install Node.js >= 20 from https://nodejs.org/'
 Need git  'Install Git for Windows from https://git-scm.com/'
 if ($Nsis) { Need makensis 'Install NSIS from https://nsis.sourceforge.io/' }
 
-$wailsVersion = 'v3.1.0' # keep in sync with backend/go.mod and scripts/version.sh
+$wailsVersion = 'v3.1.0' # keep in sync with backend/go.mod, scripts/version.sh and the WAILS_VERSION in both workflows
 $goBin = Join-Path (go env GOPATH) 'bin'
 if ($env:PATH -notlike "*$goBin*") { $env:PATH += ";$goBin" }
 if (-not (Get-Command wails3 -ErrorAction SilentlyContinue)) {
@@ -57,7 +56,7 @@ Pop-Location
 
 # Render info.json / manifest / wails_tools.nsh into build\.gen.
 wails3 update build-assets -dir build/.gen -config build/config.yml `
-  -name consen-scribble -binaryname consen-scribble -productversion $numeric -silent
+  -name consen-scribble -binaryname consen-scribble -productversion $numeric -productdescription 'Consen - Scribble' -silent
 if ($LASTEXITCODE -ne 0) { throw 'wails3 update build-assets failed' }
 
 New-Item -ItemType Directory -Force build\bin | Out-Null
@@ -69,13 +68,14 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'wails3 generate syso failed' }
 
   Push-Location backend
+  $savedGoarch = $env:GOARCH; $savedCgo = $env:CGO_ENABLED
   try {
     $env:GOARCH = $Arch
     $env:CGO_ENABLED = '0' # v3 on Windows needs no cgo; lets arm64 cross-build on an amd64 runner
-    go build -tags production -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui $ldflags" @GoArgs -o $exe .
+    go build -tags production -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui $ldflags" -o $exe .
     if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
   } finally {
-    Remove-Item Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue
+    $env:GOARCH = $savedGoarch; $env:CGO_ENABLED = $savedCgo
     Pop-Location
   }
 } finally {
@@ -90,10 +90,15 @@ if ($Nsis) {
   Copy-Item build\windows\icon.ico build\.gen\windows\icon.ico -Force
   wails3 generate webview2bootstrapper -dir $nsisDir
   if ($LASTEXITCODE -ne 0) { throw 'wails3 generate webview2bootstrapper failed' }
+  # Keep the v2 installed exe name "Consen - Scribble.exe" so an in-place upgrade
+  # replaces the old exe (pins keep working) and the WebView2 data dir
+  # (%APPDATA%\<exe name>) stays the one the uninstaller removes.
+  # project.nsi/wails_tools.nsh define PRODUCT_EXECUTABLE under !ifndef, so -D wins.
+  $exeName = '-DPRODUCT_EXECUTABLE=Consen - Scribble.exe'
   $binArg = if ($Arch -eq 'arm64') { "-DARG_WAILS_ARM64_BINARY=$exe" } else { "-DARG_WAILS_AMD64_BINARY=$exe" }
   Push-Location $nsisDir
   try {
-    makensis $binArg project.nsi
+    makensis $exeName $binArg project.nsi
     if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
   } finally { Pop-Location }
   $installer = "build\bin\consen-scribble-$Arch-installer.exe"

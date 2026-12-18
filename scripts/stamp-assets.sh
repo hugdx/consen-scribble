@@ -12,4 +12,4 @@ command -v wails3 >/dev/null 2>&1 || {
 }
 
 wails3 update build-assets -dir build/.gen -config build/config.yml \
-  -name consen-scribble -binaryname consen-scribble -productversion "$version" -silent
+  -name consen-scribble -binaryname consen-scribble -productversion "$version" -productdescription "Consen - Scribble" -silent

@@ -62,6 +62,7 @@ case "$(uname -s)" in
     rm -f build/bin/consen-scribble-arm64 build/bin/consen-scribble-amd64 build/bin/consen-scribble
     # arm64 refuses unsigned binaries: ad-hoc sign.
     codesign --force --deep -s - "$app"
+    codesign --verify --deep --strict "$app"
     ;;
 esac
 echo "Done. Output in build/bin"
