@@ -8,7 +8,7 @@ export type CliFollowUp =
 
 export type CliAction =
   | { kind: 'none' }
-  | { kind: 'refused'; command: string }
+  | { kind: 'refused'; command: string; reason: 'busy' | 'dialog' }
   | { kind: 'error'; message: string }
   | { kind: 'open'; root: string; followUp: CliFollowUp }
   | { kind: 'clone'; url: string; parentDir: string }
@@ -43,6 +43,11 @@ export function planCli(req: CLIRequest, ctx: { busy: boolean; dialogOpen: boole
     const followUp = FOLLOW_UPS[req.command]
     return followUp && req.root ? { kind: 'open', root: req.root, followUp } : { kind: 'none' }
   })()
-  if (action.kind !== 'none' && (ctx.busy || ctx.dialogOpen)) return { kind: 'refused', command: req.command }
+  if (action.kind !== 'none' && (ctx.busy || ctx.dialogOpen)) return { kind: 'refused', command: req.command, reason: ctx.busy ? 'busy' : 'dialog' }
   return action
+}
+
+/** The command line name of a follow-up command (the internal ids manageStashes and rebaseDialog are `stash` and `rebase`). */
+export function cliName(command: string): string {
+  return command === 'manageStashes' ? 'stash' : command === 'rebaseDialog' ? 'rebase' : command
 }

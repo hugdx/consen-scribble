@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planCli } from '../src/features/cli/cliPlan'
+import { cliName, planCli } from '../src/features/cli/cliPlan'
 import type { CLIRequest } from '../src/api/types'
 
 const req = (over: Partial<CLIRequest>): CLIRequest => ({ command: '', root: '', file: '', url: '', dir: '', error: '', ...over })
@@ -43,9 +43,10 @@ describe('planCli', () => {
 
   it('is refused while busy or a dialog is open', () => {
     const r = req({ command: 'pull', root: '/r' })
-    expect(planCli(r, { busy: true, dialogOpen: false })).toEqual({ kind: 'refused', command: 'pull' })
-    expect(planCli(r, { busy: false, dialogOpen: true })).toEqual({ kind: 'refused', command: 'pull' })
-    expect(planCli(req({ command: 'clone', url: 'u', dir: '/w' }), { busy: false, dialogOpen: true })).toEqual({ kind: 'refused', command: 'clone' })
+    expect(planCli(r, { busy: true, dialogOpen: false })).toEqual({ kind: 'refused', command: 'pull', reason: 'busy' })
+    expect(planCli(r, { busy: false, dialogOpen: true })).toEqual({ kind: 'refused', command: 'pull', reason: 'dialog' })
+    expect(planCli(r, { busy: true, dialogOpen: true })).toEqual({ kind: 'refused', command: 'pull', reason: 'busy' })
+    expect(planCli(req({ command: 'clone', url: 'u', dir: '/w' }), { busy: false, dialogOpen: true })).toEqual({ kind: 'refused', command: 'clone', reason: 'dialog' })
   })
 
   it('an empty command only raises the window', () => {
@@ -55,5 +56,13 @@ describe('planCli', () => {
 
   it('a repository command without a root does nothing', () => {
     expect(planCli(req({ command: 'pull' }), free)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('cliName', () => {
+  it('maps internal command ids back to the command line names', () => {
+    expect(cliName('manageStashes')).toBe('stash')
+    expect(cliName('rebaseDialog')).toBe('rebase')
+    expect(cliName('pull')).toBe('pull')
   })
 })

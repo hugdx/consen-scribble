@@ -43,6 +43,7 @@ import { RebaseDialog } from './features/rebase/RebaseDialog'
 import { openResolveConflicts } from './features/conflicts/conflictsStore'
 import { CliHost } from './features/cli/CliHost'
 import { useCliFollowUp } from './features/cli/cliFollowUp'
+import { cliName } from './features/cli/cliPlan'
 import { RepoTabs } from './features/tabs/RepoTabs'
 import { activeTab, cycle, restoreTarget, setView as setTabView, type MainView } from './features/tabs/tabsModel'
 import { getTabs, updateTabs, useTabs } from './features/tabs/tabsStore'
@@ -100,7 +101,7 @@ function Welcome() {
 
 function Main({ banner }: { banner: ReactNode }) {
   const { t } = useTranslation()
-  const { root, status, refresh, closeRepo, tabId, notify } = useRepo()
+  const { root, status, statusRoot, refresh, closeRepo, tabId, notify } = useRepo()
   const current = activeTab(useTabs())
   const tab: MainView = current.view
   const setTab = useCallback((v: MainView) => updateTabs(s => setTabView(s, tabId, v)), [tabId])
@@ -131,14 +132,14 @@ function Main({ banner }: { banner: ReactNode }) {
   // The command line's `blame` / `filehistory`.
   const [cliFile, setCliFile] = useState<{ path: string; tab: 'view' | 'blame' } | null>(null)
   // A forwarded command line opened this repository in a tab: run what it asked for, once the repository is shown.
-  useCliFollowUp(root, f => {
+  useCliFollowUp(root, statusRoot === root, f => {
     switch (f.kind) {
       case 'view':
-        setTab(f.view)
-        if (f.view === 'commit') runCommand('commit')
+        if (f.view === 'commit') runCommand('commit') // switches to the Commit tab and focuses the message
+        else setTab('history')
         return
       case 'command':
-        if (!runCommand(f.command)) notify(t('cli.unavailable', { command: f.command === 'manageStashes' ? 'stash' : f.command === 'rebaseDialog' ? 'rebase' : f.command }), 'error')
+        if (!runCommand(f.command)) notify(t('cli.unavailable', { command: cliName(f.command) }), 'error')
         return
       case 'conflicts': openResolveConflicts(); return
       case 'fileHistory': setCliFile({ path: f.path, tab: f.tab })

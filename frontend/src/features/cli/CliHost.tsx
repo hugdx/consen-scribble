@@ -7,7 +7,7 @@ import { CloneDialog } from '../remote/CloneButton'
 import { InitRepoDialog } from '../init/InitRepoDialog'
 import { activeTab } from '../tabs/tabsModel'
 import { getTabs } from '../tabs/tabsStore'
-import { clearCliFollowUp, setCliFollowUp } from './cliFollowUp'
+import { clearAllCliFollowUps, clearCliFollowUp, setCliFollowUp } from './cliFollowUp'
 import { planCli } from './cliPlan'
 
 /**
@@ -31,15 +31,19 @@ export function CliHost() {
       const action = planCli(req, { busy, dialogOpen: hostDialog.current || !!document.querySelector('.fui-DialogSurface') })
       switch (action.kind) {
         case 'none': return
-        case 'refused': notify(t('cli.refused', { command: action.command }), 'error'); return
+        case 'refused': notify(t(action.reason === 'busy' ? 'cli.busy' : 'cli.refused', { command: action.command }), 'error'); return
         case 'error': notify(action.message, 'error'); return
         case 'clone': hostDialog.current = true; setClone({ url: action.url, parentDir: action.parentDir }); return
         case 'init': hostDialog.current = true; setInit(action.dir); return
         case 'open':
-          setCliFollowUp(action.root, action.followUp)
+          clearAllCliFollowUps() // nothing left over from an earlier request
+          const ran = setCliFollowUp(action.root, action.followUp)
           await openRepo(action.root, 'new')
           // Refused or failed (busy, tab limit, folder gone): the follow-up must not run in another repository later.
           if (activeTab(getTabs()).root !== action.root) clearCliFollowUp(action.root)
+          // The next request is refused while this one's dialog is open, so wait until the follow-up has run (or expired).
+          await ran
+          await new Promise(r => setTimeout(r, 50)) // let React render the dialog the follow-up opened
       }
     }
     const drain = () => {

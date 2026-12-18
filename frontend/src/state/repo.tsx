@@ -26,6 +26,8 @@ interface RepoCtx {
   tabId: string
   /** Latest `git status` (null until loaded / no repo). */
   status: Status | null
+  /** The repository root `status` was read for: it still names the previous repository right after a root change. */
+  statusRoot: string
   /** Increments every time refresh() is called; use as an effect dependency to reload views. */
   revision: number
   /** Call after ANY mutating git operation so every view reloads. */
@@ -50,6 +52,7 @@ const Ctx = createContext<RepoCtx | null>(null)
 export function RepoProvider({ children }: { children: ReactNode }) {
   const [root, setRoot] = useState('')
   const [status, setStatus] = useState<Status | null>(null)
+  const [statusRoot, setStatusRoot] = useState('')
   const [revision, setRevision] = useState(0)
   const [bgFetch, setBgFetch] = useState<BackgroundFetchEvent | null>(null)
   const { t } = useTranslation()
@@ -133,7 +136,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!root) return
     let live = true // ignore responses that arrive after a newer request or closeRepo
-    api.getStatus().then(s => { if (live) setStatus(s) })
+    api.getStatus().then(s => { if (live) { setStatus(s); setStatusRoot(root) } })
       .catch(e => { if (live) notify(errorMessage(e), 'error') })
     return () => { live = false }
   }, [root, revision, notify])
@@ -157,7 +160,7 @@ export function RepoProvider({ children }: { children: ReactNode }) {
   }, [root, refresh])
 
   return (
-    <Ctx.Provider value={{ root, openRepo, closeRepo, closeTabById, switchTab, newRepoTab, tabId: tabState.active, status, revision, refresh, toasterId, notify, bgFetch, busy, run }}>
+    <Ctx.Provider value={{ root, openRepo, closeRepo, closeTabById, switchTab, newRepoTab, tabId: tabState.active, status, statusRoot, revision, refresh, toasterId, notify, bgFetch, busy, run }}>
       {children}
     </Ctx.Provider>
   )

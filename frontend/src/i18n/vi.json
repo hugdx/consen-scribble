@@ -30,6 +30,7 @@
   },
   "cli": {
     "refused": "Một lệnh từ dòng lệnh đã bị bỏ qua vì đang có hộp thoại mở: {{command}}.",
+    "busy": "Một lệnh từ dòng lệnh đã bị bỏ qua vì đang có lệnh git chạy: {{command}}.",
     "unavailable": "Dòng lệnh yêu cầu {{command}}, nhưng lệnh này chưa dùng được lúc này."
   },
   "tabs": {

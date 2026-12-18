@@ -1,36 +1,32 @@
 import { useEffect, useRef } from 'react'
 import type { CliFollowUp } from './cliPlan'
+import { createFollowUpStore } from './cliFollowUpStore'
 
-// A follow-up waits per repository root until that repository's Main view runs it, once (like historyJump).
-const pending = new Map<string, CliFollowUp>()
-const listeners = new Set<() => void>()
+/** A follow-up nobody ran within this time is dropped (the repository never finished loading). */
+const FOLLOW_UP_TTL_MS = 10_000
+const store = createFollowUpStore(FOLLOW_UP_TTL_MS)
 
-export function setCliFollowUp(root: string, f: CliFollowUp): void {
-  pending.set(root, f)
-  listeners.forEach(l => l())
-}
-
+/** Resolves when the follow-up was run, dropped or expired. */
+export const setCliFollowUp = (root: string, f: CliFollowUp): Promise<void> => store.set(root, f)
 /** Drops a follow-up whose repository did not open. */
-export function clearCliFollowUp(root: string): void {
-  pending.delete(root)
-}
+export const clearCliFollowUp = (root: string): void => store.clear(root)
+export const clearAllCliFollowUps = (): void => store.clearAll()
 
 /**
- * Runs the follow-up waiting for `root`, if any. Main is not remounted when the root changes, so this reacts to
- * `root` changing and also to a follow-up arriving for a repository that is already open.
+ * Runs the follow-up waiting for `root`, once. Main is not remounted when the root changes, so this reacts to `root`
+ * and to a follow-up arriving for a repository that is already open. `ready` must be true only when the repository's
+ * own status has loaded: the follow-up reads command availability (merge, rebase) that depends on it.
  */
-export function useCliFollowUp(root: string, run: (f: CliFollowUp) => void): void {
+export function useCliFollowUp(root: string, ready: boolean, run: (f: CliFollowUp) => void): void {
   const runRef = useRef(run)
   runRef.current = run
   useEffect(() => {
+    if (!ready) return
     const take = () => {
-      const f = pending.get(root)
-      if (!f) return
-      pending.delete(root)
-      runRef.current(f)
+      const f = store.take(root)
+      if (f) runRef.current(f)
     }
     take()
-    listeners.add(take)
-    return () => { listeners.delete(take) }
-  }, [root])
+    return store.subscribe(take)
+  }, [root, ready])
 }
