@@ -360,6 +360,12 @@ export interface TerminalData { id: string; data: string }
 export interface TerminalExit { id: string; code: number }
 /** lastCheck is unix seconds of the last successful check, 0 = never. */
 export interface UpdatePrefs { mode: 'ask' | 'on' | 'off'; lastCheck: number; skipped: string }
+/** notChecked: no request was sent. skipped: latest equals the skipped version. */
+export interface UpdateResult {
+  current: string; latest: string; available: boolean; dev: boolean
+  name: string; url: string; notes: string; published: string
+  noReleases: boolean; skipped: boolean; notChecked: boolean
+}
 export interface BuildServerConfig {
   type: '' | 'none' | 'github-actions' | 'gitlab' | 'azure' | 'jenkins'
   remote: string; url: string; project: string; job: string; definitions: string

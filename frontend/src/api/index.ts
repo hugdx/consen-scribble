@@ -101,6 +101,7 @@ export const api = {
   getUpdateSettings: () => call<T.UpdatePrefs>('GetUpdateSettings'),
   setUpdateMode: (mode: 'ask' | 'on' | 'off') => call<void>('SetUpdateMode', mode),
   skipUpdateVersion: (v: string) => call<void>('SkipUpdateVersion', v),
+  checkForUpdates: (opId: string, manual: boolean) => call<T.UpdateResult>('CheckForUpdates', opId, manual),
   getRepoIntegrations: () => call<T.RepoIntegrationsSnapshot>('GetRepoIntegrations'),
   saveRepoIntegrations: (root: string, ri: T.RepoIntegrations) => call<void>('SaveRepoIntegrations', root, ri),
 
