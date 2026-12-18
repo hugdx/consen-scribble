@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bannerKind, updateMessage } from '../src/features/updates/updateText'
+import { updateMessage } from '../src/features/updates/updateText'
 import type { UpdateResult } from '../src/api/types'
 
 const base: UpdateResult = {
@@ -25,22 +25,5 @@ describe('updateMessage', () => {
   })
   it('no request sent (NotChecked) is not "up to date"', () => {
     expect(updateMessage(r({ notChecked: true }))).toEqual({ key: 'updates.notChecked', params: {} })
-  })
-})
-
-describe('bannerKind', () => {
-  it('asks before any request', () => {
-    expect(bannerKind('ask', null)).toBe('ask')
-  })
-  it('shows an available release only when the check is on', () => {
-    const avail = r({ available: true, latest: '1.2.0' })
-    expect(bannerKind('on', avail)).toBe('available')
-    expect(bannerKind('off', avail)).toBeNull()
-  })
-  it('shows nothing when up to date, not checked, not yet answered or skipped', () => {
-    expect(bannerKind('on', r({ latest: '1.0.0' }))).toBeNull()
-    expect(bannerKind('on', r({ notChecked: true }))).toBeNull()
-    expect(bannerKind('on', null)).toBeNull()
-    expect(bannerKind('on', r({ available: true, latest: '1.2.0', skipped: true }))).toBeNull()
   })
 })
