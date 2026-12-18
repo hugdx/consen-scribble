@@ -195,6 +195,18 @@ export function HistoryView() {
     setMulti([])
     navBack.current = []
     navFwd.current = []
+    // Filters name branches, revisions and paths of the old repository: in
+    // the new one they fail ("unknown revision") or hide everything. Its rows
+    // must not stay clickable while the new log loads either.
+    setQuick(EMPTY_QUICK)
+    setQuickApplied(EMPTY_QUICK)
+    setAdv(EMPTY_ADVANCED)
+    setPathFilter('')
+    setError('')
+    rowsRef.current = []
+    setRows([])
+    setHasMore(false)
+    hasMoreRef.current = false
   }, [root, flushSel])
 
   useEffect(() => {
