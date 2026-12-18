@@ -14,13 +14,7 @@ need git "Install git >= 2.30"
 source scripts/version.sh
 echo "Version $VERSION ($COMMIT)"
 
-# Common to every OS: v3 has no `wails build`, so nothing else builds the UI
-# that backend/main.go embeds (frontend/dist).
-(cd frontend && npm ci && npm run build)
-
-mkdir -p build/bin
-case "$(uname -s)" in
-  Linux)
+if [ "$(uname -s)" = "Linux" ]; then
     need pkg-config "Debian/Ubuntu: sudo apt install pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev"
     if ! pkg-config --exists webkit2gtk-4.1; then
       echo "error: webkit2gtk-4.1 dev package missing." >&2
@@ -29,9 +23,18 @@ case "$(uname -s)" in
       echo "  Arch:          sudo pacman -S gtk3 webkit2gtk-4.1" >&2
       exit 1
     fi
+fi
+
+# Common to every OS: v3 has no `wails build`, so nothing else builds the UI
+# that backend/main.go embeds (frontend/dist).
+(cd frontend && npm ci && npm run build)
+
+mkdir -p build/bin
+case "$(uname -s)" in
+  Linux)
     # gtk3 selects GTK3 + WebKit2GTK 4.1 (v3 defaults to GTK4 + WebKitGTK 6.0).
     (cd backend && go build -tags production,gtk3 -trimpath -buildvcs=false \
-      -ldflags "-w -s $GO_LDFLAGS" -o ../build/bin/consen-scribble .)
+      -ldflags "-w -s $GO_LDFLAGS" -o ../build/bin/consen-scribble . "$@")
     ;;
   Darwin)
     need xcode-select "Run: xcode-select --install"

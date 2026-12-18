@@ -6,7 +6,7 @@ version: ${VERSION}
 version_schema: semver
 section: devel
 priority: optional
-maintainer: Hung Xuan <mr.hungdx@gmail.com> # from build/config.yml
+maintainer: Hung Xuan <mr.hungdx@gmail.com> # kept here: build/config.yml has no author field
 description: |
   Consen - Scribble: cross-platform Git GUI inspired by Git Extensions:
   commit graph, staging by hunk, branches, merge/rebase, stash, remotes.
