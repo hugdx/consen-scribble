@@ -13,3 +13,26 @@
 .rev-rules-name { font-weight: 600; }
 .rev-rules-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--fontFamilyMonospace); }
 .rev-preview { white-space: pre-wrap; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; min-height: 2em; }
+
+.pr-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.pr-split { display: flex; gap: 12px; min-height: 420px; height: 62vh; min-width: 0; }
+.pr-list { width: 320px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); padding-right: 8px; }
+.pr-item { padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.pr-item:hover { background: var(--colorSubtleBackgroundHover); }
+.pr-item.selected { background: var(--colorSubtleBackgroundSelected); }
+.pr-item-title { overflow-wrap: anywhere; }
+.pr-item-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.pr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.pr-actions { display: flex; gap: 8px; }
+.pr-detail { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.pr-head { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.pr-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-family: inherit; overflow-y: auto; user-select: text; }
+.pr-files { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.pr-filelist { width: 240px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--border); }
+.pr-fileitem { display: flex; justify-content: space-between; gap: 6px; padding: 3px 6px; cursor: pointer; }
+.pr-fileitem.selected { background: var(--colorSubtleBackgroundSelected); }
+.pr-fileitem-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-diff { flex: 1; min-width: 0; overflow: auto; }
+.pr-comments { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.pr-comment { border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }
+.pr-comment-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
 import { CloudRegular } from '@fluentui/react-icons'
 import type { HostedRemote, WebTarget } from '../../api/types'
@@ -5,6 +6,7 @@ import { useRepo } from '../../state/repo'
 import { openSettingsPage } from '../../state/settingsNav'
 import { HOST_LABEL } from './hostingText'
 import { openInBrowser } from './OpenInBrowser'
+import { PullRequestsDialog } from './PullRequestsDialog'
 import { useHostedRemotes } from './useHostedRemotes'
 
 export const NO_HOST = 'No remote on a known host (GitHub, GitLab, Azure DevOps, Bitbucket, Gitea)'
@@ -36,8 +38,10 @@ export function HostingMenu() {
   const { list, current } = useHostedRemotes()
   const open = (remote: string, t: WebTarget) => { void openInBrowser(remote, t, notify) }
   const head = status && !status.detached ? status.branch : ''
+  const [prs, setPrs] = useState(false)
   const apiRemote = list.some(h => h.repo.kind === 'github' && h.api)
   return (
+    <>
     <Menu>
       <MenuTrigger disableButtonEnhancement>
         <Tooltip content="Hosting" relationship="label">
@@ -54,8 +58,8 @@ export function HostingMenu() {
                         onPick={r => open(r, { kind: 'newPullRequest', ref: head, path: '', line: 0, base: '' })} />
           {apiRemote && <>
             <MenuDivider />
-            {/* These open the dialogs of the pull-request tasks; disabled until they exist. */}
-            <MenuItem disabled>Pull requests…</MenuItem>
+            {/* The other items open the dialogs of later pull-request tasks; disabled until they exist. */}
+            <MenuItem onClick={() => setPrs(true)}>Pull requests…</MenuItem>
             <MenuItem disabled>Create pull request…</MenuItem>
             <MenuItem disabled>Fork repository…</MenuItem>
             <MenuItem disabled>Add upstream remote…</MenuItem>
@@ -65,5 +69,7 @@ export function HostingMenu() {
         </MenuList>
       </MenuPopover>
     </Menu>
+    {prs && <PullRequestsDialog onClose={() => setPrs(false)} />}
+    </>
   )
 }
