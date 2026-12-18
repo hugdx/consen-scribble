@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  WAILS_VERSION: v2.17.3 # keep in sync with backend/go.mod
+  WAILS_VERSION: v3.1.0 # keep in sync with backend/go.mod
   APP: consen-scribble
 
 jobs:
@@ -34,9 +34,9 @@ jobs:
         include:
           - { name: linux-amd64,   os: ubuntu-24.04 }
           - { name: linux-arm64,   os: ubuntu-24.04-arm }
-          - { name: macos-universal, os: macos-latest, platform: darwin/universal }
-          - { name: windows-amd64, os: windows-latest, platform: windows/amd64 }
-          - { name: windows-arm64, os: windows-latest, platform: windows/arm64 }
+          - { name: macos-universal, os: macos-latest }
+          - { name: windows-amd64, os: windows-latest, arch: amd64 }
+          - { name: windows-arm64, os: windows-latest, arch: arm64 }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,15 +82,15 @@ jobs:
           tar -C build/bin -czf "dist/$APP-$VERSION-${{ matrix.name }}.tar.gz" "$APP"
           cp build/dist/*.deb build/dist/*.rpm dist/
 
-      # ---------- macOS / Windows: wails build
+      # ---------- macOS / Windows: scripts/build.sh, scripts/build.ps1 (go build + wails3 asset tools)
       - name: Install Wails CLI
         if: runner.os != 'Linux'
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Build (macOS)
         if: runner.os == 'macOS'
         run: |
-          (cd backend && wails build -clean -platform ${{ matrix.platform }} -ldflags "$GO_LDFLAGS")
+          scripts/build.sh
           mkdir -p dist
           app="$(ls -d build/bin/*.app | head -1)"
           ditto -c -k --keepParent "$app" "dist/$APP-$VERSION-macos-universal.zip"
@@ -111,9 +111,13 @@ jobs:
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh scripts/build.ps1 -Arch ${{ matrix.arch }} -Nsis
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
         shell: bash
         run: |
-          (cd backend && wails build -clean -platform ${{ matrix.platform }} -webview2 embed -nsis -ldflags "$GO_LDFLAGS")
           mkdir -p dist
           (cd build/bin && 7z a -tzip "../../dist/$APP-$VERSION-${{ matrix.name }}-portable.zip" "$APP.exe")
           cp build/bin/*installer.exe "dist/$APP-$VERSION-${{ matrix.name }}-setup.exe"

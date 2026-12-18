@@ -30,15 +30,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            platform: linux/amd64
-            flags: "" # built via Docker, see below
+          - os: ubuntu-24.04 # built via Docker, see below
           - os: macos-latest
-            platform: darwin/universal
-            flags: ""
           - os: windows-latest
-            platform: windows/amd64
-            flags: -webview2 embed
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,17 +70,16 @@ jobs:
           if [[ "$RUNNER_OS" == "Linux" ]]; then tags="-tags gtk3"; else tags=""; fi
           go test $tags ./...
         working-directory: backend
-      # TODO(M11 T8): macOS / Windows build steps move to scripts/build.sh / build.ps1.
       - name: Install Wails CLI
         if: runner.os != 'Linux'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
-      - name: Build
-        if: runner.os != 'Linux'
-        shell: bash
-        run: |
-          source scripts/version.sh
-          cd backend
-          wails build -clean -platform ${{ matrix.platform }} ${{ matrix.flags }} -ldflags "$GO_LDFLAGS"
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: scripts/build.sh
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/build.ps1
       # Linux: build inside Debian 12 (old glibc => runs on most distros) and
       # package .deb/.rpm that pull GTK/WebKitGTK in as dependencies.
       - name: Build & package (Linux, Docker)

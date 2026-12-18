@@ -38,8 +38,30 @@ case "$(uname -s)" in
     ;;
   Darwin)
     need xcode-select "Run: xcode-select --install"
-    echo "error: the macOS build is not migrated to Wails v3 yet." >&2
-    exit 1
+    need lipo "Install the Xcode command line tools: xcode-select --install"
+    need codesign "Install the Xcode command line tools: xcode-select --install"
+    PATH="$PATH:$(go env GOPATH)/bin"
+    command -v wails3 >/dev/null 2>&1 || go install "github.com/wailsapp/wails/v3/cmd/wails3@$WAILS_VERSION"
+    # Info.plist needs plain X.Y.Z (same rule as release.yml).
+    NUMERIC="$(echo "$VERSION" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo 0.0.0)"
+    scripts/stamp-assets.sh "$NUMERIC"
+    # macOS 12.0 is the Wails v3 minimum.
+    for arch in arm64 amd64; do
+      (cd backend && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 \
+        CGO_CFLAGS=-mmacosx-version-min=12.0 CGO_LDFLAGS=-mmacosx-version-min=12.0 \
+        GOARCH=$arch go build -tags production -trimpath -buildvcs=false \
+        -ldflags "-w -s $GO_LDFLAGS" "$@" -o "../build/bin/consen-scribble-$arch" .)
+    done
+    app="build/bin/Consen - Scribble.app"
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+    lipo -create -output "$app/Contents/MacOS/consen-scribble" \
+      build/bin/consen-scribble-arm64 build/bin/consen-scribble-amd64
+    cp build/.gen/darwin/Info.plist "$app/Contents/Info.plist"
+    cp build/darwin/icons.icns "$app/Contents/Resources/icons.icns"
+    rm -f build/bin/consen-scribble-arm64 build/bin/consen-scribble-amd64 build/bin/consen-scribble
+    # arm64 refuses unsigned binaries: ad-hoc sign.
+    codesign --force --deep -s - "$app"
     ;;
 esac
 echo "Done. Output in build/bin"
