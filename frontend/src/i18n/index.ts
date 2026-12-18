@@ -29,7 +29,7 @@ export async function initI18n(lang: AppLanguage): Promise<void> {
 /** Switches the UI language at once and sets <html lang>. */
 export function setAppLanguage(lang: AppLanguage): void {
   applyDocumentLanguage(lang)
-  void i18n.changeLanguage(lang)
+  if (i18n.language !== lang) void i18n.changeLanguage(lang)
 }
 
 type LooseT = (key: string, options: Record<string, unknown>) => string

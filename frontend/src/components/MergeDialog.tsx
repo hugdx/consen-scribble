@@ -66,8 +66,8 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
   const strategies = STRATEGIES.filter(s => s !== 'ort' || features.ort)
 
   useEffect(() => {
-    Promise.all([api.listBranches(), api.listTags()]).then(([b, t]) => {
-      setBranches(b ?? []); setTags(t ?? [])
+    Promise.all([api.listBranches(), api.listTags()]).then(([b, tagList]) => {
+      setBranches(b ?? []); setTags(tagList ?? [])
       // Like Git Extensions, default to the current branch's upstream.
       if (!branch) {
         const up = (b ?? []).find(x => x.isCurrent)?.upstream
@@ -117,8 +117,8 @@ export function MergeDialog({ branch, label, current, onSubmit, onClose }: {
             {remote.some(b => match(b.name)) && <OptionGroup label={t('mergeDialog.remoteBranches')}>
               {remote.filter(b => match(b.name)).map(b => <Option key={b.name} value={b.name}>{b.name}</Option>)}
             </OptionGroup>}
-            {tags.some(t => match(t.name)) && <OptionGroup label={t('mergeDialog.tags')}>
-              {tags.filter(t => match(t.name)).map(t => <Option key={`t:${t.name}`} value={t.name}>{t.name}</Option>)}
+            {tags.some(tag => match(tag.name)) && <OptionGroup label={t('mergeDialog.tags')}>
+              {tags.filter(tag => match(tag.name)).map(tag => <Option key={`t:${tag.name}`} value={tag.name}>{tag.name}</Option>)}
             </OptionGroup>}
           </Combobox>
         </Field>

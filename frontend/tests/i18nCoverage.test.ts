@@ -9,10 +9,12 @@ const TRANSLATED: string[] = ['App.tsx', 'components']
 export interface Untranslated { line: number; text: string }
 
 const LETTER = /\p{L}/u
+const ENTITY = /&(?:[a-zA-Z]+|#\w+);/g
+const hasLetter = (s: string) => LETTER.test(s.replace(ENTITY, ''))
 /** JSX attributes whose literal value is shown to the user (Ruling 20, plus Ruling 12). */
 const TEXT_ATTRS = new Set([
   'title', 'label', 'placeholder', 'content', 'aria-label', 'hint', 'okLabel', 'emptyText', 'validationMessage',
-  'text', 'ariaLabel', 'empty', 'emptyLabel',
+  'text', 'ariaLabel', 'empty', 'emptyLabel', 'alt',
 ])
 const TEXT_PROPS = new Set(['label', 'title', 'text'])
 const TEXT_SETTER = /^set[A-Z]?\w*(Error|Message|Progress|Note|Status)$/
@@ -23,8 +25,8 @@ function isTextLiteral(n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTem
 }
 
 function literalHasLetter(n: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression): boolean {
-  if (ts.isTemplateExpression(n)) return LETTER.test(n.head.text) || n.templateSpans.some(s => LETTER.test(s.literal.text))
-  return LETTER.test(n.text)
+  if (ts.isTemplateExpression(n)) return hasLetter(n.head.text) || n.templateSpans.some(s => hasLetter(s.literal.text))
+  return hasLetter(n.text)
 }
 
 /** The literals an expression can evaluate to, looking through ?:, &&, ||, ??, parentheses and casts. */
@@ -59,18 +61,21 @@ export function findUntranslated(file: string, source: string): Untranslated[] {
   const visit = (n: ts.Node): void => {
     if (ts.isJsxText(n)) {
       const t = n.text
-      if (LETTER.test(t)) report(n.getStart(sf) + (t.length - t.trimStart().length), t)
+      if (hasLetter(t)) report(n.getStart(sf) + (t.length - t.trimStart().length), t)
     } else if (ts.isJsxExpression(n) && (ts.isJsxElement(n.parent) || ts.isJsxFragment(n.parent))) {
       reportAll(literalsIn(n.expression))
     } else if (ts.isJsxAttribute(n) && n.initializer && TEXT_ATTRS.has(n.name.getText(sf))) {
       const init = n.initializer
       if (ts.isJsxExpression(init)) reportAll(literalsIn(init.expression))
-      else if (ts.isStringLiteral(init) && LETTER.test(init.text)) reportAll([init])
+      else if (ts.isStringLiteral(init) && hasLetter(init.text)) reportAll([init])
     } else if (ts.isPropertyAssignment(n) && (ts.isIdentifier(n.name) || ts.isStringLiteral(n.name)) && TEXT_PROPS.has(n.name.text)) {
       reportAll(literalsIn(n.initializer))
     } else if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)
       && (n.expression.text === 'notify' || TEXT_SETTER.test(n.expression.text))) {
       reportAll(literalsIn(n.arguments[0]))
+    } else if ((ts.isParameter(n) || ts.isBindingElement(n)) && ts.isIdentifier(n.name)
+      && (TEXT_ATTRS.has(n.name.text) || TEXT_PROPS.has(n.name.text))) {
+      reportAll(literalsIn(n.initializer))
     } else if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && UPPER_SNAKE.test(n.name.text)
       && ts.isVariableDeclarationList(n.parent) && (n.parent.flags & ts.NodeFlags.Const) !== 0 && n.initializer) {
       const lit = literalsIn(n.initializer).filter(l => /\s/.test(l.getText(sf).slice(1, -1)))
@@ -149,6 +154,24 @@ describe('findUntranslated', () => {
     expect(count("const note = 'Use a terminal.'")).toBe(0)
     expect(count('const GPG_NOTE = `Use ${x} here`')).toBe(1)
     expect(count("const SIZE = '12 40'")).toBe(0)
+  })
+  it('reports string defaults of text-named parameters and bindings', () => {
+    expect(count("function f(title = 'Update submodules') {}")).toBe(1)
+    expect(count("const f = ({ label = 'Open it', placeholder = 'No upstream' }: P) => null")).toBe(2)
+    expect(count("const f = (hint = x ? 'A b' : 'C') => null")).toBe(2)
+    expect(count("const f = ({ emptyText = 'Nothing found' }) => null")).toBe(1)
+    expect(count("function f(title = t('a'), label = '', mode = 'Some thing') {}")).toBe(0)
+    expect(count("function f(title: string) {}")).toBe(0)
+  })
+  it('ignores HTML entities when looking for letters', () => {
+    expect(count('const a = <b>&lt;{x}&gt;</b>')).toBe(0)
+    expect(count('const a = <b>&nbsp;&#8594;&#x2192;</b>')).toBe(0)
+    expect(count('const a = <b>&lt;Open&gt;</b>')).toBe(1)
+  })
+  it('reports a literal alt', () => {
+    expect(count('const a = <img alt="Logo" />')).toBe(1)
+    expect(count('const a = <img alt="" />')).toBe(0)
+    expect(count('const a = <img alt={t(\'x\')} />')).toBe(0)
   })
   it('skips lines marked i18n-ignore', () => {
     expect(count('const a = <b>Consen - Scribble</b> // i18n-ignore')).toBe(0)

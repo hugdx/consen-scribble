@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { flattenKeys, placeholders, pluralBase } from '../src/i18n/catalog'
+import { catalogProblems, flattenKeys, placeholders, pluralBase } from '../src/i18n/catalog'
 import en from '../src/i18n/en.json'
 import vi from '../src/i18n/vi.json'
 
-function leaf(obj: unknown, path: string): unknown {
-  return path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], obj)
-}
-
 const enKeys = flattenKeys(en)
-const viKeys = flattenKeys(vi)
-const bases = (keys: string[]) => [...new Set(keys.map(pluralBase))].sort()
 
 describe('catalogue helpers', () => {
   it('flattens nested objects to leaf paths', () => {
@@ -31,34 +25,35 @@ describe('catalogue helpers', () => {
   })
 })
 
+describe('catalogProblems', () => {
+  it('accepts en _one/_other with vi _other only', () => {
+    const en = { x_one: 'one file', x_other: '{{count}} files', y: 'Open {{name}}' }
+    const vi = { x_other: '{{count}} tệp', y: 'Mở {{name}}' }
+    expect(catalogProblems(en, vi)).toEqual([])
+  })
+  it('reports a vi plural without _other', () => {
+    const en = { x_one: 'one', x_other: '{{count}} files' }
+    expect(catalogProblems(en, { x_one: 'một tệp' }).join('\n')).toContain('x_other')
+  })
+  it('reports missing and extra keys', () => {
+    expect(catalogProblems({ a: 'A', b: 'B' }, { a: 'A' }).join('\n')).toContain('b')
+    expect(catalogProblems({ a: 'A' }, { a: 'A', c: 'C' }).join('\n')).toContain('c')
+  })
+  it('reports a placeholder mismatch', () => {
+    expect(catalogProblems({ y: 'Open {{name}}' }, { y: 'Mở {{ten}}' })).toHaveLength(1)
+    expect(catalogProblems({ x_other: '{{count}} a' }, { x_other: 'a' })).toHaveLength(1)
+    expect(catalogProblems({ z: 'a <0>b</0>' }, { z: 'a b' })).toHaveLength(1)
+  })
+  it('reports empty values', () => {
+    expect(catalogProblems({ a: 'A' }, { a: ' ' })).toHaveLength(1)
+  })
+})
+
 describe('catalogues', () => {
   it('has keys', () => {
     expect(enKeys.length).toBeGreaterThan(0)
   })
-  it('vi has the keys of en, after mapping plurals to their base', () => {
-    expect(bases(viKeys)).toEqual(bases(enKeys))
-  })
-  it('vi has _other for every plural base of en', () => {
-    const viSet = new Set(viKeys)
-    const missing = enKeys.filter(k => k !== pluralBase(k)).map(pluralBase)
-      .filter(b => !viSet.has(b + '_other'))
-    expect(missing).toEqual([])
-  })
-  it('every leaf is a non-empty string', () => {
-    const bad = [...enKeys.map(k => ['en', k, leaf(en, k)]), ...viKeys.map(k => ['vi', k, leaf(vi, k)])]
-      .filter(([, , v]) => typeof v !== 'string' || v.trim() === '').map(([l, k]) => `${l}:${k}`)
-    expect(bad).toEqual([])
-  })
-  it('placeholders match for every key in both files', () => {
-    const viSet = new Set(viKeys)
-    const bad: string[] = []
-    for (const k of enKeys) {
-      if (!viSet.has(k)) continue
-      let a = placeholders(String(leaf(en, k)))
-      let b = placeholders(String(leaf(vi, k)))
-      if (k.endsWith('_one')) { a = a.filter(x => x !== 'count'); b = b.filter(x => x !== 'count') }
-      if (a.join('|') !== b.join('|')) bad.push(`${k}: en [${a}] vi [${b}]`)
-    }
-    expect(bad).toEqual([])
+  it('vi agrees with en (keys, plurals, values, placeholders)', () => {
+    expect(catalogProblems(en, vi)).toEqual([])
   })
 })

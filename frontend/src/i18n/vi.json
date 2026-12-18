@@ -90,13 +90,13 @@
     "tree": "Nhóm theo thư mục (cây)"
   },
   "mergeDialog": {
-    "title": "Merge branch",
+    "title": "Merge các branch",
     "merge": "Merge",
     "mergeBranch": "Merge branch",
     "target": "Branch, tag hoặc commit",
     "commitOption": "Commit {{label}}",
     "branches": "Branch",
-    "remoteBranches": "Branch remote",
+    "remoteBranches": "Branch trên remote",
     "tags": "Tag",
     "into": "Vào branch hiện tại <0>{{branch}}</0>",
     "detached": "HEAD (detached)",
