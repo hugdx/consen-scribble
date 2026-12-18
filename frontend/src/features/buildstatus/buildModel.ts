@@ -1,4 +1,4 @@
-import type { Build, BuildServerConfig, BuildState, BuildStatus, BuildStatusPage } from '../../api/types'
+import type { Build, BuildServerConfig, BuildServerInfo, BuildState, BuildStatus, BuildStatusPage } from '../../api/types'
 import type { Scoped } from '../submodules/submoduleText'
 
 export const STATE_LABEL: Record<BuildState, string> = {
@@ -84,4 +84,20 @@ export function adoptConfig(draft: BuildServerConfig, prevSaved: BuildServerConf
   if (nextSaved === null) return { ...EMPTY_CONFIG }
   if (!scopeChanged && prevSaved !== null && JSON.stringify(draft) !== JSON.stringify(prevSaved)) return null
   return { ...nextSaved }
+}
+
+/** True when build statuses may be requested: a repository is open, the global switch is on and the setting resolved to a server. */
+export function shouldQuery(root: string, globalOn: boolean, info: BuildServerInfo | null): boolean {
+  return root !== '' && globalOn && info !== null && info.enabled
+}
+
+/** Tooltip of a Build cell. */
+export function statusTitle(bs: BuildStatus | undefined): string {
+  return bs ? `${STATE_LABEL[bs.state] ?? STATE_LABEL.unknown}${bs.summary ? `: ${bs.summary}` : ''}` : ''
+}
+
+/** Milliseconds to wait before the next poll given when the last request was made, or null when no poll is due. */
+export function pollWait(page: BuildStatusPage | null, visible: boolean, lastAttemptMs: number, nowMs: number): number | null {
+  const delay = nextPollDelay(page, visible)
+  return delay === null ? null : Math.max(0, delay - (nowMs - lastAttemptMs))
 }

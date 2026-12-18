@@ -4,7 +4,7 @@ import type { BuildServerInfo, BuildStatus, BuildStatusPage } from '../../api/ty
 import { useRepo } from '../../state/repo'
 import { useIntegrations } from '../hosting/integrationsStore'
 import { scopedValue, type Scoped } from '../submodules/submoduleText'
-import { applyPage, hashesToQuery, nextPollDelay } from './buildModel'
+import { applyPage, hashesToQuery, pollWait, shouldQuery } from './buildModel'
 
 const DEBOUNCE_MS = 500
 const NO_STATUSES: Record<string, BuildStatus> = {}
@@ -30,7 +30,7 @@ function usePageVisible(): boolean {
 export function useBuildStatuses(visibleHashes: string[]): {
   info: BuildServerInfo | null; statuses: Record<string, BuildStatus>; error: string; refresh: () => void
 } {
-  const { root } = useRepo()
+  const { root, revision } = useRepo()
   const globalOn = useIntegrations()?.buildStatus.enabled ?? false
   const version = useSyncExternalStore(subscribeInfo, () => infoVersion)
   const visible = usePageVisible()
@@ -40,6 +40,8 @@ export function useBuildStatuses(visibleHashes: string[]): {
   const [pageS, setPageS] = useState<Scoped<BuildStatusPage | null> | null>(null)
   const [errorS, setErrorS] = useState<Scoped<string> | null>(null)
   const [tick, setTick] = useState(0) // a poll or a refresh is due
+  const [attempt, setAttempt] = useState(0) // a request finished, successfully or not: the poll timer is armed again
+  const lastAttempt = useRef(0)
   const forceNext = useRef(false)
   const specKey = useRef('')
 
@@ -54,7 +56,7 @@ export function useBuildStatuses(visibleHashes: string[]): {
   }, [root, globalOn, version])
 
   const info = scopedValue(infoS, root, null)
-  const enabled = !!root && globalOn && !!info?.enabled
+  const enabled = shouldQuery(root, globalOn, info)
   const spec = info ? `${info.type}\0${info.label}` : ''
 
   // Another setting means other builds: forget the old ones.
@@ -71,32 +73,36 @@ export function useBuildStatuses(visibleHashes: string[]): {
 
   useEffect(() => {
     if (!enabled || visibleKey === '') return
-    const force = forceNext.current
-    forceNext.current = false
-    const hashes = hashesToQuery(hashesRef.current, haveRef.current)
     let alive = true
     const t = setTimeout(() => {
-      api.buildStatuses(root, hashes, force)
+      // Only an explicit refresh forces (Go still keeps 10 s between fetches); a revision change or a poll never does.
+      const force = forceNext.current
+      forceNext.current = false
+      lastAttempt.current = Date.now()
+      api.buildStatuses(root, hashesToQuery(hashesRef.current, haveRef.current), force)
         .then(page => {
           if (!alive) return
           setStatusesS(prev => applyPage(prev, root, page))
           setPageS({ root, value: page })
           setErrorS({ root, value: '' })
+          setAttempt(n => n + 1)
         })
-        .catch(e => { if (alive) setErrorS({ root, value: errorMessage(e) }) })
-    }, force ? 0 : DEBOUNCE_MS)
+        .catch(e => { if (alive) { setErrorS({ root, value: errorMessage(e) }); setAttempt(n => n + 1) } })
+    }, forceNext.current ? 0 : DEBOUNCE_MS)
     return () => { alive = false; clearTimeout(t) }
-  }, [enabled, root, spec, visibleKey, tick])
+  }, [enabled, root, revision, spec, visibleKey, tick])
 
   // Poll while a build runs; a new page (or becoming visible again) re-arms the timer.
   const page = scopedValue(pageS, root, null)
   useEffect(() => {
     if (!enabled) return
-    const delay = nextPollDelay(page, visible)
-    if (delay === null) return
-    const t = setTimeout(() => setTick(n => n + 1), delay)
+    // After a failed poll the page is unchanged but `attempt` moved, so the timer is armed again; a window that was hidden
+    // for longer than a minute polls at once when it is shown.
+    const wait = pollWait(page, visible, lastAttempt.current, Date.now())
+    if (wait === null) return
+    const t = setTimeout(() => setTick(n => n + 1), wait)
     return () => clearTimeout(t)
-  }, [enabled, page, visible])
+  }, [enabled, page, visible, attempt])
 
   const refresh = useCallback(() => { forceNext.current = true; setTick(n => n + 1) }, [])
 

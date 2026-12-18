@@ -383,14 +383,8 @@ var definitionsPattern = regexp.MustCompile(`^\s*(\d+\s*(,\s*\d+\s*)*)?$`)
 func ValidateRepoIntegrations(ri RepoIntegrations) (RepoIntegrations, error) {
 	b := ri.BuildServer
 	switch b.Type {
-	case "", "none", "github-actions", "gitlab":
-	case "azure":
-		if strings.TrimSpace(b.URL) == "" {
-			return RepoIntegrations{}, errors.New("an Azure build server needs an organisation URL")
-		}
-		if strings.TrimSpace(b.Project) == "" {
-			return RepoIntegrations{}, errors.New("an Azure build server needs a project")
-		}
+	case "", "none", "github-actions", "gitlab", "azure":
+		// An Azure URL and project may be empty: the Azure remote supplies them (buildserver.ResolveRemote reports what is still missing).
 	case "jenkins":
 		if strings.TrimSpace(b.URL) == "" {
 			return RepoIntegrations{}, errors.New("a Jenkins build server needs a URL")

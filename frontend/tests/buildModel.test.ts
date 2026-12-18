@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Build, BuildServerConfig, BuildStatus, BuildStatusPage } from '../src/api/types'
 import {
-  STATE_LABEL, adoptConfig, applyPage, durationText, fieldsFor, hashesToQuery, nextPollDelay, normalizeConfig,
+  STATE_LABEL, adoptConfig, applyPage, durationText, fieldsFor, hashesToQuery, nextPollDelay, normalizeConfig, pollWait, shouldQuery, statusTitle,
 } from '../src/features/buildstatus/buildModel'
 
 const page = (running: boolean, statuses: Record<string, BuildStatus> = {}): BuildStatusPage => ({ statuses, running, fetched: 1000 })
@@ -112,5 +112,37 @@ describe('adoptConfig', () => {
   })
   it('the first saved copy is adopted', () => {
     expect(adoptConfig(cfg(), null, a, false)).toEqual(a)
+  })
+})
+
+describe('shouldQuery', () => {
+  const on = { enabled: true, type: 'github-actions', label: 'GitHub Actions (o/r)', error: '' }
+  it('needs a repository, the global switch and a resolved server', () => {
+    expect(shouldQuery('/r', true, on)).toBe(true)
+    expect(shouldQuery('', true, on)).toBe(false)
+    expect(shouldQuery('/r', false, on)).toBe(false)
+    expect(shouldQuery('/r', true, null)).toBe(false)
+    expect(shouldQuery('/r', true, { ...on, enabled: false })).toBe(false)
+  })
+})
+
+describe('statusTitle', () => {
+  it('names the state and adds the summary', () => {
+    expect(statusTitle(st('failure'))).toBe('Failed')
+    expect(statusTitle({ ...st('running'), summary: '2 of 3 jobs' })).toBe('Running: 2 of 3 jobs')
+    expect(statusTitle(undefined)).toBe('')
+  })
+})
+
+describe('pollWait', () => {
+  it('waits the rest of the minute since the last request; a long wait polls at once', () => {
+    expect(pollWait(page(true), true, 100000, 130000)).toBe(30000)
+    expect(pollWait(page(true), true, 100000, 100000)).toBe(60000)
+    expect(pollWait(page(true), true, 100000, 400000)).toBe(0)
+  })
+  it('no poll when not running, hidden or without a page', () => {
+    expect(pollWait(page(false), true, 0, 1)).toBeNull()
+    expect(pollWait(page(true), false, 0, 1)).toBeNull()
+    expect(pollWait(null, true, 0, 1)).toBeNull()
   })
 })

@@ -18,13 +18,17 @@ export function BuildReportPane({ hash, onRefreshed }: { hash: string; onRefresh
   const [data, setData] = useState<Scoped<Report> | null>(null)
   const [reload, setReload] = useState(0)
   const opId = useRef('')
+  const notifyRef = useRef(notify)
+  notifyRef.current = notify
 
   useEffect(() => {
     if (!root) return
     let alive = true
+    let started = false
+    const id = newOpId('build')
+    opId.current = id
     const t = setTimeout(() => {
-      const id = newOpId('build')
-      opId.current = id
+      started = true
       api.buildReport(id, root, hash)
         .then(builds => { if (alive) setData({ root, value: { hash, builds: builds ?? [], error: '', cancelled: false } }) })
         .catch(e => {
@@ -33,7 +37,12 @@ export function BuildReportPane({ hash, onRefreshed }: { hash: string; onRefresh
           setData({ root, value: { hash, builds: [], error: isCancelledMessage(msg) ? '' : msg, cancelled: isCancelledMessage(msg) } })
         })
     }, LOOKUP_MS)
-    return () => { alive = false; clearTimeout(t) }
+    return () => {
+      alive = false
+      clearTimeout(t)
+      // Another commit, another repository or a closed tab: a request that already started is stopped.
+      if (started) api.cancelOperation(id).catch(e => notifyRef.current(errorMessage(e), 'error'))
+    }
   }, [root, hash, reload])
 
   const rep = scopedValue(data, root, null)

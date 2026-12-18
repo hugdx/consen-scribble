@@ -349,8 +349,7 @@ func TestValidateRepoIntegrations(t *testing.T) {
 		want string
 	}{
 		{"unknown type", RepoIntegrations{BuildServer: BuildServerConfig{Type: "x"}}, `unknown build server type "x"`},
-		{"azure without project", RepoIntegrations{BuildServer: BuildServerConfig{Type: "azure", URL: "https://dev.azure.com/org"}}, "needs a project"},
-		{"azure without url", RepoIntegrations{BuildServer: BuildServerConfig{Type: "azure", Project: "p"}}, "needs an organisation URL"},
+		{"azure bad url", RepoIntegrations{BuildServer: BuildServerConfig{Type: "azure", URL: "ftp://dev.azure.com/org"}}, "must be an absolute http(s) URL"},
 		{"jenkins without job", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", URL: "https://ci"}}, "needs a job"},
 		{"jenkins without url", RepoIntegrations{BuildServer: BuildServerConfig{Type: "jenkins", Job: "a"}}, "needs a URL"},
 		{"definitions 1,a", RepoIntegrations{BuildServer: BuildServerConfig{Type: "azure", URL: "https://dev.azure.com/o", Project: "p", Definitions: "1,a"}}, "definitions must be numbers separated by commas"},
@@ -378,6 +377,17 @@ func TestValidateRepoIntegrations(t *testing.T) {
 		got, err := ValidateRepoIntegrations(RepoIntegrations{BuildServer: BuildServerConfig{Type: "azure", URL: "https://dev.azure.com/org", Project: "p", Definitions: "12, 15"}})
 		if err != nil || got.RevisionLinks == nil {
 			t.Fatalf("got %+v, %v", got, err)
+		}
+	})
+	t.Run("azure url and project are optional (the Azure remote fills them in)", func(t *testing.T) {
+		for _, b := range []BuildServerConfig{
+			{Type: "azure"},
+			{Type: "azure", URL: "https://dev.azure.com/org"},
+			{Type: "azure", Project: "p"},
+		} {
+			if _, err := ValidateRepoIntegrations(RepoIntegrations{BuildServer: b}); err != nil {
+				t.Fatalf("%+v: %v", b, err)
+			}
 		}
 	})
 	t.Run("empty and none types pass", func(t *testing.T) {

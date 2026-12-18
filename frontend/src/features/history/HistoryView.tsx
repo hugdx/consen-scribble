@@ -22,7 +22,8 @@ import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
 import { BuildStatusIcon } from '../buildstatus/BuildStatusIcon'
-import { STATE_LABEL } from '../buildstatus/buildModel'
+import { statusTitle } from '../buildstatus/buildModel'
+import { useIntegrations } from '../hosting/integrationsStore'
 import { useBuildStatuses } from '../buildstatus/useBuildStatuses'
 import { DeleteBranchDialog, useDeleteBranchOpener } from '../branches/DeleteBranchDialog'
 import { CreateBranchDialog } from '../branches/CreateBranchDialog'
@@ -251,6 +252,8 @@ export function HistoryView() {
   const visibleHashes = useMemo(() => rows.slice(first, last).map(r => r.commit.hash), [rows, first, last])
   const build = useBuildStatuses(visibleHashes)
   const buildOn = !!build.info?.enabled
+  const globalBuildOn = useIntegrations()?.buildStatus.enabled ?? false
+  const buildProblem = globalBuildOn && !!build.info?.error ? `Build server setting: ${build.info.error}` : build.error ? `Build status: ${build.error}` : ''
   // The grid's Build cell asks the details panel to show its Build tab.
   const [tabReq, setTabReq] = useState<{ tab: 'build'; seq: number } | null>(null)
   const [buildMenu, setBuildMenu] = useState<{ x: number; y: number } | null>(null)
@@ -685,13 +688,13 @@ export function HistoryView() {
       <div className="history-list" tabIndex={0} onKeyDown={onKeyDown} ref={listRef}>
         <div className="history-header">
           <div style={{ width: graphW }}>Graph</div>
-          {buildOn && (
-            <div className="history-c-build" onContextMenu={e => { e.preventDefault(); setBuildMenu({ x: e.clientX, y: e.clientY }) }}>
-              {build.error
-                ? <Tooltip content={`Build status: ${build.error}`} relationship="description">
-                    <button type="button" className="build-warn" aria-label="Build status failed. Refresh" onClick={build.refresh}><WarningRegular /></button>
+          {(buildOn || buildProblem) && (
+            <div className="history-c-build" role="img" aria-label="Build status" onContextMenu={e => { if (buildOn) { e.preventDefault(); setBuildMenu({ x: e.clientX, y: e.clientY }) } }}>
+              {buildProblem
+                ? <Tooltip content={buildProblem} relationship="description">
+                    <button type="button" className="build-warn" aria-label={`${buildProblem}. Refresh`} onClick={build.refresh}><WarningRegular /></button>
                   </Tooltip>
-                : <span title="Build status" aria-label="Build status" />}
+                : <span title="Build status" />}
             </div>)}
           <div className="history-c-subject">Message</div>
           <div className="history-c-author">Author</div><div className="history-c-date">Date</div><div className="history-c-hash">Hash</div>
@@ -726,12 +729,12 @@ export function HistoryView() {
                        setMenu({ x: e.clientX, y: e.clientY, row: r, prev })
                      }}>
                   <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} dim={c.unreachable} /></div>
-                  {buildOn && (() => {
+                  {(buildOn || buildProblem) && (() => {
                     const bs = build.statuses[c.hash]
                     return (
-                      <div className="history-c-build" title={bs ? `${STATE_LABEL[bs.state]}${bs.summary ? `: ${bs.summary}` : ''}` : undefined}
-                           onClick={e => { if (bs && !(e.shiftKey || e.ctrlKey || e.metaKey)) { setTabReq(q => ({ tab: 'build', seq: (q?.seq ?? 0) + 1 })) } }}>
-                        {bs && <BuildStatusIcon state={bs.state} />}
+                      <div className="history-c-build" title={statusTitle(bs) || undefined}
+                           onClick={e => { if (buildOn && !(e.shiftKey || e.ctrlKey || e.metaKey)) { setTabReq(q => ({ tab: 'build', seq: (q?.seq ?? 0) + 1 })) } }}>
+                        {bs && buildOn && <BuildStatusIcon state={bs.state} />}
                       </div>)
                   })()}
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
