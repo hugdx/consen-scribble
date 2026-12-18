@@ -18,14 +18,14 @@ import (
 // (internal/frontend/desktop/linux/single_instance.go). Any error means false.
 func singleInstanceOwned(uniqueID string) bool {
 	name := "org.wails_app_" + strings.ReplaceAll(strings.ReplaceAll(uniqueID, "-", "_"), ".", "_") + ".SingleInstance"
-	conn, err := dbus.ConnectSessionBus()
+	// A hung bus must not delay start-up: on timeout the name counts as not owned.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	conn, err := dbus.ConnectSessionBus(dbus.WithContext(ctx))
 	if err != nil {
 		return false
 	}
 	defer conn.Close()
-	// A hung bus must not delay start-up: on timeout the name counts as not owned.
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
 	var owned bool
 	if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, name).Store(&owned); err != nil {
 		return false

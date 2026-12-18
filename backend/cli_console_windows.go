@@ -36,15 +36,15 @@ func attachParentConsole() {
 	if r, _, _ := attach.Call(attachParentProcess); r == 0 {
 		return
 	}
-	reopen := func(std *os.File) {
+	// Assign the variables: they may be nil when the start-up handle was invalid.
+	if out {
 		if f, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {
-			*std = *f
+			os.Stdout = f
 		}
 	}
-	if out {
-		reopen(os.Stdout)
-	}
 	if errs {
-		reopen(os.Stderr)
+		if f, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {
+			os.Stderr = f
+		}
 	}
 }

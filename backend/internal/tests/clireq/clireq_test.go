@@ -285,7 +285,9 @@ func TestResolveClearMessages(t *testing.T) {
 	ctx := context.Background()
 	repo := gitInit(t)
 	sub := filepath.Join(repo, "sub")
-	os.Mkdir(sub, 0o755)
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for _, cmd := range []string{"blame", "filehistory"} {
 		got := Resolve(ctx, cli.Invocation{Command: cmd, Dir: filepath.Dir(sub), File: sub})
 		if want := cmd + " needs a file, not a folder"; got.Error != want {
