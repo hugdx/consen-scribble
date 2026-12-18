@@ -233,6 +233,7 @@
     "upToDate": "Bạn đang dùng bản mới nhất (phiên bản {{version}}).",
     "devBuild": "Đây là bản phát triển. Bản phát hành mới nhất là {{latest}}.",
     "noReleases": "Chưa có bản phát hành nào.",
-    "notChecked": "Chưa kiểm tra."
+    "notChecked": "Chưa kiểm tra.",
+    "checking": "Đang kiểm tra…"
   }
 }

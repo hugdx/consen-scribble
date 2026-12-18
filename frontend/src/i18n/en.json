@@ -236,6 +236,7 @@
     "upToDate": "You are up to date (version {{version}}).",
     "devBuild": "This is a development build. The latest release is {{latest}}.",
     "noReleases": "No releases have been published yet.",
-    "notChecked": "No check was made."
+    "notChecked": "No check was made.",
+    "checking": "Checking…"
   }
 }
