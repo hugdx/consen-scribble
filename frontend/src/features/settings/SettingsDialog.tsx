@@ -1,6 +1,6 @@
-import { createContext, useState, type ReactElement, type ReactNode } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Dropdown, Field, Option, SpinButton, Switch, Tab, TabList, Text } from '@fluentui/react-components'
-import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, PlugConnectedRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular, LinkRegular } from '@fluentui/react-icons'
+import { ArrowResetRegular, BranchForkRegular, CheckmarkCircleRegular, PaintBrushRegular, CodeRegular, EditRegular, CloudRegular, GlobeRegular, PlugConnectedRegular, InfoRegular, KeyboardRegular, PlayRegular, KeyRegular, PersonRegular, WrenchRegular, LinkRegular, BuildingRegular } from '@fluentui/react-icons'
 import { Dialog } from '../../components/Dialog'
 import { CodeView } from '../../components/code/CodeView'
 import { useDiffWrap } from '../../components/DiffView'
@@ -16,8 +16,9 @@ import { GitConfigPage } from './pages/GitConfigPage'
 import { ProxyPage } from './pages/ProxyPage'
 import { HostingPage } from './pages/HostingPage'
 import { RevisionLinksPage } from './pages/RevisionLinksPage'
+import { BuildServerPage } from './pages/BuildServerPage'
 import { AdvancedPage } from './pages/AdvancedPage'
-import { SettingsBusyContext, SettingsDirtyContext } from './settingsBusy'
+import { SettingsBusyContext, SettingsDirtyContext, SettingsNavContext } from './settingsBusy'
 import { ConfirmDialog } from '../history/FileTreeDialogs'
 import { ScriptsPage } from '../scripts/ScriptsPage'
 import { AboutPanel } from '../about/AboutDialog'
@@ -28,8 +29,7 @@ export type { Scope }
 export type SettingsPage = 'appearance' | 'graph' | 'code' | 'commit' | 'remote' | 'confirmations' | 'shortcuts' | 'scripts'
   | 'hosting' | 'buildServer' | 'revisionLinks' | 'gitconfig' | 'proxy' | 'ssh' | 'advanced' | 'about'
 
-/** Lets a page switch to another Settings page (asks first when the page holds unsaved edits). */
-export const SettingsNavContext = createContext<(p: SettingsPage) => void>(() => {})
+export { SettingsNavContext }
 
 interface PageDef { id: SettingsPage; label: string; icon: ReactElement; scoped?: boolean; render: (scope: Scope) => ReactNode }
 
@@ -207,6 +207,7 @@ const PAGES: PageDef[] = [
   { id: 'commit', label: 'Commit dialog', icon: <EditRegular />, scoped: true, render: scope => <CommitPage scope={scope} /> },
   { id: 'remote', label: 'Remote', icon: <CloudRegular />, scoped: true, render: scope => <RemotePage scope={scope} /> },
   { id: 'hosting', label: 'Hosting', icon: <PlugConnectedRegular />, render: () => <HostingPage /> },
+  { id: 'buildServer', label: 'Build server', icon: <BuildingRegular />, render: () => <BuildServerPage /> },
   { id: 'revisionLinks', label: 'Revision links', icon: <LinkRegular />, scoped: true, render: scope => <RevisionLinksPage scope={scope} /> },
   { id: 'confirmations', label: 'Confirmations', icon: <CheckmarkCircleRegular />, render: () => <ConfirmationsPage /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: <KeyboardRegular />, render: () => <ShortcutsList /> },

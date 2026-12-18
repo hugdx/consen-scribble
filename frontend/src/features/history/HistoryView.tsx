@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import {
-  Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text,
+  Button, Checkbox, Field, Input, Radio, RadioGroup, Spinner, Text, Tooltip,
 } from '@fluentui/react-components'
 import {
   ArrowRedoRegular, ArrowResetRegular, ArrowUpRegular, ArrowSortUpLinesRegular, ArrowUndoRegular, BranchForkRegular, BranchRegular,
   BranchCompareRegular, CloudRegular, CopyRegular, DeleteRegular, DismissRegular, MergeRegular, NoteRegular, PlayRegular, TagRegular, CheckmarkRegular, WrenchRegular,
-  OpenRegular,
+  OpenRegular, WarningRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type Commit, type GitFeatures, type ResetMode, type GraphRow, type Ref, type RebaseOptions, type TodoItem } from '../../api'
 import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
@@ -21,6 +21,9 @@ import { rewriteBase } from '../rebase/rebaseForm'
 import { MergeDialog } from '../../components/MergeDialog'
 import { GraphCell, LANE_W, ROW_H } from './GraphCell'
 import { CommitDetails } from './CommitDetails'
+import { BuildStatusIcon } from '../buildstatus/BuildStatusIcon'
+import { STATE_LABEL } from '../buildstatus/buildModel'
+import { useBuildStatuses } from '../buildstatus/useBuildStatuses'
 import { DeleteBranchDialog, useDeleteBranchOpener } from '../branches/DeleteBranchDialog'
 import { CreateBranchDialog } from '../branches/CreateBranchDialog'
 import { useCheckout } from '../branches/checkoutStore'
@@ -245,6 +248,12 @@ export function HistoryView() {
   const total = rows.length * ROW_H
   const first = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN)
   const last = Math.min(rows.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN)
+  const visibleHashes = useMemo(() => rows.slice(first, last).map(r => r.commit.hash), [rows, first, last])
+  const build = useBuildStatuses(visibleHashes)
+  const buildOn = !!build.info?.enabled
+  // The grid's Build cell asks the details panel to show its Build tab.
+  const [tabReq, setTabReq] = useState<{ tab: 'build'; seq: number } | null>(null)
+  const [buildMenu, setBuildMenu] = useState<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
     if (hasMore && !loading && scrollTop + viewH > total - ROW_H * 60) fetchPage(false)
@@ -675,7 +684,16 @@ export function HistoryView() {
                           </span>)} />
       <div className="history-list" tabIndex={0} onKeyDown={onKeyDown} ref={listRef}>
         <div className="history-header">
-          <div style={{ width: graphW }}>Graph</div><div className="history-c-subject">Message</div>
+          <div style={{ width: graphW }}>Graph</div>
+          {buildOn && (
+            <div className="history-c-build" onContextMenu={e => { e.preventDefault(); setBuildMenu({ x: e.clientX, y: e.clientY }) }}>
+              {build.error
+                ? <Tooltip content={`Build status: ${build.error}`} relationship="description">
+                    <button type="button" className="build-warn" aria-label="Build status failed. Refresh" onClick={build.refresh}><WarningRegular /></button>
+                  </Tooltip>
+                : <span title="Build status" aria-label="Build status" />}
+            </div>)}
+          <div className="history-c-subject">Message</div>
           <div className="history-c-author">Author</div><div className="history-c-date">Date</div><div className="history-c-hash">Hash</div>
         </div>
         <div className="history-scroll" ref={scroller} onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
@@ -708,6 +726,14 @@ export function HistoryView() {
                        setMenu({ x: e.clientX, y: e.clientY, row: r, prev })
                      }}>
                   <div style={{ width: graphW, flex: 'none', overflow: 'hidden' }}><GraphCell row={r} width={Math.max(graphW, r.lanes * LANE_W)} dim={c.unreachable} /></div>
+                  {buildOn && (() => {
+                    const bs = build.statuses[c.hash]
+                    return (
+                      <div className="history-c-build" title={bs ? `${STATE_LABEL[bs.state]}${bs.summary ? `: ${bs.summary}` : ''}` : undefined}
+                           onClick={e => { if (bs && !(e.shiftKey || e.ctrlKey || e.metaKey)) { setTabReq(q => ({ tab: 'build', seq: (q?.seq ?? 0) + 1 })) } }}>
+                        {bs && <BuildStatusIcon state={bs.state} />}
+                      </div>)
+                  })()}
                   <div className="history-c-subject" title={c.body ? `${c.subject}\n\n${c.body}` : c.subject}>
                     <RefLabels refs={c.refs} currentBranch={status && !status.detached ? status.branch : undefined} />
                     <span className="history-subject">{c.subject}</span>
@@ -728,8 +754,11 @@ export function HistoryView() {
         ? <ComparePanel key={`${compare.base}\0${compare.target}`} base={compare.base} target={compare.target} onSelectHash={select} onClose={() => setCmp(null)} onMergeBase={setMergeBaseShown}
                         onSwap={() => setCmp({ base: compare.target, target: compare.base })}
                         onRangeDiff={() => setDlg({ kind: 'rangeDiff', a: compare.base, b: compare.target })} />
-        : <CommitDetails hash={selected} onSelectHash={select} onFilterPath={setPathFilter} />}</div>
+        : <CommitDetails hash={selected} onSelectHash={select} onFilterPath={setPathFilter}
+                       buildEnabled={buildOn} tabRequest={tabReq} onBuildRefresh={build.refresh} />}</div>
 
+      {buildMenu && <ContextMenu x={buildMenu.x} y={buildMenu.y} onClose={() => setBuildMenu(null)}
+                                items={[{ label: 'Refresh build status', icon: <ArrowResetRegular />, onClick: build.refresh }]} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row, menu.prev)} onClose={() => setMenu(null)} />}
       {dlg?.kind === 'branch' && <CreateBranchDialog start={dlg.hash} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'tag' && <CreateTagDialog hash={dlg.hash} onClose={() => setDlg(null)} />}

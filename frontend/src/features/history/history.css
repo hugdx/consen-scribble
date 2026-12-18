@@ -181,3 +181,12 @@
 .history-c-author-name { overflow: hidden; text-overflow: ellipsis; }
 .history-meta-author { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
 .history-meta-author .history-meta-line { margin: 0; }
+
+.history-c-build { width: 22px; flex: none; display: flex; align-items: center; justify-content: center; cursor: default; }
+.history-header .history-c-build { text-transform: none; }
+.build-icon { display: inline-flex; font-size: 16px; }
+.build-warn { display: inline-flex; align-items: center; border: 0; padding: 0; background: transparent; color: var(--colorPaletteDarkOrangeForeground1); cursor: pointer; }
+.build-pane { padding: 6px 10px; overflow: auto; height: 100%; }
+.build-toolbar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.build-table { border-collapse: collapse; width: 100%; }
+.build-table td, .build-table th { padding: 3px 10px 3px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }

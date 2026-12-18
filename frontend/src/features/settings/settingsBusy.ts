@@ -1,4 +1,8 @@
 import { createContext, useContext, useEffect } from 'react'
+import type { SettingsPage } from './SettingsDialog'
+
+/** Lets a page switch to another Settings page (asks first when the page holds unsaved edits). */
+export const SettingsNavContext = createContext<(p: SettingsPage) => void>(() => {})
 
 /** Lets a page tell the Settings dialog that a call is running, so Close and Esc do nothing until it returns. */
 export const SettingsBusyContext = createContext<(busy: boolean) => void>(() => {})

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, CounterBadge, Dropdown, Option, Spinner, Tab, TabList, Text, Textarea, Tooltip } from '@fluentui/react-components'
 import {
-  DocumentTextRegular, BranchCompareRegular, FolderListRegular, ShieldKeyholeRegular,
+  DocumentTextRegular, BranchCompareRegular, FolderListRegular, ShieldKeyholeRegular, WrenchRegular,
   ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type CommitDetail, type Containment, type FileChange, type FileDiff, type Signature } from '../../api'
@@ -25,32 +25,43 @@ import { keyName, runCommand, useCommand } from '../../state/hotkeys'
 import { Avatar } from '../hosting/Avatar'
 import { LinkedText } from '../hosting/LinkedText'
 import { FileHistoryDialog } from './FileHistoryDialog'
+import { BuildReportPane } from '../buildstatus/BuildReportPane'
 
 const STATE_ICON: Record<string, string> = {
   modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C', untracked: 'U', conflicted: '!', typechange: 'T',
 }
 
-type DetailTab = 'commit' | 'diff' | 'tree' | 'gpg'
+export type DetailTab = 'commit' | 'diff' | 'tree' | 'gpg' | 'build'
 const TABS: { id: DetailTab; label: string; icon: React.ReactElement }[] = [
   { id: 'commit', label: 'Commit', icon: <DocumentTextRegular /> },
   { id: 'diff', label: 'Diff', icon: <BranchCompareRegular /> },
   { id: 'tree', label: 'File tree', icon: <FolderListRegular /> },
   { id: 'gpg', label: 'GPG', icon: <ShieldKeyholeRegular /> },
+  { id: 'build', label: 'Build', icon: <WrenchRegular /> },
 ]
 const TAB_KEY = 'history.detailTab'
 
 function initialTab(): DetailTab {
   const t = localStorage.getItem(TAB_KEY)
-  return t === 'diff' || t === 'tree' || t === 'gpg' ? t : 'commit'
+  return t === 'diff' || t === 'tree' || t === 'gpg' || t === 'build' ? t : 'commit'
 }
 
 /** Bottom panel of the history view: Commit / Diff / File tree tabs for the selected commit. */
-export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
+export function CommitDetails({ hash, onSelectHash, onFilterPath, buildEnabled = false, tabRequest, onBuildRefresh }: {
   hash: string | null; onSelectHash: (h: string) => void
+  /** Build status is on for this repository: the Build tab is shown. */
+  buildEnabled?: boolean
+  /** Opens a tab (the grid's Build cell); a new seq is a new request. */
+  tabRequest?: { tab: DetailTab; seq: number } | null
+  /** The Build tab's Refresh also refreshes the grid column. */
+  onBuildRefresh?: () => void
   /** "Filter file in grid" from the File tree tab. */
   onFilterPath?: (pathspec: string) => void
 }) {
-  const [tab, setTabState] = useState<DetailTab>(initialTab)
+  const [storedTab, setTabState] = useState<DetailTab>(initialTab)
+  // A stored Build tab is not shown (and not forgotten) while build status is off.
+  const tab: DetailTab = storedTab === 'build' && !buildEnabled ? 'commit' : storedTab
+  const tabs = TABS.filter(t => t.id !== 'build' || buildEnabled)
   const [detail, setDetail] = useState<CommitDetail | null>(null)
   const [err, setErr] = useState('')
   // Bumped after a note changes so the detail (and its notes) are fetched again.
@@ -63,7 +74,11 @@ export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
   useCommand('focusPane2', () => { setTab('commit'); focusSel('.history-meta') })
   useCommand('focusPane3', () => { setTab('diff'); focusSel('.history-filelist-scroll') })
   useCommand('focusPane4', () => { setTab('tree'); later(() => runCommand('fileTreeFocus')) })
-  const cycle = (d: number) => setTab(TABS[(TABS.findIndex(t => t.id === tab) + d + TABS.length) % TABS.length].id)
+  const cycle = (d: number) => setTab(tabs[(tabs.findIndex(t => t.id === tab) + d + tabs.length) % tabs.length].id)
+  const handledReq = useRef(tabRequest?.seq ?? 0) // a request made before this mount was already served
+  useEffect(() => {
+    if (tabRequest && tabRequest.seq !== handledReq.current) { handledReq.current = tabRequest.seq; setTab(tabRequest.tab) }
+  }, [tabRequest?.seq]) // eslint-disable-line react-hooks/exhaustive-deps
   useCommand('nextTab', () => cycle(1))
   useCommand('prevTab', () => cycle(-1))
   useCommand('findFileInCommit', hash ? () => { setTab('tree'); later(() => runCommand('fileTreeFind')) } : null)
@@ -82,7 +97,7 @@ export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
   return (
     <div className="history-details">
       <TabList className="history-dtabs" size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as DetailTab)}>
-        {TABS.map(t => (
+        {tabs.map(t => (
           <Tab key={t.id} value={t.id} icon={t.icon}>
             {t.label}{t.id === 'diff' && detail ? <> <CounterBadge size="small" appearance="ghost" count={detail.files?.length ?? 0} showZero overflowCount={9999} /></> : null}
           </Tab>
@@ -93,7 +108,7 @@ export function CommitDetails({ hash, onSelectHash, onFilterPath }: {
         <div className="history-dpane" hidden={tab !== 'tree'}>
           {hash ? <FileTreePanel hash={hash} active={tab === 'tree'} onSelectHash={onSelectHash} onFilterPath={onFilterPath} /> : <div className="history-details-empty">Select a commit</div>}
         </div>
-        {tab !== 'tree' && (tab === 'gpg' && hash ? <SignaturePane hash={hash} /> : placeholder
+        {tab !== 'tree' && (tab === 'gpg' && hash ? <SignaturePane hash={hash} /> : tab === 'build' && hash ? <BuildReportPane hash={hash} onRefreshed={onBuildRefresh} /> : placeholder
           ? <div className="history-details-empty">{hash && !err && !detail ? <Spinner size="tiny" label={placeholder} /> : placeholder}</div>
           : tab === 'commit'
             ? <CommitInfo detail={detail!} onSelectHash={onSelectHash} onNoteChanged={() => setReload(n => n + 1)} />
