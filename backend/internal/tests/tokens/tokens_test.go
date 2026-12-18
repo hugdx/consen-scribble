@@ -434,6 +434,42 @@ func TestAuthForWithoutAccountNeverAsksKeyring(t *testing.T) {
 	}
 }
 
+// errBackend blocks in Get until released, then fails.
+type errBackend struct {
+	*fakeBackend
+	release chan struct{}
+	err     error
+}
+
+func (b *errBackend) Get(s, u string) (string, error) {
+	b.fakeBackend.Get(s, u) // counts
+	<-b.release
+	return "", b.err
+}
+
+func TestAbandonedGetThatFailsIsRemembered(t *testing.T) {
+	b := &errBackend{fakeBackend: newFake(), release: make(chan struct{}), err: errDBus}
+	s := NewStore(b)
+	s.Timeout = 20 * time.Millisecond
+	if _, _, err := s.Get("github", "https://api.github.com"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("first Get = %v", err)
+	}
+	close(b.release) // the prompt is cancelled: the call returns an error
+	time.Sleep(100 * time.Millisecond) // the worker finishes the abandoned job
+	n := b.getCount()
+	if _, _, err := s.Get("github", "https://gitlab.com"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("second Get = %v", err)
+	}
+	if b.getCount() != n {
+		t.Errorf("keyring asked again after the abandoned Get failed (%d -> %d)", n, b.getCount())
+	}
+	s.Retry()
+	s.Get("github", "https://gitlab.com")
+	if b.getCount() == n {
+		t.Errorf("Retry did not allow asking again")
+	}
+}
+
 func TestAccountViewHasNoSecret(t *testing.T) {
 	v := AccountView{Kind: "github", Origin: "https://api.github.com", User: "", Login: "octo", HasToken: true,
 		Storage: Storage{Where: "keyring", Note: ""}}

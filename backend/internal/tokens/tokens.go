@@ -336,6 +336,9 @@ func (s *Store) Get(kind, origin string) (string, Storage, error) {
 		case errors.Is(err, ErrNotFound):
 			e = entry{st: missing}
 		default:
+			// Remembered here too: when the call was abandoned (stuck) and
+			// fails later, the caller has gone and would never see it.
+			s.fail(err)
 			return err
 		}
 		// Stored here, in queue order, so the next queued Get of the key finds it.
