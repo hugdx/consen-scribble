@@ -7,9 +7,8 @@ import (
 )
 
 // FetchPullRequest fetches refs/pull/<number>/head of source (a remote name
-// or a URL) into the local branch <branch>. There is no "+" in the refspec, so
-// a non-fast-forward update and a checked-out branch are refused by git, and
-// that error is returned as it is.
+// or a URL) into the new local branch <branch>. An existing branch is refused
+// (it is never fast-forwarded silently).
 func (r *Runner) FetchPullRequest(ctx context.Context, source string, number int, branch string, onLine func(string)) error {
 	if number <= 0 {
 		return fmt.Errorf("invalid pull request number %d", number)
@@ -19,6 +18,9 @@ func (r *Runner) FetchPullRequest(ctx context.Context, source string, number int
 	}
 	if err := requireNonEmpty("source", source); err != nil {
 		return err
+	}
+	if r.RefExists(ctx, "refs/heads/"+branch) {
+		return fmt.Errorf("branch %q already exists", branch)
 	}
 	return r.RunStream(ctx, onLine, "fetch", "--progress", "--", strings.TrimSpace(source),
 		fmt.Sprintf("refs/pull/%d/head:refs/heads/%s", number, branch))
