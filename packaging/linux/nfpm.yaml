@@ -6,7 +6,7 @@ version: ${VERSION}
 version_schema: semver
 section: devel
 priority: optional
-maintainer: Hung Xuan <mr.hungdx@gmail.com> # from wails.json author
+maintainer: Hung Xuan <mr.hungdx@gmail.com> # kept here: build/config.yml has no author field
 description: |
   Consen - Scribble: cross-platform Git GUI inspired by Git Extensions:
   commit graph, staging by hunk, branches, merge/rebase, stash, remotes.
@@ -24,6 +24,9 @@ contents:
   - src: build/appicon.png
     dst: /usr/share/pixmaps/consen-scribble.png
     file_info: { mode: 0644 }
+  - src: /usr/bin/consen-scribble
+    dst: /usr/bin/consen
+    type: symlink
 
 overrides:
   deb:

@@ -26,13 +26,20 @@
 
 .worktree-commit { flex: none; padding: 6px 8px; background: var(--bg-2); display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .worktree-msg { width: 100%; flex: 1; min-height: 0; max-height: none; }
-.worktree-msg-input { font-family: var(--mono); height: 100%; min-height: 0; max-height: none; }
+.worktree-msg-input { font-family: var(--mono); font-size: var(--code-size); line-height: 1.45; height: 100%; min-height: 0; max-height: none; padding-left: 8px; }
+.worktree-msg-guide {
+  background-image: linear-gradient(to right, transparent calc(8px + var(--commit-guide)), var(--border) calc(8px + var(--commit-guide)), var(--border) calc(9px + var(--commit-guide)), transparent calc(9px + var(--commit-guide)));
+  background-attachment: local;
+}
+.worktree-hints { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
+.worktree-hints .worktree-hint { margin-right: 0; }
 .worktree-commit-bar { display: flex; align-items: center; gap: 8px; flex: none; }
 .worktree-hint { margin-right: auto; color: var(--muted); }
 .worktree-hint.warn { color: var(--warn); }
 .worktree-hint.bad { color: var(--danger); }
 
-.worktree-hunk-actions { display: flex; gap: 4px; }
+.worktree-hunk-actions { display: flex; gap: 4px; flex: none; }
+.worktree-hunk-actions .fui-Button { white-space: nowrap; flex: none; }
 .worktree-danger-text.fui-Button:not(:disabled) { color: var(--danger); }
 .worktree-danger-btn.fui-Button:not(:disabled),
 .worktree-danger-btn.fui-Button:not(:disabled):hover { background-color: var(--danger); border-color: var(--danger); color: #fff; }
@@ -41,3 +48,18 @@
 .worktree-dir-row { gap: 4px; }
 .worktree-twisty { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .worktree-folder { flex: none; font-size: 16px; color: var(--colorPaletteMarigoldForeground1); }
+
+/* File list context menu dialogs (blame, interactive add, reset chunk) */
+.wt-dlg-pane { height: min(72vh, 860px); min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); overflow: hidden; }
+.wt-dlg-pane > .diff, .wt-dlg-pane > .blame, .wt-dlg-pane > .code-host { flex: 1; min-height: 0; }
+.wt-dlg-pane > .diff-empty { flex: 1; }
+
+.flagged-list { max-height: 50vh; overflow: auto; }
+.flagged-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.flagged-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clean-list { max-height: 40vh; overflow: auto; }
+.clean-confirm { color: var(--colorPaletteRedForeground1); }
+
+.worktree-filter { display: flex; align-items: center; gap: 6px; flex: none; padding-right: 6px; }
+.worktree-filter-input { flex: 1; min-width: 80px; }
+.worktree-filtered { color: var(--muted); }

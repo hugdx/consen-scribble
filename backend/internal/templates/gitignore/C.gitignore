@@ -1,0 +1,18 @@
+# C
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.out
+*.elf
+*.d
+*.gch
+*.pch
+*.su
+compile_commands.json
+core

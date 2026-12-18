@@ -6,7 +6,7 @@ on:
   pull_request:
 
 env:
-  WAILS_VERSION: v2.17.3 # keep in sync with go.mod
+  WAILS_VERSION: v3.1.0 # keep in sync with backend/go.mod
 
 jobs:
   frontend-typecheck:
@@ -30,22 +30,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            platform: linux/amd64
-            flags: "" # built via Docker, see below
+          - os: ubuntu-24.04 # built via Docker, see below
           - os: macos-latest
-            platform: darwin/universal
-            flags: ""
           - os: windows-latest
-            platform: windows/amd64
-            flags: -webview2 embed
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # version from git describe
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -57,25 +51,52 @@ jobs:
           git config --global user.name "CI"
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
-      - name: Go tests
-        run: go test ./internal/...
-      - name: Install Wails CLI
-        if: runner.os != 'Linux'
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+      - name: Install GTK3 / WebKit2GTK 4.1 headers (Linux, for go test/vet of package main)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Install frontend deps
         run: npm ci
         working-directory: frontend
-      - name: Build
-        if: runner.os != 'Linux'
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
+      - name: Frontend unit tests
+        run: npm test
+        working-directory: frontend
+      - name: Go tests
         shell: bash
+        # Linux needs -tags gtk3 (package main links GTK3; default is GTK4).
         run: |
-          source scripts/version.sh
-          wails build -clean -platform ${{ matrix.platform }} ${{ matrix.flags }} -ldflags "$GO_LDFLAGS"
+          if [[ "$RUNNER_OS" == "Linux" ]]; then tags="-tags gtk3"; else tags=""; fi
+          go test $tags ./...
+        working-directory: backend
+      - name: Install Wails CLI
+        if: runner.os != 'Linux'
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: scripts/build.sh
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/build.ps1
       # Linux: build inside Debian 12 (old glibc => runs on most distros) and
       # package .deb/.rpm that pull GTK/WebKitGTK in as dependencies.
       - name: Build & package (Linux, Docker)
         if: runner.os == 'Linux'
         run: scripts/build-linux-docker.sh --package
+      # After the build so backend/frontend/dist exists for the embed; same
+      # image and mounts as the build.
+      - name: Go vet (Linux, Docker)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e GOFLAGS=-buildvcs=false \
+            -e GOMODCACHE=/gomod -e GOCACHE=/gocache \
+            -v "$(go env GOMODCACHE):/gomod" -v "$(go env GOCACHE):/gocache" \
+            -v "$PWD:/src" -w /src/backend \
+            consen-scribble-linux-build:bookworm \
+            go vet -tags gtk3 ./...
       - name: Upload Linux packages
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4

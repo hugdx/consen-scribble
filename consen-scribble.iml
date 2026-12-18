@@ -4,8 +4,7 @@
     <buildTags>
       <option name="customFlags">
         <array>
-          <option value="dev" />
-          <option value="webkit2_41" />
+          <option value="gtk3" />
         </array>
       </option>
     </buildTags>

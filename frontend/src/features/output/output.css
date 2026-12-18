@@ -1,0 +1,15 @@
+.output-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.output-bar .output-filter { flex: 1 1 240px; min-width: 160px; }
+.output-table-wrap { max-height: 34vh; min-height: 120px; overflow: auto; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); }
+.output-table { width: 100%; border-collapse: collapse; font-size: var(--fontSizeBase200); table-layout: fixed; }
+.output-table th { position: sticky; top: 0; text-align: left; background: var(--colorNeutralBackground2); padding: 3px 8px; font-weight: 600; }
+.output-table td { padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.output-table tbody tr { cursor: default; }
+.output-table tbody tr:hover { background: var(--colorSubtleBackgroundHover); }
+.output-table tbody tr.selected { background: var(--colorSubtleBackgroundSelected); }
+.output-table .col-time { width: 92px; }
+.output-table .col-dur { width: 84px; }
+.output-table .col-status { width: 110px; }
+.output-table .col-dir { width: 160px; }
+.output-table .mono { font-family: var(--mono); }
+.output-details { margin: 0; padding: 8px; max-height: 26vh; overflow: auto; font-family: var(--mono); font-size: var(--fontSizeBase200); white-space: pre-wrap; word-break: break-word; user-select: text; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); background: var(--colorNeutralBackground2); }

@@ -1,0 +1,20 @@
+.patch-files { border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); min-height: 80px; max-height: 240px; overflow: auto; }
+.patch-file { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 8px; min-height: 28px; }
+.patch-file:hover { background: var(--hover); }
+.patch-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.patch-add { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.patch-empty { padding: 12px; color: var(--muted); }
+.patch-view { display: flex; gap: 12px; height: min(74vh, 860px); min-height: 0; }
+.patch-commits { width: 26%; min-width: 200px; overflow: auto; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); }
+.patch-commit { padding: 4px 8px; cursor: default; }
+.patch-commit:hover { background: var(--hover); }
+.patch-commit.selected, .patch-fileitem.selected { background: var(--selected); }
+.patch-commit-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.patch-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.patch-head { flex: none; display: flex; flex-direction: column; gap: 2px; max-height: 25%; overflow: auto; }
+.patch-body { flex: 1; display: flex; gap: 8px; min-height: 0; }
+.patch-filelist { width: 30%; min-width: 180px; overflow: auto; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); }
+.patch-fileitem { display: flex; gap: 8px; padding: 0 8px; min-height: 24px; align-items: center; cursor: default; }
+.patch-fileitem:hover { background: var(--hover); }
+.patch-fileitem-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.patch-diff { flex: 1; min-width: 0; overflow: auto; border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); }

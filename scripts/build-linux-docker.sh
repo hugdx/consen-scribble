@@ -28,15 +28,16 @@ GOCACHE_HOST="$(go env GOCACHE 2>/dev/null || echo "$HOME/.cache/go-build")"
 mkdir -p "$GOMODCACHE_HOST" "$GOCACHE_HOST" build/bin
 
 echo "==> Compiling Go (container)"
-# desktop,production are the tags `wails build` uses; webkit2_41 selects WebKitGTK 4.1.
+# production = release build (no devtools); gtk3 selects GTK3 + WebKit2GTK 4.1
+# (Wails v3 defaults to GTK4 + WebKitGTK 6.0).
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   -e HOME=/tmp -e GOFLAGS=-buildvcs=false \
   -e GOMODCACHE=/gomod -e GOCACHE=/gocache \
   -v "$GOMODCACHE_HOST:/gomod" -v "$GOCACHE_HOST:/gocache" \
-  -v "$PWD:/src" -w /src \
+  -v "$PWD:/src" -w /src/backend \
   "$IMAGE" \
-  go build -tags desktop,production,webkit2_41 -trimpath -ldflags "-s -w $GO_LDFLAGS" -o build/bin/consen-scribble .
+  go build -tags production,gtk3 -trimpath -buildvcs=false -ldflags "-w -s $GO_LDFLAGS" -o ../build/bin/consen-scribble .
 
 echo "==> Built build/bin/consen-scribble"
 

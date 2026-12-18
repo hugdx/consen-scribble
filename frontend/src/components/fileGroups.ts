@@ -17,7 +17,9 @@ const byName = (a: string, b: string) => {
 export function treeRows<T>(items: T[], pathOf: (t: T) => string, collapsed: ReadonlySet<string>): TreeRow<T>[] {
   const root: Dir<T> = { name: '', path: '', dirs: new Map(), files: [] }
   for (const it of items) {
-    const parts = pathOf(it).split('/')
+    const full = pathOf(it)
+    const trail = full.endsWith('/') ? '/' : '' // collapsed ignored folder: a leaf, not a directory
+    const parts = (trail ? full.slice(0, -1) : full).split('/')
     let d = root
     for (let i = 0; i < parts.length - 1; i++) {
       let next = d.dirs.get(parts[i])
@@ -27,7 +29,7 @@ export function treeRows<T>(items: T[], pathOf: (t: T) => string, collapsed: Rea
       }
       d = next
     }
-    d.files.push({ name: parts[parts.length - 1], item: it })
+    d.files.push({ name: parts[parts.length - 1] + trail, item: it })
   }
   const rows: TreeRow<T>[] = []
   const walk = (d: Dir<T>, depth: number) => {

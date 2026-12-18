@@ -1,0 +1,5 @@
+.update-banner { flex: none; }
+.update-error { color: var(--colorPaletteRedForeground1, #b10e1c); }
+.update-notes { white-space: pre-wrap; word-break: break-word; margin: 0; max-height: 60vh; overflow: auto; font-family: inherit; }
+.update-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.update-row { display: flex; align-items: center; gap: 8px; }

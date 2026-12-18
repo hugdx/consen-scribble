@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Run Consen - Scribble in development mode (hot reload).
+# Run Consen - Scribble in development mode: Vite dev server + `go run`.
+# No `production` tag, so Wails v3 proxies assets to Vite and devtools are on.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-command -v wails >/dev/null 2>&1 || export PATH="$PATH:$(go env GOPATH)/bin"
-command -v wails >/dev/null 2>&1 || { echo "error: wails not found (go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3)" >&2; exit 1; }
-args=()
-if [ "$(uname -s)" = "Linux" ] && command -v pkg-config >/dev/null 2>&1 && pkg-config --exists webkit2gtk-4.1; then
-  args+=(-tags webkit2_41)
-fi
 [ -d frontend/node_modules ] || (cd frontend && npm ci)
-exec wails dev "${args[@]}" "$@"
+# The embed (all:frontend/dist) needs a dist directory to compile.
+[ -d backend/frontend/dist ] || (cd frontend && npm run build)
+
+(cd frontend && exec npm run dev -- --port 5173 --strictPort) &
+vite=$!
+trap 'kill "$vite" 2>/dev/null || true' EXIT
+
+tags=()
+[ "$(uname -s)" = "Linux" ] && tags=(-tags gtk3)
+cd backend
+FRONTEND_DEVSERVER_URL=http://localhost:5173 go run ${tags[@]+"${tags[@]}"} . "$@"

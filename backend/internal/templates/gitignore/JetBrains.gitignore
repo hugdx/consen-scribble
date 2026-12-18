@@ -1,0 +1,9 @@
+# JetBrains
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+cmake-build-*/
+.idea_modules/
+atlassian-ide-plugin.xml

@@ -21,3 +21,12 @@
 .tag-delete-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; }
 .tag-delete-remote { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tag-delete-remote-pick { min-width: 0; width: 12em; }
+/* Delete several branches / verify tag. */
+.delete-branches-pick { display: flex; flex-direction: column; max-height: 40vh; overflow-y: auto; padding: 2px; }
+.delete-branches-name { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); }
+.delete-branches-merged { font-family: inherit; font-size: var(--fontSizeBase200); color: var(--muted); border: 1px solid var(--border); border-radius: var(--borderRadiusSmall); padding: 0 4px; }
+.delete-branches-list { margin: 4px 0 0; padding-left: 20px; font-family: var(--mono); user-select: text; }
+.verify-output { margin: 8px 0 0; max-height: 40vh; overflow: auto; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--borderRadiusMedium); padding: 6px 8px; font: var(--fontSizeBase300)/1.4 var(--mono); white-space: pre-wrap; word-break: break-all; user-select: text; }
+.branches-gone { color: var(--muted); font-style: italic; }
+.branches-dim { opacity: 0.55; }
+.branches-submodule-status { color: var(--muted); }

@@ -1,155 +1,109 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import {
-  Button, Checkbox, Dropdown, Field as FField, Input, MessageBar, MessageBarBody, Option, SplitButton, Tooltip,
-} from '@fluentui/react-components'
+import { useRef, useState, type ReactElement } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button, CounterBadge, SplitButton, Tooltip } from '@fluentui/react-components'
+import { bgFetchLabel } from './bgFetchText'
 import { ArrowDownRegular, ArrowSyncRegular, ArrowUpRegular, CloudRegular } from '@fluentui/react-icons'
-import { api, errorMessage, type FetchOptions, type OpResult, type PullOptions, type PushOptions, type Remote } from '../../api'
-import { Dialog } from '../../components/Dialog'
+import { api, errorMessage, type FetchOptions, type OpResult, type PullOptions, type PushOptions } from '../../api'
+import { useCommand } from '../../state/hotkeys'
 import { useRepo } from '../../state/repo'
 import { ProgressDialog } from './ProgressDialog'
 import { RemotesDialog } from './RemotesDialog'
+import { requestSubmoduleAutoUpdate } from '../submodules/SubmodulesShared'
+import { opOutcome, type OpOutcome } from '../branches/opOutcome'
+import { reportOutcome } from '../branches/useOp'
+import { FetchDialog } from './FetchDialog'
+import { PullDialog } from './PullDialog'
+import { pullTitle } from './pullForm'
+import { PushDialog } from './PushDialog'
+import { pickDefaultRemote, useDefaultRemote } from './useDefaultRemote'
 import './remote.css'
 
-type Job = { title: string; start: (opId: string) => Promise<unknown>; onSuccess?: (r: any) => void }
+type Job = { title: string; start: (opId: string) => Promise<unknown>; onSuccess?: (r: any) => OpOutcome['kind'] | void }
 type Panel = 'fetch' | 'pull' | 'push' | 'remotes' | null
 
-function useRemotes(): Remote[] {
-  const { notify } = useRepo()
-  const [list, setList] = useState<Remote[]>([])
-  useEffect(() => {
-    api.listRemotes().then(r => setList(r ?? [])).catch(e => notify(errorMessage(e), 'error'))
-  }, [notify])
-  return list
+const quickPushBase: PushOptions = {
+  remote: '', branch: '', refspecs: [], allBranches: false, allTags: false, tagName: '',
+  setUpstream: false, force: false, forceIfIncludes: false, tags: false, recurseSubmodules: '',
 }
 
-function Field({ label, children }: { label: string; children: ReactElement }) {
-  return <FField label={label}>{children}</FField>
-}
-
-function Check({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
-  return <Checkbox checked={checked} onChange={(_, d) => onChange(!!d.checked)} label={<>{children}</>} />
-}
-
-function RemoteSelect({ value, onChange, remotes, emptyLabel }: {
-  value: string; onChange: (v: string) => void; remotes: Remote[]; emptyLabel: string
+function Split({ label, title, icon, onMain, onOptions, badge = 0 }: {
+  label: string; title: ReactElement; icon: ReactElement; onMain: () => void; onOptions: () => void; badge?: number
 }) {
-  return (
-    <Dropdown value={value || emptyLabel} selectedOptions={[value]} onOptionSelect={(_, d) => onChange(d.optionValue ?? '')}>
-      <Option value="">{emptyLabel}</Option>
-      {remotes.map(r => <Option key={r.name} value={r.name}>{r.name}</Option>)}
-    </Dropdown>
-  )
-}
-
-function FetchOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: FetchOptions) => void }) {
-  const remotes = useRemotes()
-  const [o, setO] = useState<FetchOptions>({ remote: '', prune: true, tags: false })
-  return (
-    <Dialog title="Fetch" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" onClick={() => onGo(o)}>Fetch</Button></>}>
-      <div className="remote-form">
-        <Field label="Remote"><RemoteSelect remotes={remotes} emptyLabel="All remotes" value={o.remote} onChange={remote => setO({ ...o, remote })} /></Field>
-        <Check checked={o.prune} onChange={prune => setO({ ...o, prune })}>Prune deleted remote branches</Check>
-        <Check checked={o.tags} onChange={tags => setO({ ...o, tags })}>Fetch all tags</Check>
-      </div>
-    </Dialog>
-  )
-}
-
-function PullOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: PullOptions) => void }) {
-  const remotes = useRemotes()
-  const [o, setO] = useState<PullOptions>({ remote: '', branch: '', rebase: false })
-  return (
-    <Dialog title="Pull" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" onClick={() => onGo(o)}>Pull</Button></>}>
-      <div className="remote-form">
-        <Field label="Remote"><RemoteSelect remotes={remotes} emptyLabel="(upstream)" value={o.remote} onChange={remote => setO({ ...o, remote })} /></Field>
-        <Field label="Remote branch"><Input placeholder="(upstream)" value={o.branch} onChange={(_, d) => setO({ ...o, branch: d.value })} /></Field>
-        <Check checked={o.rebase} onChange={rebase => setO({ ...o, rebase })}>Rebase instead of merge</Check>
-      </div>
-    </Dialog>
-  )
-}
-
-function PushOptionsDialog({ onClose, onGo }: { onClose: () => void; onGo: (o: PushOptions) => void }) {
-  const { status } = useRepo()
-  const remotes = useRemotes()
-  const upstream = status?.upstream ?? ''
-  const upstreamRemote = remotes.map(r => r.name).filter(n => upstream.startsWith(n + '/')).sort((a, b) => b.length - a.length)[0]
-  const [o, setO] = useState<PushOptions>({
-    remote: '', branch: status?.branch ?? '', setUpstream: !upstream, force: false, tags: false,
-  })
-  const remote = o.remote || upstreamRemote || (remotes.find(r => r.name === 'origin') ?? remotes[0])?.name || ''
-  return (
-    <Dialog title="Push" onClose={onClose} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" className={o.force ? 'remote-danger' : undefined} disabled={!remote} onClick={() => onGo({ ...o, remote })}>
-        {o.force ? 'Force push' : 'Push'}</Button></>}>
-      <div className="remote-form">
-        <Field label="Remote">
-          <Dropdown value={remote} selectedOptions={remote ? [remote] : []} onOptionSelect={(_, d) => setO({ ...o, remote: d.optionValue ?? '' })}>
-            {remotes.map(r => <Option key={r.name} value={r.name}>{r.name}</Option>)}
-          </Dropdown>
-        </Field>
-        <Field label="Branch"><Input value={o.branch} onChange={(_, d) => setO({ ...o, branch: d.value })} /></Field>
-        <Check checked={o.setUpstream} onChange={setUpstream => setO({ ...o, setUpstream })}>Set as upstream (track) branch</Check>
-        <Check checked={o.tags} onChange={tags => setO({ ...o, tags })}>Push tags</Check>
-        <Check checked={o.force} onChange={force => setO({ ...o, force })}>Force with lease</Check>
-        {o.force && <MessageBar intent="warning"><MessageBarBody>Overwrites the remote branch if it only contains commits you have seen. Use with care.</MessageBarBody></MessageBar>}
-        {remotes.length === 0 && <MessageBar intent="error"><MessageBarBody>No remotes configured. Use “Remotes…” to add one.</MessageBarBody></MessageBar>}
-      </div>
-    </Dialog>
-  )
-}
-
-function Split({ label, title, icon, onMain, onOptions }: {
-  label: string; title: string; icon: ReactElement; onMain: () => void; onOptions: () => void
-}) {
+  const { t } = useTranslation()
   return (
     <Tooltip content={title} relationship="description">
       <SplitButton appearance="subtle" icon={icon}
-        primaryActionButton={{ onClick: onMain }}
-        menuButton={{ onClick: onOptions, title: `${label} options…`, 'aria-label': `${label} options…` }}>
-        {label}
+        primaryActionButton={{ onClick: onMain, 'aria-label': label }}
+        menuButton={{ onClick: onOptions, title: t('remote.toolbar.options', { label }), 'aria-label': t('remote.toolbar.options', { label }) }}>
+        {badge > 0 && <CounterBadge size="small" count={badge} overflowCount={999} color="informative" />}
       </SplitButton>
     </Tooltip>
   )
 }
 
 export function RemoteToolbar() {
-  const { status, notify } = useRepo()
+  const { t } = useTranslation()
+  const { status, notify, bgFetch } = useRepo()
+  const { defaultRemote } = useDefaultRemote()
   const [panel, setPanel] = useState<Panel>(null)
   const [job, setJob] = useState<Job | null>(null)
 
-  const fetch = (o: FetchOptions) => setJob({ title: 'Fetch', start: id => api.fetch(id, o) })
-  const pull = (o: PullOptions) => setJob({
-    title: 'Pull',
-    start: id => api.pull(id, o),
-    onSuccess: (r: OpResult) => {
-      if (!r.success && r.conflicts?.length) notify(`Pull stopped with conflicts in ${r.conflicts.length} file(s). Resolve them in the Commit tab.`, 'error')
-    },
-  })
-  const push = (o: PushOptions) => setJob({ title: 'Push', start: id => api.push(id, o) })
+  const fetch = (o: FetchOptions) => setJob({ title: t('remote.fetch.title'), start: id => api.fetch(id, o) })
+  const pull = (opts: PullOptions) => {
+    const what = pullTitle(opts.mode) // English: opOutcome builds an English sentence
+    const before = status?.headHash ?? ''
+    setJob({ title: opts.mode === 'fetch' ? t('remote.fetch.title') : t('remote.pull.title'), start: id => api.pull(id, opts), onSuccess: (r: OpResult) => {
+      const o = opOutcome(r, what)
+      reportOutcome(notify, o)
+      if (o.kind === 'ok' && opts.mode !== 'fetch') requestSubmoduleAutoUpdate(before)
+      return o.kind
+    } })
+  }
+  const push = (o: PushOptions) => setJob({ title: t('remote.push.title'), start: id => api.push(id, o) })
   const go = <O,>(fn: (o: O) => void) => (o: O) => { setPanel(null); fn(o) }
+  // Plain `git push` when the branch has an upstream; otherwise push to the default remote and set the upstream.
+  const pushing = useRef(false)
+  const quickPush = async () => {
+    if (pushing.current) return
+    pushing.current = true
+    try { await quickPushNow() } finally { pushing.current = false }
+  }
+  const quickPushNow = async () => {
+    if (status?.detached) { notify(t('remote.toolbar.checkoutToPush'), 'error'); return }
+    if (status?.upstream) { push(quickPushBase); return }
+    try {
+      const remote = pickDefaultRemote((await api.listRemotes() ?? []).map(r => r.name), '')
+      if (!remote) { notify(t('remote.toolbar.noRemotes'), 'error'); return }
+      push({ ...quickPushBase, remote, setUpstream: true })
+    } catch (e) { notify(errorMessage(e), 'error') }
+  }
+  const quickPull = () => pull({ remote: '', url: '', branch: '', mode: '', autostash: false, prune: false })
+  const bgText = bgFetchLabel(bgFetch, Math.floor(Date.now() / 1000))
+  const fetchTitle = <span style={{ whiteSpace: 'pre-line' }}>{t('remote.toolbar.fetchTip') + (bgText ? '\n' + bgText : '')}</span>
+  const free = !job && !panel
+  useCommand('pull', free ? () => setPanel('pull') : null)
+  useCommand('push', free ? () => setPanel('push') : null)
+  useCommand('quickFetch', free ? () => fetch({ remote: '', prune: true, tags: false, unshallow: false }) : null)
+  useCommand('quickPull', free ? quickPull : null)
+  // Git Extensions' default for the F8 "pull or fetch" button is pull.
+  useCommand('quickPullOrFetch', free ? quickPull : null)
+  useCommand('quickPush', free ? () => { void quickPush() } : null)
 
   return (
     <div className="remote-toolbar">
-      <Split label="Fetch" icon={<ArrowSyncRegular />} title="Fetch all remotes (prune)" onMain={() => fetch({ remote: '', prune: true, tags: false })} onOptions={() => setPanel('fetch')} />
-      <Split label="Pull" icon={<ArrowDownRegular />} title="Pull from upstream" onMain={() => pull({ remote: '', branch: '', rebase: false })} onOptions={() => setPanel('pull')} />
-      <Split label="Push" icon={<ArrowUpRegular />} title={status?.upstream ? `Push to ${status.upstream}` : 'Push and set upstream on origin'}
-        onMain={() => push(status?.upstream
-          ? { remote: '', branch: '', setUpstream: false, force: false, tags: false }
-          : { remote: 'origin', branch: '', setUpstream: true, force: false, tags: false })}
+      <Split label={t('remote.fetch.title')} title={fetchTitle}
+        icon={<span className="remote-fetch-icon"><ArrowSyncRegular />{bgFetch?.error && <span className="remote-bg-error" />}</span>} onMain={() => fetch({ remote: '', prune: true, tags: false, unshallow: false })} onOptions={() => setPanel('fetch')} />
+      <Split label={t('remote.pull.title')} icon={<ArrowDownRegular />} title={<>{t('remote.toolbar.pullTip')}</>} onMain={quickPull} badge={status?.behind ?? 0} onOptions={() => setPanel('pull')} />
+      <Split label={t('remote.push.title')} icon={<ArrowUpRegular />} title={<>{status?.upstream ? t('remote.toolbar.pushTo', { upstream: status.upstream }) : t('remote.toolbar.pushSetUpstream', { remote: defaultRemote || t('remote.toolbar.defaultRemote') })}</>}
+        onMain={() => { void quickPush() }} badge={status?.ahead ?? 0}
         onOptions={() => setPanel('push')} />
-      <Tooltip content="Manage remotes" relationship="description">
-        <Button appearance="subtle" icon={<CloudRegular />} onClick={() => setPanel('remotes')}>Remotes…</Button>
+      <Tooltip content={t('remote.toolbar.manage')} relationship="label">
+        <Button appearance="subtle" icon={<CloudRegular />} onClick={() => setPanel('remotes')} />
       </Tooltip>
 
-      {panel === 'fetch' && <FetchOptionsDialog onClose={() => setPanel(null)} onGo={go(fetch)} />}
-      {panel === 'pull' && <PullOptionsDialog onClose={() => setPanel(null)} onGo={go(pull)} />}
-      {panel === 'push' && <PushOptionsDialog onClose={() => setPanel(null)} onGo={go(push)} />}
+      {panel === 'fetch' && <FetchDialog onClose={() => setPanel(null)} onGo={go(fetch)} />}
+      {panel === 'pull' && <PullDialog onClose={() => setPanel(null)} onGo={go(pull)} />}
+      {panel === 'push' && <PushDialog onClose={() => setPanel(null)} />}
       {panel === 'remotes' && <RemotesDialog onClose={() => setPanel(null)} />}
       {job && <ProgressDialog title={job.title} start={job.start} onSuccess={job.onSuccess} onClose={() => setJob(null)} />}
     </div>

@@ -1,0 +1,21 @@
+# C++
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.out
+*.d
+*.gch
+*.pch
+*.slo
+*.lo
+*.ko
+*.mod
+*.gcno
+*.gcda
+compile_commands.json
