@@ -115,7 +115,7 @@ export function CommitDetails({ hash, onSelectHash, onFilterPath, buildEnabled =
           ? <div className="history-details-empty">{hash && !err && !detail ? <Spinner size="tiny" label={placeholder} /> : placeholder}</div>
           : tab === 'commit'
             ? <CommitInfo detail={detail!} onSelectHash={onSelectHash} onNoteChanged={() => setReload(n => n + 1)} />
-            : <CommitDiff source={{ kind: 'commit', hash: hash!, parents: detail!.commit.parents ?? [], parent: 0 }} files={detail!.files ?? []} onFilterPath={onFilterPath} onSelectHash={onSelectHash} />)}
+            : <CommitDiff source={{ kind: 'commit', hash: hash!, parents: detail!.commit.parents ?? [], parent: 0 }} files={detail!.files ?? []} onFilterPath={onFilterPath} onShowInTree={p => { setTab('tree'); onFilterPath?.(p) }} onSelectHash={onSelectHash} />)}
       </div>
     </div>
   )
@@ -287,10 +287,12 @@ function CommitInfo({ detail, onSelectHash, onNoteChanged }: {
 const INDENT = 16
 const EMPTY_FILES: FileChange[] = []
 
-export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHash }: {
+export function CommitDiff({ source, files: propFiles, onFilterPath, onShowInTree, onSelectHash }: {
   source: DiffSource; files: FileChange[]
   /** Diff tab keys: F filters the history by the file, H opens its history. */
   onFilterPath?: (pathspec: string) => void
+  /** Switch to the file tree tab and reveal this file. */
+  onShowInTree?: (pathspec: string) => void
   onSelectHash?: (hash: string) => void
 }) {
   const { t } = useTranslation()
@@ -415,6 +417,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
       SEP,
       ...(commit ? [{ label: t('history.diff.fileHistory'), shortcut: 'H', onClick: () => setHistory(f.path) }] : []),
       ...(onFilterPath ? [{ label: t('history.tree.filterInGrid'), shortcut: 'F', onClick: () => onFilterPath(f.path) }] : []),
+      ...(onShowInTree ? [{ label: t('history.diff.showInFileTree'), shortcut: 'T', onClick: () => onShowInTree(f.path) }] : []),
       ...(commit ? [{ label: t('history.diff.openRevision'), shortcut: 'Ctrl+F3', onClick: () => openRevision(f) }] : []),
     ]
   }
@@ -426,6 +429,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
     const k = keyName(e)
     if (file && k === 'D') { e.preventDefault(); const o = difftoolOptions(effSource, file, ''); if (o) runDifftool(o); return }
     if (file && k === 'F' && onFilterPath) { e.preventDefault(); onFilterPath(file.path); return }
+    if (file && k === 'T' && onShowInTree) { e.preventDefault(); onShowInTree(file.path); return }
     if (file && source.kind === 'commit' && k === 'H') { e.preventDefault(); setHistory(file.path); return }
     if (file && source.kind === 'commit' && k === 'Ctrl+F3') {
       e.preventDefault()

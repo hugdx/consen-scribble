@@ -885,7 +885,8 @@
       "diffReverse": "Reverse (B→A)",
       "diffLocalToRev": "Diff revision vs local",
       "diffLocalToParent": "Diff parent vs local",
-      "cherryPickFile": "Cherry-pick this file…"
+      "cherryPickFile": "Cherry-pick this file…",
+      "showInFileTree": "Show in file tree"
     },
     "fileState": {
       "modified": "modified",
@@ -1318,7 +1319,9 @@
       "addGitignore": "Add file to .gitignore",
       "addExclude": "Add file to .git/info/exclude",
       "moveRename": "Move/Rename file…",
-      "stopTracking": "Stop tracking this file"
+      "stopTracking": "Stop tracking this file",
+      "copyAiPrompt": "Copy AI prompt to clipboard",
+      "aiPromptCopied": "AI prompt with diffs copied to clipboard"
     },
     "move": {
       "title": "Move/Rename file",

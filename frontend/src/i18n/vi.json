@@ -879,7 +879,8 @@
       "diffReverse": "Đảo ngược (B→A)",
       "diffLocalToRev": "Diff revision vs file local",
       "diffLocalToParent": "Diff parent vs file local",
-      "cherryPickFile": "Cherry-pick file này…"
+      "cherryPickFile": "Cherry-pick file này…",
+      "showInFileTree": "Hiển thị trong file tree"
     },
     "fileState": {
       "modified": "đã sửa",
@@ -1306,7 +1307,9 @@
       "addGitignore": "Thêm tệp vào .gitignore",
       "addExclude": "Thêm tệp vào .git/info/exclude",
       "moveRename": "Di chuyển/Đổi tên file…",
-      "stopTracking": "Dừng theo dõi file này"
+      "stopTracking": "Dừng theo dõi file này",
+      "copyAiPrompt": "Sao chép AI prompt vào clipboard",
+      "aiPromptCopied": "Đã sao chép AI prompt kèm diffs vào clipboard"
     },
     "move": {
       "title": "Di chuyển/Đổi tên file",

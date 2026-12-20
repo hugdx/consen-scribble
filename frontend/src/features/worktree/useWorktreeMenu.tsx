@@ -4,7 +4,7 @@ import { Button, Field, Spinner, Text, Textarea } from '@fluentui/react-componen
 import {
   AddRegular, ArchiveRegular, ArrowCounterclockwiseRegular, ArrowMaximizeVerticalRegular, ArrowMinimizeVerticalRegular, SelectAllOnRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, ArrowSwapRegular, CheckmarkRegular,
   CopyRegular, DeleteRegular, DocumentDismissRegular, EyeOffRegular, WrenchRegular, FolderOpenRegular, HistoryRegular,
-  OpenRegular, PersonBoardRegular, SearchRegular, TextBulletListSquareEditRegular, WarningRegular,
+  OpenRegular, PersonBoardRegular, SearchRegular, TextBulletListSquareEditRegular, WarningRegular, LightbulbRegular,
 } from '@fluentui/react-icons'
 import { api, errorMessage, type DiffHunk, type FileChange, type FileDiff, type WorktreePathInfo } from '../../api'
 import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
@@ -105,6 +105,19 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       const o = difftoolOptions({ kind: 'worktree', staged: t.area === 'staged' }, f, '')
       if (o) api.runDifftool(o).catch(fail)
     },
+    copyAiPrompt: (t: Target) => {
+      const staged = t.area === 'staged'
+      const diffs = paths(t).map(async p => {
+        const d = await api.getWorkingDiff(p, staged)
+        return d.binary ? `--- ${p} (binary)` : d.raw
+      })
+      void Promise.all(diffs).then(results => {
+        const prompt = results.join('\n\n') + '\n\n---\n\nPlease review these changes and suggest improvements.'
+        navigator.clipboard?.writeText(prompt)
+          .then(() => notify(tr('commit.menu.aiPromptCopied')))
+          .catch(() => notify(tr('commit.menu.copyFailed'), 'error'))
+      })
+    },
   }
   const difftoolable = (t: Target, f: FileChange | null) =>
     t.area !== 'conflicts' && !!f && f.state !== 'untracked' && f.state !== 'ignored' && f.state !== 'conflicted'
@@ -194,6 +207,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       ...show(t.area !== 'conflicts', { label: tr('commit.menu.deleteFile'), icon: <DeleteRegular />, shortcut: 'Del', danger: true, disabled: !canDestroy(t.files) || (n > 1 ? false : !exists), onClick: () => act.delete(t) }),
       SEP,
       copyPaths,
+      ...show(t.area !== 'conflicts', { label: tr('commit.menu.copyAiPrompt'), icon: <LightbulbRegular />, shortcut: 'Ctrl+I', onClick: () => act.copyAiPrompt(t) }),
       { label: tr('commit.menu.showInFolder'), icon: <FolderOpenRegular />, disabled: !where || !exists, onClick: () => where && api.showInFolder(where).catch(fail) },
       SEP,
       { label: tr('commit.menu.fileHistory'), icon: <HistoryRegular />, shortcut: 'H', disabled: !where, onClick: () => where && history(where, dir !== undefined) },
@@ -247,6 +261,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       void stat(f).then(wt => { if (wt?.exists) act.moveFile(f) })
       return true
     }
+    if (k === 'i' && ctrl && !e.shiftKey && !e.altKey && t.area !== 'conflicts') { act.copyAiPrompt(t); return true }
     return false
   }
 
