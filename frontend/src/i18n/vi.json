@@ -1299,7 +1299,23 @@
       "assumeUnchanged": "Assume unchanged",
       "skipWorktree": "Skip worktree",
       "addGitignore": "Thêm tệp vào .gitignore",
-      "addExclude": "Thêm tệp vào .git/info/exclude"
+      "addExclude": "Thêm tệp vào .git/info/exclude",
+      "moveRename": "Di chuyển/Đổi tên file…",
+      "stopTracking": "Dừng theo dõi file này"
+    },
+    "move": {
+      "title": "Di chuyển/Đổi tên file",
+      "oldPath": "Đường dẫn hiện tại",
+      "newPath": "Đường dẫn mới",
+      "move": "Di chuyển/Đổi tên",
+      "moved": "Đã di chuyển {{path}} thành {{dest}}",
+      "moveFailed": "Di chuyển thất bại"
+    },
+    "stopTracking": {
+      "title": "Dừng theo dõi file(s)",
+      "ok": "Dừng theo dõi",
+      "text": "Xóa {{what}} khỏi index của git? Các file vẫn ở trên đĩa nhưng sẽ hiện như untracked.",
+      "done": "Đã dừng theo dõi {{n}} file(s)"
     },
     "markedAssume": "Đã đánh dấu {{n}} tệp là assume-unchanged",
     "markedSkip": "Đã đánh dấu {{n}} tệp là skip-worktree",

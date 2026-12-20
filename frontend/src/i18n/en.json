@@ -1311,7 +1311,23 @@
       "assumeUnchanged": "Assume unchanged",
       "skipWorktree": "Skip worktree",
       "addGitignore": "Add file to .gitignore",
-      "addExclude": "Add file to .git/info/exclude"
+      "addExclude": "Add file to .git/info/exclude",
+      "moveRename": "Move/Rename file…",
+      "stopTracking": "Stop tracking this file"
+    },
+    "move": {
+      "title": "Move/Rename file",
+      "oldPath": "Current path",
+      "newPath": "New path",
+      "move": "Move/Rename",
+      "moved": "Moved {{path}} to {{dest}}",
+      "moveFailed": "Move failed"
+    },
+    "stopTracking": {
+      "title": "Stop tracking file(s)",
+      "ok": "Stop tracking",
+      "text": "Remove {{what}} from the git index? The files stay on disk but will appear as untracked.",
+      "done": "Stopped tracking {{n}} file(s)"
     },
     "markedAssume": "Marked {{n}} file(s) assume-unchanged",
     "markedSkip": "Marked {{n}} file(s) skip-worktree",

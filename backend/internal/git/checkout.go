@@ -188,3 +188,25 @@ func (r *Runner) CreateOrphanBranch(ctx context.Context, name, start string, cle
 	_, err := r.Run(ctx, nil, args...)
 	return err
 }
+
+// MoveFile renames/moves oldPath to newPath using git mv.
+func (r *Runner) MoveFile(ctx context.Context, oldPath, newPath string) error {
+	if oldPath == "" || newPath == "" {
+		return errors.New("empty path in move")
+	}
+	if oldPath == newPath {
+		return nil
+	}
+	_, err := r.Run(ctx, nil, "mv", "--", oldPath, newPath)
+	return err
+}
+
+// StopTracking removes paths from the index (git rm --cached) without deleting
+// them from the working tree.
+func (r *Runner) StopTracking(ctx context.Context, paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	_, err := r.Run(ctx, nil, append([]string{"rm", "--cached", "--"}, paths...)...)
+	return err
+}

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Field, Spinner, Text, Textarea } from '@fluentui/react-components'
 import {
-  AddRegular, ArchiveRegular, ArrowCounterclockwiseRegular, ArrowMaximizeVerticalRegular, ArrowMinimizeVerticalRegular, SelectAllOnRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, CheckmarkRegular,
+  AddRegular, ArchiveRegular, ArrowCounterclockwiseRegular, ArrowMaximizeVerticalRegular, ArrowMinimizeVerticalRegular, SelectAllOnRegular, ArrowDownRegular, ArrowUndoRegular, ArrowUpRegular, ArrowSwapRegular, CheckmarkRegular,
   CopyRegular, DeleteRegular, DocumentDismissRegular, EyeOffRegular, WrenchRegular, FolderOpenRegular, HistoryRegular,
   OpenRegular, PersonBoardRegular, SearchRegular, TextBulletListSquareEditRegular, WarningRegular,
 } from '@fluentui/react-icons'
@@ -33,6 +33,8 @@ type Dlg =
   | { kind: 'stashFiles'; paths: string[]; untracked: boolean }
   | { kind: 'find' }
   | { kind: 'flagged' }
+  | { kind: 'moveFile'; path: string }
+  | { kind: 'stopTracking'; paths: string[] }
   | null
 
 interface Target {
@@ -97,6 +99,8 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
     history: (f: FileChange) => history(f.path, false),
     blame: (f: FileChange) => setDlg({ kind: 'blame', path: f.path }),
     find: () => setDlg({ kind: 'find' }),
+    moveFile: (f: FileChange) => setDlg({ kind: 'moveFile', path: f.path }),
+    stopTracking: (t: Target) => setDlg({ kind: 'stopTracking', paths: paths(t) }),
     difftool: (t: Target, f: FileChange) => {
       const o = difftoolOptions({ kind: 'worktree', staged: t.area === 'staged' }, f, '')
       if (o) api.runDifftool(o).catch(fail)
@@ -186,6 +190,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       SEP,
       ...show(dir === undefined && t.area !== 'conflicts', { label: tr('commit.menu.openDifftool'), icon: <OpenRegular />, shortcut: 'D', disabled: n !== 1 || !difftoolable(t, f), onClick: () => f && act.difftool(t, f) }),
       { label: tr('commit.menu.openWorkingFile'), icon: <OpenRegular />, shortcut: 'Shift+F4', disabled: !where || !exists, onClick: () => where && api.openWorkingFile(where).catch(fail) },
+      ...show(dir === undefined && !!one, { label: tr('commit.menu.moveRename'), icon: <ArrowSwapRegular />, shortcut: 'M', disabled: !exists, onClick: () => f && act.moveFile(f) }),
       ...show(t.area !== 'conflicts', { label: tr('commit.menu.deleteFile'), icon: <DeleteRegular />, shortcut: 'Del', danger: true, disabled: !canDestroy(t.files) || (n > 1 ? false : !exists), onClick: () => act.delete(t) }),
       SEP,
       copyPaths,
@@ -201,6 +206,7 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
           children: [
             { label: tr('commit.menu.assumeUnchanged'), disabled: !taggable(t), onClick: () => flag(t, 'assume') },
             { label: tr('commit.menu.skipWorktree'), disabled: !taggable(t), onClick: () => flag(t, 'skip') },
+            { label: tr('commit.menu.stopTracking'), disabled: !taggable(t), onClick: () => act.stopTracking(t) },
           ],
         },
         SEP,
@@ -237,6 +243,10 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
       void stat(f).then(wt => blameable(f, wt) ? act.blame(f) : notify(tr('commit.noBlame', { path: f.path }), 'error'))
       return true
     }
+    if (k === 'm' && plain && t.files.length === 1 && f) {
+      void stat(f).then(wt => { if (wt?.exists) act.moveFile(f) })
+      return true
+    }
     return false
   }
 
@@ -270,6 +280,15 @@ export function useWorktreeMenu({ lists, stage, unstage, discard, history, revea
     case 'stashFiles': dialog = <StashFilesDialog paths={dlg.paths} includeUntracked={dlg.untracked} onClose={close} />; break
     case 'flagged': dialog = <FlaggedFilesDialog onClose={close} />; break
     case 'ignore': dialog = <IgnoreDialog paths={dlg.paths} exclude={dlg.exclude} onClose={close} />; break
+    case 'moveFile': dialog = <MoveFileDialog path={dlg.path} onClose={close} />; break
+    case 'stopTracking': {
+      const d = dlg
+      const what = d.paths.length === 1 ? d.paths[0] : tr('commit.nFiles', { n: d.paths.length })
+      dialog = <ConfirmDialog confirmKey="discardChanges" title={tr('commit.stopTracking.title')} okLabel={tr('commit.stopTracking.ok')}
+        text={tr('commit.stopTracking.text', { what })}
+        onOk={() => void run(() => api.stopTracking(d.paths).then(() => notify(tr('commit.stopTracking.done', { n: d.paths.length }))))} onClose={close} />
+      break
+    }
     case 'find': {
       const all = [...new Set([...lists.unstaged, ...lists.staged, ...lists.conflicts].map(f => f.path))]
       const areaOf = (p: string): Area =>
@@ -334,6 +353,35 @@ function HunkDialog({ path, mode, onClose }: { path: string; mode: 'stage' | 're
           : empty ? <div className="diff-empty">{t('commit.hunks.none')}</div>
           : <DiffView diff={diff} renderHunkActions={actions} />}
       </div>
+    </Dialog>
+  )
+}
+
+/** Move/Rename a file (git mv). */
+function MoveFileDialog({ path, onClose }: { path: string; onClose: () => void }) {
+  const { t } = useTranslation()
+  const { run, notify } = useRepo()
+  const [newPath, setNewPath] = useState(path)
+
+  const ok = () => {
+    if (newPath === path) return
+    void run(() =>
+      api.moveFile(path, newPath)
+        .then(() => notify(t('commit.move.moved', { path, dest: newPath })))
+        .catch(e => notify(t('commit.move.moveFailed') + ': ' + String(e)))
+    )
+    onClose()
+  }
+
+  return (
+    <Dialog title={t('commit.move.title')} onClose={onClose} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button appearance="primary" disabled={newPath === path || !newPath.trim()} onClick={ok}>
+        {t('commit.move.move')}
+      </Button>
+    </>}>
+      <Field label={t('commit.move.oldPath')}><Text><span style={{ userSelect: 'all' }}>{path}</span></Text></Field>
+      <Field label={t('commit.move.newPath')}><input className="w-full" value={newPath} onChange={e => setNewPath((e.target as HTMLInputElement).value)} /></Field>
     </Dialog>
   )
 }

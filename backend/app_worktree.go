@@ -215,3 +215,32 @@ func (a *App) StageIgnored(paths []string) error {
 	}
 	return r.StageIgnored(a.ctx, paths)
 }
+
+// MoveFile renames/moves oldPath to newPath (git mv for tracked, OS rename for untracked).
+func (a *App) MoveFile(oldPath, newPath string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.MoveFile(a.ctx, oldPath, newPath)
+}
+
+// StopTracking removes paths from the index (git rm --cached) without deleting
+// them from the working tree.
+func (a *App) StopTracking(paths []string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.StopTracking(a.ctx, paths)
+}
+
+// CheckoutFileFromRevision checks out a single file from rev into the working
+// tree (cherry-pick changes of one file).
+func (a *App) CheckoutFileFromRevision(rev, path string) error {
+	r, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return r.CheckoutPathFromRevision(a.ctx, rev, path)
+}
