@@ -41,9 +41,9 @@ Git Extensions có 3 khu vực context menu:
 - **consen:** Partial — có submodule dialog riêng nhưng không trong context menu của file list
 - **Implement:** Thêm submenu khi item là submodule
 
-### 1.7 "Copy AI prompt to clipboard"
+### 1.7 "Copy AI prompt to clipboard" ✅ DONE
 - **GE:** Copy diff của các file đã chọn + prompt prefix/suffix vào clipboard cho AI
-- **consen:** ❌ Chưa có
+- **consen:** ✅ Đã có (Ctrl+I)
 - **Implement:** Lấy diff, thêm prompt template, copy vào clipboard
 
 ---
@@ -66,9 +66,9 @@ Git Extensions có 3 khu vực context menu:
   - Remember first/second rev for diff — còn thiếu
 - **consen:** ✅ Có submenu Advanced difftool (reverse, local diff)
 
-### 2.3 "Show in file tree" / "Filter file in grid"
+### 2.3 "Show in file tree" / "Filter file in grid" ✅ DONE
 - **GE:** Tới tab file tree, select/highlight file tương ứng
-- **consen:** ❌ Chưa có
+- **consen:** ✅ Đã có (T key shortcut in diff tab → switches to tree tab + filters)
 - **Implement:** Chuyển tab, select file
 
 ### 2.4 "Open in Visual Studio"
@@ -160,8 +160,8 @@ func (a *App) GetRevisionBlob(rev, path string) ([]byte, error)
 ### Phase 3 — Nice to have
 7. ✅ Show in file tree (cross-panel navigation)
 8. ✅ Copy AI prompt
-9. ✅ Submodule context menu items
+9. ⬜ Submodule context menu items — chưa có trong context menu
 
 ### Phase 4 — View settings
-10. ✅ Sort and group by
-11. ✅ Refresh on form focus
+10. ⬜ Sort and group by
+11. ⬜ Refresh on form focus
