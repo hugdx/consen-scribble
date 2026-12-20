@@ -880,7 +880,12 @@
       "parentN": "Parent {{n}} ({{hash}})",
       "combined": "Combined diff (all parents)",
       "againstParent": "Diff against parent",
-      "noChanges": "No file changes"
+      "noChanges": "No file changes",
+      "advancedDifftool": "Advanced difftool",
+      "diffReverse": "Reverse (B→A)",
+      "diffLocalToRev": "Diff revision vs local",
+      "diffLocalToParent": "Diff parent vs local",
+      "cherryPickFile": "Cherry-pick this file…"
     },
     "fileState": {
       "modified": "modified",

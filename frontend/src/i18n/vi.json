@@ -874,7 +874,12 @@
       "parentN": "Parent {{n}} ({{hash}})",
       "combined": "Combined diff (tất cả parent)",
       "againstParent": "Diff so với parent",
-      "noChanges": "Không có thay đổi tệp"
+      "noChanges": "Không có thay đổi tệp",
+      "advancedDifftool": "Difftool nâng cao",
+      "diffReverse": "Đảo ngược (B→A)",
+      "diffLocalToRev": "Diff revision vs file local",
+      "diffLocalToParent": "Diff parent vs file local",
+      "cherryPickFile": "Cherry-pick file này…"
     },
     "fileState": {
       "modified": "đã sửa",

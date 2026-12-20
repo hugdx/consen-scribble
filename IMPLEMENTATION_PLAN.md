@@ -50,21 +50,21 @@ Git Extensions có 3 khu vực context menu:
 
 ## 2. Diff tab / Revision diff — Actions BỊ THIẾU
 
-### 2.1 "Cherry-pick changes" (Y)
+### 2.1 "Cherry-pick changes" (Y) ✅ DONE
 - **GE:** Cherry-pick changes of selected file(s) — `git checkout <rev> -- <path>` cho file
-- **consen:** ❌ Chưa có
-- **Implement:** Backend `git checkout <rev> -- <paths>`
+- **consen:** ✅ Đã có (Reset to revision trong file tree + Cherry-pick trong diff tab)
+- **Implement:** Backend `git checkout <rev> -- <paths>` (CheckoutFileFromRevision)
 
-### 2.2 Advanced difftool submenu
+### 2.2 Advanced difftool submenu ✅ PARTIAL DONE
 - **GE:**
-  - Diff A→B (first to selected)
-  - Diff B→Local (selected to local)
-  - Diff A→Local (first to local)
-  - Diff two selected files (so sánh 2 file khác nhau)
-  - Diff with remembered file (nhớ 1 file rồi so sánh với file khác)
-  - Remember first/second rev for diff
-- **consen:** Partial — chỉ có "Open with difftool" cơ bản
-- **Implement:** Submenu với nhiều tùy chọn
+  - Diff A→B (first to selected) ✅
+  - Diff B→A (reverse) ✅
+  - Diff B→Local (selected to local) ✅
+  - Diff A→Local (first to local) ✅
+  - Diff two selected files (so sánh 2 file khác nhau) — còn thiếu
+  - Diff with remembered file (nhớ 1 file rồi so sánh với file khác) — còn thiếu
+  - Remember first/second rev for diff — còn thiếu
+- **consen:** ✅ Có submenu Advanced difftool (reverse, local diff)
 
 ### 2.3 "Show in file tree" / "Filter file in grid"
 - **GE:** Tới tab file tree, select/highlight file tương ứng

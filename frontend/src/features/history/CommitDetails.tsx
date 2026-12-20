@@ -4,8 +4,9 @@ import { Button, CounterBadge, Dropdown, Option, Spinner, Tab, TabList, Text, Te
 import {
   DocumentTextRegular, BranchCompareRegular, FolderListRegular, ShieldKeyholeRegular, WrenchRegular,
   ChevronDownRegular, ChevronRightRegular, FolderFilled, FolderOpenFilled,
+  OpenRegular, SplitHorizontalRegular,
 } from '@fluentui/react-icons'
-import { api, errorMessage, type CommitDetail, type Containment, type FileChange, type FileDiff, type Signature } from '../../api'
+import { api, errorMessage, type CommitDetail, type Containment, type DifftoolOptions, type FileChange, type FileDiff, type Signature } from '../../api'
 import { DiffView } from '../../components/DiffView'
 import { BinaryView } from '../../components/BinaryView'
 import { ContextMenu, SEP, type MenuItem } from '../../components/ContextMenu'
@@ -293,7 +294,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
   onSelectHash?: (hash: string) => void
 }) {
   const { t } = useTranslation()
-  const { notify, revision } = useRepo()
+  const { run, notify, revision } = useRepo()
   const hash = source.kind === 'commit' ? source.hash : ''
   const parents = source.kind === 'commit' ? source.parents : []
   const isMerge = parents.length > 1
@@ -351,10 +352,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
   const fail = (e: unknown) => notify(errorMessage(e), 'error')
   // The source with the parent actually shown (a merge can be diffed against any parent).
   const effSource = { ...source, parent } as DiffSource
-  const runDifftool = (f: FileChange | null, tool: string) => {
-    const o = difftoolOptions(effSource, f, tool)
-    if (o) api.runDifftool(o).catch(fail)
-  }
+  const runDifftool = (opts: DifftoolOptions) => api.runDifftool(opts).catch(fail)
   const openRevision = (f: FileChange) => {
     // A deleted file only exists in the parent.
     void api.openRevisionFile(f.state === 'deleted' ? `${hash}^` : hash, f.path).catch(fail)
@@ -365,18 +363,55 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
     setMenu({ x: e.clientX, y: e.clientY, f })
     api.listDifftools().then(setTools).catch(() => setTools([]))
   }
+
+  /** Build a DifftoolOptions from explicit base/target; tool '' = default. */
+  const buildDifftool = (base: string | undefined, target: string | undefined, cached: boolean, f: FileChange): DifftoolOptions | null => {
+    const o = difftoolOptions(effSource, f, '')
+    if (o === null) return null
+    return { ...o, base: base ?? o.base, target: target ?? o.target, cached }
+  }
+  const cherryPick = (f: FileChange) => {
+    if (source.kind !== 'commit') return
+    void run(() => api.checkoutFileFromRevision(hash, f.path)
+      .then(() => notify(t('history.tree.resetDone', { path: f.path, rev: hash.slice(0, 7) }))))
+  }
+
   const menuItems = (f: FileChange): MenuItem[] => {
     const off = difftoolOptions(effSource, f, '') === null // root commit
     const commit = source.kind === 'commit'
+    const toolOpt = difftoolOptions(effSource, f, '')
+
+    // Build the "Open with" submenu (specific tool).
+    const openWithChildren = tools === null ? [{ label: t('common.loading'), disabled: true, onClick: () => {} }]
+      : tools.length === 0 ? [{ label: t('history.diff.noTools'), disabled: true, onClick: () => {} }]
+      : tools.map(tool => ({ label: tool, onClick: () => { const o = difftoolOptions(effSource, f, tool); if (o) runDifftool(o) } }))
+
+    // Advanced difftool: extra diff combinations for commit sources.
+    const advancedItems: MenuItem[] = []
+    if (commit && toolOpt !== null) {
+      const parentHash = parents[parent >= 1 ? parent : 0] // the parent we compare against
+      const reverse = { ...toolOpt, base: hash, target: parentHash }
+      const localToRev = { ...toolOpt, base: hash, target: '' } // commit vs working tree
+      const localToParent = parentHash ? { base: parentHash, target: '', cached: false, path: f.path, oldPath: f.oldPath ?? '', tool: '' } : null
+      advancedItems.push(
+        { label: t('history.diff.diffReverse'), icon: <SplitHorizontalRegular />, onClick: () => runDifftool(reverse) },
+        { label: t('history.diff.diffLocalToRev'), icon: <OpenRegular />, onClick: () => runDifftool(localToRev) },
+        ...(parentHash ? [{ label: t('history.diff.diffLocalToParent'), icon: <OpenRegular />, onClick: () => runDifftool(localToParent!) }] : []),
+      )
+    }
+
     return [
-      { label: t('history.diff.openDifftool'), shortcut: 'D', bold: true, disabled: off, onClick: () => runDifftool(f, '') },
+      { label: t('history.diff.openDifftool'), shortcut: 'D', bold: true, disabled: off, onClick: () => { const o = difftoolOptions(effSource, f, ''); if (o) runDifftool(o) } },
       {
         label: t('history.diff.openWith'), disabled: off, onClick: () => {},
-        children: tools === null ? [{ label: t('common.loading'), disabled: true, onClick: () => {} }]
-          : tools.length === 0 ? [{ label: t('history.diff.noTools'), disabled: true, onClick: () => {} }]
-          : tools.map(tool => ({ label: tool, onClick: () => runDifftool(f, tool) })),
+        children: openWithChildren,
       },
-      { label: t('history.diff.diffAll'), disabled: off, onClick: () => runDifftool(null, '') },
+      ...show(!!advancedItems.length, {
+        label: t('history.diff.advancedDifftool'), icon: <OpenRegular />, onClick: () => {},
+        children: advancedItems,
+      }),
+      { label: t('history.diff.diffAll'), disabled: off, onClick: () => { const o = difftoolOptions(effSource, null, ''); if (o) runDifftool(o) } },
+      ...show(commit, [SEP, { label: t('history.diff.cherryPickFile'), shortcut: 'Y', onClick: () => cherryPick(f) }]),
       SEP,
       ...(commit ? [{ label: t('history.diff.fileHistory'), shortcut: 'H', onClick: () => setHistory(f.path) }] : []),
       ...(onFilterPath ? [{ label: t('history.tree.filterInGrid'), shortcut: 'F', onClick: () => onFilterPath(f.path) }] : []),
@@ -384,9 +419,12 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
     ]
   }
 
+  // Helper: conditionally include a menu item.
+  const show = (cond: boolean, m: MenuItem | MenuItem[]): MenuItem[] => cond ? (Array.isArray(m) ? m : [m]) : []
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     const k = keyName(e)
-    if (file && k === 'D') { e.preventDefault(); runDifftool(file, ''); return }
+    if (file && k === 'D') { e.preventDefault(); const o = difftoolOptions(effSource, file, ''); if (o) runDifftool(o); return }
     if (file && k === 'F' && onFilterPath) { e.preventDefault(); onFilterPath(file.path); return }
     if (file && source.kind === 'commit' && k === 'H') { e.preventDefault(); setHistory(file.path); return }
     if (file && source.kind === 'commit' && k === 'Ctrl+F3') {
@@ -394,6 +432,7 @@ export function CommitDiff({ source, files: propFiles, onFilterPath, onSelectHas
       openRevision(file)
       return
     }
+    if (file && source.kind === 'commit' && k === 'Y') { e.preventDefault(); cherryPick(file); return }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     const i = shown.findIndex(f => f.path === file?.path)
