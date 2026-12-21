@@ -34,15 +34,17 @@ func (u *ui) runSimple(title string, f func(ctx context.Context) error) {
 
 // openText shows text in a page of its own.
 func (u *ui) openText(title, path string, load func(ctx context.Context) (string, error)) {
-	p := u.newTable(title, []tableCol{{title: "Path"}}, func(context.Context) ([]tableRow, error) {
-		return []tableRow{{cells: []string{path}}}, nil
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		p := u.newTable(title, []tableCol{{title: "Path"}}, func(context.Context) ([]tableRow, error) {
+			return []tableRow{{cells: []string{path}}}, nil
+		})
+		p.static, p.fraction = true, 0.18
+		p.detail = func(ctx context.Context, _ tableRow) (*diffDoc, error) {
+			s, err := load(ctx)
+			return newTextDoc(path, s, true), err
+		}
+		return p
 	})
-	p.static, p.fraction = true, 0.18
-	p.detail = func(ctx context.Context, _ tableRow) (*diffDoc, error) {
-		s, err := load(ctx)
-		return newTextDoc(path, s, true), err
-	}
-	u.openPage(p)
 }
 
 func fileText(c git.FileContent) string {
@@ -57,26 +59,28 @@ func fileText(c git.FileContent) string {
 
 // openTree lists the files of a commit.
 func (u *ui) openTree(rev string) {
-	m := u.m
-	p := u.newTable(trf("Files at %s", short(rev)), []tableCol{{title: "Path"}}, func(ctx context.Context) ([]tableRow, error) {
-		list, err := m.git.ListTree(ctx, rev)
-		rows := make([]tableRow, len(list))
-		for i, e := range list {
-			rows[i] = tableRow{cells: []string{e.Path}, data: e}
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(trf("Files at %s", short(rev)), []tableCol{{title: "Path"}}, func(ctx context.Context) ([]tableRow, error) {
+			list, err := m.git.ListTree(ctx, rev)
+			rows := make([]tableRow, len(list))
+			for i, e := range list {
+				rows[i] = tableRow{cells: []string{e.Path}, data: e}
+			}
+			return rows, err
+		})
+		p.static = true
+		p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
+			e := r.data.(git.TreeEntry)
+			if e.Submodule {
+				return newTextDoc(e.Path, "Submodule", false), nil
+			}
+			c, err := m.git.FileContent(ctx, rev, e.Path)
+			return newTextDoc(e.Path, fileText(c), true), err
 		}
-		return rows, err
+		p.menu = func(r tableRow) []menuItem { return u.fileMenu(rev, r.data.(git.TreeEntry).Path) }
+		return p
 	})
-	p.static = true
-	p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
-		e := r.data.(git.TreeEntry)
-		if e.Submodule {
-			return newTextDoc(e.Path, "Submodule", false), nil
-		}
-		c, err := m.git.FileContent(ctx, rev, e.Path)
-		return newTextDoc(e.Path, fileText(c), true), err
-	}
-	p.menu = func(r tableRow) []menuItem { return u.fileMenu(rev, r.data.(git.TreeEntry).Path) }
-	u.openPage(p)
 }
 
 // fileMenu are the actions on a file of a commit.
@@ -134,37 +138,39 @@ func (u *ui) diffToolMenu(rev string, fileIdx int, path string) []menuItem {
 }
 
 func (u *ui) openFileHistory(rev, file string) {
-	m := u.m
-	const limit = 2000
-	p := u.newTable(trf("History of %s", file), []tableCol{{title: "Commit", width: 80}, {title: "Date", width: 130}, {title: "Author", width: 150}, {title: "Subject"}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, _, err := m.git.LogCommits(ctx, git.LogOptions{Revision: rev, Path: file, Follow: true, Limit: limit})
-			rows := make([]tableRow, len(list))
-			for i, c := range list {
-				slim(&c)
-				rows[i] = tableRow{cells: []string{shortHash(c.Hash), shortDate(c.AuthorDate), c.AuthorName, c.Subject}, data: c}
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		const limit = 2000
+		p := u.newTable(trf("History of %s", file), []tableCol{{title: "Commit", width: 80}, {title: "Date", width: 130}, {title: "Author", width: 150}, {title: "Subject"}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, _, err := m.git.LogCommits(ctx, git.LogOptions{Revision: rev, Path: file, Follow: true, Limit: limit})
+				rows := make([]tableRow, len(list))
+				for i, c := range list {
+					slim(&c)
+					rows[i] = tableRow{cells: []string{shortHash(c.Hash), shortDate(c.AuthorDate), c.AuthorName, c.Subject}, data: c}
+				}
+				return rows, err
+			})
+		p.static = true
+		at := func(r tableRow) (string, string) {
+			c := r.data.(git.Commit)
+			if c.Path != "" {
+				return c.Hash, c.Path // the name before a rename
 			}
-			return rows, err
-		})
-	p.static = true
-	at := func(r tableRow) (string, string) {
-		c := r.data.(git.Commit)
-		if c.Path != "" {
-			return c.Hash, c.Path // the name before a rename
+			return c.Hash, file
 		}
-		return c.Hash, file
-	}
-	p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
-		h, f := at(r)
-		d, err := m.git.CommitFileDiffWith(ctx, h, f, git.DiffOptions{})
-		return newDiffDoc(d), err
-	}
-	p.open = func(r tableRow) { u.goTo(r.data.(git.Commit).Hash) }
-	p.menu = func(r tableRow) []menuItem {
-		h, f := at(r)
-		return append([]menuItem{{label: tr("Show in the history"), do: func() { u.goTo(h) }}}, u.fileMenu(h, f)...)
-	}
-	u.openPage(p)
+		p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
+			h, f := at(r)
+			d, err := m.git.CommitFileDiffWith(ctx, h, f, git.DiffOptions{})
+			return newDiffDoc(d), err
+		}
+		p.open = func(r tableRow) { u.goTo(r.data.(git.Commit).Hash) }
+		p.menu = func(r tableRow) []menuItem {
+			h, f := at(r)
+			return append([]menuItem{{label: tr("Show in the history"), do: func() { u.goTo(h) }}}, u.fileMenu(h, f)...)
+		}
+		return p
+	})
 }
 
 // goTo selects a commit in the History tab, loading further pages or leaving
@@ -173,7 +179,6 @@ func (u *ui) goTo(hash string) {
 	m := u.m
 	show := func() {
 		u.leavePages(func() {
-			u.tab = tabHistory
 			if i := m.find(hash); i >= 0 {
 				m.selectCommit(i)
 				u.showRow(i)
@@ -190,47 +195,49 @@ func (u *ui) goTo(hash string) {
 }
 
 func (u *ui) openBlame(rev, file string) {
-	m := u.m
-	p := u.newTable(trf("Blame of %s", file), []tableCol{{title: "Commit", width: 76}, {title: "Date", width: 84}, {title: "Author", width: 120}, {title: "Line", width: 50}, {title: "Text", mono: true}},
-		func(ctx context.Context) ([]tableRow, error) {
-			b, err := m.git.BlameWith(ctx, rev, file, git.BlameOptions{IgnoreWhitespace: prefs.BlameWhitespace, DetectMoves: prefs.BlameMoves})
-			if err == nil && (b.Binary || b.TooLarge) {
-				err = errors.New(tr("This file is binary or too large for blame."))
-			}
-			rows := make([]tableRow, len(b.Lines))
-			last := ""
-			for i, l := range b.Lines {
-				c := b.Commits[l.Hash]
-				cells := []string{"", "", "", strconv.Itoa(i + 1), l.Text}
-				if l.Hash != last { // only the first line of a block names the commit
-					if strings.Trim(l.Hash, "0") == "" {
-						cells[0] = tr("not committed")
-					} else {
-						cells[0], cells[1], cells[2] = shortHash(l.Hash), shortDate(c.AuthorTime)[:10], c.Author
-					}
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(trf("Blame of %s", file), []tableCol{{title: "Commit", width: 76}, {title: "Date", width: 84}, {title: "Author", width: 120}, {title: "Line", width: 50}, {title: "Text", mono: true}},
+			func(ctx context.Context) ([]tableRow, error) {
+				b, err := m.git.BlameWith(ctx, rev, file, git.BlameOptions{IgnoreWhitespace: prefs.BlameWhitespace, DetectMoves: prefs.BlameMoves})
+				if err == nil && (b.Binary || b.TooLarge) {
+					err = errors.New(tr("This file is binary or too large for blame."))
 				}
-				last = l.Hash
-				rows[i] = tableRow{cells: cells, data: c}
+				rows := make([]tableRow, len(b.Lines))
+				last := ""
+				for i, l := range b.Lines {
+					c := b.Commits[l.Hash]
+					cells := []string{"", "", "", strconv.Itoa(i + 1), l.Text}
+					if l.Hash != last { // only the first line of a block names the commit
+						if strings.Trim(l.Hash, "0") == "" {
+							cells[0] = tr("not committed")
+						} else {
+							cells[0], cells[1], cells[2] = shortHash(l.Hash), shortDate(c.AuthorTime)[:10], c.Author
+						}
+					}
+					last = l.Hash
+					rows[i] = tableRow{cells: cells, data: c}
+				}
+				return rows, err
+			})
+		p.static = true
+		p.menu = func(r tableRow) []menuItem {
+			c := r.data.(git.BlameCommit)
+			gone := strings.Trim(c.Hash, "0") == ""
+			return []menuItem{
+				{label: c.Summary, disabled: true}, menuSep,
+				{label: tr("Show in the history"), disabled: gone, do: func() { u.goTo(c.Hash) }},
+				{label: tr("Blame the version before this commit"), disabled: c.Previous == "", do: func() { u.openBlame(c.Previous, c.PreviousFilename) }},
+				{label: tr("Copy hash"), disabled: gone, do: func() { u.clip = c.Hash }},
 			}
-			return rows, err
-		})
-	p.static = true
-	p.menu = func(r tableRow) []menuItem {
-		c := r.data.(git.BlameCommit)
-		gone := strings.Trim(c.Hash, "0") == ""
-		return []menuItem{
-			{label: c.Summary, disabled: true}, menuSep,
-			{label: tr("Show in the history"), disabled: gone, do: func() { u.goTo(c.Hash) }},
-			{label: tr("Blame the version before this commit"), disabled: c.Previous == "", do: func() { u.openBlame(c.Previous, c.PreviousFilename) }},
-			{label: tr("Copy hash"), disabled: gone, do: func() { u.clip = c.Hash }},
 		}
-	}
-	p.open = func(r tableRow) {
-		if c := r.data.(git.BlameCommit); strings.Trim(c.Hash, "0") != "" {
-			u.goTo(c.Hash)
+		p.open = func(r tableRow) {
+			if c := r.data.(git.BlameCommit); strings.Trim(c.Hash, "0") != "" {
+				u.goTo(c.Hash)
+			}
 		}
-	}
-	u.openPage(p)
+		return p
+	})
 }
 
 // askGrep searches the text of the files at rev ("" = working directory).
@@ -243,24 +250,26 @@ func (u *ui) askGrep(rev string) {
 			if want == "" {
 				return false
 			}
-			p := u.newTable(trf("Search in files: %s", want), []tableCol{{title: "Path", width: 320}, {title: "Line", width: 60}, {title: "Text", mono: true}}, nil)
-			p.load = func(ctx context.Context) ([]tableRow, error) {
-				res, err := m.git.GrepFiles(ctx, rev, want, o)
-				rows := make([]tableRow, len(res.Hits))
-				for i, h := range res.Hits {
-					rows[i] = tableRow{cells: []string{h.Path, strconv.Itoa(h.Line), h.Text}, data: h}
+			u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+				p := u.newTable(trf("Search in files: %s", want), []tableCol{{title: "Path", width: 320}, {title: "Line", width: 60}, {title: "Text", mono: true}}, nil)
+				p.load = func(ctx context.Context) ([]tableRow, error) {
+					res, err := m.git.GrepFiles(ctx, rev, want, o)
+					rows := make([]tableRow, len(res.Hits))
+					for i, h := range res.Hits {
+						rows[i] = tableRow{cells: []string{h.Path, strconv.Itoa(h.Line), h.Text}, data: h}
+					}
+					return rows, err
 				}
-				return rows, err
-			}
-			p.static = true
-			p.menu = func(r tableRow) []menuItem {
-				at := rev
-				if at == "" {
-					at = "HEAD"
+				p.static = true
+				p.menu = func(r tableRow) []menuItem {
+					at := rev
+					if at == "" {
+						at = "HEAD"
+					}
+					return u.fileMenu(at, r.data.(git.GrepHit).Path)
 				}
-				return u.fileMenu(at, r.data.(git.GrepHit).Path)
-			}
-			u.openPage(p)
+				return p
+			})
 			return true
 		}})
 }
@@ -268,16 +277,18 @@ func (u *ui) askGrep(rev string) {
 // openCompare shows the files changed from base to target ("" = working
 // directory).
 func (u *ui) openCompare(base, target string) {
-	m := u.m
-	to := short(target)
-	if to == "" {
-		to = tr("working directory")
-	}
-	u.openPage(u.filesPage(trf("%s compared with %s", to, short(base)),
-		func(ctx context.Context) ([]git.FileChange, error) { return m.git.CompareFiles(ctx, base, target) },
-		func(ctx context.Context, f git.FileChange) (git.FileDiff, error) {
-			return m.git.CompareFileDiff(ctx, base, target, f.Path, f.OldPath, git.DiffOptions{})
-		}))
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		m := u.m
+		to := short(target)
+		if to == "" {
+			to = tr("working directory")
+		}
+		return u.filesPage(trf("%s compared with %s", to, short(base)),
+			func(ctx context.Context) ([]git.FileChange, error) { return m.git.CompareFiles(ctx, base, target) },
+			func(ctx context.Context, f git.FileChange) (git.FileDiff, error) {
+				return m.git.CompareFileDiff(ctx, base, target, f.Path, f.OldPath, git.DiffOptions{})
+			})
+	})
 }
 
 // ---------- files in the working directory ----------

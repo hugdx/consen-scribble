@@ -96,9 +96,11 @@ type rebasePage struct {
 
 // openRebaseWith edits the list of a rebase with the given options.
 func (u *ui) openRebaseWith(o git.RebaseOptions) {
-	p := &rebasePage{u: u, opts: o, stash: newCheck(tr("Stash and restore uncommitted changes"), o.Autostash), refs: newCheck(tr("Move other branches along"), o.UpdateRefs)}
-	p.list.hover, p.list.lastRow = -1, -1
-	u.openPage(p)
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		p := &rebasePage{u: u, opts: o, stash: newCheck(tr("Stash and restore uncommitted changes"), o.Autostash), refs: newCheck(tr("Move other branches along"), o.UpdateRefs)}
+		p.list.hover, p.list.lastRow = -1, -1
+		return p
+	})
 }
 
 // openRebase lists the commits from c (included) to HEAD.

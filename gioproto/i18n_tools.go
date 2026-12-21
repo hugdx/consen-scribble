@@ -373,7 +373,7 @@ var viTools = map[string]string{
 
 	// columns
 	"Action": "Thao tác", "Author": "Tác giả", "Changed": "Đã đổi", "Compressed": "Đã nén", "Date": "Ngày", "Details": "Chi tiết",
-	"Entry": "Mục", "Event": "Sự kiện", "Exit": "Mã", "Files": "Số tệp", "Key": "Khóa", "Line": "Dòng", "Lines": "Số dòng",
+	"Entry": "Mục", "Event": "Sự kiện", "Exit": "Thoát", "Files": "Số tệp", "Key": "Khóa", "Line": "Dòng", "Lines": "Số dòng",
 	"Locked": "Khóa", "Missing": "Mất", "Number": "Số", "Of which tests": "Trong đó test", "On": "Bật", "Path": "Đường dẫn",
 	"Pattern or file": "Mẫu hoặc tệp", "Server": "Máy chủ", "Share": "Tỷ lệ", "Size": "Kích thước", "State": "Trạng thái",
 	"Subject": "Tiêu đề", "Time": "Giờ", "Updated": "Cập nhật", "User": "Người dùng", "Value": "Giá trị",

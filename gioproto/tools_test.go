@@ -16,10 +16,8 @@ func (d *driver) table() *tablePage {
 	d.t.Helper()
 	var p *tablePage
 	d.wait("the page", func() bool {
-		if len(d.u.pages) == 0 {
-			return false
-		}
-		p, _ = d.u.pages[len(d.u.pages)-1].(*tablePage)
+		top, _ := d.topPage()
+		p, _ = top.(*tablePage)
 		return p != nil && !p.loading && (p.detail == nil || len(p.rows) == 0 || p.doc != nil || p.docErr != nil)
 	})
 	if p.err != nil {
@@ -87,8 +85,9 @@ func TestToolPages(t *testing.T) {
 			d.frame()
 			u.menu = nil
 		}
-		d.click("Close")
-		if len(u.pages) != 0 {
+		d.closeTop()
+		d.frame()
+		if top, _ := d.topPage(); top != nil {
 			t.Fatalf("%s: not closed", c.name)
 		}
 		d.noDialogs()

@@ -16,7 +16,7 @@ import (
 // each, but share the repositories, the fonts and the settings.
 type uiLock struct {
 	mu        sync.Mutex
-	drain     func() // takes over the results of background work
+	drain     func()         // takes over the results of background work
 	main      atomic.Uintptr // handle of the main window, for the system calls
 	mainWin   *app.Window    // the main Gio window, to keep visible when popups close
 	windowsMu sync.Mutex

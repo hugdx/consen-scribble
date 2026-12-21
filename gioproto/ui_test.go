@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,8 +134,23 @@ func (d *driver) frame() {
 		d.u.m.apply()
 	}
 	d.ops.Reset()
-	d.u.layout(layout.Context{Ops: &d.ops, Source: d.r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
-		Constraints: layout.Exact(image.Pt(1280, 800)), Now: time.Unix(0, 0).Add(d.now)})
+	gtx := layout.Context{Ops: &d.ops, Source: d.r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(image.Pt(1280, 800)), Now: time.Unix(0, 0).Add(d.now)}
+	d.u.layout(gtx)
+	// The program shows the windows besides the main one as system windows.
+	// Here they are drawn over the frame instead, so their buttons and dialogs
+	// can be found and clicked like the rest.
+	wins := slices.Clone(d.u.main().wins) // a window may close another one
+	for _, w := range wins {
+		if w.modal || w.closing {
+			continue // screen draws the window that blocks the main one
+		}
+		d.u.window(gtx, windowSpec{title: w.title(), w: w.w, h: w.h, close: func() { d.u.next = func() { w.close() } }},
+			func(gtx layout.Context) layout.Dimensions {
+				w.u.screen(gtx, func(gtx layout.Context) { w.body(gtx) })
+				return layout.Dimensions{Size: gtx.Constraints.Max}
+			})
+	}
 	d.r.Frame(&d.ops)
 }
 
@@ -161,11 +177,56 @@ func (d *driver) idle() {
 	}
 }
 
+// dialogs are the open dialogs: those of the main window and of every window.
+func (d *driver) dialogs() []*dialog {
+	out := append([]*dialog{}, d.u.dialogs...)
+	for _, w := range d.u.main().wins {
+		out = append(out, w.u.dialogs...)
+	}
+	return out
+}
+
 func (d *driver) dialogTexts() (out []string) {
-	for _, x := range d.u.dialogs {
+	for _, x := range d.dialogs() {
 		out = append(out, x.title+": "+x.text+" "+x.err)
 	}
 	return out
+}
+
+// topPage returns the page shown now and the ui that holds it: the main window,
+// or the window that was opened last.
+func (d *driver) topPage() (page, *ui) {
+	if n := len(d.u.pages); n > 0 {
+		return d.u.pages[n-1], d.u
+	}
+	ws := d.u.main().wins
+	for i := len(ws) - 1; i >= 0; i-- {
+		if n := len(ws[i].u.pages); n > 0 {
+			return ws[i].u.pages[n-1], ws[i].u
+		}
+	}
+	return nil, nil
+}
+
+// topUI is the ui of the window that shows the top page: the main window when
+// no screen is open.
+func (d *driver) topUI() *ui {
+	if _, cu := d.topPage(); cu != nil {
+		return cu
+	}
+	return d.u
+}
+
+// closeTop closes what is on top, the way the close button does.
+func (d *driver) closeTop() {
+	d.t.Helper()
+	p, cu := d.topPage()
+	if p == nil {
+		return
+	}
+	if p.mayClose() {
+		cu.closePage(p)
+	}
 }
 
 func (d *driver) find(label string) (f32.Point, bool) {
@@ -227,6 +288,16 @@ func (d *driver) noDialogs() {
 	}
 }
 
+// dialog returns the only open dialog, wherever it is.
+func (d *driver) dialog() *dialog {
+	d.t.Helper()
+	if x := d.dialogs(); len(x) == 1 {
+		return x[0]
+	}
+	d.t.Fatalf("dialogs: %v", d.dialogTexts())
+	return nil
+}
+
 func eq(t *testing.T, what, got, want string) {
 	t.Helper()
 	if got != want {
@@ -268,7 +339,6 @@ func TestStageAndCommit(t *testing.T) {
 func TestCommitNeedsMessageAndStagedFiles(t *testing.T) {
 	d := start(t)
 	head := d.git("rev-parse", "HEAD")
-	d.u.tab = tabCommit
 	d.u.commit(false)
 	if len(d.u.dialogs) != 1 {
 		t.Fatal("no message: want an error")
@@ -292,7 +362,7 @@ func TestDiscardAsksFirst(t *testing.T) {
 
 	d.menu("a.txt")
 	d.click("Reset file changes…")
-	if len(d.u.dialogs) != 1 {
+	if len(d.dialogs()) != 1 {
 		t.Fatal("discard must ask")
 	}
 	d.key(key.NameReturn, 0) // a stray Enter does nothing

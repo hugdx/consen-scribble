@@ -9,21 +9,21 @@ import (
 
 // win is one window besides the main one.
 type win struct {
-	u        *ui // its own ui; u.win points back here
-	owner    *ui // the window it was opened from
-	key      string
-	title    func() string
-	w, h     unit.Dp // h 0 = as high as the content
+	u          *ui // its own ui; u.win points back here
+	owner      *ui // the window it was opened from
+	key        string
+	title      func() string
+	w, h       unit.Dp // h 0 = as high as the content
 	minW, minH unit.Dp
-	modal    bool
-	body     func(gtx layout.Context) layout.Dimensions
-	mayClose func() bool // false: it asks the user itself
-	closed   func()      // after it is gone, once
+	modal      bool
+	body       func(gtx layout.Context) layout.Dimensions
+	mayClose   func() bool // false: it asks the user itself
+	closed     func()      // after it is gone, once
 
 	settings *settingsPage // non-nil for the settings window
 
-	handle  atomic.Uintptr // of the system window
-	closing bool           // the program closes it: do not ask again
+	handle      atomic.Uintptr // of the system window
+	closing     bool           // the program closes it: do not ask again
 	raise, quit func()
 }
 
@@ -46,10 +46,11 @@ func (u *ui) main() *ui {
 	return u
 }
 
-// front returns the topmost modal window, or root if there is none.
+// front returns the topmost modal window, or u if there is none.
 func (u *ui) front() *ui {
-	for i := len(u.wins) - 1; i >= 0; i-- {
-		if w := u.wins[i]; w.modal {
+	wins := u.main().wins // u.wins can be behind: it is a copy made at u.child()
+	for i := len(wins) - 1; i >= 0; i-- {
+		if w := wins[i]; w.modal {
 			return w.u
 		}
 	}

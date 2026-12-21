@@ -129,7 +129,9 @@ func (u *ui) runScript(s settings.Script, hashes []string, input string) {
 }
 
 // openScripts edits the list of scripts.
-func (u *ui) openScripts() { u.openPage(u.scriptsTable()) }
+func (u *ui) openScripts() {
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page { return u.scriptsTable() })
+}
 
 func (u *ui) scriptsTable() *tablePage {
 	var list []settings.Script

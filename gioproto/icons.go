@@ -28,7 +28,9 @@ const folderPath = "M1 3 L6 3 L7.5 5 L15 5 L15 13.5 L1 13.5 Z"
 // icons are drawn for this program, in the colours users know from other
 // Windows git clients.
 var icons = map[string][]shape{
-	"app":        {{0x2f9e44, "M3 13 L13 3", 2.4}, {0xd9480f, "M3 3 L13 13", 2.4}, {0x2f9e44, "M9.5 1.5 L14.5 1.5 L14.5 6.5 Z", 0}},
+	// gitext is the Git Extensions crossed-arrows mark; it is shown only in the
+	// About window's acknowledgements, never as the program's own icon.
+	"gitext":     {{0x2f9e44, "M3 13 L13 3", 2.4}, {0xd9480f, "M3 3 L13 13", 2.4}, {0x2f9e44, "M9.5 1.5 L14.5 1.5 L14.5 6.5 Z", 0}},
 	"refresh":    {{0x37a24a, "M3 8 C3 3.5 8.5 1.5 11.5 4.5", 2.2}, {0x37a24a, "M9 6.5 L14 7 L13.5 1.8 Z", 0}, {0x7cc68a, "M13 8.5 C13 12.8 7.5 14.6 4.5 11.5", 2.2}, {0x7cc68a, "M7 9.5 L2 9 L2.5 14.2 Z", 0}},
 	"left":       {{0x8795a8, "M1 2 L15 2 L15 14 L1 14 Z", 0}, {0xffffff, "M6.5 4.5 L14 4.5 L14 13 L6.5 13 Z", 0}, {0xcfe3f7, "M2 4.5 L5.5 4.5 L5.5 13 L2 13 Z", 0}},
 	"bottom":     {{0x8795a8, "M1 2 L15 2 L15 14 L1 14 Z", 0}, {0xffffff, "M2 4.5 L14 4.5 L14 8 L2 8 Z", 0}, {0xcfe3f7, "M2 9 L14 9 L14 13 L2 13 Z", 0}},
@@ -111,6 +113,10 @@ func (u *ui) icon(gtx layout.Context, name string, x, y int) {
 }
 
 func (u *ui) iconSized(gtx layout.Context, name string, x, y int, size unit.Dp, gray bool) {
+	if name == "app" { // the program icon is the embedded PNG, not a vector shape
+		appIcon(gtx, x, y, size)
+		return
+	}
 	k := iconKey{name, gtx.Dp(size), gray}
 	if u.icons.done == nil {
 		u.icons.done = map[iconKey]op.CallOp{}

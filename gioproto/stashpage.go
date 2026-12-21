@@ -35,19 +35,16 @@ type stashPage struct {
 }
 
 func (u *ui) openStashes() {
-	for _, p := range u.pages {
-		if _, ok := p.(*stashPage); ok {
-			return
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page { // openWin raises the one already open
+		p := &stashPage{u: u, split: split{axis: layout.Horizontal, ratio: 0.36}}
+		p.list.hover, p.list.lastRow = -1, -1
+		p.list.reset()
+		p.list.filter.SingleLine = true
+		if len(u.m.refs.stashes) > 0 && u.m.changed() == 0 {
+			p.cur = u.m.refs.stashes[0].Hash
 		}
-	}
-	p := &stashPage{u: u, split: split{axis: layout.Horizontal, ratio: 0.36}}
-	p.list.hover, p.list.lastRow = -1, -1
-	p.list.reset()
-	p.list.filter.SingleLine = true
-	if len(u.m.refs.stashes) > 0 && u.m.changed() == 0 {
-		p.cur = u.m.refs.stashes[0].Hash
-	}
-	u.openPage(p)
+		return p
+	})
 }
 
 func (p *stashPage) title() string     { return "Stash" }

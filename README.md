@@ -226,7 +226,7 @@ sudo apt install ./build/dist/consen-scribble_*_amd64.deb   # apt tự cài các
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Arch arm64] [-Nsis]   # -Nsis: thêm bộ cài (cần makensis)
 ```
 
-Thủ công: `cd gioproto && go build -o ../build/bin/consen-scribble .` (Windows thêm `-ldflags "-H windowsgui"`, và có thể đặt `CGO_ENABLED=0`). Icon exe trên Windows do `rsrc` nhúng từ `build/windows/icon.ico`; `scripts/build.ps1` tự cài `rsrc` nếu thiếu.
+Thủ công: `cd gioproto && go build -o ../build/bin/consen-scribble .` (Windows thêm `-ldflags "-H windowsgui"`, và có thể đặt `CGO_ENABLED=0`). Icon exe trên Windows được nhúng qua `gioproto/rsrc_windows_<arch>.syso` (đã commit, sinh từ `build/windows/icon.ico` bằng `rsrc`) nên cả `go build` thủ công cũng có icon; khi sửa `icon.ico`, chạy lại `rsrc -ico build\windows\icon.ico -arch amd64 -o gioproto\rsrc_windows_amd64.syso` (tương tự cho arm64) hoặc để `scripts/build.ps1` tự sinh lại khi file `.syso` cũ hơn `icon.ico`.
 
 Lưu ý khi nâng cấp từ bản Wails: app giờ là tiến trình thuần Go nên các trạng thái lưu trong webview (localStorage) không còn dùng được; cài đặt vẫn nằm trong cùng file settings (`internal/settings`) nên phần lớn tùy chọn giữ nguyên. Bộ cài Windows vẫn giữ tên file cài đặt `Consen - Scribble.exe`; bản portable là `consen-scribble.exe`.
 

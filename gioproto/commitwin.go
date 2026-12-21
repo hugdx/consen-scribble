@@ -79,34 +79,38 @@ func (l *changeList) picked(files []git.FileChange) []string {
 	return out
 }
 
-func (u *ui) showCommitTab() {
-	u.leavePages(func() {
-		u.tab = tabCommit
-		u.m.reloadStatus()
-	})
+// commitPage is the commit view. It is shown in a window of its own.
+type commitPage struct {
+	u     *ui
+	caret bool // the message box gets the caret once, when the window opens
 }
 
-func (u *ui) closeCommitTab() { u.next = func() { u.tab = tabHistory } }
-
-// commitTab draws the commit window.
-func (u *ui) commitTab(gtx layout.Context) layout.Dimensions {
-	m := u.m
-	if len(u.dialogs) == 0 && u.menu == nil {
-		if _, ok := nextKey(gtx, keyFilter{Name: key.NameEscape}); ok {
-			u.closeCommitTab()
-		}
-	}
+func (p *commitPage) title() string {
+	m := p.u.m
 	to := m.status.Branch
 	if to == "" {
 		to = tr("no branch")
+	}
+	return trf("Commit to %s (%s)", to, tildePath(m.root))
+}
+
+// winKey keeps the commit view to a single window, whatever the branch is.
+func (p *commitPage) winKey() string { return "commit" }
+
+func (p *commitPage) actions() []button { return nil }
+func (p *commitPage) reload()           {}
+func (p *commitPage) mayClose() bool    { return true }
+
+func (p *commitPage) layout(gtx layout.Context) layout.Dimensions {
+	u := p.u
+	if !p.caret { // the caret starts in the message box
+		p.caret = true
+		gtx.Execute(key.FocusCmd{Tag: u.message})
 	}
 	pane := func(staged bool) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions { return u.changesView(gtx, staged) }
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return u.titleBar(gtx, trf("Commit to %s (%s)", to, tildePath(m.root)), u.closeCommitTab)
-		}),
 		layout.Rigid(u.operationBar),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			fill(gtx, colBg, gtx.Constraints.Max)
@@ -119,6 +123,18 @@ func (u *ui) commitTab(gtx layout.Context) layout.Dimensions {
 			})
 		}),
 		layout.Rigid(u.commitStatus))
+}
+
+// showCommitTab shows the commit view in a window of its own.
+func (u *ui) showCommitTab() {
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page { return &commitPage{u: u} })
+}
+
+// closeCommitTab closes the window of the commit view, if it is open.
+func (u *ui) closeCommitTab() {
+	if u.win != nil {
+		u.next = func() { u.win.close() }
+	}
 }
 
 func (u *ui) workDiff(gtx layout.Context) layout.Dimensions {
@@ -274,7 +290,7 @@ func (u *ui) changesMenu(paths []string, staged bool) {
 func (u *ui) commitPane(gtx layout.Context) layout.Dimensions {
 	m := u.m
 	for {
-		if _, ok := nextKey(gtx, keyFilter{Focus: &u.message, Required: key.ModShortcut, Name: key.NameReturn}); !ok {
+		if _, ok := nextKey(gtx, keyFilter{Focus: u.message, Required: key.ModShortcut, Name: key.NameReturn}); !ok {
 			break
 		}
 		u.commit(false)
@@ -288,7 +304,7 @@ func (u *ui) commitPane(gtx layout.Context) layout.Dimensions {
 	column := []layout.Widget{
 		u.button(button{id: "commit.do", icon: "ok", label: "Commit", primary: true, width: w, disabled: busy, do: func() { u.commit(false) }}),
 		u.button(button{id: "commit.push", icon: "push", label: "Commit & push", width: w, disabled: busy, do: func() { u.commit(true) }}),
-		u.checkbox(&u.amend, tr("Amend commit")),
+		u.checkbox(u.amend, tr("Amend commit")),
 		u.button(button{id: "commit.stash", icon: "stash", label: tr("Stash staged changes"), width: w, disabled: busy || len(st.Staged) == 0, do: func() { u.stashNow(git.StashOptions{Staged: true}) }}),
 		u.button(button{id: "commit.reset", icon: "undo", label: tr("Reset all changes"), width: w, disabled: busy || m.changed() == 0, do: u.askResetAll}),
 		u.button(button{id: "commit.resetwork", icon: "undo", label: tr("Reset unstaged changes"), width: w, disabled: busy || len(st.Unstaged) == 0, do: u.askResetUnstaged}),
@@ -321,7 +337,7 @@ func (u *ui) commitPane(gtx layout.Context) layout.Dimensions {
 					fill(gtx, colBg, gtx.Constraints.Max)
 					return layout.UniformInset(4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min = gtx.Constraints.Max
-						ed := material.Editor(u.th, &u.message, tr("Enter commit message"))
+						ed := material.Editor(u.th, u.message, tr("Enter commit message"))
 						ed.TextSize, ed.HintColor, ed.SelectionColor = uiSize, colMuted, colSelText
 						return ed.Layout(gtx)
 					})
@@ -355,7 +371,7 @@ func (u *ui) messageItems() []menuItem {
 }
 
 func (u *ui) commitOptions() []menuItem {
-	o := &u.commitOpts
+	o := u.commitOpts
 	flip := func(label string, v *bool) menuItem {
 		return menuItem{label: label, check: checkOf(*v), do: func() { *v = !*v }}
 	}

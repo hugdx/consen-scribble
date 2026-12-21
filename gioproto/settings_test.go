@@ -256,7 +256,7 @@ func TestSettingsChangeActions(t *testing.T) {
 	d.noDialogs()
 	eq(t, "undone", d.git("log", "-1", "--format=%s"), "first")
 	prefs.HideConsole, prefs.HideGPG = true, true
-	d.u.tab, d.u.bottom = tabHistory, bottomConsole
+	d.u.bottom = bottomConsole
 	d.frame()
 	d.frame()
 	if _, ok := d.find("tab Console"); ok || d.u.bottom != bottomDiff {
@@ -304,5 +304,34 @@ func TestRelatedLinks(t *testing.T) {
 	eq(t, "text", d.u.m.links[0].text, "second")
 	if _, ok := d.find("Related links:"); !ok {
 		t.Error("the link is not shown")
+	}
+}
+
+// The combo in the settings opens the list right below the field; picking a
+// row takes the value and a press elsewhere closes the list again.
+func TestSettingsComboDropdown(t *testing.T) {
+	d, p := settingsDriver(t, "appearance")
+	if _, ok := d.find("like the system"); !ok {
+		t.Fatal("the closed combo does not show the current value")
+	}
+	d.click("combo Language")
+	if _, ok := d.find("Tiếng Việt"); !ok {
+		t.Fatal("the open list does not show the options")
+	}
+	d.click("English")
+	if _, ok := d.find("Tiếng Việt"); ok {
+		t.Error("the list is still open after picking a row")
+	}
+	if _, ok := d.find("English"); !ok {
+		t.Error("the closed combo does not show the picked value")
+	}
+	d.click("Apply") // the draft only takes the value when the page is applied
+	if p.draft.Language != "en" {
+		t.Errorf("value = %q, want en", p.draft.Language)
+	}
+	d.click("combo Language")
+	d.click("Settings source:") // a press outside the list closes it
+	if _, ok := d.find("Tiếng Việt"); ok {
+		t.Error("a press outside the list did not close it")
 	}
 }

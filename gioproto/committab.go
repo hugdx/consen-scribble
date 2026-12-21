@@ -93,7 +93,7 @@ func (u *ui) commitNow(push bool) {
 	if prefs.SecondLine {
 		msg = secondLine(msg)
 	}
-	opts := u.commitOpts
+	opts := *u.commitOpts
 	opts.Message, opts.Amend = msg, amend
 	m.run("Commit", u.withEvents(m.git, "beforeCommit", "afterCommit", simple(func(ctx context.Context) error {
 		_, err := m.git.Commit(ctx, opts)
@@ -104,7 +104,7 @@ func (u *ui) commitNow(push bool) {
 		m.wantHash = "" // select the new commit, not the old one
 		m.selected, m.art = -1, 0
 		u.commitOpts.Author = "" // only for this commit
-		if prefs.CloseCommit && u.tab == tabCommit {
+		if prefs.CloseCommit {
 			u.closeCommitTab()
 		}
 		if push && amend && prefs.PushLease && m.status.Upstream != "" {

@@ -171,13 +171,13 @@ func (p *aboutPage) head(gtx layout.Context) layout.Dimensions {
 
 // logo is the app icon, large, on a rounded tile.
 func (p *aboutPage) logo(gtx layout.Context) layout.Dimensions {
-	size := gtx.Dp(84)
+	size := gtx.Dp(96)
 	r := image.Rectangle{Max: image.Pt(size, size)}
 	box := clip.UniformRRect(r, gtx.Dp(10))
 	paint.FillShape(gtx.Ops, colBg2, box.Op(gtx.Ops))
 	paint.FillShape(gtx.Ops, colBorder, clip.Stroke{Path: box.Path(gtx.Ops), Width: 1}.Op())
-	icon := gtx.Dp(56)
-	p.u.iconSized(gtx, "app", (size-icon)/2, (size-icon)/2, 56, false)
+	icon := gtx.Dp(64)
+	p.u.iconSized(gtx, "app", (size-icon)/2, (size-icon)/2, 64, false)
 	return layout.Dimensions{Size: r.Max}
 }
 
@@ -205,7 +205,19 @@ func (p *aboutPage) links(gtx layout.Context) layout.Dimensions {
 func (p *aboutPage) credits(gtx layout.Context) layout.Dimensions {
 	u := p.u
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(u.label(tr("Inspired by Git Extensions"), colFg, font.Bold)),
+		// The Git Extensions mark lives here, as acknowledgement, and nowhere
+		// else in the program.
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			sz := gtx.Dp(24)
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					u.iconSized(gtx, "gitext", 0, (sz-gtx.Dp(16))/2, 16, false)
+					return layout.Dimensions{Size: image.Pt(sz, sz)}
+				}),
+				layout.Rigid(layout.Spacer{Width: 8}.Layout),
+				layout.Rigid(u.label(tr("Inspired by Git Extensions"), colFg, font.Bold)),
+			)
+		}),
 		layout.Rigid(u.label(tr("Originally developed by Kim Sørensen and contributors."), colMuted, font.Normal)),
 		layout.Rigid(layout.Spacer{Height: 2}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {

@@ -620,9 +620,6 @@ func (u *ui) branchItems() []menuItem {
 // ---------- window body ----------
 
 func (u *ui) repoView(gtx layout.Context) layout.Dimensions {
-	if u.tab == tabCommit {
-		return u.commitTab(gtx)
-	}
 	u.mainKeys(gtx)
 	right := func(gtx layout.Context) layout.Dimensions {
 		grid := u.historyView

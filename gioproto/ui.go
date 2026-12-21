@@ -49,14 +49,12 @@ const (
 	uiSize = unit.Sp(12)
 )
 
-type tab int
-
-const (
-	tabHistory tab = iota
-	tabCommit      // the commit window
-)
-
 // ui is the whole window. m is nil while no repository is open.
+// pressSeq is bumped by every pointer press anywhere; combo boxes use it to
+// notice that a press happened while their list was open.
+var pressSeq int
+
+
 type ui struct {
 	ctx        context.Context
 	invalidate func()
@@ -65,16 +63,19 @@ type ui struct {
 	th         *material.Theme
 	mono       font.Typeface
 
-	root   *ui    // the main window; nil for the main window itself
-	win    *win   // the child window this ui belongs to; nil for the main window
-	wins   []*win // only in root: all open windows, oldest first
-	spawn  func(*win) // opens a system window; nil = drawn inside this window
+	root  *ui        // the main window; nil for the main window itself
+	win   *win       // the child window this ui belongs to; nil for the main window
+	wins  []*win     // only in root: all open windows, oldest first
+	spawn func(*win) // opens a system window; nil = drawn inside this window
 
-	tab                  tab
-	clicks               map[string]*widget.Clickable
-	mouse                image.Point  // last pointer position in the window
-	post                 func(func()) // runs on the UI goroutine, for results of no repository
-	next                 func()       // runs before the next frame is laid out
+	clicks map[string]*widget.Clickable
+	mouse  image.Point // last pointer position in the window
+
+	drops                map[string]int  // open combo boxes: id -> pressSeq of the last press while open
+	dropPend             map[string]bool // a press landed while open; judge it next frame
+	dropClosed           map[string]int  // id -> pressSeq that closed the list by pressing outside
+	post                 func(func())    // runs on the UI goroutine, for results of no repository
+	next                 func()          // runs before the next frame is laid out
 	repos                []*repoTab
 	tokens               *tokens.Store
 	fetcher              *bgfetch.Scheduler
@@ -87,6 +88,7 @@ type ui struct {
 	quit                 func()
 	titleFor             string // what the window title shows
 	pages                []page
+	inWin                bool // this ui is a window of its own: pages have no title bar
 	dialogs              []*dialog
 	clip                 string // text to copy in this frame
 
@@ -104,11 +106,14 @@ type ui struct {
 	infoList                   widget.List
 	search                     widget.Editor
 
-	sides      [2]changeList // unstaged, staged
+	// The commit view is shown in a window of its own. Its widgets are shared
+	// with the main window (u.child copies the pointers), because the model and
+	// the other screens read and write them.
+	sides      *[2]changeList // unstaged, staged
 	work       diffPane
-	message    widget.Editor
-	amend      widget.Bool
-	commitOpts git.CommitOptions // from the Options menu
+	message    *widget.Editor
+	amend      *widget.Bool
+	commitOpts *git.CommitOptions // from the Options menu
 
 	splitSide, splitLog, splitDiff, splitTree, splitWork, splitFiles, splitMsg, splitButtons, splitPosL, splitPosR split
 
@@ -136,10 +141,19 @@ func newUI(ctx context.Context, invalidate func(), setTitle func(string), sysFon
 	u.applyPalette()
 	u.post = func(func()) {}
 	u.tokens = tokens.NewStore(tokens.Keyring())
+	u.initView()
+	return u
+}
+
+// initView gives the widgets their usual settings. It runs on the main window
+// and on every window of its own.
+func (u *ui) initView() {
 	h, v := layout.Horizontal, layout.Vertical
 	u.splitSide, u.splitLog, u.splitDiff, u.splitTree = split{axis: h, ratio: 0.2, fixed: true}, split{axis: v, ratio: 0.55}, split{axis: h, ratio: 0.28, fixed: true}, split{axis: h, ratio: 0.28, fixed: true}
 	u.splitWork, u.splitFiles, u.splitMsg = split{axis: h, ratio: 0.4}, split{axis: v, ratio: 0.45}, split{axis: v, ratio: 0.68}
 	u.splitPosL, u.splitPosR = split{axis: h, ratio: 0.3}, split{axis: h, ratio: 0.7}
+	u.sides = new([2]changeList)
+	u.message, u.amend, u.commitOpts = new(widget.Editor), new(widget.Bool), new(git.CommitOptions)
 	u.revFiles.shut = true
 	u.startList.glow = true
 	u.quit = func() {}
@@ -153,7 +167,6 @@ func newUI(ctx context.Context, invalidate func(), setTitle func(string), sysFon
 	for _, l := range []*rowList{&u.sidebar, &u.history, &u.files.rowList, &u.revFiles.rowList, &u.startList, &u.sides[0].rowList, &u.sides[1].rowList} {
 		l.hover, l.lastRow = -1, -1
 	}
-	return u
 }
 
 func (u *ui) layout(gtx layout.Context) layout.Dimensions {
@@ -198,6 +211,9 @@ func (u *ui) screen(gtx layout.Context, body func(gtx layout.Context)) layout.Di
 		switch e := ev.(type) {
 		case pointer.Event:
 			u.mouse = e.Position.Round()
+			if e.Kind == pointer.Press {
+				pressSeq++ // combo boxes close when a press lands outside them
+			}
 			if e.Kind == pointer.Press || e.Kind == pointer.Release {
 				// A click may change what was drawn before the button in this
 				// frame. Without another frame that shows only when the pointer
@@ -336,6 +352,34 @@ func (u *ui) askOpen() {
 	u.openDialog(d)
 }
 
+// closePageWins closes the windows that show a screen: they hold the repository
+// that was on screen when they opened.
+func (u *ui) closePageWins() {
+	var open []*win
+	for _, w := range u.main().wins {
+		if len(w.u.pages) > 0 {
+			open = append(open, w)
+		}
+	}
+	for _, w := range open {
+		w.close()
+	}
+}
+
+// hasPages is true when a page is open, on the main window or in a window of
+// its own that came from u.
+func (u *ui) hasPages() bool {
+	if len(u.pages) > 0 {
+		return true
+	}
+	for _, w := range u.main().wins {
+		if w.owner == u && len(w.u.pages) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // leavePages closes the open pages, then runs do; a page with unsaved work
 // stays and asks.
 func (u *ui) leavePages(do func()) {
@@ -345,6 +389,16 @@ func (u *ui) leavePages(do func()) {
 			return
 		}
 		u.closePage(p)
+	}
+	// The windows that show a screen go as well.
+	for _, w := range u.main().wins {
+		if w.owner != u || len(w.u.pages) == 0 {
+			continue
+		}
+		if !w.u.pages[len(w.u.pages)-1].mayClose() {
+			return // it asks; it closes itself
+		}
+		w.close()
 	}
 	do()
 }

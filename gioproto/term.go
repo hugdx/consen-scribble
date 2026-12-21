@@ -188,7 +188,7 @@ var termKeys = map[key.Name]rune{
 }
 
 func (u *ui) showTerm() {
-	u.tab, u.bottom, u.hideBottom = tabHistory, bottomConsole, false
+	u.bottom, u.hideBottom = bottomConsole, false
 	if m := u.m; m.term == nil {
 		t, err := startTerm(m.root, u.invalidate)
 		if err != nil {

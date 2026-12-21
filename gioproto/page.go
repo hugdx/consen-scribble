@@ -31,22 +31,79 @@ func (u *ui) openPage(p page) {
 	p.reload()
 }
 
+// The usual sizes of the windows that show a screen.
+const (
+	pageWinW, pageWinH         = unit.Dp(960), unit.Dp(620)
+	pageWinWideW, pageWinWideH = unit.Dp(1180), unit.Dp(700)
+)
+
+// keyedPage is a page whose window keeps one key, whatever its title is.
+type keyedPage interface {
+	page
+	winKey() string
+}
+
+// openPageWin shows a screen in a window of its own instead of on top of the
+// main one. build runs on the ui of that window, so its menus and dialogs open
+// in the same window. Opening the same screen twice raises the window that is
+// already there.
+func (u *ui) openPageWin(w, h unit.Dp, build func(u *ui) page) {
+	cu := u.child()
+	cu.inWin = true
+	cu.pages = []page{build(cu)}
+	p := cu.pages[0]
+	key := "page:" + p.title()
+	if k, ok := p.(keyedPage); ok { // a screen that is open only once
+		key = k.winKey()
+	}
+	if ex := u.main().findWin(func(x *win) bool { return x.key == key }); ex != nil {
+		if ex.raise != nil {
+			ex.raise()
+		}
+		return // it is already open
+	}
+	p.reload()
+	u.openWin(&win{
+		u:        cu,
+		owner:    u,
+		key:      key,
+		title:    func() string { return cu.pages[0].title() },
+		w:        w,
+		h:        h,
+		minW:     560,
+		minH:     380,
+		body:     cu.pageView,
+		mayClose: p.mayClose,
+	})
+}
+
 func (u *ui) closePage(p page) {
 	for i, x := range u.pages {
 		if x == p {
 			u.pages = append(u.pages[:i:i], u.pages[i+1:]...)
+			if len(u.pages) == 0 && u.win != nil {
+				u.win.close() // the window had nothing left to show
+			}
 			return
 		}
 	}
 }
 
 func (u *ui) pageView(gtx layout.Context) layout.Dimensions {
+	if len(u.pages) == 0 { // the window is on its way out
+		return layout.Dimensions{}
+	}
 	p := u.pages[len(u.pages)-1]
 	closeIt := func() {
 		u.next = func() {
-			if p.mayClose() {
-				u.closePage(p)
+			if !p.mayClose() {
+				return // the page asks the user itself
 			}
+			if u.win != nil { // a window of its own: closing the page closes it
+				u.win.close()
+				return
+			}
+			u.closePage(p)
 		}
 	}
 	if len(u.dialogs) == 0 && u.menu == nil {
@@ -54,12 +111,15 @@ func (u *ui) pageView(gtx layout.Context) layout.Dimensions {
 			closeIt()
 		}
 	}
-	kids := []layout.FlexChild{
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return u.titleBar(gtx, p.title(), closeIt) }),
+	kids := []layout.FlexChild{}
+	if !u.inWin { // the window has a title bar of its own
+		kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return u.titleBar(gtx, p.title(), closeIt) }))
+	}
+	kids = append(kids,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			fill(gtx, colBg, gtx.Constraints.Max)
 			return layout.UniformInset(6).Layout(gtx, p.layout)
-		})}
+		}))
 	if list := p.actions(); len(list) > 0 {
 		kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return u.footer(gtx, list...) }))
 	}

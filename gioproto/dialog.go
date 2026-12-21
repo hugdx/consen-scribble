@@ -437,7 +437,7 @@ func (u *ui) dialogField(gtx layout.Context, f *dialogField) layout.Dimensions {
 		if f.fixed {
 			return u.combo(gtx, "combo "+f.label, nil, f.text(), list)
 		}
-		return u.combo(gtx, "combo "+f.label, &f.editor, "", list)
+		return u.combo(gtx, "combo "+f.label, &f.editor, f.text(), list)
 	}
 	if f.browse == nil {
 		return box(gtx)

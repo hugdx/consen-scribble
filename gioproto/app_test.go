@@ -116,7 +116,7 @@ func TestScriptPageAddsScript(t *testing.T) {
 	d.table()
 	d.click("Add…")
 	d.typeText("Status")
-	x := d.u.dialogs[0]
+	x := d.dialog()
 	x.fields[1].editor.SetText("git")
 	x.fields[2].editor.SetText("status")
 	d.click("afterPull")
@@ -141,7 +141,7 @@ func TestRepositoryTabs(t *testing.T) {
 	gitRun(t, other, "commit", "--allow-empty", "-qm", "in the other one")
 	first := d.u.m
 	d.u.message.SetText("draft")
-	d.u.tab = tabCommit
+	d.u.showCommitTab() // its window closes when the repository changes
 
 	hold := make(chan struct{}) // an operation goes on while another tab is shown
 	first.run("Slow", func(ctx ctxT, _ func(string)) (git.OpResult, error) {
@@ -166,7 +166,6 @@ func TestRepositoryTabs(t *testing.T) {
 	d.wait("the operation", func() bool { return first.op == nil })
 	eq(t, "note", first.note, "finished")
 	eq(t, "message", d.u.message.Text(), "draft")
-	d.u.tab = tabHistory // the commit window covers the tabs
 	d.click("×")
 	d.frame()
 	if len(d.u.repos) != 1 || d.u.m == first {

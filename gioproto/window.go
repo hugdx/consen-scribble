@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -204,36 +205,126 @@ func middle(gtx layout.Context, h int, d layout.Dimensions) int {
 }
 
 // combo is a box with a button that lists the options. Without e only the
-// options can be chosen and show is drawn.
+// combo draws a selection box as Git Extensions draws one: a closed field
+// with a chevron, and while it is open the option list hangs directly below
+// the field at the same width. The current value is highlighted in solid
+// blue; a press outside the list closes it again.
 func (u *ui) combo(gtx layout.Context, id string, e *widget.Editor, show string, options func() []menuItem) layout.Dimensions {
-	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(24))
-	gtx.Constraints = layout.Exact(size)
+	w := gtx.Constraints.Max.X
+	h := gtx.Dp(24)
 	bw := gtx.Dp(22)
-	area := size
+	items := options()
+	seq, open := u.drops[id]
+
+	// A press made while the list is open is judged after the rows have seen
+	// it, at the end of the frame: one that landed outside closes the list.
+	if open && pressSeq > seq {
+		u.drops[id] = pressSeq
+		u.dropPend[id] = true
+	}
+
+	// The closed field: the value (or the editor) with the chevron at the right.
+	box := image.Pt(w, h)
 	if e != nil {
 		u.plainInput(gtx, e, "")
-		area = image.Pt(bw, size.Y)
 	} else {
-		fill(gtx, colBg, size)
-		frame(gtx, size)
-		u.cell(gtx, show, gtx.Dp(5), size.X-bw-gtx.Dp(8), colFg)
+		bg := colBg
+		if open {
+			bg = colSel
+		}
+		fill(gtx, bg, box)
+		frame(gtx, box)
+		u.cell(gtx, show, gtx.Dp(5), w-bw-gtx.Dp(8), colFg)
+	}
+	arrow := box // without an editor the whole field opens the list
+	if e != nil {
+		arrow = image.Pt(bw, h)
 	}
 	c := u.click(id)
 	for c.Clicked(gtx) {
-		u.openMenu(options()...)
+		if open {
+			delete(u.drops, id)
+			delete(u.dropPend, id)
+			open = false
+		} else if u.dropClosed[id] != pressSeq { // the press that just closed it
+			if u.drops == nil {
+				u.drops, u.dropPend, u.dropClosed = map[string]int{}, map[string]bool{}, map[string]int{}
+			}
+			u.drops[id] = pressSeq
+			open = true
+		}
 	}
-	defer op.Offset(image.Pt(size.X-area.X, 0)).Push(gtx.Ops).Pop()
-	gtx.Constraints = layout.Exact(area)
+	defer op.Offset(image.Pt(box.X-arrow.X, 0)).Push(gtx.Ops).Pop()
+	gtx.Constraints = layout.Exact(arrow)
 	c.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.LabelOp(id).Add(gtx.Ops)
 		if c.Hovered() {
-			paint.FillShape(gtx.Ops, colPrimary, clip.Stroke{Path: clip.Rect{Max: area}.Path(), Width: 1}.Op())
+			paint.FillShape(gtx.Ops, colPrimary, clip.Stroke{Path: clip.Rect{Max: arrow}.Path(), Width: 1}.Op())
 		}
-		a := float32(gtx.Dp(4))
-		u.triangle(gtx, float32(area.X-bw/2), (float32(area.Y)-a)/2, a, colFg)
-		return layout.Dimensions{Size: area}
+		u.chevron(gtx, arrow.X-bw/2, arrow.Y/2, true, colFg)
+		return layout.Dimensions{Size: arrow}
 	})
-	return layout.Dimensions{Size: size}
+	if !open {
+		return layout.Dimensions{Size: image.Pt(w, h)}
+	}
+
+	// The open list: one row per option, at the width of the field, hanging
+	// directly below it.
+	picked := -1
+	list := op.Offset(image.Pt(0, h)).Push(gtx.Ops) // the list starts below the field
+	for i := range items {
+		it := &items[i]
+		rc := u.click("drop." + id + "." + strconv.Itoa(i))
+		// Clicked must be asked before Layout: Layout updates the widget and
+		// throws the click away, so a Clicked inside its content never sees
+		// one. The field above and the menu rows do the same.
+		if rc.Clicked(gtx) {
+			picked = i
+		}
+		row := op.Offset(image.Pt(0, i*h)).Push(gtx.Ops)
+		rgtx := gtx
+		size := image.Pt(w, h)
+		rgtx.Constraints = layout.Exact(size)
+		rc.Layout(rgtx, func(gtx layout.Context) layout.Dimensions {
+			bg, fg := colBg, colFg
+			switch {
+			case it.label == show:
+				bg, fg = colPrimary, rgb(0xffffff)
+			case rc.Hovered():
+				bg = colSel
+			}
+			fill(gtx, bg, size)
+			u.cell(gtx, it.label, gtx.Dp(6), w-gtx.Dp(12), fg)
+			return layout.Dimensions{Size: size}
+		})
+		row.Pop()
+	}
+	list.Pop()
+	frame(gtx, image.Pt(w, len(items)*h))
+	// A press that landed while the list was open is judged here, after the
+	// rows have seen it: one that missed every row closes the list. No filter
+	// is registered over the list for this: a hit node registered after the
+	// rows makes the hit test skip them, and no row would ever be pressed.
+	if u.dropPend[id] {
+		u.dropPend[id] = false
+		inside := false
+		for i := range items {
+			if rc := u.clicks["drop."+id+"."+strconv.Itoa(i)]; rc != nil && rc.Pressed() {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			delete(u.drops, id)
+			u.dropClosed[id] = pressSeq
+		}
+	}
+	if picked >= 0 {
+		delete(u.drops, id)
+		delete(u.dropPend, id)
+		items[picked].do()
+	}
+	return layout.Dimensions{Size: image.Pt(w, h+len(items)*h)}
 }
 
 // group draws a titled box around w.

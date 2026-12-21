@@ -111,119 +111,123 @@ func (u *ui) openWeb(t hosting.WebTarget) {
 }
 
 func (u *ui) openPulls(state string) {
-	m := u.m
-	p := u.newTable("Pull requests ("+state+")", []tableCol{{title: "Number", width: 70}, {title: "State", width: 80}, {title: "Title"}, {title: "Author", width: 130}, {title: "Branch", width: 260}, {title: "Updated", width: 130}}, nil)
-	p.load = func(ctx context.Context) ([]tableRow, error) {
-		g, h, _, err := u.github(ctx, m)
-		if err != nil {
-			return nil, err
-		}
-		var all []hosting.PullRequest
-		for page := 1; page <= 5; page++ {
-			res, err := g.ListPullRequests(ctx, h.Repo.Owner, h.Repo.Name, state, page)
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		m := u.m
+		p := u.newTable("Pull requests ("+state+")", []tableCol{{title: "Number", width: 70}, {title: "State", width: 80}, {title: "Title"}, {title: "Author", width: 130}, {title: "Branch", width: 260}, {title: "Updated", width: 130}}, nil)
+		p.load = func(ctx context.Context) ([]tableRow, error) {
+			g, h, _, err := u.github(ctx, m)
 			if err != nil {
 				return nil, err
 			}
-			if all = append(all, res.Items...); !res.HasMore {
-				break
-			}
-		}
-		return rowsOf(all, nil, func(x hosting.PullRequest) []string {
-			s := x.State
-			if x.Draft {
-				s = "draft"
-			}
-			return []string{strconv.Itoa(x.Number), s, x.Title, x.Author, x.Head + " → " + x.Base, shortDate(x.Updated)}
-		})
-	}
-	p.static = true
-	p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
-		g, h, _, err := u.github(ctx, m)
-		if err != nil {
-			return nil, err
-		}
-		x, err := g.PullRequest(ctx, h.Repo.Owner, h.Repo.Name, r.data.(hosting.PullRequest).Number)
-		if err != nil {
-			return nil, err
-		}
-		var b strings.Builder
-		fmt.Fprintf(&b, "%s\n\n%s\n\n", x.Title, x.Body)
-		for _, c := range x.Comments {
-			at := ""
-			if c.Path != "" {
-				at = fmt.Sprintf(" (%s:%d)", c.Path, c.Line)
-			}
-			fmt.Fprintf(&b, "---\n%s, %s%s\n%s\n\n", c.Author, shortDate(c.Created), at, c.Body)
-		}
-		return newTextDoc("", b.String(), false), nil
-	}
-	p.buttons = func() []button {
-		var list []button
-		for _, s := range []string{"open", "closed", "all"} {
-			list = append(list, button{id: "pr." + s, label: s, primary: s == state, do: func() { u.next = func() { u.closePage(p); u.openPulls(s) } }})
-		}
-		return append(list, button{id: "pr.new", label: tr("Create pull request…"), do: u.askPull})
-	}
-	p.open = func(r tableRow) { u.openPullFiles(r.data.(hosting.PullRequest)) }
-	p.menu = func(r tableRow) []menuItem {
-		x := r.data.(hosting.PullRequest)
-		return []menuItem{
-			{label: tr("Show the changes"), do: func() { u.openPullFiles(x) }},
-			{label: tr("Open in the browser"), disabled: x.URL == "", do: func() {
-				if err := browseURL(x.URL); err != nil {
-					u.showError(tr("Open in the browser"), err)
+			var all []hosting.PullRequest
+			for page := 1; page <= 5; page++ {
+				res, err := g.ListPullRequests(ctx, h.Repo.Owner, h.Repo.Name, state, page)
+				if err != nil {
+					return nil, err
 				}
-			}},
-			{label: tr("Fetch as a local branch…"), disabled: m.op != nil, do: func() {
-				u.ask(tr("Fetch as a local branch…"), tr("Name"), "pr/"+strconv.Itoa(x.Number), "Fetch", func(name string) {
-					m.run("Fetch", func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
-						h, _, err := m.hosted(ctx)
-						if err != nil {
-							return git.OpResult{}, err
-						}
-						return git.OpResult{}, m.git.FetchPullRequest(ctx, h.Remote, x.Number, name, onLine)
-					}, nil)
-				})
-			}},
+				if all = append(all, res.Items...); !res.HasMore {
+					break
+				}
+			}
+			return rowsOf(all, nil, func(x hosting.PullRequest) []string {
+				s := x.State
+				if x.Draft {
+					s = "draft"
+				}
+				return []string{strconv.Itoa(x.Number), s, x.Title, x.Author, x.Head + " → " + x.Base, shortDate(x.Updated)}
+			})
 		}
-	}
-	u.openPage(p)
+		p.static = true
+		p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
+			g, h, _, err := u.github(ctx, m)
+			if err != nil {
+				return nil, err
+			}
+			x, err := g.PullRequest(ctx, h.Repo.Owner, h.Repo.Name, r.data.(hosting.PullRequest).Number)
+			if err != nil {
+				return nil, err
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "%s\n\n%s\n\n", x.Title, x.Body)
+			for _, c := range x.Comments {
+				at := ""
+				if c.Path != "" {
+					at = fmt.Sprintf(" (%s:%d)", c.Path, c.Line)
+				}
+				fmt.Fprintf(&b, "---\n%s, %s%s\n%s\n\n", c.Author, shortDate(c.Created), at, c.Body)
+			}
+			return newTextDoc("", b.String(), false), nil
+		}
+		p.buttons = func() []button {
+			var list []button
+			for _, s := range []string{"open", "closed", "all"} {
+				list = append(list, button{id: "pr." + s, label: s, primary: s == state, do: func() { u.next = func() { u.closePage(p); u.openPulls(s) } }})
+			}
+			return append(list, button{id: "pr.new", label: tr("Create pull request…"), do: u.askPull})
+		}
+		p.open = func(r tableRow) { u.openPullFiles(r.data.(hosting.PullRequest)) }
+		p.menu = func(r tableRow) []menuItem {
+			x := r.data.(hosting.PullRequest)
+			return []menuItem{
+				{label: tr("Show the changes"), do: func() { u.openPullFiles(x) }},
+				{label: tr("Open in the browser"), disabled: x.URL == "", do: func() {
+					if err := browseURL(x.URL); err != nil {
+						u.showError(tr("Open in the browser"), err)
+					}
+				}},
+				{label: tr("Fetch as a local branch…"), disabled: m.op != nil, do: func() {
+					u.ask(tr("Fetch as a local branch…"), tr("Name"), "pr/"+strconv.Itoa(x.Number), "Fetch", func(name string) {
+						m.run("Fetch", func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
+							h, _, err := m.hosted(ctx)
+							if err != nil {
+								return git.OpResult{}, err
+							}
+							return git.OpResult{}, m.git.FetchPullRequest(ctx, h.Remote, x.Number, name, onLine)
+						}, nil)
+					})
+				}},
+			}
+		}
+		return p
+	})
 }
 
 func (u *ui) openPullFiles(x hosting.PullRequest) {
-	m := u.m
-	diffs := map[string]git.FileDiff{}
-	u.openPage(u.filesPage(trf("#%d %s", x.Number, x.Title), func(ctx context.Context) ([]git.FileChange, error) {
-		g, h, _, err := u.github(ctx, m)
-		if err != nil {
-			return nil, err
-		}
-		text, cut, err := g.PullRequestDiff(ctx, h.Repo.Owner, h.Repo.Name, x.Number)
-		if err != nil {
-			return nil, err
-		}
-		var out []git.FileChange
-		for _, d := range git.ParsePatch(text) {
-			f := git.FileChange{Path: d.Path, OldPath: d.OldPath, State: d.State}
-			for _, h := range d.Hunks {
-				for _, l := range h.Lines {
-					switch l.Kind {
-					case git.LineAdd:
-						f.Added++
-					case git.LineDelete:
-						f.Deleted++
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		m := u.m
+		diffs := map[string]git.FileDiff{}
+		return u.filesPage(trf("#%d %s", x.Number, x.Title), func(ctx context.Context) ([]git.FileChange, error) {
+			g, h, _, err := u.github(ctx, m)
+			if err != nil {
+				return nil, err
+			}
+			text, cut, err := g.PullRequestDiff(ctx, h.Repo.Owner, h.Repo.Name, x.Number)
+			if err != nil {
+				return nil, err
+			}
+			var out []git.FileChange
+			for _, d := range git.ParsePatch(text) {
+				f := git.FileChange{Path: d.Path, OldPath: d.OldPath, State: d.State}
+				for _, h := range d.Hunks {
+					for _, l := range h.Lines {
+						switch l.Kind {
+						case git.LineAdd:
+							f.Added++
+						case git.LineDelete:
+							f.Deleted++
+						}
 					}
 				}
+				d.Raw = ""
+				diffs[d.Path] = d
+				out = append(out, f)
 			}
-			d.Raw = ""
-			diffs[d.Path] = d
-			out = append(out, f)
-		}
-		if cut {
-			m.post(func() { m.note = tr("The diff is too large; only its beginning is shown.") })
-		}
-		return out, nil
-	}, func(_ context.Context, f git.FileChange) (git.FileDiff, error) { return diffs[f.Path], nil }))
+			if cut {
+				m.post(func() { m.note = tr("The diff is too large; only its beginning is shown.") })
+			}
+			return out, nil
+		}, func(_ context.Context, f git.FileChange) (git.FileDiff, error) { return diffs[f.Path], nil })
+	})
 }
 
 // review shows a request before it is sent. Nothing is sent without this step.

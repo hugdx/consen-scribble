@@ -26,7 +26,7 @@ type editPage struct {
 }
 
 func (u *ui) openEdit(path string) {
-	u.openPage(&editPage{u: u, path: path, mono: u.mono})
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page { return &editPage{u: u, path: path, mono: u.mono} })
 }
 
 func (p *editPage) title() string { return trf("Edit: %s", p.path) }

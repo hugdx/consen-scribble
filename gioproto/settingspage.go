@@ -58,9 +58,15 @@ type settingsPage struct {
 
 // child is a ui for another window.
 func (u *ui) child() *ui {
-	return &ui{ctx: u.ctx, invalidate: u.invalidate, setTitle: func(string) {}, th: u.th, mono: u.mono, m: u.m, post: u.post, tokens: u.tokens,
+	c := &ui{ctx: u.ctx, invalidate: u.invalidate, setTitle: func(string) {}, th: u.th, mono: u.mono, m: u.m, post: u.post, tokens: u.tokens,
 		clicks: map[string]*widget.Clickable{}, collapsed: map[string]bool{}, quit: func() {},
 		root: u.main(), wins: u.main().wins}
+	c.initView()
+	// The commit view is shown in a window of its own, but its message, the
+	// amend box, the options and the two file lists belong to the repository:
+	// the model and the other screens use them too.
+	c.sides, c.message, c.amend, c.commitOpts = u.sides, u.message, u.amend, u.commitOpts
+	return c
 }
 
 func (u *ui) openSettings() { u.openSettingsAt("general") }
@@ -84,16 +90,16 @@ func (u *ui) openSettingsAt(id string) {
 	p.build()
 	p.loadConf()
 	w := &win{
-		u:      p.u,
-		owner:  root,
-		key:    "settings",
-		title:  p.title,
-		w:      settingsW,
-		h:      settingsH,
-		minW:   700,
-		minH:   480,
-		modal:  true,
-		body:   func(gtx layout.Context) layout.Dimensions { return p.layout(gtx) },
+		u:        p.u,
+		owner:    root,
+		key:      "settings",
+		title:    p.title,
+		w:        settingsW,
+		h:        settingsH,
+		minW:     700,
+		minH:     480,
+		modal:    true,
+		body:     func(gtx layout.Context) layout.Dimensions { return p.layout(gtx) },
 		mayClose: func() bool { return true },
 		closed: func() {
 			p.quit = func() {}
@@ -608,7 +614,9 @@ func (u *ui) async(work func(ctx context.Context) func()) {
 }
 
 // openConfig lists and edits the git configuration of a scope.
-func (u *ui) openConfig(scope string) { u.openPage(u.configTable(scope)) }
+func (u *ui) openConfig(scope string) {
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page { return u.configTable(scope) })
+}
 
 func (u *ui) configTable(scope string) *tablePage {
 	m := u.m

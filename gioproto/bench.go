@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"gioui.org/io/event"
-	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 )
@@ -38,6 +37,22 @@ type stage struct {
 }
 
 const benchHold = 4 * time.Second
+
+// commitHwnd is the handle of the system window that shows the commit view, or
+// the handle of the main window when it is not open.
+func (b *benchmark) commitHwnd() uintptr {
+	for _, w := range b.u.main().wins {
+		if len(w.u.pages) > 0 {
+			if _, ok := w.u.pages[0].(*commitPage); !ok {
+				continue
+			}
+			if h := w.handle.Load(); h != 0 {
+				return h
+			}
+		}
+	}
+	return b.hwnd
+}
 
 func newBenchmark(u *ui) *benchmark {
 	b := &benchmark{u: u, pause: benchHold}
@@ -82,21 +97,17 @@ func newBenchmark(u *ui) *benchmark {
 		}},
 		{"typing", 120 * time.Millisecond, func(gtx layout.Context, n int) bool {
 			if n == 0 {
-				u.showCommitTab()
-				return false
-			}
-			if n == 1 {
-				gtx.Execute(key.FocusCmd{Tag: &u.message})
+				u.showCommitTab() // the commit view is a window of its own
 				return false
 			}
 			if n == 3 {
-				postText(b.hwnd, typingSample)
+				postText(b.commitHwnd(), typingSample)
 			}
 			if n == 8 {
 				got := u.message.Text()
 				fmt.Printf("TYPING vietnamese ok=%v got=%q\n", got == typingWant, got)
 				u.message.SetText("")
-				postText(b.hwnd, "👍")
+				postText(b.commitHwnd(), "👍")
 			}
 			if n < 14 {
 				return false

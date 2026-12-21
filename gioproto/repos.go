@@ -18,8 +18,6 @@ import (
 // here and results of its git commands wait in its model.
 type repoTab struct {
 	m       *model
-	tab     tab
-	pages   []page
 	message string
 	search  string
 	amend   bool
@@ -51,7 +49,7 @@ func (u *ui) open(dir string) error {
 		for _, p := range u.pages {
 			p.reload()
 		}
-		// Also reload tables in settings windows.
+		// Also the screens in the windows besides the main one.
 		for _, w := range u.wins {
 			if s := w.settings; s != nil {
 				for _, x := range s.panes {
@@ -59,6 +57,10 @@ func (u *ui) open(dir string) error {
 						x.table.reload()
 					}
 				}
+				continue
+			}
+			for _, p := range w.u.pages {
+				p.reload()
 			}
 		}
 	}
@@ -83,18 +85,19 @@ func (u *ui) show(t *repoTab) {
 		if c == t {
 			return
 		}
-		c.tab, c.pages, c.message, c.search, c.amend = u.tab, u.pages, u.message.Text(), u.search.Text(), u.amend.Value
+		c.message, c.search, c.amend = u.message.Text(), u.search.Text(), u.amend.Value
 		c.history, c.sidebar = u.history.list.Position, u.sidebar.list.Position
 	}
 	u.menu, u.sideRow = nil, ""
 	u.sides[0].reset()
 	u.sides[1].reset()
+	u.closePageWins() // the windows that show a screen belong to the repository
 	if t == nil {
-		u.m, u.pages = nil, nil
+		u.m = nil
 		u.setTitle("Consen - Scribble (Gio)")
 		return
 	}
-	u.m, u.tab, u.pages = t.m, t.tab, t.pages
+	u.m = t.m
 	u.message.SetText(t.message)
 	u.search.SetText(t.search)
 	u.amend.Value = t.amend
@@ -132,7 +135,7 @@ func (u *ui) closeRepo(t *repoTab) {
 		u.confirm(tr("Close repository"), trf("%s is still running. Closing cancels it.", t.m.op.title), tr("Close repository"), do)
 		return
 	}
-	if u.m == t.m && len(u.pages) > 0 {
+	if u.m == t.m && u.hasPages() {
 		u.leavePages(do)
 		return
 	}

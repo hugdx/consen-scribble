@@ -50,7 +50,7 @@ func (u *ui) askUndo() {
 			if u.message.Len() == 0 {
 				u.message.SetText(strings.TrimSpace(msg))
 			}
-			u.leavePages(u.showCommitTab)
+			u.showCommitTab()
 		})
 	}
 	if !prefs.AskUndo {
@@ -73,54 +73,60 @@ func (u *ui) askCompare() {
 }
 
 func (u *ui) openReflog() {
-	m := u.m
-	p := u.newTable("Reflog", []tableCol{{title: "Entry", width: 100}, {title: "Commit", width: 80}, {title: "Date", width: 130}, {title: "Action", width: 320}, {title: "Subject"}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, err := m.git.Reflog(ctx, "HEAD", 0, 1000)
-			return rowsOf(list, err, func(e git.ReflogEntry) []string {
-				return []string{e.Selector, e.ShortHash, shortDate(e.Time), e.Action, e.Subject}
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable("Reflog", []tableCol{{title: "Entry", width: 100}, {title: "Commit", width: 80}, {title: "Date", width: 130}, {title: "Action", width: 320}, {title: "Subject"}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, err := m.git.Reflog(ctx, "HEAD", 0, 1000)
+				return rowsOf(list, err, func(e git.ReflogEntry) []string {
+					return []string{e.Selector, e.ShortHash, shortDate(e.Time), e.Action, e.Subject}
+				})
 			})
-		})
-	p.menu = func(r tableRow) []menuItem {
-		e, busy := r.data.(git.ReflogEntry), m.op != nil
-		return []menuItem{
-			{label: tr("Show in the history"), do: func() { u.goTo(e.Hash) }},
-			{label: tr("Compare with the working directory"), do: func() { u.openCompare(e.Hash, "") }},
-			{label: tr("Create branch here…"), disabled: busy, do: func() { u.askBranch(e.Hash) }},
-			{label: tr("Copy hash"), do: func() { u.clip = e.Hash }},
+		p.menu = func(r tableRow) []menuItem {
+			e, busy := r.data.(git.ReflogEntry), m.op != nil
+			return []menuItem{
+				{label: tr("Show in the history"), do: func() { u.goTo(e.Hash) }},
+				{label: tr("Compare with the working directory"), do: func() { u.openCompare(e.Hash, "") }},
+				{label: tr("Create branch here…"), disabled: busy, do: func() { u.askBranch(e.Hash) }},
+				{label: tr("Copy hash"), do: func() { u.clip = e.Hash }},
+			}
 		}
-	}
-	u.openPage(p)
+		return p
+	})
 }
 
 func (u *ui) openAuthors() {
-	m := u.m
-	p := u.newTable(tr("Commits per author"), []tableCol{{title: "Commits", width: 90}, {title: "Share", width: 80}, {title: "Author", width: 220}, {title: "Email"}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, err := m.git.AuthorStats(ctx, true, false)
-			total := 0
-			for _, a := range list {
-				total += a.Commits
-			}
-			return rowsOf(list, err, func(a git.AuthorCount) []string {
-				return []string{strconv.Itoa(a.Commits), fmt.Sprintf("%.1f%%", 100*float64(a.Commits)/float64(max(total, 1))), a.Name, a.Email}
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(tr("Commits per author"), []tableCol{{title: "Commits", width: 90}, {title: "Share", width: 80}, {title: "Author", width: 220}, {title: "Email"}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, err := m.git.AuthorStats(ctx, true, false)
+				total := 0
+				for _, a := range list {
+					total += a.Commits
+				}
+				return rowsOf(list, err, func(a git.AuthorCount) []string {
+					return []string{strconv.Itoa(a.Commits), fmt.Sprintf("%.1f%%", 100*float64(a.Commits)/float64(max(total, 1))), a.Name, a.Email}
+				})
 			})
-		})
-	p.static = true
-	u.openPage(p)
+		p.static = true
+		return p
+	})
 }
 
 func (u *ui) openLanguages() {
-	m := u.m
-	p := u.newTable(tr("Lines per language"), []tableCol{{title: "Language", width: 220}, {title: "Files", width: 100}, {title: "Lines", width: 120}, {title: "Of which tests"}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, err := m.git.LinesByLanguage(ctx, git.LinesOptions{})
-			return rowsOf(list, err, func(l git.LanguageLines) []string {
-				return []string{l.Language, strconv.Itoa(l.Files), strconv.FormatInt(l.Lines, 10), strconv.FormatInt(l.TestLines, 10)}
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(tr("Lines per language"), []tableCol{{title: "Language", width: 220}, {title: "Files", width: 100}, {title: "Lines", width: 120}, {title: "Of which tests"}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, err := m.git.LinesByLanguage(ctx, git.LinesOptions{})
+				return rowsOf(list, err, func(l git.LanguageLines) []string {
+					return []string{l.Language, strconv.Itoa(l.Files), strconv.FormatInt(l.Lines, 10), strconv.FormatInt(l.TestLines, 10)}
+				})
 			})
-		})
-	p.static = true
-	u.openPage(p)
+		p.static = true
+		return p
+	})
 }
 
 func (u *ui) askReleaseNotes() {
@@ -147,28 +153,30 @@ func (u *ui) askReleaseNotes() {
 }
 
 func (u *ui) openCommands() {
-	p := u.newTable(tr("Git commands run so far"), []tableCol{{title: "Time", width: 80}, {title: "ms", width: 70}, {title: "Exit", width: 50}, {title: "Command", mono: true}},
-		func(context.Context) ([]tableRow, error) {
-			list := cmdlog.Since(0).Entries
-			rows := make([]tableRow, 0, len(list))
-			for i := len(list) - 1; i >= 0; i-- {
-				e := list[i]
-				r := tableRow{cells: []string{time.UnixMilli(e.Started).Format("15:04:05"), strconv.FormatInt(e.Duration, 10), strconv.Itoa(e.ExitCode), git.RedactURL("git " + strings.Join(e.Args, " "))}, data: e}
-				if e.ExitCode != 0 {
-					r.fg = &colError
+	u.openPageWin(pageWinWideW, pageWinH, func(u *ui) page {
+		p := u.newTable(tr("Git commands run so far"), []tableCol{{title: "Time", width: 80}, {title: "ms", width: 70}, {title: "Exit", width: 50}, {title: "Command", mono: true}},
+			func(context.Context) ([]tableRow, error) {
+				list := cmdlog.Since(0).Entries
+				rows := make([]tableRow, 0, len(list))
+				for i := len(list) - 1; i >= 0; i-- {
+					e := list[i]
+					r := tableRow{cells: []string{time.UnixMilli(e.Started).Format("15:04:05"), strconv.FormatInt(e.Duration, 10), strconv.Itoa(e.ExitCode), git.RedactURL("git " + strings.Join(e.Args, " "))}, data: e}
+					if e.ExitCode != 0 {
+						r.fg = &colError
+					}
+					rows = append(rows, r)
 				}
-				rows = append(rows, r)
-			}
-			return rows, nil
-		})
-	p.detail = func(_ context.Context, r tableRow) (*diffDoc, error) {
-		e := r.data.(cmdlog.Entry)
-		return newTextDoc("", git.RedactURL("git "+strings.Join(e.Args, " ")+"\n\n"+e.Output), false), nil
-	}
-	p.menu = func(r tableRow) []menuItem {
-		return []menuItem{{label: tr("Copy"), do: func() { u.clip = r.cells[3] }}}
-	}
-	u.openPage(p)
+				return rows, nil
+			})
+		p.detail = func(_ context.Context, r tableRow) (*diffDoc, error) {
+			e := r.data.(cmdlog.Entry)
+			return newTextDoc("", git.RedactURL("git "+strings.Join(e.Args, " ")+"\n\n"+e.Output), false), nil
+		}
+		p.menu = func(r tableRow) []menuItem {
+			return []menuItem{{label: tr("Copy"), do: func() { u.clip = r.cells[3] }}}
+		}
+		return p
+	})
 }
 
 // ---------- remotes, submodules, worktrees ----------
@@ -216,237 +224,245 @@ func (u *ui) askRemote(r *git.Remote) {
 }
 
 func (u *ui) openRemotes() {
-	m := u.m
-	p := u.newTable(tr("Remotes"), []tableCol{{title: "Name", width: 160}, {title: "URL"}, {title: "Push URL", width: 340}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, err := m.git.ListRemotes(ctx)
-			return rowsOf(list, err, func(r git.Remote) []string {
-				push := ""
-				if r.PushURLSet {
-					push = git.RedactURL(r.PushURL)
-				}
-				return []string{r.Name, git.RedactURL(r.FetchURL), push}
-			})
-		})
-	p.buttons = func() []button {
-		return []button{{id: "remote.add", label: tr("Add remote"), primary: true, disabled: m.op != nil, do: func() { u.askRemote(nil) }}}
-	}
-	p.open = func(r tableRow) { x := r.data.(git.Remote); u.askRemote(&x) }
-	p.menu = func(r tableRow) []menuItem {
-		x, busy := r.data.(git.Remote), m.op != nil
-		return []menuItem{
-			{label: tr("Edit…"), disabled: busy, do: func() { u.askRemote(&x) }},
-			{label: "Fetch", disabled: busy, do: func() {
-				m.run("Fetch "+x.Name, func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
-					return git.OpResult{}, m.git.Fetch(ctx, git.FetchOptions{Remote: x.Name}, onLine)
-				}, nil)
-			}},
-			{label: tr("Remove branches deleted on the remote (prune)"), disabled: busy, do: func() {
-				m.run("Prune "+x.Name, func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
-					return git.OpResult{}, m.git.PruneRemote(ctx, x.Name, onLine)
-				}, nil)
-			}},
-			{label: tr("Create local branches for all its branches"), disabled: busy, do: func() {
-				u.runSimple("Tracking", func(ctx context.Context) error { _, err := m.git.CreateTrackingBranches(ctx, x.Name); return err })
-			}},
-			menuSep,
-			{label: tr("Delete…"), disabled: busy, danger: true, do: func() {
-				u.confirm(tr("Delete remote"), trf("Delete %s?", x.Name), tr("Delete"), func() {
-					u.runSimple(tr("Delete remote"), func(ctx context.Context) error { return m.git.RemoveRemote(ctx, x.Name) })
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(tr("Remotes"), []tableCol{{title: "Name", width: 160}, {title: "URL"}, {title: "Push URL", width: 340}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, err := m.git.ListRemotes(ctx)
+				return rowsOf(list, err, func(r git.Remote) []string {
+					push := ""
+					if r.PushURLSet {
+						push = git.RedactURL(r.PushURL)
+					}
+					return []string{r.Name, git.RedactURL(r.FetchURL), push}
 				})
-			}},
+			})
+		p.buttons = func() []button {
+			return []button{{id: "remote.add", label: tr("Add remote"), primary: true, disabled: m.op != nil, do: func() { u.askRemote(nil) }}}
 		}
-	}
-	u.openPage(p)
+		p.open = func(r tableRow) { x := r.data.(git.Remote); u.askRemote(&x) }
+		p.menu = func(r tableRow) []menuItem {
+			x, busy := r.data.(git.Remote), m.op != nil
+			return []menuItem{
+				{label: tr("Edit…"), disabled: busy, do: func() { u.askRemote(&x) }},
+				{label: "Fetch", disabled: busy, do: func() {
+					m.run("Fetch "+x.Name, func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
+						return git.OpResult{}, m.git.Fetch(ctx, git.FetchOptions{Remote: x.Name}, onLine)
+					}, nil)
+				}},
+				{label: tr("Remove branches deleted on the remote (prune)"), disabled: busy, do: func() {
+					m.run("Prune "+x.Name, func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
+						return git.OpResult{}, m.git.PruneRemote(ctx, x.Name, onLine)
+					}, nil)
+				}},
+				{label: tr("Create local branches for all its branches"), disabled: busy, do: func() {
+					u.runSimple("Tracking", func(ctx context.Context) error { _, err := m.git.CreateTrackingBranches(ctx, x.Name); return err })
+				}},
+				menuSep,
+				{label: tr("Delete…"), disabled: busy, danger: true, do: func() {
+					u.confirm(tr("Delete remote"), trf("Delete %s?", x.Name), tr("Delete"), func() {
+						u.runSimple(tr("Delete remote"), func(ctx context.Context) error { return m.git.RemoveRemote(ctx, x.Name) })
+					})
+				}},
+			}
+		}
+		return p
+	})
 }
 
 func (u *ui) openSubmodules() {
-	m := u.m
-	p := u.newTable("Submodules", []tableCol{{title: "Path", width: 280}, {title: "State", width: 120}, {title: "Changed", width: 80}, {title: "Commit", width: 90}, {title: "URL"}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, err := m.git.ListSubmodules(ctx)
-			return rowsOf(list, err, func(s git.Submodule) []string {
-				return []string{s.Path, string(s.Status), yes(s.Dirty), shortHash(s.Hash), git.RedactURL(s.URL)}
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable("Submodules", []tableCol{{title: "Path", width: 280}, {title: "State", width: 120}, {title: "Changed", width: 80}, {title: "Commit", width: 90}, {title: "URL"}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, err := m.git.ListSubmodules(ctx)
+				return rowsOf(list, err, func(s git.Submodule) []string {
+					return []string{s.Path, string(s.Status), yes(s.Dirty), shortHash(s.Hash), git.RedactURL(s.URL)}
+				})
 			})
-		})
-	update := func(title string, o git.UpdateSubmodulesOptions) {
-		m.run(title, u.withEvents(m.git, "", "afterSubmoduleUpdate", func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
-			return git.OpResult{}, m.git.UpdateSubmodules(ctx, o, onLine)
-		}), nil)
-	}
-	p.buttons = func() []button {
-		busy := m.op != nil
-		return []button{
-			{id: "sub.update", label: tr("Update all"), disabled: busy || len(p.all) == 0, do: func() { update("Submodule update", git.UpdateSubmodulesOptions{Init: true, Recursive: true}) }},
-			{id: "sub.add", label: tr("Add…"), primary: true, disabled: busy, do: func() {
-				u.openDialog(&dialog{title: tr("Add submodule"), ok: tr("Add"), fields: []*dialogField{newField("URL", ""), newField(tr("Folder"), ""), newField(tr("Branch (optional)"), "")},
-					do: func(d *dialog) bool {
-						o := git.AddSubmoduleOptions{URL: strings.TrimSpace(d.value(0)), Path: strings.TrimSpace(d.value(1)), Branch: strings.TrimSpace(d.value(2))}
-						if o.URL == "" || o.Path == "" {
-							return false
-						}
-						m.run(tr("Add submodule"), func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
-							return git.OpResult{}, m.git.AddSubmodule(ctx, o, onLine)
-						}, nil)
-						return true
-					}})
-			}},
+		update := func(title string, o git.UpdateSubmodulesOptions) {
+			m.run(title, u.withEvents(m.git, "", "afterSubmoduleUpdate", func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
+				return git.OpResult{}, m.git.UpdateSubmodules(ctx, o, onLine)
+			}), nil)
 		}
-	}
-	p.menu = func(r tableRow) []menuItem {
-		s, busy := r.data.(git.Submodule), m.op != nil
-		nested := s.Parent != ""
-		return []menuItem{
-			{label: tr("Open as repository"), disabled: s.Status == git.SubUninitialized, do: func() { u.openOrExplain(s.FullPath) }},
-			{label: tr("Update"), disabled: busy || nested, do: func() { update("Submodule update", git.UpdateSubmodulesOptions{Init: true, Paths: []string{s.Path}}) }},
-			{label: tr("Update to the newest remote commit"), disabled: busy || nested, do: func() {
-				update("Submodule update", git.UpdateSubmodulesOptions{Init: true, Remote: true, Paths: []string{s.Path}})
-			}},
-			{label: tr("Copy the URL from .gitmodules (sync)"), disabled: busy || nested, do: func() {
-				u.runSimple("Submodule sync", func(ctx context.Context) error { return m.git.SyncSubmodules(ctx, []string{s.Path}) })
-			}},
-			menuSep,
-			{label: tr("Delete…"), disabled: busy || nested, danger: true, do: func() {
-				u.openDialog(&dialog{title: tr("Delete submodule"), text: trf("Delete %s?", s.Path), ok: tr("Delete"), danger: true, checks: []*dialogCheck{newCheck(tr("Force (loses local changes in it)"), false)},
-					do: func(d *dialog) bool {
-						force := d.on(0)
-						u.runSimple(tr("Delete submodule"), func(ctx context.Context) error { return m.git.RemoveSubmodule(ctx, s.Path, force) })
-						return true
-					}})
-			}},
+		p.buttons = func() []button {
+			busy := m.op != nil
+			return []button{
+				{id: "sub.update", label: tr("Update all"), disabled: busy || len(p.all) == 0, do: func() { update("Submodule update", git.UpdateSubmodulesOptions{Init: true, Recursive: true}) }},
+				{id: "sub.add", label: tr("Add…"), primary: true, disabled: busy, do: func() {
+					u.openDialog(&dialog{title: tr("Add submodule"), ok: tr("Add"), fields: []*dialogField{newField("URL", ""), newField(tr("Folder"), ""), newField(tr("Branch (optional)"), "")},
+						do: func(d *dialog) bool {
+							o := git.AddSubmoduleOptions{URL: strings.TrimSpace(d.value(0)), Path: strings.TrimSpace(d.value(1)), Branch: strings.TrimSpace(d.value(2))}
+							if o.URL == "" || o.Path == "" {
+								return false
+							}
+							m.run(tr("Add submodule"), func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
+								return git.OpResult{}, m.git.AddSubmodule(ctx, o, onLine)
+							}, nil)
+							return true
+						}})
+				}},
+			}
 		}
-	}
-	u.openPage(p)
+		p.menu = func(r tableRow) []menuItem {
+			s, busy := r.data.(git.Submodule), m.op != nil
+			nested := s.Parent != ""
+			return []menuItem{
+				{label: tr("Open as repository"), disabled: s.Status == git.SubUninitialized, do: func() { u.openOrExplain(s.FullPath) }},
+				{label: tr("Update"), disabled: busy || nested, do: func() { update("Submodule update", git.UpdateSubmodulesOptions{Init: true, Paths: []string{s.Path}}) }},
+				{label: tr("Update to the newest remote commit"), disabled: busy || nested, do: func() {
+					update("Submodule update", git.UpdateSubmodulesOptions{Init: true, Remote: true, Paths: []string{s.Path}})
+				}},
+				{label: tr("Copy the URL from .gitmodules (sync)"), disabled: busy || nested, do: func() {
+					u.runSimple("Submodule sync", func(ctx context.Context) error { return m.git.SyncSubmodules(ctx, []string{s.Path}) })
+				}},
+				menuSep,
+				{label: tr("Delete…"), disabled: busy || nested, danger: true, do: func() {
+					u.openDialog(&dialog{title: tr("Delete submodule"), text: trf("Delete %s?", s.Path), ok: tr("Delete"), danger: true, checks: []*dialogCheck{newCheck(tr("Force (loses local changes in it)"), false)},
+						do: func(d *dialog) bool {
+							force := d.on(0)
+							u.runSimple(tr("Delete submodule"), func(ctx context.Context) error { return m.git.RemoveSubmodule(ctx, s.Path, force) })
+							return true
+						}})
+				}},
+			}
+		}
+		return p
+	})
 }
 
 func (u *ui) openWorktrees() {
-	m := u.m
-	p := u.newTable("Worktrees", []tableCol{{title: "Folder"}, {title: "Branch", width: 220}, {title: "Commit", width: 90}, {title: "Locked", width: 70}, {title: "Missing", width: 70}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, err := m.git.ListWorktrees(ctx)
-			return rowsOf(list, err, func(w git.Worktree) []string {
-				return []string{w.Path, w.Branch, shortHash(w.Head), yes(w.Locked), yes(w.Prunable)}
-			})
-		})
-	p.buttons = func() []button {
-		busy := m.op != nil
-		return []button{
-			{id: "wt.prune", label: tr("Forget missing ones"), disabled: busy, do: func() {
-				u.runSimple("Worktree prune", func(ctx context.Context) error { _, err := m.git.PruneWorktrees(ctx, false); return err })
-			}},
-			{id: "wt.add", label: tr("Add…"), primary: true, disabled: busy, do: func() {
-				u.openDialog(&dialog{title: tr("Add worktree"), ok: tr("Add"),
-					fields: []*dialogField{newField(tr("Folder"), m.root+"-2"), newField(tr("Branch"), "")}, checks: []*dialogCheck{newCheck(tr("Create this branch"), true)},
-					do: func(d *dialog) bool {
-						o := git.AddWorktreeOptions{Path: strings.TrimSpace(d.value(0)), Branch: strings.TrimSpace(d.value(1)), NewBranch: d.on(0)}
-						if o.Path == "" || o.Branch == "" {
-							return false
-						}
-						u.runSimple(tr("Add worktree"), func(ctx context.Context) error { _, err := m.git.AddWorktree(ctx, o); return err })
-						return true
-					}})
-			}},
-		}
-	}
-	p.open = func(r tableRow) { u.openOrExplain(r.data.(git.Worktree).Path) }
-	p.menu = func(r tableRow) []menuItem {
-		w, busy := r.data.(git.Worktree), m.op != nil
-		lock := menuItem{label: tr("Lock"), disabled: busy || w.Main, do: func() {
-			u.runSimple("Worktree lock", func(ctx context.Context) error { return m.git.LockWorktree(ctx, w.Path, "") })
-		}}
-		if w.Locked {
-			lock = menuItem{label: tr("Unlock"), disabled: busy, do: func() {
-				u.runSimple("Worktree unlock", func(ctx context.Context) error { return m.git.UnlockWorktree(ctx, w.Path) })
-			}}
-		}
-		return []menuItem{
-			{label: tr("Open as repository"), disabled: w.Current || w.Prunable, do: func() { u.openOrExplain(w.Path) }},
-			lock,
-			{label: tr("Rename or move…"), disabled: busy || w.Main || w.Current, do: func() {
-				u.ask(tr("Rename or move…"), tr("New path"), w.Path, tr("Move"), func(to string) {
-					u.runSimple("Worktree move", func(ctx context.Context) error { return m.git.MoveWorktree(ctx, w.Path, to) })
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable("Worktrees", []tableCol{{title: "Folder"}, {title: "Branch", width: 220}, {title: "Commit", width: 90}, {title: "Locked", width: 70}, {title: "Missing", width: 70}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, err := m.git.ListWorktrees(ctx)
+				return rowsOf(list, err, func(w git.Worktree) []string {
+					return []string{w.Path, w.Branch, shortHash(w.Head), yes(w.Locked), yes(w.Prunable)}
 				})
-			}},
-			menuSep,
-			{label: tr("Delete…"), disabled: busy || w.Main || w.Current, danger: true, do: func() {
-				u.openDialog(&dialog{title: tr("Delete worktree"), text: trf("Delete the folder %s? Its branch stays.", w.Path), ok: tr("Delete"), danger: true,
-					checks: []*dialogCheck{newCheck(tr("Force (loses uncommitted changes in it)"), false)}, do: func(d *dialog) bool {
-						force := d.on(0)
-						u.runSimple(tr("Delete worktree"), func(ctx context.Context) error { return m.git.RemoveWorktree(ctx, w.Path, force) })
-						return true
-					}})
-			}},
+			})
+		p.buttons = func() []button {
+			busy := m.op != nil
+			return []button{
+				{id: "wt.prune", label: tr("Forget missing ones"), disabled: busy, do: func() {
+					u.runSimple("Worktree prune", func(ctx context.Context) error { _, err := m.git.PruneWorktrees(ctx, false); return err })
+				}},
+				{id: "wt.add", label: tr("Add…"), primary: true, disabled: busy, do: func() {
+					u.openDialog(&dialog{title: tr("Add worktree"), ok: tr("Add"),
+						fields: []*dialogField{newField(tr("Folder"), m.root+"-2"), newField(tr("Branch"), "")}, checks: []*dialogCheck{newCheck(tr("Create this branch"), true)},
+						do: func(d *dialog) bool {
+							o := git.AddWorktreeOptions{Path: strings.TrimSpace(d.value(0)), Branch: strings.TrimSpace(d.value(1)), NewBranch: d.on(0)}
+							if o.Path == "" || o.Branch == "" {
+								return false
+							}
+							u.runSimple(tr("Add worktree"), func(ctx context.Context) error { _, err := m.git.AddWorktree(ctx, o); return err })
+							return true
+						}})
+				}},
+			}
 		}
-	}
-	u.openPage(p)
+		p.open = func(r tableRow) { u.openOrExplain(r.data.(git.Worktree).Path) }
+		p.menu = func(r tableRow) []menuItem {
+			w, busy := r.data.(git.Worktree), m.op != nil
+			lock := menuItem{label: tr("Lock"), disabled: busy || w.Main, do: func() {
+				u.runSimple("Worktree lock", func(ctx context.Context) error { return m.git.LockWorktree(ctx, w.Path, "") })
+			}}
+			if w.Locked {
+				lock = menuItem{label: tr("Unlock"), disabled: busy, do: func() {
+					u.runSimple("Worktree unlock", func(ctx context.Context) error { return m.git.UnlockWorktree(ctx, w.Path) })
+				}}
+			}
+			return []menuItem{
+				{label: tr("Open as repository"), disabled: w.Current || w.Prunable, do: func() { u.openOrExplain(w.Path) }},
+				lock,
+				{label: tr("Rename or move…"), disabled: busy || w.Main || w.Current, do: func() {
+					u.ask(tr("Rename or move…"), tr("New path"), w.Path, tr("Move"), func(to string) {
+						u.runSimple("Worktree move", func(ctx context.Context) error { return m.git.MoveWorktree(ctx, w.Path, to) })
+					})
+				}},
+				menuSep,
+				{label: tr("Delete…"), disabled: busy || w.Main || w.Current, danger: true, do: func() {
+					u.openDialog(&dialog{title: tr("Delete worktree"), text: trf("Delete the folder %s? Its branch stays.", w.Path), ok: tr("Delete"), danger: true,
+						checks: []*dialogCheck{newCheck(tr("Force (loses uncommitted changes in it)"), false)}, do: func(d *dialog) bool {
+							force := d.on(0)
+							u.runSimple(tr("Delete worktree"), func(ctx context.Context) error { return m.git.RemoveWorktree(ctx, w.Path, force) })
+							return true
+						}})
+				}},
+			}
+		}
+		return p
+	})
 }
 
 // ---------- LFS, git-flow, sparse, hidden files ----------
 
 func (u *ui) openLfs() {
-	m := u.m
-	p := u.newTable("Git LFS", []tableCol{{title: "Kind", width: 90}, {title: "Pattern or file"}, {title: "Details", width: 340}}, nil)
-	p.load = func(ctx context.Context) ([]tableRow, error) {
-		info, err := m.git.LfsInfo(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if !info.Available {
-			return nil, errors.New(tr("Git LFS is not installed."))
-		}
-		rows, _ := rowsOf(info.Patterns, nil, func(x git.LfsPattern) []string { return []string{tr("pattern"), x.Pattern, x.Source} })
-		if len(info.Patterns) > 0 && len(m.refs.remotes) > 0 {
-			locks, err := m.git.LfsLocks(ctx) // servers without locking answer with an error
-			if err == nil {
-				more, _ := rowsOf(locks, nil, func(x git.LfsLock) []string { return []string{tr("lock"), x.Path, x.Owner + " " + x.LockedAt} })
-				rows = append(rows, more...)
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable("Git LFS", []tableCol{{title: "Kind", width: 90}, {title: "Pattern or file"}, {title: "Details", width: 340}}, nil)
+		p.load = func(ctx context.Context) ([]tableRow, error) {
+			info, err := m.git.LfsInfo(ctx)
+			if err != nil {
+				return nil, err
 			}
-		}
-		return rows, nil
-	}
-	stream := func(title string, f func(ctx context.Context, onLine func(string)) error) func() {
-		return func() {
-			m.run(title, func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
-				return git.OpResult{}, f(ctx, onLine)
-			}, nil)
-		}
-	}
-	p.buttons = func() []button {
-		busy := m.op != nil
-		return []button{
-			{id: "lfs.install", label: tr("Set up"), disabled: busy, do: func() { u.runSimple("LFS install", m.git.LfsInstall) }},
-			{id: "lfs.pull", label: "LFS pull", disabled: busy, do: stream("LFS pull", m.git.LfsPull)},
-			{id: "lfs.lock", label: tr("Lock a file…"), disabled: busy, do: func() {
-				u.ask(tr("Lock a file…"), tr("File"), "", tr("Lock"), func(f string) {
-					u.runSimple("LFS lock", func(ctx context.Context) error { return m.git.LfsLock(ctx, f) })
-				})
-			}},
-			{id: "lfs.track", label: tr("Add a pattern…"), primary: true, disabled: busy, do: func() {
-				u.ask(tr("Add a pattern…"), tr("Pattern"), "*.psd", tr("Add"), func(s string) {
-					u.runSimple("LFS track", func(ctx context.Context) error { return m.git.LfsTrack(ctx, []string{s}, false) })
-				})
-			}},
-		}
-	}
-	p.menu = func(r tableRow) []menuItem {
-		busy := m.op != nil
-		if l, ok := r.data.(git.LfsLock); ok {
-			unlock := func(force bool) func() {
-				return func() {
-					u.runSimple("LFS unlock", func(ctx context.Context) error { return m.git.LfsUnlock(ctx, l.Path, force) })
+			if !info.Available {
+				return nil, errors.New(tr("Git LFS is not installed."))
+			}
+			rows, _ := rowsOf(info.Patterns, nil, func(x git.LfsPattern) []string { return []string{tr("pattern"), x.Pattern, x.Source} })
+			if len(info.Patterns) > 0 && len(m.refs.remotes) > 0 {
+				locks, err := m.git.LfsLocks(ctx) // servers without locking answer with an error
+				if err == nil {
+					more, _ := rowsOf(locks, nil, func(x git.LfsLock) []string { return []string{tr("lock"), x.Path, x.Owner + " " + x.LockedAt} })
+					rows = append(rows, more...)
 				}
 			}
-			return []menuItem{{label: tr("Unlock"), disabled: busy, do: unlock(false)},
-				{label: tr("Unlock by force…"), disabled: busy, danger: true, do: func() {
-					u.confirm("LFS unlock", trf("Take the lock of %s away from %s?", l.Path, l.Owner), tr("Unlock"), unlock(true))
-				}}}
+			return rows, nil
 		}
-		x := r.data.(git.LfsPattern)
-		return []menuItem{{label: tr("Delete"), disabled: busy, do: func() {
-			u.runSimple("LFS untrack", func(ctx context.Context) error { return m.git.LfsUntrack(ctx, []string{x.Pattern}) })
-		}}}
-	}
-	u.openPage(p)
+		stream := func(title string, f func(ctx context.Context, onLine func(string)) error) func() {
+			return func() {
+				m.run(title, func(ctx context.Context, onLine func(string)) (git.OpResult, error) {
+					return git.OpResult{}, f(ctx, onLine)
+				}, nil)
+			}
+		}
+		p.buttons = func() []button {
+			busy := m.op != nil
+			return []button{
+				{id: "lfs.install", label: tr("Set up"), disabled: busy, do: func() { u.runSimple("LFS install", m.git.LfsInstall) }},
+				{id: "lfs.pull", label: "LFS pull", disabled: busy, do: stream("LFS pull", m.git.LfsPull)},
+				{id: "lfs.lock", label: tr("Lock a file…"), disabled: busy, do: func() {
+					u.ask(tr("Lock a file…"), tr("File"), "", tr("Lock"), func(f string) {
+						u.runSimple("LFS lock", func(ctx context.Context) error { return m.git.LfsLock(ctx, f) })
+					})
+				}},
+				{id: "lfs.track", label: tr("Add a pattern…"), primary: true, disabled: busy, do: func() {
+					u.ask(tr("Add a pattern…"), tr("Pattern"), "*.psd", tr("Add"), func(s string) {
+						u.runSimple("LFS track", func(ctx context.Context) error { return m.git.LfsTrack(ctx, []string{s}, false) })
+					})
+				}},
+			}
+		}
+		p.menu = func(r tableRow) []menuItem {
+			busy := m.op != nil
+			if l, ok := r.data.(git.LfsLock); ok {
+				unlock := func(force bool) func() {
+					return func() {
+						u.runSimple("LFS unlock", func(ctx context.Context) error { return m.git.LfsUnlock(ctx, l.Path, force) })
+					}
+				}
+				return []menuItem{{label: tr("Unlock"), disabled: busy, do: unlock(false)},
+					{label: tr("Unlock by force…"), disabled: busy, danger: true, do: func() {
+						u.confirm("LFS unlock", trf("Take the lock of %s away from %s?", l.Path, l.Owner), tr("Unlock"), unlock(true))
+					}}}
+			}
+			x := r.data.(git.LfsPattern)
+			return []menuItem{{label: tr("Delete"), disabled: busy, do: func() {
+				u.runSimple("LFS untrack", func(ctx context.Context) error { return m.git.LfsUntrack(ctx, []string{x.Pattern}) })
+			}}}
+		}
+		return p
+	})
 }
 
 func (u *ui) flowMenu() {
@@ -530,29 +546,31 @@ func (u *ui) askSparse() {
 }
 
 func (u *ui) openFlagged() {
-	m := u.m
-	p := u.newTable(tr("Files hidden from git status"), []tableCol{{title: "Assume unchanged", width: 150}, {title: "Skip worktree", width: 130}, {title: "Path"}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, err := m.git.ListFlaggedFiles(ctx)
-			return rowsOf(list, err, func(f git.FlaggedFile) []string { return []string{yes(f.AssumeUnchanged), yes(f.SkipWorktree), f.Path} })
-		})
-	p.menu = func(r tableRow) []menuItem {
-		f := r.data.(git.FlaggedFile)
-		return []menuItem{{label: tr("Show its changes again"), disabled: m.op != nil, do: func() {
-			u.runSimple(tr("Show its changes again"), func(ctx context.Context) error {
-				if f.AssumeUnchanged {
-					if err := m.git.SetAssumeUnchanged(ctx, []string{f.Path}, false); err != nil {
-						return err
-					}
-				}
-				if f.SkipWorktree {
-					return m.git.SetSkipWorktree(ctx, []string{f.Path}, false)
-				}
-				return nil
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(tr("Files hidden from git status"), []tableCol{{title: "Assume unchanged", width: 150}, {title: "Skip worktree", width: 130}, {title: "Path"}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, err := m.git.ListFlaggedFiles(ctx)
+				return rowsOf(list, err, func(f git.FlaggedFile) []string { return []string{yes(f.AssumeUnchanged), yes(f.SkipWorktree), f.Path} })
 			})
-		}}}
-	}
-	u.openPage(p)
+		p.menu = func(r tableRow) []menuItem {
+			f := r.data.(git.FlaggedFile)
+			return []menuItem{{label: tr("Show its changes again"), disabled: m.op != nil, do: func() {
+				u.runSimple(tr("Show its changes again"), func(ctx context.Context) error {
+					if f.AssumeUnchanged {
+						if err := m.git.SetAssumeUnchanged(ctx, []string{f.Path}, false); err != nil {
+							return err
+						}
+					}
+					if f.SkipWorktree {
+						return m.git.SetSkipWorktree(ctx, []string{f.Path}, false)
+					}
+					return nil
+				})
+			}}}
+		}
+		return p
+	})
 }
 
 // ---------- bisect ----------
@@ -702,91 +720,97 @@ func (u *ui) gc() {
 }
 
 func (u *ui) openLarge() {
-	m := u.m
-	p := u.newTable(tr("Large files in the history"), []tableCol{{title: "Size", width: 100}, {title: "Compressed", width: 110}, {title: "Path"}, {title: "Object", width: 90}},
-		func(ctx context.Context) ([]tableRow, error) {
-			res, err := m.git.LargeFiles(ctx, 1<<20, func(string) {})
-			return rowsOf(res.Blobs, err, func(b git.LargeBlob) []string {
-				return []string{sizeText(b.Size), sizeText(b.DiskSize), b.Path, shortHash(b.Hash)}
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(tr("Large files in the history"), []tableCol{{title: "Size", width: 100}, {title: "Compressed", width: 110}, {title: "Path"}, {title: "Object", width: 90}},
+			func(ctx context.Context) ([]tableRow, error) {
+				res, err := m.git.LargeFiles(ctx, 1<<20, func(string) {})
+				return rowsOf(res.Blobs, err, func(b git.LargeBlob) []string {
+					return []string{sizeText(b.Size), sizeText(b.DiskSize), b.Path, shortHash(b.Hash)}
+				})
 			})
-		})
-	p.static, p.note = true, tr("Files of 1 MB and more in any version, also deleted ones.")
-	p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
-		list, err := m.git.BlobCommits(ctx, r.data.(git.LargeBlob).Hash, 50)
-		var b strings.Builder
-		for _, c := range list {
-			fmt.Fprintf(&b, "%s  %s  %s\n", c.ShortHash, shortDate(c.Date), c.Subject)
+		p.static, p.note = true, tr("Files of 1 MB and more in any version, also deleted ones.")
+		p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
+			list, err := m.git.BlobCommits(ctx, r.data.(git.LargeBlob).Hash, 50)
+			var b strings.Builder
+			for _, c := range list {
+				fmt.Fprintf(&b, "%s  %s  %s\n", c.ShortHash, shortDate(c.Date), c.Subject)
+			}
+			return newTextDoc("", b.String(), false), err
 		}
-		return newTextDoc("", b.String(), false), err
-	}
-	p.fraction = 0.6
-	u.openPage(p)
+		p.fraction = 0.6
+		return p
+	})
 }
 
 func (u *ui) openLost() {
-	m := u.m
-	p := u.newTable(tr("Lost commits and files"), []tableCol{{title: "Kind", width: 80}, {title: "Object", width: 90}, {title: "Date", width: 130}, {title: "Author", width: 150}, {title: "Subject"}},
-		func(ctx context.Context) ([]tableRow, error) {
-			res, err := m.git.LostObjects(ctx, func(string) {})
-			return rowsOf(res.Objects, err, func(o git.LostObject) []string {
-				date := ""
-				if o.Date > 0 {
-					date = shortDate(o.Date)
-				}
-				return []string{o.Type, shortHash(o.Hash), date, o.Author, o.Subject}
-			})
-		})
-	p.note = tr("Objects that no branch, tag or reflog entry reaches any more. Give one a branch to get it back.")
-	p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
-		o, err := m.git.ObjectPreview(ctx, r.data.(git.LostObject).Hash)
-		return newTextDoc("", o.Text, false), err
-	}
-	p.menu = func(r tableRow) []menuItem {
-		o, busy := r.data.(git.LostObject), m.op != nil
-		kind := "tag"
-		if o.Type == "commit" {
-			kind = "branch"
-		}
-		return []menuItem{
-			{label: trf("Recover as a %s…", kind), disabled: busy, do: func() {
-				u.ask(trf("Recover as a %s…", kind), tr("Name"), "recovered-"+shortHash(o.Hash), tr("Recover"), func(name string) {
-					u.runSimple(tr("Recover"), func(ctx context.Context) error { return m.git.RecoverObject(ctx, o.Hash, kind, name) })
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(tr("Lost commits and files"), []tableCol{{title: "Kind", width: 80}, {title: "Object", width: 90}, {title: "Date", width: 130}, {title: "Author", width: 150}, {title: "Subject"}},
+			func(ctx context.Context) ([]tableRow, error) {
+				res, err := m.git.LostObjects(ctx, func(string) {})
+				return rowsOf(res.Objects, err, func(o git.LostObject) []string {
+					date := ""
+					if o.Date > 0 {
+						date = shortDate(o.Date)
+					}
+					return []string{o.Type, shortHash(o.Hash), date, o.Author, o.Subject}
 				})
-			}},
-			{label: tr("Copy hash"), do: func() { u.clip = o.Hash }},
+			})
+		p.note = tr("Objects that no branch, tag or reflog entry reaches any more. Give one a branch to get it back.")
+		p.detail = func(ctx context.Context, r tableRow) (*diffDoc, error) {
+			o, err := m.git.ObjectPreview(ctx, r.data.(git.LostObject).Hash)
+			return newTextDoc("", o.Text, false), err
 		}
-	}
-	u.openPage(p)
+		p.menu = func(r tableRow) []menuItem {
+			o, busy := r.data.(git.LostObject), m.op != nil
+			kind := "tag"
+			if o.Type == "commit" {
+				kind = "branch"
+			}
+			return []menuItem{
+				{label: trf("Recover as a %s…", kind), disabled: busy, do: func() {
+					u.ask(trf("Recover as a %s…", kind), tr("Name"), "recovered-"+shortHash(o.Hash), tr("Recover"), func(name string) {
+						u.runSimple(tr("Recover"), func(ctx context.Context) error { return m.git.RecoverObject(ctx, o.Hash, kind, name) })
+					})
+				}},
+				{label: tr("Copy hash"), do: func() { u.clip = o.Hash }},
+			}
+		}
+		return p
+	})
 }
 
 func (u *ui) openObsolete() {
-	m := u.m
-	p := u.newTable(tr("Merged branches"), []tableCol{{title: "Branch", width: 280}, {title: "Date", width: 130}, {title: "Author", width: 160}, {title: "Subject"}},
-		func(ctx context.Context) ([]tableRow, error) {
-			list, err := m.git.ObsoleteBranches(ctx, git.ObsoleteOptions{Protected: "^(main|master|develop)$"})
-			return rowsOf(list, err, func(b git.ObsoleteBranch) []string {
-				return []string{b.Name, shortDate(b.Date), b.Author, b.Subject}
-			})
-		})
-	p.note = tr("Local branches whose commits are all in HEAD. The list respects the filter.")
-	p.buttons = func() []button {
-		return []button{{id: "obs.delete", label: trf("Delete these %d…", len(p.rows)), danger: true, disabled: m.op != nil || len(p.rows) == 0, do: func() {
-			var names []string
-			for _, r := range p.rows {
-				names = append(names, r.data.(git.ObsoleteBranch).Name)
-			}
-			u.confirm(tr("Merged branches"), trf("Delete %s?", strings.Join(names, ", ")), tr("Delete"), func() {
-				u.runSimple(tr("Delete branch"), func(ctx context.Context) error {
-					res, err := m.git.DeleteMergedBranches(ctx, "HEAD", names)
-					for _, f := range res.Failed {
-						err = errors.Join(err, errors.New(f.Name+": "+f.Error))
-					}
-					return err
+	u.openPageWin(pageWinW, pageWinH, func(u *ui) page {
+		m := u.m
+		p := u.newTable(tr("Merged branches"), []tableCol{{title: "Branch", width: 280}, {title: "Date", width: 130}, {title: "Author", width: 160}, {title: "Subject"}},
+			func(ctx context.Context) ([]tableRow, error) {
+				list, err := m.git.ObsoleteBranches(ctx, git.ObsoleteOptions{Protected: "^(main|master|develop)$"})
+				return rowsOf(list, err, func(b git.ObsoleteBranch) []string {
+					return []string{b.Name, shortDate(b.Date), b.Author, b.Subject}
 				})
 			})
-		}}}
-	}
-	u.openPage(p)
+		p.note = tr("Local branches whose commits are all in HEAD. The list respects the filter.")
+		p.buttons = func() []button {
+			return []button{{id: "obs.delete", label: trf("Delete these %d…", len(p.rows)), danger: true, disabled: m.op != nil || len(p.rows) == 0, do: func() {
+				var names []string
+				for _, r := range p.rows {
+					names = append(names, r.data.(git.ObsoleteBranch).Name)
+				}
+				u.confirm(tr("Merged branches"), trf("Delete %s?", strings.Join(names, ", ")), tr("Delete"), func() {
+					u.runSimple(tr("Delete branch"), func(ctx context.Context) error {
+						res, err := m.git.DeleteMergedBranches(ctx, "HEAD", names)
+						for _, f := range res.Failed {
+							err = errors.Join(err, errors.New(f.Name+": "+f.Error))
+						}
+						return err
+					})
+				})
+			}}}
+		}
+		return p
+	})
 }
 
 func (u *ui) askIndexLock() {

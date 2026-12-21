@@ -41,37 +41,33 @@ Write-Host "Version $version ($commit), $Arch"
 New-Item -ItemType Directory -Force build\bin | Out-Null
 $exe = Join-Path (Get-Location) 'build\bin\consen-scribble.exe'
 
-# The exe icon comes from a .syso that rsrc builds from icon.ico; the Go linker
-# only picks it up when the file name matches GOARCH.
-$needRsrc = -not (Get-Command rsrc -ErrorAction SilentlyContinue)
-if ($needRsrc) {
-  Write-Host 'rsrc not found; installing it (embeds the exe icon) ...'
-  go install github.com/akavel/rsrc@latest
-  if ($LASTEXITCODE -ne 0) { throw 'installing rsrc failed' }
-}
+# The exe icon comes from a .syso built from icon.ico by rsrc; the Go linker only
+# picks it up when the file name matches GOARCH. The .syso files for amd64/arm64 are
+# committed, so plain `go build` embeds the icon too; regenerate only when stale.
+$ico = 'build\windows\icon.ico'
 $syso = "gioproto\rsrc_windows_$Arch.syso"
+if (-not (Test-Path $ico)) {
+  Write-Host "$ico missing; building without an exe icon"
+} elseif (-not (Test-Path $syso) -or (Get-Item $ico).LastWriteTime -gt (Get-Item $syso).LastWriteTime) {
+  if (-not (Get-Command rsrc -ErrorAction SilentlyContinue)) {
+    Write-Host 'rsrc not found; installing it (embeds the exe icon) ...'
+    go install github.com/akavel/rsrc@latest
+    if ($LASTEXITCODE -ne 0) { throw 'installing rsrc failed' }
+  }
+  rsrc -ico $ico -arch $Arch -o $syso
+  if ($LASTEXITCODE -ne 0) { throw 'rsrc failed' }
+}
 
+Push-Location gioproto
+$savedGoarch = $env:GOARCH; $savedCgo = $env:CGO_ENABLED
 try {
-  if (Test-Path build\windows\icon.ico) {
-    rsrc -ico build\windows\icon.ico -arch $Arch -o $syso
-    if ($LASTEXITCODE -ne 0) { throw 'rsrc failed' }
-  } else {
-    Write-Host 'build\windows\icon.ico missing; building without an exe icon'
-  }
-
-  Push-Location gioproto
-  $savedGoarch = $env:GOARCH; $savedCgo = $env:CGO_ENABLED
-  try {
-    $env:GOARCH = $Arch
-    $env:CGO_ENABLED = '0' # the Gio app talks to Direct3D through syscalls; no cgo needed
-    go build -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui $ldflags" -o $exe .
-    if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
-  } finally {
-    $env:GOARCH = $savedGoarch; $env:CGO_ENABLED = $savedCgo
-    Pop-Location
-  }
+  $env:GOARCH = $Arch
+  $env:CGO_ENABLED = '0' # the Gio app talks to Direct3D through syscalls; no cgo needed
+  go build -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui $ldflags" -o $exe .
+  if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
 } finally {
-  Remove-Item $syso -ErrorAction SilentlyContinue
+  $env:GOARCH = $savedGoarch; $env:CGO_ENABLED = $savedCgo
+  Pop-Location
 }
 
 if ($Nsis) {

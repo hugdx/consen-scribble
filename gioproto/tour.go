@@ -58,7 +58,7 @@ func newTour(u *ui) *benchmark {
 			u.openMerge(m.status.Conflicts[0].Path)
 		}
 	})
-	show("vietnamese", func() { u.tab = tabHistory; vietnamese = true; u.askPush() })
+	show("vietnamese", func() { vietnamese = true; u.askPush() })
 	show("dark", func() { vietnamese = false; applyTheme("dark"); u.applyPalette() })
 	return b
 }

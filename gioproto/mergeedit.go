@@ -58,7 +58,7 @@ type mergeRow struct {
 }
 
 func (u *ui) openMerge(path string) {
-	u.openPage(&mergePage{u: u, path: path})
+	u.openPageWin(pageWinWideW, pageWinWideH, func(u *ui) page { return &mergePage{u: u, path: path} })
 }
 
 func (p *mergePage) title() string { return trf("Merge: %s", p.path) }

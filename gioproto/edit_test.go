@@ -171,20 +171,21 @@ func TestStageLinesInUI(t *testing.T) {
 	d.wait("the diff", func() bool { return d.u.m.work != nil })
 	for i, r := range d.u.m.work.rows {
 		if r.line != nil && r.line.Text == "three" {
-			d.u.work.from, d.u.work.to = i, i
+			d.topUI().work.from, d.topUI().work.to = i, i
 		}
 	}
-	d.u.openMenu(d.u.lineItems()...)
+	cu := d.topUI() // the commit view is in a window of its own
+	cu.openMenu(cu.lineItems()...)
 	d.click("Stage lines")
 	d.idle()
 	d.noDialogs()
 	eq(t, "index", d.git("show", ":a.txt"), "one\ntwo\nthree")
 
 	d.wait("the new diff", func() bool { return d.u.m.work != nil && d.u.m.op == nil })
-	d.u.work.from, d.u.work.to = len(d.u.m.work.rows)-1, len(d.u.m.work.rows)-1
-	d.u.openMenu(d.u.lineItems()...)
+	cu.work.from, cu.work.to = len(d.u.m.work.rows)-1, len(d.u.m.work.rows)-1
+	cu.openMenu(cu.lineItems()...)
 	d.click("Discard lines…")
-	if len(d.u.dialogs) != 1 {
+	if len(d.dialogs()) != 1 {
 		t.Fatal("discard must ask")
 	}
 	d.click("Discard")
@@ -210,14 +211,14 @@ func conflict(t *testing.T) *driver {
 func TestMergeEditor(t *testing.T) {
 	d := conflict(t)
 	d.u.openMerge("a.txt")
-	d.wait("the merge editor", func() bool { p, ok := d.u.pages[0].(*mergePage); return ok && p.doc != nil })
+	d.wait("the merge editor", func() bool { p, _ := d.topPage(); m, ok := p.(*mergePage); return ok && m.doc != nil })
 	d.click("Incoming + current")
 	d.click("Save and mark resolved")
 	d.idle()
 	d.noDialogs()
 	eq(t, "result", read(t, d.dir, "a.txt"), "one\nside\ntwo\n")
-	if len(d.u.pages) != 0 || len(d.u.m.status.Conflicts) != 0 {
-		t.Errorf("pages %d, conflicts %v", len(d.u.pages), d.u.m.status.Conflicts)
+	if top, _ := d.topPage(); top != nil || len(d.u.m.status.Conflicts) != 0 {
+		t.Errorf("page %v, conflicts %v", top, d.u.m.status.Conflicts)
 	}
 	d.click("Continue")
 	d.idle()
@@ -228,15 +229,17 @@ func TestMergeEditor(t *testing.T) {
 func TestMergeEditorAsksBeforeLosingChoices(t *testing.T) {
 	d := conflict(t)
 	d.u.openMerge("a.txt")
-	d.wait("the merge editor", func() bool { return d.u.pages[0].(*mergePage).doc != nil })
+	d.wait("the merge editor", func() bool { p, _ := d.topPage(); m, ok := p.(*mergePage); return ok && m.doc != nil })
 	d.click("Current")
-	d.click("Close")
-	if len(d.u.dialogs) != 1 || len(d.u.pages) != 1 {
+	d.closeTop()
+	d.frame()
+	if len(d.dialogs()) != 1 {
 		t.Fatal("closing must ask")
 	}
 	d.click("Close without saving")
-	if len(d.u.pages) != 0 {
-		t.Error("the page is still open")
+	d.frame()
+	if top, _ := d.topPage(); top != nil {
+		t.Error("the editor is still open")
 	}
 }
 
@@ -261,9 +264,8 @@ func TestInteractiveRebase(t *testing.T) {
 	d.u.openRebase(d.u.m.rows[i].Commit)
 	var p *rebasePage
 	d.wait("the todo list", func() bool {
-		if len(d.u.pages) == 1 {
-			p = d.u.pages[0].(*rebasePage)
-		}
+		top, _ := d.topPage()
+		p, _ = top.(*rebasePage)
 		return p != nil && p.loaded
 	})
 	if len(p.items) != 3 {
