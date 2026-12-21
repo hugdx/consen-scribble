@@ -405,4 +405,11 @@ var viForms = map[string]string{
 	"Diff to working directory": "Diff với thư mục làm việc",
 	"Show in file tree":         "Hiện trong cây file",
 	"Advanced difftool":         "Công cụ diff nâng cao",
+
+	// pull request window
+	"Draft": "Bản nháp",
+
+	// search window
+	"Regex":                      "Regex",
+	"Enter text and press Search": "Nhập văn bản và nhấn Tìm",
 }

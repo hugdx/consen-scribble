@@ -30,9 +30,8 @@ func swapSide(path, from, to string) string {
 }
 
 // linePatch is the patch of the selected lines only; "" when no changed line
-// is selected. reverse is for patches applied with -R. It is the Go version of
-// buildLinePatch in frontend/src/features/worktree/hunkPatch.ts. Lines come
-// from d.Raw, which still has the carriage returns.
+// is selected. reverse is for patches applied with -R. Lines come from d.Raw,
+// which still has the carriage returns.
 func linePatch(d *git.FileDiff, selected map[lineRef]bool, reverse bool) (string, error) {
 	raw := strings.Split(d.Raw, "\n")
 	var starts []int

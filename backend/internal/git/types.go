@@ -2,9 +2,8 @@ package git
 
 import "strings"
 
-// Shared DTOs. These are serialised to the frontend by Wails; the TypeScript
-// mirror lives in frontend/src/api/types.ts and MUST be kept in sync.
-// Field names: JSON tags are camelCase.
+// Shared DTOs passed between the git layer and the UI (gioproto). JSON tags are
+// camelCase; field names are part of the shape the UI reads.
 
 // ---------- History / graph ----------
 
@@ -438,7 +437,7 @@ type CloneOptions struct {
 	SSHKey string `json:"sshKey"`
 }
 
-// ProgressEvent is emitted on the Wails event "git:progress" during long ops.
+// ProgressEvent reports progress of a long operation to the UI.
 type ProgressEvent struct {
 	OpID    string `json:"opId"`
 	Line    string `json:"line"`

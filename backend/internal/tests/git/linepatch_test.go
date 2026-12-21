@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The patch bodies below are what frontend buildLinePatch emits for the same
-// fixture (frontend/tests/hunkPatch.test.ts). ApplyPatch uses --recount, so
+// The patch bodies below match what the UI's linePatch emits for the same
+// fixture (gioproto/linepatch.go). ApplyPatch uses --recount, so
 // the @@ counts are not validated; this test proves the line content applies
 // to the index as intended.
 func TestLinePatchShapesApply(t *testing.T) {

@@ -512,6 +512,9 @@ func (p *settingsPage) hotkeyTable() *tablePage {
 			t.all = append(t.all, tableRow{cells: []string{tr(h.label), keyOf(d.Hotkeys, h.keys), h.keys}, data: h})
 		}
 		t.applyFilter()
+		if t.sel < 0 && len(t.rows) > 0 {
+			t.sel = 0
+		}
 	}
 	fill()
 	t.static = true

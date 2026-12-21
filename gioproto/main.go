@@ -1,5 +1,5 @@
-// Command gioproto is the pure Go (Gio) user interface of Consen - Scribble.
-// It uses the git packages of the Wails app's backend and no webview.
+// Command gioproto is the Gio user interface of Consen - Scribble: pure Go, no
+// webview. It uses the git and friends packages of backend/internal.
 package main
 
 import (

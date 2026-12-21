@@ -1,6 +1,0 @@
-.repofile-form { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.repofile-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.repofile-path { font-family: var(--mono); color: var(--colorNeutralForeground3); overflow-wrap: anywhere; }
-.repofile-editor { width: 100%; }
-.repofile-text { font-family: var(--mono); font-size: var(--fontSizeBase200); height: 55vh; white-space: pre; overflow: auto; }
-.repofile-templates { max-height: 50vh; overflow-y: auto; }

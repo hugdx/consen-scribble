@@ -1,15 +1,13 @@
 build/bin
-node_modules
-backend/frontend/dist
+build/dist
+build/.gen/
+
+# Go build output: the app binary and the icon .syso scripts/build.ps1 generates
+gioproto/*.exe
+gioproto/*.syso
 
 # IDE
 .idea/
 .DS_Store
-build/dist
-build/.gen/
-backend/*.syso
-frontend/package.json.md5
 docs/superpowers/*
 .claude
-# Gio prototype build output
-gioproto/*.exe
