@@ -118,7 +118,9 @@ a { color: var(--colorBrandForegroundLink); cursor: pointer; }
   background-image: linear-gradient(rgba(128, 128, 128, 0.18), rgba(128, 128, 128, 0.18)), linear-gradient(to right, transparent calc(6px + var(--diff-ruler)), var(--border) calc(6px + var(--diff-ruler)), var(--border) calc(7px + var(--diff-ruler)), transparent calc(7px + var(--diff-ruler)));
 }
 .diff-more { padding: 8px 12px; color: var(--muted); font-style: italic; }
-.diff { tab-size: var(--code-tab-size, 4); }
+/* Virtualized (useDiffWindow): it keeps the scroll position itself. */
+.diff { tab-size: var(--code-tab-size, 4); overflow-anchor: none; }
+.diff-sizer td { height: 0; padding: 0 6px; line-height: 0; border: 0; }
 .diff:focus { outline: none; }
 
 /* Frameless window (main.go): the toolbar (or the bar above the welcome

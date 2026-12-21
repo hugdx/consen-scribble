@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Input, ToggleButton, Tooltip } from '@fluentui/react-components'
 import { ArrowDownRegular, ArrowUpRegular, DismissRegular, TextWrapRegular } from '@fluentui/react-icons'
@@ -7,6 +7,9 @@ import { useHighlight, useHighlightLang } from './code/useHighlight'
 import { useSelectAll } from './code/useSelectAll'
 import { lineKey } from './lineSelection'
 import { useDiffPrefs } from './useDiffPrefs'
+import { useDiffWindow } from './useDiffWindow'
+import { blockOfRow, buildBlocks, type DiffBlock } from './diffBlocks'
+import { lineWidth } from './code/lineLayout'
 import { useSettings } from '../state/settings'
 import { crFlags, findInDiff, pairLines, rowForNewLine, sideBySide, visibleWhitespace, wordDiff, type SbsRow, type Seg } from './diffText'
 import './code/code.css'
@@ -37,7 +40,8 @@ export function DiffWrapToggle() {
   )
 }
 
-const STEP = 1000
+/** Assumed height of a hunk header until it is measured (min-height + padding). */
+const HEADER_H = 32
 
 const signOf = (l: DiffLine) => l.prefix ?? (l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' ')
 
@@ -69,8 +73,9 @@ function sides(diff: FileDiff) {
  * renderHunkActions lets callers (e.g. the worktree view) add per-hunk buttons
  * such as "Stage hunk".
  *
- * Long diffs are rendered STEP lines at a time: more are added when the end
- * comes into view, so a diff of a 20k-line file opens immediately.
+ * Only the blocks of lines near the viewport are in the DOM (useDiffWindow), so
+ * a diff of a 20k-line file opens immediately and stays small in memory.
+ * The root element must be the scroll container: give it a bounded height.
  */
 export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: onLineClickProp }: {
   diff: FileDiff | null
@@ -83,15 +88,14 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const { t } = useTranslation()
   const [wrap] = useDiffWrap()
   const [prefs] = useDiffPrefs()
-  const { diffRulerColumn } = useSettings()
+  const { diffRulerColumn, codeFontSize, tabSize } = useSettings()
   // Combined diffs (several parents) have no side-by-side, word diff or line selection.
   const combined = !!diff?.combined
   const sbs = prefs.sideBySide && !combined
   const words = prefs.wordDiff && !combined
   const onLineClick = combined ? undefined : onLineClickProp
-  const [limit, setLimit] = useState(STEP)
-  const sentinel = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
   // Find bar / go to line. `current` is the highlighted row; `pendingScroll` + `scrollTick` make the next render scroll to a row.
   const [findOpen, setFindOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -100,20 +104,18 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const [gotoOpen, setGotoOpen] = useState(false)
   const [gotoBad, setGotoBad] = useState(false)
   const [current, setCurrent] = useState<string | null>(null)
-  // One-shot scroll: the pending row key is kept in a ref and consumed by the effect that follows `scrollTick`.
+  // One-shot scroll: the pending row key is kept in a ref until its block is rendered.
   const pendingScroll = useRef<string | null>(null)
   const [scrollTick, setScrollTick] = useState(0)
   const findInput = useRef<HTMLInputElement>(null)
   const gotoInput = useRef<HTMLInputElement>(null)
   const hits = useMemo(() => diff && findOpen ? findInDiff(diff, query, matchCase) : [], [diff, findOpen, query, matchCase])
   const hitKeys = useMemo(() => new Set(hits.map(h => h.key)), [hits])
-  useEffect(() => { setLimit(STEP) }, [diff?.path, diff?.raw])
   // Another file: forget the current match. The same file with new content (e.g. after staging) keeps it.
   useEffect(() => { setCurrent(null); pendingScroll.current = null; setHitIdx(0) }, [diff?.path])
   useEffect(() => { setHitIdx(i => Math.min(i, Math.max(0, hits.length - 1))) }, [hits])
 
   const goTo = (hit: { key: string; flat: number }) => {
-    setLimit(l => Math.max(l, hit.flat + 50))
     setCurrent(hit.key)
     pendingScroll.current = hit.key
     setScrollTick(n => n + 1)
@@ -128,13 +130,6 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   useEffect(() => {
     if (findOpen && hits.length > 0) { setHitIdx(0); goTo(hits[0]) } else if (findOpen) setCurrent(null)
   }, [query, matchCase, findOpen, diff?.path]) // eslint-disable-line react-hooks/exhaustive-deps
-  // After the render that raised the limit, bring the target row into view.
-  useEffect(() => {
-    const key = pendingScroll.current
-    if (!key) return
-    pendingScroll.current = null
-    root.current?.querySelector(`[data-k="${key}"]`)?.scrollIntoView({ block: 'center' })
-  }, [scrollTick])
   const closeFind = () => { setFindOpen(false); setCurrent(null); root.current?.focus() }
   const submitGoto = (v: string) => {
     const hit = diff && v.trim() !== '' ? rowForNewLine(diff, Number(v)) : null
@@ -151,30 +146,72 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
   const path = diff?.path ?? ''
   const newLang = useHighlightLang(path, sd.newL, 'diff')
   const oldLang = useHighlightLang(path, sd.oldL, 'diff')
-  // Side lines up to the rendered limit (visible range for chunked highlighting).
-  const upTo = useMemo(() => {
-    let n = 0, o = 0, nw = 0
-    outer: for (const h of sd.idx) for (const x of h) {
-      if (n++ >= (sbs ? 2 * limit : limit)) break outer
-      if (x.side === 'old') o = x.at + 1; else if (x.side === 'new') nw = x.at + 1
+  // Display rows per hunk, cut into blocks; only those near the viewport are rendered.
+  const blocks = useMemo(() => buildBlocks(!diff || diff.binary ? [] : sbs ? rows.map(h => h.length) : diff.hunks.map(h => h.lines.length)), [diff, sbs, rows])
+  /** Longest old- and new-side line and line number, in characters: they fix the column widths of every block. */
+  const size = useMemo(() => {
+    let o = 0, n = 0, num = 0
+    for (const h of diff?.hunks ?? []) for (const l of h.lines) {
+      const w = lineWidth(l.text, tabSize) + 1 // + 1: the CR mark
+      if (l.kind !== 'add') o = Math.max(o, w)
+      if (l.kind !== 'delete') n = Math.max(n, w)
+      num = Math.max(num, l.oldLine, l.newLine)
     }
-    return { o, nw }
-  }, [sd, limit, sbs])
-  const newHtml = useHighlight(sd.newL, newLang, [0, upTo.nw])
-  const oldHtml = useHighlight(sd.oldL, oldLang, [0, upTo.o])
+    return { old: o, new: n, digits: String(num).length }
+  }, [diff, tabSize])
+  const estimate = useCallback((b: DiffBlock) => {
+    const rowH = codeFontSize * 1.45, header = b.from === 0 ? HEADER_H : 0
+    if (!wrap || !diff) return header + (b.to - b.from) * rowH
+    // Rough number of wrapped rows; the real height is measured once the block is rendered.
+    const width = (root.current?.clientWidth || 800) / (codeFontSize * 0.6) - 2 * size.digits - 8
+    const cols = Math.max(10, sbs ? width / 2 : width)
+    const tall = (l?: DiffLine) => l ? Math.max(1, Math.ceil(lineWidth(l.text, tabSize) / cols)) : 1
+    let n = 0
+    for (let k = b.from; k < b.to; k++) {
+      n += sbs ? Math.max(tall(rows[b.hunk][k].left?.line), tall(rows[b.hunk][k].right?.line)) : tall(diff.hunks[b.hunk].lines[k])
+    }
+    return header + n * rowH
+  }, [diff, rows, sbs, wrap, codeFontSize, tabSize, size])
+  const win = useDiffWindow({ root, body, blocks, estimate, mounted: blocks.length > 0 })
+
+  // Find / go to line: bring the block of the target row into the DOM, then centre the row.
+  useEffect(() => {
+    const key = pendingScroll.current
+    if (!key) return
+    const [i, j] = key.split(':').map(Number)
+    const row = sbs ? (rows[i] ?? []).findIndex(r => r.left?.key === key || r.right?.key === key) : j
+    const b = blockOfRow(blocks, i, row)
+    if (b < 0) { pendingScroll.current = null; return }
+    win.scrollToBlock(b, (row - blocks[b].from) / (blocks[b].to - blocks[b].from))
+  }, [scrollTick]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const el = pendingScroll.current && root.current?.querySelector(`[data-k="${pendingScroll.current}"]`)
+    if (!el) return
+    pendingScroll.current = null
+    el.scrollIntoView({ block: 'center' })
+  })
+
+  // Side lines [first, last) of the rendered blocks (visible range for chunked highlighting).
+  const shown = useMemo(() => {
+    const o: [number, number] = [Infinity, 0], n: [number, number] = [Infinity, 0]
+    const add = (i: number, j: number) => {
+      const x = sd.idx[i][j], r = x.side === 'old' ? o : x.side === 'new' ? n : null
+      if (r) { r[0] = Math.min(r[0], x.at); r[1] = Math.max(r[1], x.at + 1) }
+    }
+    for (const b of blocks.slice(win.first, win.last)) for (let k = b.from; k < b.to; k++) {
+      if (!sbs) { add(b.hunk, k); continue }
+      const r = rows[b.hunk][k]
+      for (const c of [r.left, r.right]) if (c) add(b.hunk, Number(c.key.split(':')[1]))
+    }
+    const fix = (r: [number, number]): [number, number] => r[1] ? r : [0, 0]
+    return { o: fix(o), n: fix(n) }
+  }, [blocks, win.first, win.last, sbs, rows, sd])
+  const newHtml = useHighlight(sd.newL, newLang, shown.n)
+  const oldHtml = useHighlight(sd.oldL, oldLang, shown.o)
 
   // Ctrl+A / Ctrl+C: every hunk (header and +/- lines), also the lines not rendered yet.
   const sel = useSelectAll(() => (diff?.hunks ?? []).map(h => [h.header, ...h.lines.map(l =>
     (l.kind === 'add' ? '+' : l.kind === 'delete' ? '-' : l.kind === 'noeol' ? '\\' : ' ') + l.text)].join('\n')).join('\n') + '\n', diff)
-
-  const total = sbs ? rows.reduce((n, h) => n + h.length, 0) : sd.idx.reduce((n, h) => n + h.length, 0)
-  useEffect(() => {
-    const el = sentinel.current
-    if (!el || limit >= total) return
-    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) setLimit(l => l + STEP) }, { rootMargin: '600px' })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [limit, total])
 
   if (!diff) return <div className="diff-empty">{t('diffView.selectFile')}</div>
   if (diff.binary) return <div className="diff-empty">{t('diffView.binaryFile', { path: diff.path })}</div>
@@ -242,7 +279,20 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
     ]
   }
 
-  let budget = limit
+  /** Zero-height row that gives the columns of every block the same width. */
+  const sizer = (
+    <tr className="diff-sizer" aria-hidden>
+      {(sbs ? [[size.old], [size.new]] : [[Math.max(size.old, size.new)]]).map(([chars], k) => (
+        <Fragment key={k}>
+          <td className="ln"><div style={{ width: `${size.digits}ch` }} /></td>
+          {!sbs && <td className="ln"><div style={{ width: `${size.digits}ch` }} /></td>}
+          <td className="sign"><div style={{ width: `${combined ? (diff.hunks[0].lines[0]?.prefix?.length ?? 1) : 1}ch` }} /></td>
+          <td className="code"><div style={wrap ? undefined : { width: `${chars}ch` }} /></td>
+        </Fragment>
+      ))}
+    </tr>
+  )
+
   return (
     <div className={`${wrap ? 'diff diff-wrap' : 'diff'}${diffRulerColumn > 0 ? ' diff-ruler' : ''}${sbs ? ' diff-sbs' : ''}${sel.className}`}
          style={diffRulerColumn > 0 ? { '--diff-ruler': `${diffRulerColumn}ch` } as React.CSSProperties : undefined} {...sel.props} ref={root}
@@ -278,31 +328,32 @@ export function DiffView({ diff, renderHunkActions, selectedLines, onLineClick: 
                  }} />
         </div>
       )}
-      {diff.hunks.map((h, i) => {
-        if (budget <= 0) return null
-        const n = sbs ? rows[i].length : h.lines.length
-        const take = Math.min(n, budget)
-        budget -= take
-        return (
-          <div className="diff-hunk" key={i}>
-            <div className="diff-hunk-header">
-              <span>{h.header}</span>
-              {renderHunkActions?.(h, i)}
+      <div ref={body} style={{ paddingTop: win.before, paddingBottom: win.after }}>
+        {blocks.slice(win.first, win.last).map(({ hunk: i, from, to }, n) => {
+          const h = diff.hunks[i]
+          return (
+            <div className="diff-hunk" key={`${i}:${from}`} data-block={win.first + n}>
+              {from === 0 && (
+                <div className="diff-hunk-header">
+                  <span>{h.header}</span>
+                  {renderHunkActions?.(h, i)}
+                </div>
+              )}
+              <table className="diff-table"><tbody>
+                {sizer}
+                {sbs
+                  ? rows[i].slice(from, to).map((r, k) => (
+                      <tr key={from + k} className="diff-line">
+                        {sbsHalf(i, 'old', r.left)}
+                        {sbsHalf(i, 'new', r.right)}
+                      </tr>
+                    ))
+                  : h.lines.slice(from, to).map((l, k) => unifiedRow(i, from + k, l))}
+              </tbody></table>
             </div>
-            <table className="diff-table"><tbody>
-              {sbs
-                ? rows[i].slice(0, take).map((r, k) => (
-                    <tr key={k} className="diff-line">
-                      {sbsHalf(i, 'old', r.left)}
-                      {sbsHalf(i, 'new', r.right)}
-                    </tr>
-                  ))
-                : h.lines.slice(0, take).map((l, j) => unifiedRow(i, j, l))}
-            </tbody></table>
-          </div>
-        )
-      })}
-      {limit < total && <div ref={sentinel} className="diff-more">{t('diffView.loadingMore', { shown: limit.toLocaleString(), total: total.toLocaleString() })}</div>}
+          )
+        })}
+      </div>
     </div>
   )
 }

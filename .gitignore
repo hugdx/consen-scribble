@@ -11,3 +11,5 @@ backend/*.syso
 frontend/package.json.md5
 docs/superpowers/*
 .claude
+# Gio prototype build output
+gioproto/*.exe

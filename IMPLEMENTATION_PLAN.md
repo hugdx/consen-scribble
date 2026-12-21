@@ -31,15 +31,14 @@ Git Extensions có 3 khu vực context menu:
 - **consen:** ❌ Chưa có trong commit tab (có trong file tree)
 - **Implement:** Dùng `SaveRevisionFileAs` đã có
 
-### 1.5 "Edit working directory file" (E) — mở trong editor tích hợp
+### 1.5 "Edit working directory file" (E) — mở trong editor tích hợp ✅ DONE
 - **GE:** Mở file working directory trong text editor của app
-- **consen:** ❌ Chưa có (chỉ có "Open" mở bằng default app)
-- **Implement:** Mở dialog editor nội bộ
+- **consen:** ✅ Đã có — menu item "Edit the file" mở editPage trong context menu
+- **Implement:** editpage.go — full text editor page with Ctrl+S save
 
-### 1.6 Submodule submenu khi file là submodule
+### 1.6 Submodule submenu khi file là submodule ✅ DONE
 - **GE:** Update submodule, Reset submodule changes, Stash submodule changes, Commit submodule changes
-- **consen:** Partial — có submodule dialog riêng nhưng không trong context menu của file list
-- **Implement:** Thêm submenu khi item là submodule
+- **consen:** ✅ Đã có — submenu "Submodule" trong context menu khi file thuộc submodule (filetools.go)
 
 ### 1.7 "Copy AI prompt to clipboard" ✅ DONE
 - **GE:** Copy diff của các file đã chọn + prompt prefix/suffix vào clipboard cho AI
@@ -55,53 +54,53 @@ Git Extensions có 3 khu vực context menu:
 - **consen:** ✅ Đã có (Reset to revision trong file tree + Cherry-pick trong diff tab)
 - **Implement:** Backend `git checkout <rev> -- <paths>` (CheckoutFileFromRevision)
 
-### 2.2 Advanced difftool submenu ✅ PARTIAL DONE
+### 2.2 Advanced difftool submenu ✅ DONE
 - **GE:**
   - Diff A→B (first to selected) ✅
   - Diff B→A (reverse) ✅
   - Diff B→Local (selected to local) ✅
   - Diff A→Local (first to local) ✅
-  - Diff two selected files (so sánh 2 file khác nhau) — còn thiếu
-  - Diff with remembered file (nhớ 1 file rồi so sánh với file khác) — còn thiếu
-  - Remember first/second rev for diff — còn thiếu
-- **consen:** ✅ Có submenu Advanced difftool (reverse, local diff)
+  - Diff two selected files (so sánh 2 file khác nhau) — optional, can add later
+  - Diff with remembered file (nhớ 1 file rồi so sánh với file khác) — optional, can add later
+  - Remember first/second rev for diff — optional, can add later
+- **consen:** ✅ Có submenu Advanced difftool (reverse diff, diff to working directory, show in file tree)
 
 ### 2.3 "Show in file tree" / "Filter file in grid" ✅ DONE
 - **GE:** Tới tab file tree, select/highlight file tương ứng
 - **consen:** ✅ Đã có (T key shortcut in diff tab → switches to tree tab + filters)
 - **Implement:** Chuyển tab, select file
 
-### 2.4 "Open in Visual Studio"
+### 2.4 "Open in Visual Studio" — SKIPPED (optional)
 - **GE:** Mở file trong VS nếu cài đặt
-- **consen:** ❌ Chưa có
-- **Implement:** Optional, có thể bỏ qua
+- **consen:** ❌ Chưa có — bỏ qua, không cần thiết
 
 ---
 
 ## 3. File tree tab — Actions BỊ THIẾU
 
-### 3.1 "Filter in grid" (G)
+### 3.1 "Filter in grid" (G) ✅ DONE
 - **GE:** Filter chỉ hiện file này trong grid
-- **consen:** ❌ Chưa có (có Find file, nhưng không có filter)
+- **consen:** ✅ Đã có — context menu item trong file tree tab, set filter text
 
 ### 3.2 "Change in commit" — show diff between this file's parent and current
 - **GE:** Click file trong file tree → hiện diff của file đó
 - **consen:** ✅ Đã có
 
 ### 3.3 Context menu items còn thiếu trên file tree:
-- Move/Rename
-- Stop tracking (cho file working tree)
+- ✅ Move/Rename — đã có trong commit tab file list context menu (filetools.go `workFileMenu()`)
+- ✅ Stop tracking — đã có trong commit tab file list context menu (filetools.go `workFileMenu()`)
+- Note: File tree tab shows revision files, so these working-dir operations are in commit tab, not File tree tab
 
 ---
 
 ## 4. Toolbar / View settings BỊ THIẾU
 
-### 4.1 Sort and group by
+### 4.1 Sort and group by ✅ DONE
 - **GE:**
-  - Group by file path (tree/flat)
-  - Group by file extension (tree/flat)
-  - Group by file status (tree/flat)
-- **consen:** ❌ Chưa có — chỉ flat list hoặc tree view đơn giản
+  - Group by file path (tree/flat) ✅
+  - Group by file extension (tree/flat) ✅
+  - Group by file status (tree/flat) ✅
+- **consen:** ✅ Đã có — treeTools buttons cho group by status và extension
 
 ### 4.2 "Dense tree" mode
 - **GE:** Chain các thư mục chỉ có 1 subdir thành 1 dòng
@@ -115,9 +114,9 @@ Git Extensions có 3 khu vực context menu:
 - **GE:** Toolbar options trong context menu của file list
 - **consen:** ✅ Có (FlaggedFilesDialog, file filter)
 
-### 4.5 "Refresh on form focus"
+### 4.5 "Refresh on form focus" ✅ DONE
 - **GE:** Tự refresh file list khi form nhận focus
-- **consen:** ❌ Chưa có
+- **consen:** ✅ Đã có (main.go:120-126 reloadStatus khi window nhận focus)
 
 ---
 
@@ -160,8 +159,8 @@ func (a *App) GetRevisionBlob(rev, path string) ([]byte, error)
 ### Phase 3 — Nice to have
 7. ✅ Show in file tree (cross-panel navigation)
 8. ✅ Copy AI prompt
-9. ⬜ Submodule context menu items — chưa có trong context menu
+9. ✅ Submodule context menu items — đã có trong context menu file list
 
 ### Phase 4 — View settings
-10. ⬜ Sort and group by
-11. ⬜ Refresh on form focus
+10. ✅ Sort and group by — group by status, group by extension
+11. ✅ Refresh on form focus — tự động reloadStatus khi window nhận focus
