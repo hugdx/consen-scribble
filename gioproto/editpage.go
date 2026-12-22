@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,50 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 )
+
+// editableFile returns the file the editor may read and write for rel, a
+// repository-relative path. A repository can contain symbolic links pointing
+// anywhere (~/.bashrc, ~/.ssh/...), so the file itself must not be a link and
+// its folder, with every link resolved, must stay inside root.
+func editableFile(root, rel string) (string, error) {
+	native := filepath.FromSlash(rel)
+	if rel == "" || filepath.IsAbs(native) || filepath.VolumeName(native) != "" || strings.HasPrefix(rel, "/") {
+		return "", errors.New(trf("%s is not a path in the repository.", rel))
+	}
+	full := filepath.Join(root, native)
+	outside := errors.New(trf("%s is outside the repository.", rel))
+	if !inside(root, full) {
+		return "", outside
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", err
+	}
+	realDir, err := filepath.EvalSymlinks(filepath.Dir(full))
+	if err != nil {
+		return "", err
+	}
+	if !inside(realRoot, realDir) {
+		return "", outside
+	}
+	st, err := os.Lstat(full)
+	if err != nil {
+		return "", err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New(trf("%s is a symbolic link; edit the file it points to instead.", rel))
+	}
+	if !st.Mode().IsRegular() {
+		return "", errors.New(trf("%s is not a regular file.", rel))
+	}
+	return full, nil
+}
+
+// inside reports whether p is root or below it (both already cleaned).
+func inside(root, p string) bool {
+	rel, err := filepath.Rel(root, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
 
 // editPage is an integrated text editor for repository files.
 type editPage struct {
@@ -34,8 +79,11 @@ func (p *editPage) title() string { return trf("Edit: %s", p.path) }
 func (p *editPage) reload() {
 	m := p.u.m
 	m.async(func(ctx context.Context) func() {
-		full := filepath.Join(m.root, filepath.FromSlash(p.path))
-		data, err := os.ReadFile(full)
+		var data []byte
+		full, err := editableFile(m.root, p.path)
+		if err == nil {
+			data, err = os.ReadFile(full)
+		}
 		return func() {
 			p.err = err
 			if err != nil {
@@ -81,12 +129,17 @@ func (p *editPage) save() {
 	if strings.HasSuffix(p.content, "\n") && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	full := filepath.Join(m.root, filepath.FromSlash(p.path))
 	crlf := strings.Contains(p.content, "\r\n")
 	if crlf {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
 	m.run(tr("Save file"), simple(func(ctx context.Context) error {
+		// Checked again at save time: the file may have been replaced by a
+		// link since it was loaded.
+		full, err := editableFile(m.root, p.path)
+		if err != nil {
+			return err
+		}
 		return os.WriteFile(full, []byte(text), 0644)
 	}), func() {
 		p.content = p.editor.Text()

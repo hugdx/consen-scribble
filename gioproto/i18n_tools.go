@@ -88,6 +88,10 @@ var viTools = map[string]string{
 	"Patterns, one per line": "Các mẫu, mỗi dòng một mẫu",
 	"Only on this computer (.git/info/exclude)":                   "Chỉ trên máy này (.git/info/exclude)",
 	"%s is a program or script and would run instead of opening.": "%s là chương trình hoặc script, mở nó sẽ chạy nó.",
+	"%s is not a path in the repository.":                         "%s không phải đường dẫn trong repository.",
+	"%s is outside the repository.":                               "%s nằm ngoài repository.",
+	"%s is a symbolic link; edit the file it points to instead.":  "%s là symbolic link; hãy sửa trực tiếp file mà nó trỏ tới.",
+	"%s is not a regular file.":                                   "%s không phải file thường.",
 
 	// hosting
 	"No remote of this repository is on a known host (GitHub, GitLab, Bitbucket, …).": "Không có remote nào của repository này nằm trên host đã biết (GitHub, GitLab, Bitbucket, …).",
