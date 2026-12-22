@@ -1,6 +1,0 @@
-.console-view { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--console-bg, #1e1f22); }
-.console-view[data-theme='light'] { --console-bg: #ffffff; }
-.console-host { flex: 1; min-height: 0; padding: 4px 0 0 6px; overflow: hidden; }
-.console-host .xterm { height: 100%; }
-.console-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-top: 1px solid var(--border); background: var(--bg-2); }
-.console-bar .console-error { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

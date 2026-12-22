@@ -14,7 +14,7 @@ fi
 VERSION="${VERSION#v}"
 COMMIT="${COMMIT:-$(git -C "$_root" rev-parse --short HEAD 2>/dev/null || true)}"
 BUILD_DATE="${BUILD_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
-GO_LDFLAGS="-X main.version=$VERSION -X main.commit=$COMMIT -X main.buildDate=$BUILD_DATE"
-WAILS_VERSION=v3.1.0 # keep in sync with go.mod, package.json, both workflows and build.ps1
-export WAILS_VERSION VERSION COMMIT BUILD_DATE GO_LDFLAGS
+# The names below are the package-level variables in gioproto/main.go.
+GO_LDFLAGS="-X main.buildVersion=$VERSION -X main.gitCommit=$COMMIT -X main.buildTime=$BUILD_DATE"
+export VERSION COMMIT BUILD_DATE GO_LDFLAGS
 unset _root

@@ -18,11 +18,8 @@ contents:
   - src: packaging/linux/consen-scribble.desktop
     dst: /usr/share/applications/consen-scribble.desktop
     file_info: { mode: 0644 }
-  - src: frontend/src/assets/logo.png
-    dst: /usr/share/icons/hicolor/256x256/apps/consen-scribble.png
-    file_info: { mode: 0644 }
   - src: build/appicon.png
-    dst: /usr/share/pixmaps/consen-scribble.png
+    dst: /usr/share/icons/hicolor/256x256/apps/consen-scribble.png
     file_info: { mode: 0644 }
   - src: /usr/bin/consen-scribble
     dst: /usr/bin/consen
@@ -32,10 +29,26 @@ overrides:
   deb:
     depends:
       - git
-      - libgtk-3-0t64 | libgtk-3-0
-      - libwebkit2gtk-4.1-0
+      # Runtime libraries the Gio binary links against (X11, EGL, Wayland).
+      - libx11-6
+      - libx11-xcb1
+      - libxcursor1
+      - libxfixes3
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libwayland-client0
+      - libwayland-cursor0
+      - libegl1
+      - libgles2
   rpm:
     depends:
       - git
-      - gtk3
-      - webkit2gtk4.1
+      - libX11
+      - libX11-xcb
+      - libXcursor
+      - libXfixes
+      - libxkbcommon
+      - libxkbcommon-x11
+      - wayland
+      - mesa-libEGL
+      - mesa-libGLES

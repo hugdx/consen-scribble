@@ -1,7 +1,6 @@
-# Product metadata for Consen - Scribble (Wails v3 format).
-# Single source of truth: scripts/version.sh reads info.version, and the
-# Windows / macOS asset stamping reads the rest.
-version: '3'
+# Product metadata for Consen - Scribble.
+# Single source of truth: scripts/version.sh reads info.version when there is no
+# git tag, and the packaging (macOS Info.plist, NSIS, .deb/.rpm) reads the rest.
 info:
   companyName: "Consen"
   productName: "Consen - Scribble"

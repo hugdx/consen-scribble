@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Package build/bin/consen-scribble as .deb and .rpm with nfpm. The packages declare
-# GTK3 / WebKitGTK 4.1 / git as dependencies, so apt/dnf install them
-# automatically: users never install WebKit by hand.
+# git and the X11 / EGL / Wayland runtime libraries as dependencies, so apt/dnf
+# install them automatically.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

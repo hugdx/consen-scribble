@@ -21,7 +21,6 @@ permissions:
   contents: read
 
 env:
-  WAILS_VERSION: v3.1.0 # keep in sync with backend/go.mod
   APP: consen-scribble
 
 jobs:
@@ -44,11 +43,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
 
       - name: Resolve version
         shell: bash
@@ -69,10 +63,6 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Version $VERSION (file version $NUMERIC, commit $COMMIT)"
 
-      - name: Install frontend deps
-        run: npm ci
-        working-directory: frontend
-
       # ---------- Linux: Debian 12 container (old glibc => runs on most distros)
       - name: Build & package (Linux)
         if: runner.os == 'Linux'
@@ -82,11 +72,7 @@ jobs:
           tar -C build/bin -czf "dist/$APP-$VERSION-${{ matrix.name }}.tar.gz" "$APP"
           cp build/dist/*.deb build/dist/*.rpm dist/
 
-      # ---------- macOS / Windows: scripts/build.sh, scripts/build.ps1 (go build + wails3 asset tools)
-      - name: Install Wails CLI
-        if: runner.os != 'Linux'
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
-
+      # ---------- macOS: scripts/build.sh builds both arches into a .app
       - name: Build (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -100,6 +86,7 @@ jobs:
           hdiutil create -volname "Consen - Scribble" -srcfolder "$staging" -ov -format UDZO \
             "dist/$APP-$VERSION-macos-universal.dmg"
 
+      # ---------- Windows: scripts/build.ps1 (go build, icon via rsrc, NSIS)
       - name: Install NSIS (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -161,7 +148,7 @@ jobs:
             | macOS (Intel + Apple Silicon) | `*-macos-universal.dmg` |
             | Debian / Ubuntu | `*.deb` — `sudo apt install ./consen-scribble_*.deb` |
             | Fedora / RHEL / openSUSE | `*.rpm` — `sudo dnf install ./consen-scribble-*.rpm` |
-            | Other Linux | `*-linux-*.tar.gz` (needs GTK 3 + WebKitGTK 4.1) |
+            | Other Linux | `*-linux-*.tar.gz` (needs git + X11/EGL/Wayland libraries) |
 
             Requires `git` on PATH. The macOS build is not notarized: the first time,
             right-click the app > Open (or run `xattr -dr com.apple.quarantine "/Applications/Consen - Scribble.app"`).

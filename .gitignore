@@ -1,13 +1,18 @@
 build/bin
-node_modules
-backend/frontend/dist
+build/dist
+build/.gen/
+
+# Go build output: the app binary
+gioproto/*.exe
+gioproto/*.syso
+
+# Window-resource files embedding the exe icon (generated from build/windows/icon.ico
+# with `rsrc`; committed so plain `go build` gets the icon too)
+!gioproto/rsrc_windows_amd64.syso
+!gioproto/rsrc_windows_arm64.syso
 
 # IDE
 .idea/
 .DS_Store
-build/dist
-build/.gen/
-backend/*.syso
-frontend/package.json.md5
 docs/superpowers/*
 .claude

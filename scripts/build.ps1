@@ -1,8 +1,7 @@
-# Build Consen - Scribble on Windows (Wails v3, plain `go build`).
+# Build Consen - Scribble (Gio UI) on Windows.
 # Run: powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Arch amd64|arm64] [-Nsis]
 # $env:VERSION='1.2.3' stamps that version; default comes from git tags.
 # -Nsis also builds build\bin\consen-scribble-<arch>-installer.exe (needs makensis).
-# The portable exe does not embed WebView2; the installer installs it.
 param(
   [ValidateSet('amd64', 'arm64')][string]$Arch = 'amd64',
   [switch]$Nsis
@@ -13,20 +12,12 @@ Set-Location (Join-Path $PSScriptRoot '..')
 function Need($cmd, $hint) {
   if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "'$cmd' not found. $hint" }
 }
-Need go   'Install Go from https://go.dev/dl/'
-Need node 'Install Node.js >= 20 from https://nodejs.org/'
-Need npm  'Install Node.js >= 20 from https://nodejs.org/'
-Need git  'Install Git for Windows from https://git-scm.com/'
+Need go  'Install Go from https://go.dev/dl/'
+Need git 'Install Git for Windows from https://git-scm.com/'
 if ($Nsis) { Need makensis 'Install NSIS from https://nsis.sourceforge.io/' }
 
-$wailsVersion = 'v3.1.0' # keep in sync with backend/go.mod, scripts/version.sh and the WAILS_VERSION in both workflows
 $goBin = Join-Path (go env GOPATH) 'bin'
 if ($env:PATH -notlike "*$goBin*") { $env:PATH += ";$goBin" }
-if (-not (Get-Command wails3 -ErrorAction SilentlyContinue)) {
-  Write-Host "wails3 not found; installing $wailsVersion ..."
-  go install "github.com/wailsapp/wails/v3/cmd/wails3@$wailsVersion"
-  if ($LASTEXITCODE -ne 0) { throw 'installing wails3 failed' }
-}
 
 # Version shown in the About dialog (same rules as scripts/version.sh).
 $version = $env:VERSION
@@ -41,68 +32,54 @@ if (-not $version) {
 $version = $version -replace '^v', ''
 try { $commit = (git rev-parse --short HEAD 2>$null) } catch { $commit = '' }
 $buildDate = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-$ldflags = "-X main.version=$version -X main.commit=$commit -X main.buildDate=$buildDate"
+# The names below are the package-level variables in gioproto/main.go.
+$ldflags = "-X main.buildVersion=$version -X main.gitCommit=$commit -X main.buildTime=$buildDate"
 # VERSIONINFO / NSIS need plain X.Y.Z.
 $numeric = if ($version -match '^\d+\.\d+\.\d+') { $Matches[0] } else { '0.0.0' }
 Write-Host "Version $version ($commit), $Arch"
 
-# v3 has no bundled build command: build the UI that backend/main.go embeds.
-Push-Location frontend
-npm ci
-if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
-npm run build
-if ($LASTEXITCODE -ne 0) { throw 'npm run build failed' }
-Pop-Location
-
-# Render info.json / manifest / wails_tools.nsh into build\.gen.
-wails3 update build-assets -dir build/.gen -config build/config.yml `
-  -name consen-scribble -binaryname consen-scribble -productversion $numeric -productdescription 'Consen - Scribble' -silent
-if ($LASTEXITCODE -ne 0) { throw 'wails3 update build-assets failed' }
-
 New-Item -ItemType Directory -Force build\bin | Out-Null
 $exe = Join-Path (Get-Location) 'build\bin\consen-scribble.exe'
-try {
-  wails3 generate syso -arch $Arch -icon build/windows/icon.ico `
-    -manifest build/.gen/windows/wails.exe.manifest -info build/.gen/windows/info.json `
-    -out "backend/wails_windows_$Arch.syso"
-  if ($LASTEXITCODE -ne 0) { throw 'wails3 generate syso failed' }
 
-  Push-Location backend
-  $savedGoarch = $env:GOARCH; $savedCgo = $env:CGO_ENABLED
-  try {
-    $env:GOARCH = $Arch
-    $env:CGO_ENABLED = '0' # v3 on Windows needs no cgo; lets arm64 cross-build on an amd64 runner
-    go build -tags production -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui $ldflags" -o $exe .
-    if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
-  } finally {
-    $env:GOARCH = $savedGoarch; $env:CGO_ENABLED = $savedCgo
-    Pop-Location
+# The exe icon comes from a .syso built from icon.ico by rsrc; the Go linker only
+# picks it up when the file name matches GOARCH. The .syso files for amd64/arm64 are
+# committed, so plain `go build` embeds the icon too; regenerate only when stale.
+$ico = 'build\windows\icon.ico'
+$syso = "gioproto\rsrc_windows_$Arch.syso"
+if (-not (Test-Path $ico)) {
+  Write-Host "$ico missing; building without an exe icon"
+} elseif (-not (Test-Path $syso) -or (Get-Item $ico).LastWriteTime -gt (Get-Item $syso).LastWriteTime) {
+  if (-not (Get-Command rsrc -ErrorAction SilentlyContinue)) {
+    Write-Host 'rsrc not found; installing it (embeds the exe icon) ...'
+    go install github.com/akavel/rsrc@latest
+    if ($LASTEXITCODE -ne 0) { throw 'installing rsrc failed' }
   }
+  rsrc -ico $ico -arch $Arch -o $syso
+  if ($LASTEXITCODE -ne 0) { throw 'rsrc failed' }
+}
+
+Push-Location gioproto
+$savedGoarch = $env:GOARCH; $savedCgo = $env:CGO_ENABLED
+try {
+  $env:GOARCH = $Arch
+  $env:CGO_ENABLED = '0' # the Gio app talks to Direct3D through syscalls; no cgo needed
+  go build -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui $ldflags" -o $exe .
+  if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
 } finally {
-  Remove-Item backend\*.syso -ErrorAction SilentlyContinue
+  $env:GOARCH = $savedGoarch; $env:CGO_ENABLED = $savedCgo
+  Pop-Location
 }
 
 if ($Nsis) {
-  $nsisDir = 'build\.gen\windows\nsis'
-  New-Item -ItemType Directory -Force $nsisDir | Out-Null
-  Copy-Item build\windows\nsis\project.nsi $nsisDir -Force
-  # project.nsi refers to ..\icon.ico, i.e. build\.gen\windows\icon.ico.
-  Copy-Item build\windows\icon.ico build\.gen\windows\icon.ico -Force
-  wails3 generate webview2bootstrapper -dir $nsisDir
-  if ($LASTEXITCODE -ne 0) { throw 'wails3 generate webview2bootstrapper failed' }
-  # Keep the v2 installed exe name "Consen - Scribble.exe" so an in-place upgrade
-  # replaces the old exe (pins keep working) and the WebView2 data dir
-  # (%APPDATA%\<exe name>) stays the one the uninstaller removes.
-  # project.nsi/wails_tools.nsh define PRODUCT_EXECUTABLE under !ifndef, so -D wins.
-  $exeName = '-DPRODUCT_EXECUTABLE=Consen - Scribble.exe'
-  $binArg = if ($Arch -eq 'arm64') { "-DARG_WAILS_ARM64_BINARY=$exe" } else { "-DARG_WAILS_AMD64_BINARY=$exe" }
-  Push-Location $nsisDir
-  try {
-    makensis $exeName $binArg project.nsi
-    if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
-  } finally { Pop-Location }
+  # project.nsi is standalone: it takes the binary, version and arch as -D flags.
+  makensis `
+    "-DAPP_BINARY=$exe" `
+    "-DPRODUCT_VERSION=$numeric" `
+    "-DINSTALLER_ARCH=$Arch" `
+    build\windows\nsis\project.nsi
+  if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
   $installer = "build\bin\consen-scribble-$Arch-installer.exe"
   if (-not (Test-Path $installer)) { throw "expected installer not found: $installer" }
   Write-Host "Done. Installer: $installer"
 }
-Write-Host 'Done. Output in build\bin\consen-scribble.exe'
+Write-Host "Done. Output in $exe"
