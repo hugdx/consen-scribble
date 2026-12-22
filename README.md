@@ -202,9 +202,9 @@ Gio vẽ bằng OpenGL/EGL nên trên Linux và macOS bản build cần cgo và 
 
 Gói dev trên Linux (chỉ cần khi build không dùng Docker):
 
-- Debian/Ubuntu: `sudo apt install build-essential pkg-config libx11-dev libxcursor-dev libxfixes-dev libxkbcommon-dev libwayland-dev libegl-dev`
-- Fedora: `sudo dnf install gcc pkgconf-pkg-config libX11-devel libXcursor-devel libXfixes-devel libxkbcommon-devel wayland-devel mesa-libEGL-devel`
-- Arch: `sudo pacman -S base-devel libx11 libxcursor libxfixes libxkbcommon wayland mesa`
+- Debian/Ubuntu: `sudo apt install build-essential pkg-config libx11-dev libx11-xcb-dev libxcursor-dev libxfixes-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libegl-dev libvulkan-dev`
+- Fedora: `sudo dnf install gcc pkgconf-pkg-config libX11-devel libXcursor-devel libXfixes-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel mesa-libEGL-devel vulkan-headers`
+- Arch: `sudo pacman -S base-devel libx11 libxcursor libxfixes libxkbcommon libxkbcommon-x11 wayland mesa vulkan-headers`
 
 ## Build và chạy
 

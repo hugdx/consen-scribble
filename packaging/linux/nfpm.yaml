@@ -44,9 +44,11 @@ overrides:
     depends:
       - git
       - libX11
+      - libX11-xcb
       - libXcursor
       - libXfixes
       - libxkbcommon
+      - libxkbcommon-x11
       - wayland
       - mesa-libEGL
       - mesa-libGLES

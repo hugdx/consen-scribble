@@ -18,14 +18,20 @@ echo "Version $VERSION ($COMMIT)"
 if [ "$(uname -s)" = "Linux" ]; then
     need pkg-config "Debian/Ubuntu: sudo apt install pkg-config"
     missing=""
-    for mod in x11 x11-xcb xcursor xfixes xkbcommon xkbcommon-x11 egl; do
+    need "${CC:-cc}" "Debian/Ubuntu: sudo apt install build-essential"
+    for mod in x11 x11-xcb xcursor xfixes xkbcommon xkbcommon-x11 egl \
+               wayland-client wayland-cursor wayland-egl; do
         pkg-config --exists "$mod" || missing="$missing $mod"
     done
+    # Gio compiles against the Vulkan headers (the library is dlopen()ed at
+    # runtime, so only the header is needed here).
+    echo '#include <vulkan/vulkan.h>' | "${CC:-cc}" -E -x c - >/dev/null 2>&1 \
+        || missing="$missing vulkan-headers"
     if [ -n "$missing" ]; then
         echo "error: missing development packages for:$missing" >&2
-        echo "  Debian/Ubuntu: sudo apt install libx11-dev libxkbcommon-dev libxcursor-dev libxfixes-dev libegl-dev" >&2
-        echo "  Fedora:        sudo dnf install libX11-devel libxkbcommon-devel libXcursor-devel libXfixes-devel mesa-libEGL-devel" >&2
-        echo "  Arch:          sudo pacman -S libx11 libxkbcommon xcursor libfixes mesa" >&2
+        echo "  Debian/Ubuntu: sudo apt install libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libxcursor-dev libxfixes-dev libwayland-dev libegl-dev libvulkan-dev" >&2
+        echo "  Fedora:        sudo dnf install libX11-devel libxkbcommon-devel libxkbcommon-x11-devel libXcursor-devel libXfixes-devel wayland-devel mesa-libEGL-devel vulkan-headers" >&2
+        echo "  Arch:          sudo pacman -S libx11 libxkbcommon libxkbcommon-x11 libxcursor libxfixes wayland mesa vulkan-headers" >&2
         echo "  Or build without installing anything: scripts/build-linux-docker.sh" >&2
         exit 1
     fi

@@ -21,9 +21,9 @@ jobs:
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
       # The Gio UI is cgo on Linux, so building and testing it needs the X11 /
-      # EGL / Wayland headers (no GTK, no WebKit).
-      - name: Install X11 / EGL / Wayland headers
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libx11-dev libxcursor-dev libxfixes-dev libxkbcommon-dev libwayland-dev libegl-dev
+      # EGL / Wayland / Vulkan headers (no GTK, no WebKit).
+      - name: Install X11 / EGL / Wayland / Vulkan headers
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libx11-dev libx11-xcb-dev libxcursor-dev libxfixes-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libegl-dev libvulkan-dev
       - name: Go vet + test (core, backend/internal)
         working-directory: backend
         run: |
