@@ -110,8 +110,11 @@ func (l *uiLock) openWindow(w *win) {
 			}
 			owner = 0
 		}
+		var decor winDecor
 		for {
-			switch e := aw.Event().(type) {
+			ev := aw.Event()
+			decor.event(aw, ev)
+			switch e := ev.(type) {
 			case app.DestroyEvent:
 				if owner != 0 { // destroyed without a ClosingEvent
 					release(true)
@@ -138,7 +141,9 @@ func (l *uiLock) openWindow(w *win) {
 				l.mu.Lock()
 				l.drain()
 				gtx := app.NewContext(&ops, e)
-				w.u.screen(gtx, func(gtx layout.Context) { w.body(gtx) })
+				decor.layout(gtx, w.u.th, aw, func(gtx layout.Context) {
+					w.u.screen(gtx, func(gtx layout.Context) { w.body(gtx) })
+				})
 				now := w.title()
 				l.mu.Unlock()
 				if now != title {

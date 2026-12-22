@@ -13,6 +13,7 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/io/system"
+	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
 
@@ -120,8 +121,11 @@ func run(dir string, bench, tour, sysFonts bool) error {
 	defer lock.closeAllWindows()
 	focused := true
 	var ops op.Ops
+	var decor winDecor
 	for {
-		switch e := w.Event().(type) {
+		ev := w.Event()
+		decor.event(w, ev)
+		switch e := ev.(type) {
 		case app.DestroyEvent:
 			return e.Err
 		case app.ConfigEvent:
@@ -142,7 +146,7 @@ func run(dir string, bench, tour, sysFonts bool) error {
 				lock.mu.Unlock()
 				return nil
 			}
-			u.layout(gtx)
+			decor.layout(gtx, u.th, w, func(gtx layout.Context) { u.layout(gtx) })
 			lock.mu.Unlock()
 			e.Frame(gtx.Ops)
 			if b != nil {
