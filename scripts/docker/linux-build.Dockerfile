@@ -3,7 +3,9 @@
 # Debian 12+, Ubuntu 22.04+, Fedora 37+ and other distros with a newer glibc.
 # The Gio toolkit needs cgo, X11, EGL, Wayland and Vulkan headers - no GTK, no
 # WebKit. (Vulkan is only needed at compile time: Gio dlopen()s it at runtime.)
-FROM golang:1.26-bookworm
+# Pinned to a patch release: GOTOOLCHAIN=local in this image ignores go.mod's
+# toolchain line, so the patch level that ships comes from this tag.
+FROM golang:1.27.5-bookworm
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       pkg-config \

@@ -2,6 +2,8 @@ module consen-scribble/gioproto
 
 go 1.26.0
 
+toolchain go1.27.5
+
 require (
 	consen-scribble v0.0.0
 	gioui.org v0.10.3

@@ -2,6 +2,8 @@ module consen-scribble
 
 go 1.26.0
 
+toolchain go1.27.5
+
 require (
 	github.com/creack/pty v1.1.24
 	github.com/zalando/go-keyring v0.2.9
