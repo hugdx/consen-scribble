@@ -235,7 +235,7 @@ func (p *stashPage) left(gtx layout.Context) layout.Dimensions {
 					}
 					e := material.Editor(u.th, &p.message, "")
 					e.TextSize, e.SelectionColor = uiSize, colSelText
-					return e.Layout(gtx)
+					return layoutEditor(gtx, p.u.th.Shaper, e)
 				})
 				return layout.Dimensions{Size: box}
 			}),

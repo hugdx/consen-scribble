@@ -695,7 +695,7 @@ func (u *ui) cellW(gtx layout.Context, s string, x, w int, fg color.NRGBA, weigh
 	m := op.Record(gtx.Ops)
 	l := material.Label(u.th, uiSize, s)
 	l.Color, l.MaxLines, l.Font.Weight = fg, 1, weight
-	d := l.Layout(gtx)
+	d := layoutLabel(gtx, l)
 	call := m.Stop()
 	defer op.Offset(image.Pt(x, (h-d.Size.Y)/2)).Push(gtx.Ops).Pop()
 	call.Add(gtx.Ops)
@@ -718,7 +718,7 @@ func (u *ui) monoCell(gtx layout.Context, s string, x int, fg color.NRGBA) {
 	l := material.Label(u.th, uiSize, s)
 	l.Font.Typeface, l.Color, l.MaxLines = u.mono, fg, 1
 	rec := op.Record(gtx.Ops)
-	d := l.Layout(gtx)
+	d := layoutLabel(gtx, l)
 	call := rec.Stop()
 	defer op.Offset(image.Pt(x, middle(gtx, h, d))).Push(gtx.Ops).Pop()
 	call.Add(gtx.Ops)

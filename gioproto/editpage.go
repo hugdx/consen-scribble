@@ -202,6 +202,6 @@ func (p *editPage) layout(gtx layout.Context) layout.Dimensions {
 		ed := material.Editor(u.th, &p.editor, tr("Text editor"))
 		ed.Font.Typeface = p.mono
 		ed.TextSize, ed.HintColor, ed.SelectionColor = uiSize, colMuted, colSelText
-		return ed.Layout(gtx)
+		return layoutEditor(gtx, p.u.th.Shaper, ed)
 	})
 }

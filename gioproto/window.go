@@ -191,7 +191,7 @@ func (u *ui) plainInput(gtx layout.Context, e *widget.Editor, hint string) layou
 	st := material.Editor(u.th, e, hint)
 	st.TextSize, st.Color, st.HintColor, st.SelectionColor = uiSize, fg, colMuted, colSelText
 	rec := op.Record(gtx.Ops)
-	d := st.Layout(gtx)
+	d := layoutEditor(gtx, u.th.Shaper, st)
 	call := rec.Stop()
 	defer op.Offset(image.Pt(x, middle(gtx, size.Y, d))).Push(gtx.Ops).Pop()
 	call.Add(gtx.Ops)

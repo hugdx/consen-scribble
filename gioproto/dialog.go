@@ -414,7 +414,7 @@ func (u *ui) dialogField(gtx layout.Context, f *dialogField) layout.Dimensions {
 		layout.UniformInset(5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			st := material.Editor(u.th, &f.editor, "")
 			st.TextSize, st.HintColor, st.SelectionColor = uiSize, colMuted, colSelText
-			return st.Layout(gtx)
+			return layoutEditor(gtx, u.th.Shaper, st)
 		})
 		frame(gtx, size)
 		if gtx.Focused(&f.editor) {

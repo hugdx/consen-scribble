@@ -132,7 +132,7 @@ func (u *ui) commitInfo(gtx layout.Context) layout.Dimensions {
 				return pad.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					l := material.Label(u.th, uiSize, msg)
 					l.Color, l.SelectionColor, l.State = colFg, colSelText, &u.info
-					return l.Layout(gtx)
+					return layoutLabel(gtx, l)
 				})
 			})
 		},

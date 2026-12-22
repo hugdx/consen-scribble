@@ -415,7 +415,7 @@ func (u *ui) cell(gtx layout.Context, s string, x, w int, fg color.NRGBA) int {
 	m := op.Record(gtx.Ops)
 	l := material.Label(u.th, uiSize, s)
 	l.Color, l.MaxLines = fg, 1
-	d := l.Layout(gtx)
+	d := layoutLabel(gtx, l)
 	call := m.Stop()
 	defer op.Offset(image.Pt(x, (h-d.Size.Y)/2)).Push(gtx.Ops).Pop()
 	call.Add(gtx.Ops)
@@ -428,7 +428,7 @@ func (u *ui) code(gtx layout.Context, s string, x int, fg color.NRGBA) layout.Di
 	l := material.Label(u.th, codeSize(), s)
 	l.Font.Typeface, l.Color, l.MaxLines = u.mono, fg, 1
 	m := op.Record(gtx.Ops)
-	d := l.Layout(gtx)
+	d := layoutLabel(gtx, l)
 	call := m.Stop()
 	// A glyph from a fallback font makes the text taller: align the baselines.
 	defer op.Offset(image.Pt(x, gtx.Dp(codeHeight())*13/18-(d.Size.Y-d.Baseline))).Push(gtx.Ops).Pop()
@@ -447,7 +447,7 @@ func (u *ui) text(s string, size unit.Sp, fg color.NRGBA, w font.Weight) layout.
 	return func(gtx layout.Context) layout.Dimensions {
 		l := material.Label(u.th, size, s)
 		l.Color, l.Font.Weight = fg, w
-		return l.Layout(gtx)
+		return layoutLabel(gtx, l)
 	}
 }
 
@@ -456,7 +456,7 @@ func (u *ui) oneLine(s string, fg color.NRGBA, w font.Weight) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		l := material.Label(u.th, uiSize, s)
 		l.Color, l.Font.Weight, l.MaxLines = fg, w, 1
-		return l.Layout(gtx)
+		return layoutLabel(gtx, l)
 	}
 }
 

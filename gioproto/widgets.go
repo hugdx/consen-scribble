@@ -130,7 +130,7 @@ func (u *ui) input(e *widget.Editor, hint string) layout.Widget {
 			return layout.UniformInset(4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				st := material.Editor(u.th, e, hint)
 				st.TextSize, st.HintColor, st.SelectionColor = uiSize, colMuted, colSelText
-				return st.Layout(gtx)
+				return layoutEditor(gtx, u.th.Shaper, st)
 			})
 		})
 	}

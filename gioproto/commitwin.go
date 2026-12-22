@@ -339,7 +339,7 @@ func (u *ui) commitPane(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min = gtx.Constraints.Max
 						ed := material.Editor(u.th, u.message, tr("Enter commit message"))
 						ed.TextSize, ed.HintColor, ed.SelectionColor = uiSize, colMuted, colSelText
-						return ed.Layout(gtx)
+						return layoutEditor(gtx, u.th.Shaper, ed)
 					})
 				}))
 		}))
